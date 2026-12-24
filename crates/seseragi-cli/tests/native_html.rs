@@ -71,6 +71,13 @@ fn style_image_and_document_match_ts() {
 }
 
 #[test]
+fn newlines_that_an_html_parser_would_change_match_ts() {
+    let scratch = tempfile::tempdir().unwrap();
+    let fixture = root().join("examples/spec/fixtures/rust-backend/html-newlines.ssrg");
+    compare(&fixture, &fixture.with_extension("stdout"), scratch.path());
+}
+
+#[test]
 fn html_trees_share_subtrees_and_build_custom_attributes_like_ts() {
     let scratch = tempfile::tempdir().unwrap();
     let fixture = root().join("examples/spec/fixtures/rust-backend/html-tree.ssrg");

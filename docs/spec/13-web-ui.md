@@ -619,6 +619,8 @@ buttonType absentは安全な`"button"`、inputType absentは`"text"`として`t
 NewContext linkは `target="_blank"` とし、relにnoopenerがなければ自動で追加します。
 
 SSRはeventを実行せずDOM serviceを要求しません。render結果を再parseしても同じHTML tree semanticsを持ちますが、
+textとattribute値のCRは `&#13;` と書きます。`textarea` と `pre` の中身が改行で始まるときは、開始tagの直後に
+改行を一つ足します。どちらもHTML parserが元の値を読み取れるようにするためです。
 browserが行うtable補正などHTML parser固有normalizationが必要な構造はhydration時に13.11の規則で検査します。
 
 ## 13.8 Dom serviceとtarget

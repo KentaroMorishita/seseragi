@@ -1,0 +1,18 @@
+// HTML の読み込みは、textarea と pre の先頭の改行を1つ捨て、CR を LF に変える。
+// 出力はそれを見込んで、改行を1つ足し、CR を `&#13;` と書く。
+import * as html from "std/web/html"
+
+type Act = | Go
+
+let render: html.Html<Act> -> String = html.renderToString
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  println (show (render (html.textarea { value: "\na" })))
+  println (show (render (html.textarea { value: "a\n" })))
+  println (show (render (html.pre { children: "\n\na" })))
+  println (show (render (html.pre { children: [html.text "", html.fragment [html.text "\na"]] })))
+  println (show (render (html.pre { children: [html.span { children: "\na" }] })))
+  println (show (render (html.pre { children: "" })))
+  println (show (render (html.pre { children: "\r\na" })))
+  println (show (render (html.p { title: "x\r\ny", children: "\na\r\nb" })))
+}
