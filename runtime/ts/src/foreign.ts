@@ -780,6 +780,18 @@ function labelFromObservedStack(stack: string | undefined): string | null {
 
 // Only display logical source identities. A host stack can contain paths,
 // URL credentials or query strings even in the function-name position.
+/** The path of a URI that is safe to write to a terminal. */
+function displayedPath(uri: unknown): string | undefined {
+  const path = typeof uri === "string" ? uri.split(/[?#]/)[0] : undefined
+  return path &&
+    /^(?:package|seseragi):\/\/[\p{L}\p{N}@_.-]+(?:\/[\p{L}\p{N}@_.-]+)*$/u.test(
+      path
+    ) &&
+    !path.split("/").includes("..")
+    ? path
+    : undefined
+}
+
 function frameText(
   frame: RuntimeDiagnosticFrame,
   internals: boolean
@@ -806,15 +818,7 @@ function frameText(
   }
   const name =
     typeof fn === "string" && /^[\p{L}\p{N}_.$'-]+$/u.test(fn) ? fn : "-"
-  const path = typeof uri === "string" ? uri.split(/[?#]/)[0] : undefined
-  const location =
-    path &&
-    /^(?:package|seseragi):\/\/[\p{L}\p{N}@_.-]+(?:\/[\p{L}\p{N}@_.-]+)*$/u.test(
-      path
-    ) &&
-    !path.split("/").includes("..")
-      ? path
-      : "-"
+  const location = displayedPath(uri) ?? "-"
   if (!internals && location === "-") {
     // A range means nothing without its file, nor a call without its name.
     if (name === "-" && language !== "interop") return undefined
@@ -866,8 +870,11 @@ export function renderDiagnosticFrames(
       if (frames.length) lines.push(group.role, ...frames)
     }
     if (!internals && !foreign) return ""
-    for (const uri of unreadableMaps)
-      lines.push(`warning: cannot read the source map of ${uri}`)
+    const unreadable = [...unreadableMaps].map(
+      (uri) => displayedPath(uri) ?? "a host file"
+    )
+    for (const file of new Set(unreadable))
+      lines.push(`warning: cannot read the source map of ${file}`)
     return lines.length ? `${lines.join("\n")}\n` : ""
   } catch {
     // An unreadable stack must not replace the original failure.
@@ -1145,9 +1152,14 @@ function lineRange(
   return { start, end: start + size(statement.trim().replace(/;$/, "")) }
 }
 
-/** The part of a package URI that names the package. */
+/**
+ * The part of a package URI that names the package. A decoded URI can hold
+ * `..` or a backslash that leaves the package, so it belongs to none.
+ */
 function packageRoot(uri: string | null): string | undefined {
-  return uri?.match(/^package:\/\/[^/]+\/[^/]+\//)?.[0]
+  if (uri === null || uri.includes("\\") || uri.split("/").includes(".."))
+    return undefined
+  return uri.match(/^package:\/\/[^/]+\/[^/]+\//)?.[0]
 }
 
 function packageUri(url: string): string | null {

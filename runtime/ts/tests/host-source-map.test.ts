@@ -136,10 +136,38 @@ test("a map that cannot be used leaves the position and warns once", () => {
     beside({ ...map, sources: ["../../../../secret.ts"] }),
     beside({ ...map, sources: ["https://example.com/host.ts"] }),
     beside({ ...map, sourceRoot: "/etc" }),
+    beside({ ...map, sources: ["..%2f..%2f..%2fother/secret.ts"] }),
+    beside({ ...map, sources: ["..%5c..%5cx.ts"] }),
   ]) {
     const result = lines(files)
     expect(result).toContain(generated)
     expect(result.filter((line) => line === warning)).toHaveLength(1)
+  }
+})
+
+test("the warning writes no unsafe file name", () => {
+  for (const name of ["a%1B[31mb.mjs", "my%20host.mjs"]) {
+    const url = `file://${root}/${name}`
+    const text = renderDiagnosticFrames(
+      {
+        phase: "SynchronousThrow",
+        message: "boom",
+        cause: undefined,
+        hostStack: `Error: boom\n    at boom (${url}:5:11)`,
+        adapterFrame: {
+          language: "interop",
+          function: "boom",
+          generated: true,
+        },
+      },
+      "TypedFailure",
+      (read) => (read === url ? withMap("missing.map") : undefined),
+      false
+    )
+    expect(text).toEndWith(
+      "warning: cannot read the source map of a host file\n"
+    )
+    expect(text).not.toContain("\u001b")
   }
 })
 
