@@ -204,12 +204,12 @@ fn compile_native(
                 seseragi_project::standalone_runtime_source_path(path),
             )]),
         )?;
-        let http_client = native_providers::uses_toolchain_http_client(&artifact, &options);
+        let clients = native_clients::linked(&artifact, &options);
         Ok((
             artifact,
             vec![fs::canonicalize(path).map_err(|e| e.to_string())?],
             native_cargo::LinkedProviders {
-                http_client,
+                clients,
                 external: Vec::new(),
             },
         ))
@@ -445,7 +445,7 @@ fn compile_project(
         }
     }
     let linked = native_cargo::LinkedProviders {
-        http_client: native_providers::uses_toolchain_http_client(&artifact, &options),
+        clients: native_clients::linked(&artifact, &options),
         external: linked,
     };
     Ok((artifact, source_paths, linked))
