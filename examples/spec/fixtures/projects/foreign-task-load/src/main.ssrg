@@ -8,7 +8,7 @@ foreign "typescript" from "../host/nested/lazy-module.mjs" {
   }
 }
 
-type AppError deriving Show =
+pub type AppError deriving Show =
   | ConsoleFailure ConsoleError
   | ForeignFailure Js.Error
 

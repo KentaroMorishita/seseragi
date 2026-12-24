@@ -8,8 +8,8 @@
       "specifier": "std/array",
       "module": "artifact/array-index/std/array",
       "origin": {
-        "start": 76,
-        "end": 111
+        "start": 0,
+        "end": 35
       },
       "imports": [
         {
@@ -27,8 +27,8 @@
       "visibility": "public",
       "name": "pick",
       "nameSpan": {
-        "start": 7,
-        "end": 11
+        "start": 43,
+        "end": 47
       },
       "typeParameters": [
         "A"
@@ -37,8 +37,8 @@
         {
           "name": "values",
           "nameSpan": {
-            "start": 15,
-            "end": 21
+            "start": 51,
+            "end": 57
           },
           "type": {
             "kind": "named",
@@ -48,29 +48,29 @@
                 "kind": "named",
                 "name": "A",
                 "span": {
-                  "start": 29,
-                  "end": 30
+                  "start": 65,
+                  "end": 66
                 }
               }
             ],
             "span": {
-              "start": 23,
-              "end": 31
+              "start": 59,
+              "end": 67
             }
           }
         },
         {
           "name": "offset",
           "nameSpan": {
-            "start": 35,
-            "end": 41
+            "start": 71,
+            "end": 77
           },
           "type": {
             "kind": "named",
             "name": "Int",
             "span": {
-              "start": 43,
-              "end": 46
+              "start": 79,
+              "end": 82
             }
           }
         }
@@ -83,14 +83,14 @@
             "kind": "named",
             "name": "A",
             "span": {
-              "start": 56,
-              "end": 57
+              "start": 92,
+              "end": 93
             }
           }
         ],
         "span": {
-          "start": 50,
-          "end": 58
+          "start": 86,
+          "end": 94
         }
       },
       "body": {
@@ -99,26 +99,26 @@
           "kind": "name",
           "name": "values",
           "span": {
-            "start": 61,
-            "end": 67
+            "start": 97,
+            "end": 103
           }
         },
         "index": {
           "kind": "name",
           "name": "offset",
           "span": {
-            "start": 68,
-            "end": 74
+            "start": 104,
+            "end": 110
           }
         },
         "span": {
-          "start": 61,
-          "end": 75
+          "start": 97,
+          "end": 111
         }
       },
       "span": {
-        "start": 0,
-        "end": 75
+        "start": 36,
+        "end": 111
       }
     },
     {
@@ -1015,7 +1015,7 @@
       "id": 0,
       "kind": "module",
       "origin": {
-        "start": 0,
+        "start": 36,
         "end": 516
       }
     },
@@ -1024,8 +1024,8 @@
       "parent": 0,
       "kind": "function",
       "origin": {
-        "start": 0,
-        "end": 75
+        "start": 36,
+        "end": 111
       }
     },
     {
@@ -1065,8 +1065,8 @@
       "kind": "function",
       "scope": 0,
       "origin": {
-        "start": 7,
-        "end": 11
+        "start": 43,
+        "end": 47
       }
     },
     {
@@ -1125,8 +1125,8 @@
       "kind": "module-import",
       "scope": 0,
       "origin": {
-        "start": 76,
-        "end": 111
+        "start": 0,
+        "end": 35
       }
     },
     {
@@ -1136,8 +1136,8 @@
       "kind": "type-parameter",
       "scope": 1,
       "origin": {
-        "start": 0,
-        "end": 75
+        "start": 36,
+        "end": 111
       }
     },
     {
@@ -1159,8 +1159,8 @@
       "kind": "parameter",
       "scope": 1,
       "origin": {
-        "start": 15,
-        "end": 21
+        "start": 51,
+        "end": 57
       }
     },
     {
@@ -1182,8 +1182,8 @@
       "kind": "parameter",
       "scope": 1,
       "origin": {
-        "start": 35,
-        "end": 41
+        "start": 71,
+        "end": 77
       }
     },
     {
@@ -1289,8 +1289,8 @@
       "namespace": "type",
       "target": 7,
       "origin": {
-        "start": 23,
-        "end": 31
+        "start": 59,
+        "end": 67
       }
     },
     {
@@ -1298,8 +1298,8 @@
       "namespace": "type",
       "target": 6,
       "origin": {
-        "start": 29,
-        "end": 30
+        "start": 65,
+        "end": 66
       }
     },
     {
@@ -1307,8 +1307,8 @@
       "namespace": "type",
       "target": 9,
       "origin": {
-        "start": 43,
-        "end": 46
+        "start": 79,
+        "end": 82
       }
     },
     {
@@ -1316,8 +1316,8 @@
       "namespace": "type",
       "target": 11,
       "origin": {
-        "start": 50,
-        "end": 58
+        "start": 86,
+        "end": 94
       }
     },
     {
@@ -1325,8 +1325,8 @@
       "namespace": "type",
       "target": 6,
       "origin": {
-        "start": 56,
-        "end": 57
+        "start": 92,
+        "end": 93
       }
     },
     {
@@ -1334,8 +1334,8 @@
       "namespace": "value",
       "target": 8,
       "origin": {
-        "start": 61,
-        "end": 67
+        "start": 97,
+        "end": 103
       }
     },
     {
@@ -1343,8 +1343,8 @@
       "namespace": "value",
       "target": 10,
       "origin": {
-        "start": 68,
-        "end": 74
+        "start": 104,
+        "end": 110
       }
     },
     {

@@ -6,14 +6,76 @@
   "dependencies": [],
   "exports": [
     {
+      "symbol": "artifact/show-debug-structural::Badge",
+      "namespace": "type",
+      "name": "Badge",
+      "visibility": "public",
+      "declarationKind": "type",
+      "declaration": {
+        "start": 0,
+        "end": 38
+      },
+      "scheme": {
+        "typeParameters": [],
+        "constraints": [],
+        "type": {
+          "kind": "type-constructor",
+          "name": "Badge",
+          "arity": 0
+        }
+      }
+    },
+    {
+      "symbol": "artifact/show-debug-structural::Active",
+      "namespace": "value",
+      "name": "Active",
+      "constructorOf": "artifact/show-debug-structural::Badge",
+      "visibility": "public",
+      "declarationKind": "constructor",
+      "declaration": {
+        "start": 21,
+        "end": 27
+      },
+      "scheme": {
+        "typeParameters": [],
+        "constraints": [],
+        "type": {
+          "kind": "named",
+          "name": "Badge",
+          "arguments": []
+        }
+      }
+    },
+    {
+      "symbol": "artifact/show-debug-structural::Paused",
+      "namespace": "value",
+      "name": "Paused",
+      "constructorOf": "artifact/show-debug-structural::Badge",
+      "visibility": "public",
+      "declarationKind": "constructor",
+      "declaration": {
+        "start": 32,
+        "end": 38
+      },
+      "scheme": {
+        "typeParameters": [],
+        "constraints": [],
+        "type": {
+          "kind": "named",
+          "name": "Badge",
+          "arguments": []
+        }
+      }
+    },
+    {
       "symbol": "artifact/show-debug-structural::showTuple",
       "namespace": "value",
       "name": "showTuple",
       "visibility": "public",
       "declarationKind": "function",
       "declaration": {
-        "start": 324,
-        "end": 386
+        "start": 328,
+        "end": 390
       },
       "scheme": {
         "typeParameters": [],
@@ -56,8 +118,8 @@
       "visibility": "public",
       "declarationKind": "function",
       "declaration": {
-        "start": 388,
-        "end": 471
+        "start": 392,
+        "end": 475
       },
       "scheme": {
         "typeParameters": [],
@@ -108,8 +170,8 @@
       "visibility": "public",
       "declarationKind": "function",
       "declaration": {
-        "start": 473,
-        "end": 591
+        "start": 477,
+        "end": 595
       },
       "scheme": {
         "typeParameters": [],
@@ -182,8 +244,8 @@
       "visibility": "public",
       "declarationKind": "function",
       "declaration": {
-        "start": 593,
-        "end": 683
+        "start": 597,
+        "end": 687
       },
       "scheme": {
         "typeParameters": [
@@ -246,8 +308,8 @@
       "visibility": "public",
       "declarationKind": "function",
       "declaration": {
-        "start": 685,
-        "end": 760
+        "start": 689,
+        "end": 764
       },
       "scheme": {
         "typeParameters": [],
@@ -289,8 +351,8 @@
       "visibility": "public",
       "declarationKind": "effect-function",
       "declaration": {
-        "start": 762,
-        "end": 1052
+        "start": 766,
+        "end": 1056
       },
       "scheme": {
         "typeParameters": [],
@@ -373,8 +435,8 @@
       },
       "constraints": [],
       "origin": {
-        "start": 36,
-        "end": 171
+        "start": 40,
+        "end": 175
       }
     },
     {
@@ -402,8 +464,8 @@
       },
       "constraints": [],
       "origin": {
-        "start": 173,
-        "end": 322
+        "start": 177,
+        "end": 326
       }
     }
   ]

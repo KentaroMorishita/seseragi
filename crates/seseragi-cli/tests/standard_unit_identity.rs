@@ -175,7 +175,7 @@ fn queue_nominal_unit_arguments_fail_before_either_target_emits_outputs() {
 
 #[test]
 fn queue_accepts_standard_unit_under_shadow_in_strict_ts_and_both_engines() {
-    let fixture = Fixture::new("import * as queue from \"std/queue\"\ntype Unit = | FakeUnit\nimport * as effects from \"std/effect\"\npub effect fn main = do { queue.unbounded<Int> (); effects.succeed () }\n");
+    let fixture = Fixture::new("import * as queue from \"std/queue\"\nimport * as effects from \"std/effect\"\ntype Unit = | FakeUnit\npub effect fn main = do { queue.unbounded<Int> (); effects.succeed () }\n");
     fixture.typescript(b"");
     // std/queue runs natively, so the shadowed Unit must not change the
     // standard one there either.

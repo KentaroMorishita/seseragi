@@ -71,14 +71,162 @@
   ],
   "exports": [
     {
+      "symbol": "artifact/http-client-small-response::AppError",
+      "namespace": "type",
+      "name": "AppError",
+      "visibility": "public",
+      "declarationKind": "type",
+      "declaration": {
+        "start": 140,
+        "end": 311
+      },
+      "scheme": {
+        "typeParameters": [],
+        "constraints": [],
+        "type": {
+          "kind": "type-constructor",
+          "name": "AppError",
+          "arity": 0
+        }
+      }
+    },
+    {
+      "symbol": "artifact/http-client-small-response::BuildFailure",
+      "namespace": "value",
+      "name": "BuildFailure",
+      "constructorOf": "artifact/http-client-small-response::AppError",
+      "visibility": "public",
+      "declarationKind": "constructor",
+      "declaration": {
+        "start": 178,
+        "end": 190
+      },
+      "scheme": {
+        "typeParameters": [],
+        "constraints": [],
+        "type": {
+          "kind": "function",
+          "parameter": {
+            "kind": "external-named",
+            "name": "http.HttpBuildError",
+            "canonical": "std/http::HttpBuildError",
+            "providerModule": "std/http",
+            "providerExport": "HttpBuildError",
+            "arguments": []
+          },
+          "result": {
+            "kind": "named",
+            "name": "AppError",
+            "arguments": []
+          }
+        }
+      }
+    },
+    {
+      "symbol": "artifact/http-client-small-response::BytesFailure",
+      "namespace": "value",
+      "name": "BytesFailure",
+      "constructorOf": "artifact/http-client-small-response::AppError",
+      "visibility": "public",
+      "declarationKind": "constructor",
+      "declaration": {
+        "start": 215,
+        "end": 227
+      },
+      "scheme": {
+        "typeParameters": [],
+        "constraints": [],
+        "type": {
+          "kind": "function",
+          "parameter": {
+            "kind": "external-named",
+            "name": "bytes.ByteError",
+            "canonical": "std/bytes::ByteError",
+            "providerModule": "std/bytes",
+            "providerExport": "ByteError",
+            "arguments": []
+          },
+          "result": {
+            "kind": "named",
+            "name": "AppError",
+            "arguments": []
+          }
+        }
+      }
+    },
+    {
+      "symbol": "artifact/http-client-small-response::HttpFailure",
+      "namespace": "value",
+      "name": "HttpFailure",
+      "constructorOf": "artifact/http-client-small-response::AppError",
+      "visibility": "public",
+      "declarationKind": "constructor",
+      "declaration": {
+        "start": 248,
+        "end": 259
+      },
+      "scheme": {
+        "typeParameters": [],
+        "constraints": [],
+        "type": {
+          "kind": "function",
+          "parameter": {
+            "kind": "external-named",
+            "name": "http.HttpError",
+            "canonical": "std/http::HttpError",
+            "providerModule": "std/http",
+            "providerExport": "HttpError",
+            "arguments": []
+          },
+          "result": {
+            "kind": "named",
+            "name": "AppError",
+            "arguments": []
+          }
+        }
+      }
+    },
+    {
+      "symbol": "artifact/http-client-small-response::TextFailure",
+      "namespace": "value",
+      "name": "TextFailure",
+      "constructorOf": "artifact/http-client-small-response::AppError",
+      "visibility": "public",
+      "declarationKind": "constructor",
+      "declaration": {
+        "start": 279,
+        "end": 290
+      },
+      "scheme": {
+        "typeParameters": [],
+        "constraints": [],
+        "type": {
+          "kind": "function",
+          "parameter": {
+            "kind": "external-named",
+            "name": "text.Utf8DecodeError",
+            "canonical": "std/text::Utf8DecodeError",
+            "providerModule": "std/text",
+            "providerExport": "Utf8DecodeError",
+            "arguments": []
+          },
+          "result": {
+            "kind": "named",
+            "name": "AppError",
+            "arguments": []
+          }
+        }
+      }
+    },
+    {
       "symbol": "artifact/http-client-small-response::fetch",
       "namespace": "value",
       "name": "fetch",
       "visibility": "public",
       "declarationKind": "effect-function",
       "declaration": {
-        "start": 309,
-        "end": 1086
+        "start": 313,
+        "end": 1090
       },
       "scheme": {
         "typeParameters": [],
@@ -159,7 +307,7 @@
       "constraints": [],
       "origin": {
         "start": 140,
-        "end": 307
+        "end": 311
       }
     }
   ]

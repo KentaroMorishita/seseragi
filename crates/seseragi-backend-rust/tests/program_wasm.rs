@@ -121,7 +121,7 @@ fn refuses_unproved_public_types_and_staging_before_any_artifact() {
         "seseragi-program-wasm-host-effect-v3"
     );
     // A user type named `Int` is that ADT, never the prelude Int.
-    let module = checked("type Int = | Number\npub fn value input: Int -> Int = input\n");
+    let module = checked("pub type Int = | Number\npub fn value input: Int -> Int = input\n");
     let artifact = emit_program_wasm(&[&module], &module.module, &["value".into()]).unwrap();
     assert!(artifact.metadata.codecs.iter().any(|codec| matches!(
         codec,
@@ -233,7 +233,7 @@ fn main() {
 #[test]
 fn a_type_nested_in_itself_with_other_arguments_is_a_diagnostic() {
     // Each level adds an Array, so the codecs would never end.
-    let module = checked("type Nested<A> =\n  | End\n  | Next (Nested<Array<A>>)\n\npub fn value input: Nested<Int> -> Nested<Int> = input\n");
+    let module = checked("pub type Nested<A> =\n  | End\n  | Next (Nested<Array<A>>)\n\npub fn value input: Nested<Int> -> Nested<Int> = input\n");
     let error = emit_program_wasm(&[&module], &module.module, &["value".into()]).unwrap_err();
     assert_eq!(error.code, "SES-RUST-0001");
     assert!(
@@ -242,7 +242,7 @@ fn a_type_nested_in_itself_with_other_arguments_is_a_diagnostic() {
     );
     assert!(error.origin.is_some());
     // A finite change of arguments still has codecs.
-    let module = checked("type Pair<A> =\n  | Pair (A, Maybe<Pair<Int>>)\n\npub fn value input: Pair<String> -> Pair<String> = input\n");
+    let module = checked("pub type Pair<A> =\n  | Pair (A, Maybe<Pair<Int>>)\n\npub fn value input: Pair<String> -> Pair<String> = input\n");
     emit_program_wasm(&[&module], &module.module, &["value".into()]).unwrap();
 }
 
@@ -252,7 +252,7 @@ fn a_type_nested_in_itself_many_times_by_hand_has_codecs() {
     // around it, so twenty levels of Box still have a finite set of codecs.
     let deep = (0..20).fold("Int".to_string(), |inner, _| format!("Box<{inner}>"));
     let module = checked(&format!(
-        "type Box<A> =\n  | Box A\n\nstruct Holder {{ value: {deep} }}\n\npub fn value input: {deep} -> {deep} = input\npub fn held input: Holder -> Holder = input\n"
+        "type Box<A> =\n  | Box A\n\npub struct Holder {{ value: {deep} }}\n\npub fn value input: {deep} -> {deep} = input\npub fn held input: Holder -> Holder = input\n"
     ));
     emit_program_wasm(&[&module], &module.module, &["value".into(), "held".into()]).unwrap();
 }

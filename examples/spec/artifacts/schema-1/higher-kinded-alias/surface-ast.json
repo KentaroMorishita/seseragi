@@ -233,11 +233,11 @@
     },
     {
       "kind": "type",
-      "visibility": "private",
+      "visibility": "public",
       "name": "Box",
       "nameSpan": {
-        "start": 183,
-        "end": 186
+        "start": 187,
+        "end": 190
       },
       "typeParameters": [
         "A"
@@ -246,26 +246,26 @@
         {
           "name": "Boxed",
           "nameSpan": {
-            "start": 196,
-            "end": 201
+            "start": 200,
+            "end": 205
           },
           "payload": {
             "kind": "named",
             "name": "A",
             "span": {
-              "start": 202,
-              "end": 203
+              "start": 206,
+              "end": 207
             }
           },
           "span": {
-            "start": 194,
-            "end": 203
+            "start": 198,
+            "end": 207
           }
         }
       ],
       "span": {
         "start": 178,
-        "end": 203
+        "end": 207
       }
     },
     {
@@ -273,8 +273,8 @@
       "visibility": "private",
       "name": "BoxedValue",
       "nameSpan": {
-        "start": 211,
-        "end": 221
+        "start": 215,
+        "end": 225
       },
       "typeParameters": [
         "A"
@@ -287,27 +287,27 @@
             "kind": "named",
             "name": "Box",
             "span": {
-              "start": 235,
-              "end": 238
+              "start": 239,
+              "end": 242
             }
           },
           {
             "kind": "named",
             "name": "A",
             "span": {
-              "start": 240,
-              "end": 241
+              "start": 244,
+              "end": 245
             }
           }
         ],
         "span": {
-          "start": 227,
-          "end": 242
+          "start": 231,
+          "end": 246
         }
       },
       "span": {
-        "start": 205,
-        "end": 242
+        "start": 209,
+        "end": 246
       }
     },
     {
@@ -317,12 +317,12 @@
         "kind": "name",
         "name": "optional",
         "nameSpan": {
-          "start": 252,
-          "end": 260
+          "start": 256,
+          "end": 264
         },
         "span": {
-          "start": 252,
-          "end": 260
+          "start": 256,
+          "end": 264
         }
       },
       "typeRef": {
@@ -333,22 +333,22 @@
             "kind": "named",
             "name": "Maybe",
             "span": {
-              "start": 270,
-              "end": 275
+              "start": 274,
+              "end": 279
             }
           },
           {
             "kind": "named",
             "name": "Int",
             "span": {
-              "start": 277,
-              "end": 280
+              "start": 281,
+              "end": 284
             }
           }
         ],
         "span": {
-          "start": 262,
-          "end": 281
+          "start": 266,
+          "end": 285
         }
       },
       "body": {
@@ -357,26 +357,26 @@
           "kind": "name",
           "name": "Just",
           "span": {
-            "start": 284,
-            "end": 288
+            "start": 288,
+            "end": 292
           }
         },
         "argument": {
           "kind": "integer",
           "raw": "42",
           "span": {
-            "start": 289,
-            "end": 291
+            "start": 293,
+            "end": 295
           }
         },
         "span": {
-          "start": 284,
-          "end": 291
+          "start": 288,
+          "end": 295
         }
       },
       "span": {
-        "start": 244,
-        "end": 291
+        "start": 248,
+        "end": 295
       }
     },
     {
@@ -386,12 +386,12 @@
         "kind": "name",
         "name": "either",
         "nameSpan": {
-          "start": 300,
-          "end": 306
+          "start": 304,
+          "end": 310
         },
         "span": {
-          "start": 300,
-          "end": 306
+          "start": 304,
+          "end": 310
         }
       },
       "typeRef": {
@@ -406,35 +406,35 @@
                 "kind": "named",
                 "name": "String",
                 "span": {
-                  "start": 323,
-                  "end": 329
+                  "start": 327,
+                  "end": 333
                 }
               },
               {
                 "kind": "hole",
                 "span": {
-                  "start": 331,
-                  "end": 332
+                  "start": 335,
+                  "end": 336
                 }
               }
             ],
             "span": {
-              "start": 316,
-              "end": 333
+              "start": 320,
+              "end": 337
             }
           },
           {
             "kind": "named",
             "name": "Int",
             "span": {
-              "start": 335,
-              "end": 338
+              "start": 339,
+              "end": 342
             }
           }
         ],
         "span": {
-          "start": 308,
-          "end": 339
+          "start": 312,
+          "end": 343
         }
       },
       "body": {
@@ -443,26 +443,26 @@
           "kind": "name",
           "name": "Right",
           "span": {
-            "start": 342,
-            "end": 347
+            "start": 346,
+            "end": 351
           }
         },
         "argument": {
           "kind": "integer",
           "raw": "42",
           "span": {
-            "start": 348,
-            "end": 350
+            "start": 352,
+            "end": 354
           }
         },
         "span": {
-          "start": 342,
-          "end": 350
+          "start": 346,
+          "end": 354
         }
       },
       "span": {
-        "start": 292,
-        "end": 350
+        "start": 296,
+        "end": 354
       }
     },
     {
@@ -472,12 +472,12 @@
         "kind": "name",
         "name": "boxed",
         "nameSpan": {
-          "start": 359,
-          "end": 364
+          "start": 363,
+          "end": 368
         },
         "span": {
-          "start": 359,
-          "end": 364
+          "start": 363,
+          "end": 368
         }
       },
       "typeRef": {
@@ -488,14 +488,14 @@
             "kind": "named",
             "name": "Int",
             "span": {
-              "start": 377,
-              "end": 380
+              "start": 381,
+              "end": 384
             }
           }
         ],
         "span": {
-          "start": 366,
-          "end": 381
+          "start": 370,
+          "end": 385
         }
       },
       "body": {
@@ -504,26 +504,26 @@
           "kind": "name",
           "name": "Boxed",
           "span": {
-            "start": 384,
-            "end": 389
+            "start": 388,
+            "end": 393
           }
         },
         "argument": {
           "kind": "integer",
           "raw": "42",
           "span": {
-            "start": 390,
-            "end": 392
+            "start": 394,
+            "end": 396
           }
         },
         "span": {
-          "start": 384,
-          "end": 392
+          "start": 388,
+          "end": 396
         }
       },
       "span": {
-        "start": 351,
-        "end": 392
+        "start": 355,
+        "end": 396
       }
     },
     {
@@ -531,15 +531,15 @@
       "visibility": "public",
       "name": "runOptional",
       "nameSpan": {
-        "start": 401,
-        "end": 412
+        "start": 405,
+        "end": 416
       },
       "parameters": [
         {
           "name": "state",
           "nameSpan": {
-            "start": 413,
-            "end": 418
+            "start": 417,
+            "end": 422
           },
           "type": {
             "kind": "named",
@@ -549,22 +549,22 @@
                 "kind": "named",
                 "name": "Int",
                 "span": {
-                  "start": 434,
-                  "end": 437
+                  "start": 438,
+                  "end": 441
                 }
               },
               {
                 "kind": "named",
                 "name": "String",
                 "span": {
-                  "start": 439,
-                  "end": 445
+                  "start": 443,
+                  "end": 449
                 }
               }
             ],
             "span": {
-              "start": 420,
-              "end": 446
+              "start": 424,
+              "end": 450
             }
           }
         }
@@ -580,28 +580,28 @@
                 "kind": "named",
                 "name": "String",
                 "span": {
-                  "start": 459,
-                  "end": 465
+                  "start": 463,
+                  "end": 469
                 }
               },
               {
                 "kind": "named",
                 "name": "Int",
                 "span": {
-                  "start": 467,
-                  "end": 470
+                  "start": 471,
+                  "end": 474
                 }
               }
             ],
             "span": {
-              "start": 458,
-              "end": 471
+              "start": 462,
+              "end": 475
             }
           }
         ],
         "span": {
-          "start": 452,
-          "end": 472
+          "start": 456,
+          "end": 476
         }
       },
       "body": {
@@ -610,26 +610,26 @@
           "kind": "name",
           "name": "state",
           "span": {
-            "start": 477,
-            "end": 482
+            "start": 481,
+            "end": 486
           }
         },
         "argument": {
           "kind": "integer",
           "raw": "7",
           "span": {
-            "start": 483,
-            "end": 484
+            "start": 487,
+            "end": 488
           }
         },
         "span": {
-          "start": 477,
-          "end": 484
+          "start": 481,
+          "end": 488
         }
       },
       "span": {
-        "start": 394,
-        "end": 484
+        "start": 398,
+        "end": 488
       }
     },
     {
@@ -637,15 +637,15 @@
       "visibility": "public",
       "name": "runEither",
       "nameSpan": {
-        "start": 493,
-        "end": 502
+        "start": 497,
+        "end": 506
       },
       "parameters": [
         {
           "name": "state",
           "nameSpan": {
-            "start": 503,
-            "end": 508
+            "start": 507,
+            "end": 512
           },
           "type": {
             "kind": "named",
@@ -655,30 +655,30 @@
                 "kind": "named",
                 "name": "String",
                 "span": {
-                  "start": 522,
-                  "end": 528
+                  "start": 526,
+                  "end": 532
                 }
               },
               {
                 "kind": "named",
                 "name": "Int",
                 "span": {
-                  "start": 530,
-                  "end": 533
+                  "start": 534,
+                  "end": 537
                 }
               },
               {
                 "kind": "named",
                 "name": "String",
                 "span": {
-                  "start": 535,
-                  "end": 541
+                  "start": 539,
+                  "end": 545
                 }
               }
             ],
             "span": {
-              "start": 510,
-              "end": 542
+              "start": 514,
+              "end": 546
             }
           }
         }
@@ -691,8 +691,8 @@
             "kind": "named",
             "name": "String",
             "span": {
-              "start": 555,
-              "end": 561
+              "start": 559,
+              "end": 565
             }
           },
           {
@@ -702,28 +702,28 @@
                 "kind": "named",
                 "name": "String",
                 "span": {
-                  "start": 564,
-                  "end": 570
+                  "start": 568,
+                  "end": 574
                 }
               },
               {
                 "kind": "named",
                 "name": "Int",
                 "span": {
-                  "start": 572,
-                  "end": 575
+                  "start": 576,
+                  "end": 579
                 }
               }
             ],
             "span": {
-              "start": 563,
-              "end": 576
+              "start": 567,
+              "end": 580
             }
           }
         ],
         "span": {
-          "start": 548,
-          "end": 577
+          "start": 552,
+          "end": 581
         }
       },
       "body": {
@@ -732,26 +732,26 @@
           "kind": "name",
           "name": "state",
           "span": {
-            "start": 582,
-            "end": 587
+            "start": 586,
+            "end": 591
           }
         },
         "argument": {
           "kind": "integer",
           "raw": "7",
           "span": {
-            "start": 588,
-            "end": 589
+            "start": 592,
+            "end": 593
           }
         },
         "span": {
-          "start": 582,
-          "end": 589
+          "start": 586,
+          "end": 593
         }
       },
       "span": {
-        "start": 486,
-        "end": 589
+        "start": 490,
+        "end": 593
       }
     }
   ]

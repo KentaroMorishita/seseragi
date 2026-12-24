@@ -18,6 +18,7 @@
     ]
   },
   "exports": [
+    "Boxed",
     "optional",
     "either",
     "boxed",

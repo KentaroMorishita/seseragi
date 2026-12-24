@@ -1647,8 +1647,8 @@ export const generatedSamples: readonly GeneratedSample[] = [
       "guidePath": "examples/samples/stdin-greeting/guide.md",
       "stdinPath": "examples/samples/stdin-greeting/stdin.txt",
       "expectedOutputPath": "examples/samples/stdin-greeting/stdout.txt",
-      "sourceHash": "sha256:cf3fe056b6fed5d81ccd7e878598753a0e4830cb2132b7aa3fa3df23137a335f",
-      "workspaceHash": "sha256:da1527d7b7fb923b90a806d60e81bb51cd7ef8710378f0823e6fd148bb24528e"
+      "sourceHash": "sha256:959ee9f7687dec664095d94a615f35aac7f3be38d5e32da6e8f7d6efc6f5310a",
+      "workspaceHash": "sha256:e8bb5b9ca960b9a07d749b0cb21e0c5469ab875d1798bcc9a9bb15361420d0df"
     },
     source: sample20Source,
     manifest: "",

@@ -3,7 +3,7 @@ import * as arrays from "std/array"
 import * as ints from "std/int"
 import * as text from "std/text"
 
-type AppError deriving Show =
+pub type AppError deriving Show =
   | InputFailure StdinError
   | OutputFailure ConsoleError
 

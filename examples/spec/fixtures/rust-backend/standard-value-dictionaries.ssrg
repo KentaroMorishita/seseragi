@@ -3,7 +3,7 @@ import * as sets from "std/set"
 import { NonEmptyList } from "std/non-empty-list"
 import { Validation } from "std/validation"
 
-type Mark = | Mark Int
+pub type Mark = | Mark Int
 instance Show<Mark> { fn show value: Mark -> String = match value { Mark n -> `mark:${n}` } }
 instance Debug<Mark> { fn debug value: Mark -> String = match value { Mark n -> `debug:${n}` } }
 instance Semigroup<Mark> {

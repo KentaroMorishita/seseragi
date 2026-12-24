@@ -172,7 +172,7 @@
       "kind": "adt",
       "symbol": "artifact/web-keyboard-events::Action",
       "name": "Action",
-      "visibility": "private",
+      "visibility": "public",
       "opaque": false,
       "typeParameters": [],
       "variants": [
@@ -189,8 +189,8 @@
             }
           },
           "origin": {
-            "start": 56,
-            "end": 63
+            "start": 60,
+            "end": 67
           }
         },
         {
@@ -206,8 +206,8 @@
             }
           },
           "origin": {
-            "start": 68,
-            "end": 75
+            "start": 72,
+            "end": 79
           }
         },
         {
@@ -236,8 +236,8 @@
             }
           },
           "origin": {
-            "start": 80,
-            "end": 90
+            "start": 84,
+            "end": 94
           }
         },
         {
@@ -253,14 +253,14 @@
             }
           },
           "origin": {
-            "start": 102,
-            "end": 112
+            "start": 106,
+            "end": 116
           }
         }
       ],
       "origin": {
         "start": 38,
-        "end": 112
+        "end": 116
       }
     },
     {
@@ -268,8 +268,8 @@
       "symbol": "artifact/web-keyboard-events::keyAction",
       "visibility": "private",
       "origin": {
-        "start": 114,
-        "end": 262
+        "start": 118,
+        "end": 266
       },
       "scheme": {
         "typeParameters": [],
@@ -298,8 +298,8 @@
             "arguments": []
           },
           "origin": {
-            "start": 127,
-            "end": 132
+            "start": 131,
+            "end": 136
           }
         }
       ],
@@ -321,8 +321,8 @@
                   "arguments": []
                 },
                 "origin": {
-                  "start": 203,
-                  "end": 208
+                  "start": 207,
+                  "end": 212
                 }
               },
               "field": "controlKey",
@@ -332,8 +332,8 @@
                 "arguments": []
               },
               "origin": {
-                "start": 203,
-                "end": 219
+                "start": 207,
+                "end": 223
               }
             },
             "thenBranch": {
@@ -345,8 +345,8 @@
                 "arguments": []
               },
               "origin": {
-                "start": 225,
-                "end": 235
+                "start": 229,
+                "end": 239
               }
             },
             "elseBranch": {
@@ -365,8 +365,8 @@
                       "arguments": []
                     },
                     "origin": {
-                      "start": 252,
-                      "end": 257
+                      "start": 256,
+                      "end": 261
                     }
                   },
                   "field": "key",
@@ -376,8 +376,8 @@
                     "arguments": []
                   },
                   "origin": {
-                    "start": 252,
-                    "end": 261
+                    "start": 256,
+                    "end": 265
                   }
                 }
               ],
@@ -387,8 +387,8 @@
                 "arguments": []
               },
               "origin": {
-                "start": 241,
-                "end": 261
+                "start": 245,
+                "end": 265
               }
             },
             "type": {
@@ -397,8 +397,8 @@
               "arguments": []
             },
             "origin": {
-              "start": 200,
-              "end": 261
+              "start": 204,
+              "end": 265
             }
           }
         ],
@@ -453,8 +453,8 @@
           ]
         },
         "origin": {
-          "start": 185,
-          "end": 262
+          "start": 189,
+          "end": 266
         }
       }
     },
@@ -463,8 +463,8 @@
       "symbol": "artifact/web-keyboard-events::taskKey",
       "visibility": "private",
       "origin": {
-        "start": 264,
-        "end": 379
+        "start": 268,
+        "end": 383
       },
       "scheme": {
         "typeParameters": [],
@@ -524,8 +524,8 @@
             ]
           },
           "origin": {
-            "start": 275,
-            "end": 281
+            "start": 279,
+            "end": 285
           }
         },
         {
@@ -538,8 +538,8 @@
             "arguments": []
           },
           "origin": {
-            "start": 297,
-            "end": 302
+            "start": 301,
+            "end": 306
           }
         }
       ],
@@ -572,8 +572,8 @@
               ]
             },
             "origin": {
-              "start": 373,
-              "end": 379
+              "start": 377,
+              "end": 383
             }
           }
         ],
@@ -676,8 +676,8 @@
           ]
         },
         "origin": {
-          "start": 359,
-          "end": 379
+          "start": 363,
+          "end": 383
         }
       }
     },
@@ -686,8 +686,8 @@
       "symbol": "artifact/web-keyboard-events::ignoreKey",
       "visibility": "private",
       "origin": {
-        "start": 381,
-        "end": 468
+        "start": 385,
+        "end": 472
       },
       "scheme": {
         "typeParameters": [],
@@ -716,8 +716,8 @@
             "arguments": []
           },
           "origin": {
-            "start": 394,
-            "end": 399
+            "start": 398,
+            "end": 403
           }
         }
       ],
@@ -737,8 +737,8 @@
           ]
         },
         "origin": {
-          "start": 452,
-          "end": 468
+          "start": 456,
+          "end": 472
         }
       }
     },
@@ -747,8 +747,8 @@
       "symbol": "artifact/web-keyboard-events::view",
       "visibility": "public",
       "origin": {
-        "start": 470,
-        "end": 676
+        "start": 474,
+        "end": 680
       },
       "scheme": {
         "typeParameters": [],
@@ -796,13 +796,13 @@
                     "arguments": []
                   },
                   "origin": {
-                    "start": 529,
-                    "end": 546
+                    "start": 533,
+                    "end": 550
                   }
                 },
                 "origin": {
-                  "start": 525,
-                  "end": 546
+                  "start": 529,
+                  "end": 550
                 }
               },
               {
@@ -817,13 +817,13 @@
                     "arguments": []
                   },
                   "origin": {
-                    "start": 561,
-                    "end": 568
+                    "start": 565,
+                    "end": 572
                   }
                 },
                 "origin": {
-                  "start": 552,
-                  "end": 568
+                  "start": 556,
+                  "end": 572
                 }
               },
               {
@@ -838,13 +838,13 @@
                     "arguments": []
                   },
                   "origin": {
-                    "start": 582,
-                    "end": 589
+                    "start": 586,
+                    "end": 593
                   }
                 },
                 "origin": {
-                  "start": 574,
-                  "end": 589
+                  "start": 578,
+                  "end": 593
                 }
               },
               {
@@ -875,13 +875,13 @@
                     }
                   },
                   "origin": {
-                    "start": 606,
-                    "end": 615
+                    "start": 610,
+                    "end": 619
                   }
                 },
                 "origin": {
-                  "start": 595,
-                  "end": 615
+                  "start": 599,
+                  "end": 619
                 }
               },
               {
@@ -912,13 +912,13 @@
                     }
                   },
                   "origin": {
-                    "start": 630,
-                    "end": 639
+                    "start": 634,
+                    "end": 643
                   }
                 },
                 "origin": {
-                  "start": 621,
-                  "end": 639
+                  "start": 625,
+                  "end": 643
                 }
               },
               {
@@ -933,13 +933,13 @@
                     "arguments": []
                   },
                   "origin": {
-                    "start": 655,
-                    "end": 672
+                    "start": 659,
+                    "end": 676
                   }
                 },
                 "origin": {
-                  "start": 645,
-                  "end": 672
+                  "start": 649,
+                  "end": 676
                 }
               }
             ],
@@ -1030,8 +1030,8 @@
               ]
             },
             "origin": {
-              "start": 519,
-              "end": 676
+              "start": 523,
+              "end": 680
             }
           }
         ],
@@ -1785,8 +1785,8 @@
           ]
         },
         "origin": {
-          "start": 507,
-          "end": 676
+          "start": 511,
+          "end": 680
         }
       }
     },
@@ -1795,8 +1795,8 @@
       "symbol": "artifact/web-keyboard-events::taskView",
       "visibility": "public",
       "origin": {
-        "start": 678,
-        "end": 841
+        "start": 682,
+        "end": 845
       },
       "scheme": {
         "typeParameters": [],
@@ -1856,8 +1856,8 @@
             ]
           },
           "origin": {
-            "start": 694,
-            "end": 700
+            "start": 698,
+            "end": 704
           }
         }
       ],
@@ -1896,13 +1896,13 @@
                     ]
                   },
                   "origin": {
-                    "start": 769,
-                    "end": 775
+                    "start": 773,
+                    "end": 779
                   }
                 },
                 "origin": {
-                  "start": 760,
-                  "end": 775
+                  "start": 764,
+                  "end": 779
                 }
               },
               {
@@ -1937,8 +1937,8 @@
                         ]
                       },
                       "origin": {
-                        "start": 800,
-                        "end": 806
+                        "start": 804,
+                        "end": 810
                       }
                     }
                   ],
@@ -1980,13 +1980,13 @@
                     }
                   },
                   "origin": {
-                    "start": 792,
-                    "end": 806
+                    "start": 796,
+                    "end": 810
                   }
                 },
                 "origin": {
-                  "start": 781,
-                  "end": 806
+                  "start": 785,
+                  "end": 810
                 }
               },
               {
@@ -2001,13 +2001,13 @@
                     "arguments": []
                   },
                   "origin": {
-                    "start": 822,
-                    "end": 837
+                    "start": 826,
+                    "end": 841
                   }
                 },
                 "origin": {
-                  "start": 812,
-                  "end": 837
+                  "start": 816,
+                  "end": 841
                 }
               }
             ],
@@ -2090,8 +2090,8 @@
               ]
             },
             "origin": {
-              "start": 754,
-              "end": 841
+              "start": 758,
+              "end": 845
             }
           }
         ],
@@ -2885,8 +2885,8 @@
           ]
         },
         "origin": {
-          "start": 742,
-          "end": 841
+          "start": 746,
+          "end": 845
         }
       }
     }

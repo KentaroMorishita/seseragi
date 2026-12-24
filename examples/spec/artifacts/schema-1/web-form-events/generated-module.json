@@ -25,6 +25,10 @@
     ]
   },
   "exports": [
+    "DraftChanged",
+    "CheckedChanged",
+    "Submitted",
+    "Unchanged",
     "view"
   ],
   "outputs": {

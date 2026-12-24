@@ -28,77 +28,77 @@
   "declarations": [
     {
       "kind": "type",
-      "visibility": "private",
+      "visibility": "public",
       "name": "Action",
       "nameSpan": {
-        "start": 43,
-        "end": 49
+        "start": 47,
+        "end": 53
       },
       "variants": [
         {
           "name": "DraftChanged",
           "nameSpan": {
-            "start": 56,
-            "end": 68
+            "start": 60,
+            "end": 72
           },
           "payload": {
             "kind": "named",
             "name": "String",
             "span": {
-              "start": 69,
-              "end": 75
+              "start": 73,
+              "end": 79
             }
           },
           "span": {
-            "start": 54,
-            "end": 75
+            "start": 58,
+            "end": 79
           }
         },
         {
           "name": "CheckedChanged",
           "nameSpan": {
-            "start": 80,
-            "end": 94
+            "start": 84,
+            "end": 98
           },
           "payload": {
             "kind": "named",
             "name": "Bool",
             "span": {
-              "start": 95,
-              "end": 99
+              "start": 99,
+              "end": 103
             }
           },
           "span": {
-            "start": 78,
-            "end": 99
+            "start": 82,
+            "end": 103
           }
         },
         {
           "name": "Submitted",
           "nameSpan": {
-            "start": 104,
-            "end": 113
+            "start": 108,
+            "end": 117
           },
           "span": {
-            "start": 102,
-            "end": 113
+            "start": 106,
+            "end": 117
           }
         },
         {
           "name": "Unchanged",
           "nameSpan": {
-            "start": 118,
-            "end": 127
+            "start": 122,
+            "end": 131
           },
           "span": {
-            "start": 116,
-            "end": 127
+            "start": 120,
+            "end": 131
           }
         }
       ],
       "span": {
         "start": 38,
-        "end": 127
+        "end": 131
       }
     },
     {
@@ -106,22 +106,22 @@
       "visibility": "private",
       "name": "draftAction",
       "nameSpan": {
-        "start": 132,
-        "end": 143
+        "start": 136,
+        "end": 147
       },
       "parameters": [
         {
           "name": "event",
           "nameSpan": {
-            "start": 144,
-            "end": 149
+            "start": 148,
+            "end": 153
           },
           "type": {
             "kind": "named",
             "name": "html.InputEvent",
             "span": {
-              "start": 151,
-              "end": 166
+              "start": 155,
+              "end": 170
             }
           }
         }
@@ -130,8 +130,8 @@
         "kind": "named",
         "name": "Action",
         "span": {
-          "start": 170,
-          "end": 176
+          "start": 174,
+          "end": 180
         }
       },
       "body": {
@@ -140,8 +140,8 @@
           "kind": "name",
           "name": "DraftChanged",
           "span": {
-            "start": 179,
-            "end": 191
+            "start": 183,
+            "end": 195
           }
         },
         "argument": {
@@ -150,28 +150,28 @@
             "kind": "name",
             "name": "event",
             "span": {
-              "start": 192,
-              "end": 197
+              "start": 196,
+              "end": 201
             }
           },
           "field": "value",
           "fieldSpan": {
-            "start": 198,
-            "end": 203
+            "start": 202,
+            "end": 207
           },
           "span": {
-            "start": 192,
-            "end": 203
+            "start": 196,
+            "end": 207
           }
         },
         "span": {
-          "start": 179,
-          "end": 203
+          "start": 183,
+          "end": 207
         }
       },
       "span": {
-        "start": 129,
-        "end": 203
+        "start": 133,
+        "end": 207
       }
     },
     {
@@ -179,22 +179,22 @@
       "visibility": "private",
       "name": "checkedAction",
       "nameSpan": {
-        "start": 208,
-        "end": 221
+        "start": 212,
+        "end": 225
       },
       "parameters": [
         {
           "name": "event",
           "nameSpan": {
-            "start": 222,
-            "end": 227
+            "start": 226,
+            "end": 231
           },
           "type": {
             "kind": "named",
             "name": "html.ChangeEvent",
             "span": {
-              "start": 229,
-              "end": 245
+              "start": 233,
+              "end": 249
             }
           }
         }
@@ -203,8 +203,8 @@
         "kind": "named",
         "name": "Action",
         "span": {
-          "start": 249,
-          "end": 255
+          "start": 253,
+          "end": 259
         }
       },
       "body": {
@@ -215,18 +215,18 @@
             "kind": "name",
             "name": "event",
             "span": {
-              "start": 264,
-              "end": 269
+              "start": 268,
+              "end": 273
             }
           },
           "field": "checked",
           "fieldSpan": {
-            "start": 270,
-            "end": 277
+            "start": 274,
+            "end": 281
           },
           "span": {
-            "start": 264,
-            "end": 277
+            "start": 268,
+            "end": 281
           }
         },
         "arms": [
@@ -235,24 +235,24 @@
               "kind": "constructor",
               "name": "Just",
               "nameSpan": {
-                "start": 282,
-                "end": 286
+                "start": 286,
+                "end": 290
               },
               "argument": {
                 "kind": "name",
                 "name": "checked",
                 "nameSpan": {
-                  "start": 287,
-                  "end": 294
+                  "start": 291,
+                  "end": 298
                 },
                 "span": {
-                  "start": 287,
-                  "end": 294
+                  "start": 291,
+                  "end": 298
                 }
               },
               "span": {
-                "start": 282,
-                "end": 294
+                "start": 286,
+                "end": 298
               }
             },
             "body": {
@@ -261,26 +261,26 @@
                 "kind": "name",
                 "name": "CheckedChanged",
                 "span": {
-                  "start": 298,
-                  "end": 312
+                  "start": 302,
+                  "end": 316
                 }
               },
               "argument": {
                 "kind": "name",
                 "name": "checked",
                 "span": {
-                  "start": 313,
-                  "end": 320
+                  "start": 317,
+                  "end": 324
                 }
               },
               "span": {
-                "start": 298,
-                "end": 320
+                "start": 302,
+                "end": 324
               }
             },
             "span": {
-              "start": 282,
-              "end": 320
+              "start": 286,
+              "end": 324
             }
           },
           {
@@ -288,36 +288,36 @@
               "kind": "constructor",
               "name": "Nothing",
               "nameSpan": {
-                "start": 323,
-                "end": 330
+                "start": 327,
+                "end": 334
               },
               "span": {
-                "start": 323,
-                "end": 330
+                "start": 327,
+                "end": 334
               }
             },
             "body": {
               "kind": "name",
               "name": "Unchanged",
               "span": {
-                "start": 334,
-                "end": 343
+                "start": 338,
+                "end": 347
               }
             },
             "span": {
-              "start": 323,
-              "end": 343
+              "start": 327,
+              "end": 347
             }
           }
         ],
         "span": {
-          "start": 258,
-          "end": 345
+          "start": 262,
+          "end": 349
         }
       },
       "span": {
-        "start": 205,
-        "end": 345
+        "start": 209,
+        "end": 349
       }
     },
     {
@@ -325,37 +325,37 @@
       "visibility": "public",
       "name": "view",
       "nameSpan": {
-        "start": 354,
-        "end": 358
+        "start": 358,
+        "end": 362
       },
       "parameters": [
         {
           "name": "draft",
           "nameSpan": {
-            "start": 359,
-            "end": 364
+            "start": 363,
+            "end": 368
           },
           "type": {
             "kind": "named",
             "name": "String",
             "span": {
-              "start": 366,
-              "end": 372
+              "start": 370,
+              "end": 376
             }
           }
         },
         {
           "name": "checked",
           "nameSpan": {
-            "start": 376,
-            "end": 383
+            "start": 380,
+            "end": 387
           },
           "type": {
             "kind": "named",
             "name": "Bool",
             "span": {
-              "start": 385,
-              "end": 389
+              "start": 389,
+              "end": 393
             }
           }
         }
@@ -368,14 +368,14 @@
             "kind": "named",
             "name": "Action",
             "span": {
-              "start": 403,
-              "end": 409
+              "start": 407,
+              "end": 413
             }
           }
         ],
         "span": {
-          "start": 393,
-          "end": 410
+          "start": 397,
+          "end": 414
         }
       },
       "body": {
@@ -386,18 +386,18 @@
             "kind": "name",
             "name": "html",
             "span": {
-              "start": 413,
-              "end": 417
+              "start": 417,
+              "end": 421
             }
           },
           "field": "form",
           "fieldSpan": {
-            "start": 418,
-            "end": 422
+            "start": 422,
+            "end": 426
           },
           "span": {
-            "start": 413,
-            "end": 422
+            "start": 417,
+            "end": 426
           }
         },
         "argument": {
@@ -407,28 +407,28 @@
               "kind": "field",
               "name": "onSubmit",
               "nameSpan": {
-                "start": 427,
-                "end": 435
+                "start": 431,
+                "end": 439
               },
               "value": {
                 "kind": "name",
                 "name": "Submitted",
                 "span": {
-                  "start": 437,
-                  "end": 446
+                  "start": 441,
+                  "end": 450
                 }
               },
               "span": {
-                "start": 427,
-                "end": 446
+                "start": 431,
+                "end": 450
               }
             },
             {
               "kind": "field",
               "name": "children",
               "nameSpan": {
-                "start": 450,
-                "end": 458
+                "start": 454,
+                "end": 462
               },
               "value": {
                 "kind": "array",
@@ -441,18 +441,18 @@
                         "kind": "name",
                         "name": "html",
                         "span": {
-                          "start": 466,
-                          "end": 470
+                          "start": 470,
+                          "end": 474
                         }
                       },
                       "field": "label",
                       "fieldSpan": {
-                        "start": 471,
-                        "end": 476
+                        "start": 475,
+                        "end": 480
                       },
                       "span": {
-                        "start": 466,
-                        "end": 476
+                        "start": 470,
+                        "end": 480
                       }
                     },
                     "argument": {
@@ -462,51 +462,51 @@
                           "kind": "field",
                           "name": "htmlFor",
                           "nameSpan": {
-                            "start": 479,
-                            "end": 486
+                            "start": 483,
+                            "end": 490
                           },
                           "value": {
                             "kind": "string",
                             "raw": "\"draft\"",
                             "span": {
-                              "start": 488,
-                              "end": 495
+                              "start": 492,
+                              "end": 499
                             }
                           },
                           "span": {
-                            "start": 479,
-                            "end": 495
+                            "start": 483,
+                            "end": 499
                           }
                         },
                         {
                           "kind": "field",
                           "name": "children",
                           "nameSpan": {
-                            "start": 497,
-                            "end": 505
+                            "start": 501,
+                            "end": 509
                           },
                           "value": {
                             "kind": "string",
                             "raw": "\"Draft\"",
                             "span": {
-                              "start": 507,
-                              "end": 514
+                              "start": 511,
+                              "end": 518
                             }
                           },
                           "span": {
-                            "start": 497,
-                            "end": 514
+                            "start": 501,
+                            "end": 518
                           }
                         }
                       ],
                       "span": {
-                        "start": 477,
-                        "end": 516
+                        "start": 481,
+                        "end": 520
                       }
                     },
                     "span": {
-                      "start": 466,
-                      "end": 516
+                      "start": 470,
+                      "end": 520
                     }
                   },
                   {
@@ -517,18 +517,18 @@
                         "kind": "name",
                         "name": "html",
                         "span": {
-                          "start": 522,
-                          "end": 526
+                          "start": 526,
+                          "end": 530
                         }
                       },
                       "field": "input",
                       "fieldSpan": {
-                        "start": 527,
-                        "end": 532
+                        "start": 531,
+                        "end": 536
                       },
                       "span": {
-                        "start": 522,
-                        "end": 532
+                        "start": 526,
+                        "end": 536
                       }
                     },
                     "argument": {
@@ -538,163 +538,163 @@
                           "kind": "field",
                           "name": "id",
                           "nameSpan": {
-                            "start": 541,
-                            "end": 543
+                            "start": 545,
+                            "end": 547
                           },
                           "value": {
                             "kind": "string",
                             "raw": "\"draft\"",
                             "span": {
-                              "start": 545,
-                              "end": 552
+                              "start": 549,
+                              "end": 556
                             }
                           },
                           "span": {
-                            "start": 541,
-                            "end": 552
+                            "start": 545,
+                            "end": 556
                           }
                         },
                         {
                           "kind": "field",
                           "name": "name",
                           "nameSpan": {
-                            "start": 560,
-                            "end": 564
+                            "start": 564,
+                            "end": 568
                           },
                           "value": {
                             "kind": "string",
                             "raw": "\"draft\"",
                             "span": {
-                              "start": 566,
-                              "end": 573
+                              "start": 570,
+                              "end": 577
                             }
                           },
                           "span": {
-                            "start": 560,
-                            "end": 573
+                            "start": 564,
+                            "end": 577
                           }
                         },
                         {
                           "kind": "field",
                           "name": "value",
                           "nameSpan": {
-                            "start": 581,
-                            "end": 586
+                            "start": 585,
+                            "end": 590
                           },
                           "value": {
                             "kind": "name",
                             "name": "draft",
                             "span": {
-                              "start": 588,
-                              "end": 593
+                              "start": 592,
+                              "end": 597
                             }
                           },
                           "span": {
-                            "start": 581,
-                            "end": 593
+                            "start": 585,
+                            "end": 597
                           }
                         },
                         {
                           "kind": "field",
                           "name": "required",
                           "nameSpan": {
-                            "start": 601,
-                            "end": 609
+                            "start": 605,
+                            "end": 613
                           },
                           "value": {
                             "kind": "boolean",
                             "value": true,
                             "span": {
-                              "start": 611,
-                              "end": 615
+                              "start": 615,
+                              "end": 619
                             }
                           },
                           "span": {
-                            "start": 601,
-                            "end": 615
+                            "start": 605,
+                            "end": 619
                           }
                         },
                         {
                           "kind": "field",
                           "name": "placeholder",
                           "nameSpan": {
-                            "start": 623,
-                            "end": 634
+                            "start": 627,
+                            "end": 638
                           },
                           "value": {
                             "kind": "string",
                             "raw": "\"Type a task\"",
                             "span": {
-                              "start": 636,
-                              "end": 649
+                              "start": 640,
+                              "end": 653
                             }
                           },
                           "span": {
-                            "start": 623,
-                            "end": 649
+                            "start": 627,
+                            "end": 653
                           }
                         },
                         {
                           "kind": "field",
                           "name": "inputType",
                           "nameSpan": {
-                            "start": 657,
-                            "end": 666
+                            "start": 661,
+                            "end": 670
                           },
                           "value": {
                             "kind": "string",
                             "raw": "\"text\"",
                             "span": {
-                              "start": 668,
-                              "end": 674
+                              "start": 672,
+                              "end": 678
                             }
                           },
                           "span": {
-                            "start": 657,
-                            "end": 674
+                            "start": 661,
+                            "end": 678
                           }
                         },
                         {
                           "kind": "field",
                           "name": "onInput",
                           "nameSpan": {
-                            "start": 682,
-                            "end": 689
+                            "start": 686,
+                            "end": 693
                           },
                           "value": {
                             "kind": "name",
                             "name": "draftAction",
                             "span": {
-                              "start": 691,
-                              "end": 702
+                              "start": 695,
+                              "end": 706
                             }
                           },
                           "span": {
-                            "start": 682,
-                            "end": 702
+                            "start": 686,
+                            "end": 706
                           }
                         },
                         {
                           "kind": "field",
                           "name": "onChange",
                           "nameSpan": {
-                            "start": 710,
-                            "end": 718
+                            "start": 714,
+                            "end": 722
                           },
                           "value": {
                             "kind": "lambda",
                             "parameter": {
                               "name": "event",
                               "nameSpan": {
-                                "start": 721,
-                                "end": 726
+                                "start": 725,
+                                "end": 730
                               },
                               "type": {
                                 "kind": "named",
                                 "name": "html.ChangeEvent",
                                 "span": {
-                                  "start": 728,
-                                  "end": 744
+                                  "start": 732,
+                                  "end": 748
                                 }
                               }
                             },
@@ -704,8 +704,8 @@
                                 "kind": "name",
                                 "name": "DraftChanged",
                                 "span": {
-                                  "start": 748,
-                                  "end": 760
+                                  "start": 752,
+                                  "end": 764
                                 }
                               },
                               "argument": {
@@ -714,44 +714,44 @@
                                   "kind": "name",
                                   "name": "event",
                                   "span": {
-                                    "start": 761,
-                                    "end": 766
+                                    "start": 765,
+                                    "end": 770
                                   }
                                 },
                                 "field": "value",
                                 "fieldSpan": {
-                                  "start": 767,
-                                  "end": 772
+                                  "start": 771,
+                                  "end": 776
                                 },
                                 "span": {
-                                  "start": 761,
-                                  "end": 772
+                                  "start": 765,
+                                  "end": 776
                                 }
                               },
                               "span": {
-                                "start": 748,
-                                "end": 772
+                                "start": 752,
+                                "end": 776
                               }
                             },
                             "span": {
-                              "start": 720,
-                              "end": 772
+                              "start": 724,
+                              "end": 776
                             }
                           },
                           "span": {
-                            "start": 710,
-                            "end": 772
+                            "start": 714,
+                            "end": 776
                           }
                         }
                       ],
                       "span": {
-                        "start": 533,
-                        "end": 778
+                        "start": 537,
+                        "end": 782
                       }
                     },
                     "span": {
-                      "start": 522,
-                      "end": 778
+                      "start": 526,
+                      "end": 782
                     }
                   },
                   {
@@ -762,18 +762,18 @@
                         "kind": "name",
                         "name": "html",
                         "span": {
-                          "start": 784,
-                          "end": 788
+                          "start": 788,
+                          "end": 792
                         }
                       },
                       "field": "textarea",
                       "fieldSpan": {
-                        "start": 789,
-                        "end": 797
+                        "start": 793,
+                        "end": 801
                       },
                       "span": {
-                        "start": 784,
-                        "end": 797
+                        "start": 788,
+                        "end": 801
                       }
                     },
                     "argument": {
@@ -783,83 +783,83 @@
                           "kind": "field",
                           "name": "name",
                           "nameSpan": {
-                            "start": 806,
-                            "end": 810
+                            "start": 810,
+                            "end": 814
                           },
                           "value": {
                             "kind": "string",
                             "raw": "\"notes\"",
                             "span": {
-                              "start": 812,
-                              "end": 819
+                              "start": 816,
+                              "end": 823
                             }
                           },
                           "span": {
-                            "start": 806,
-                            "end": 819
+                            "start": 810,
+                            "end": 823
                           }
                         },
                         {
                           "kind": "field",
                           "name": "value",
                           "nameSpan": {
-                            "start": 827,
-                            "end": 832
+                            "start": 831,
+                            "end": 836
                           },
                           "value": {
                             "kind": "string",
                             "raw": "\"\"",
                             "span": {
-                              "start": 834,
-                              "end": 836
+                              "start": 838,
+                              "end": 840
                             }
                           },
                           "span": {
-                            "start": 827,
-                            "end": 836
+                            "start": 831,
+                            "end": 840
                           }
                         },
                         {
                           "kind": "field",
                           "name": "onInput",
                           "nameSpan": {
-                            "start": 844,
-                            "end": 851
+                            "start": 848,
+                            "end": 855
                           },
                           "value": {
                             "kind": "name",
                             "name": "draftAction",
                             "span": {
-                              "start": 853,
-                              "end": 864
+                              "start": 857,
+                              "end": 868
                             }
                           },
                           "span": {
-                            "start": 844,
-                            "end": 864
+                            "start": 848,
+                            "end": 868
                           }
                         },
                         {
                           "kind": "field",
                           "name": "onChange",
                           "nameSpan": {
-                            "start": 872,
-                            "end": 880
+                            "start": 876,
+                            "end": 884
                           },
                           "value": {
                             "kind": "lambda",
                             "parameter": {
                               "name": "event",
                               "nameSpan": {
-                                "start": 883,
-                                "end": 888
+                                "start": 887,
+                                "end": 892
                               },
                               "type": {
                                 "kind": "named",
                                 "name": "html.ChangeEvent",
                                 "span": {
-                                  "start": 890,
-                                  "end": 906
+                                  "start": 894,
+                                  "end": 910
                                 }
                               }
                             },
@@ -869,8 +869,8 @@
                                 "kind": "name",
                                 "name": "DraftChanged",
                                 "span": {
-                                  "start": 910,
-                                  "end": 922
+                                  "start": 914,
+                                  "end": 926
                                 }
                               },
                               "argument": {
@@ -879,44 +879,44 @@
                                   "kind": "name",
                                   "name": "event",
                                   "span": {
-                                    "start": 923,
-                                    "end": 928
+                                    "start": 927,
+                                    "end": 932
                                   }
                                 },
                                 "field": "value",
                                 "fieldSpan": {
-                                  "start": 929,
-                                  "end": 934
+                                  "start": 933,
+                                  "end": 938
                                 },
                                 "span": {
-                                  "start": 923,
-                                  "end": 934
+                                  "start": 927,
+                                  "end": 938
                                 }
                               },
                               "span": {
-                                "start": 910,
-                                "end": 934
+                                "start": 914,
+                                "end": 938
                               }
                             },
                             "span": {
-                              "start": 882,
-                              "end": 934
+                              "start": 886,
+                              "end": 938
                             }
                           },
                           "span": {
-                            "start": 872,
-                            "end": 934
+                            "start": 876,
+                            "end": 938
                           }
                         }
                       ],
                       "span": {
-                        "start": 798,
-                        "end": 940
+                        "start": 802,
+                        "end": 944
                       }
                     },
                     "span": {
-                      "start": 784,
-                      "end": 940
+                      "start": 788,
+                      "end": 944
                     }
                   },
                   {
@@ -927,18 +927,18 @@
                         "kind": "name",
                         "name": "html",
                         "span": {
-                          "start": 946,
-                          "end": 950
+                          "start": 950,
+                          "end": 954
                         }
                       },
                       "field": "select",
                       "fieldSpan": {
-                        "start": 951,
-                        "end": 957
+                        "start": 955,
+                        "end": 961
                       },
                       "span": {
-                        "start": 946,
-                        "end": 957
+                        "start": 950,
+                        "end": 961
                       }
                     },
                     "argument": {
@@ -948,23 +948,23 @@
                           "kind": "field",
                           "name": "onChange",
                           "nameSpan": {
-                            "start": 966,
-                            "end": 974
+                            "start": 970,
+                            "end": 978
                           },
                           "value": {
                             "kind": "lambda",
                             "parameter": {
                               "name": "event",
                               "nameSpan": {
-                                "start": 977,
-                                "end": 982
+                                "start": 981,
+                                "end": 986
                               },
                               "type": {
                                 "kind": "named",
                                 "name": "html.ChangeEvent",
                                 "span": {
-                                  "start": 984,
-                                  "end": 1000
+                                  "start": 988,
+                                  "end": 1004
                                 }
                               }
                             },
@@ -974,8 +974,8 @@
                                 "kind": "name",
                                 "name": "DraftChanged",
                                 "span": {
-                                  "start": 1004,
-                                  "end": 1016
+                                  "start": 1008,
+                                  "end": 1020
                                 }
                               },
                               "argument": {
@@ -984,41 +984,41 @@
                                   "kind": "name",
                                   "name": "event",
                                   "span": {
-                                    "start": 1017,
-                                    "end": 1022
+                                    "start": 1021,
+                                    "end": 1026
                                   }
                                 },
                                 "field": "value",
                                 "fieldSpan": {
-                                  "start": 1023,
-                                  "end": 1028
+                                  "start": 1027,
+                                  "end": 1032
                                 },
                                 "span": {
-                                  "start": 1017,
-                                  "end": 1028
+                                  "start": 1021,
+                                  "end": 1032
                                 }
                               },
                               "span": {
-                                "start": 1004,
-                                "end": 1028
+                                "start": 1008,
+                                "end": 1032
                               }
                             },
                             "span": {
-                              "start": 976,
-                              "end": 1028
+                              "start": 980,
+                              "end": 1032
                             }
                           },
                           "span": {
-                            "start": 966,
-                            "end": 1028
+                            "start": 970,
+                            "end": 1032
                           }
                         },
                         {
                           "kind": "field",
                           "name": "children",
                           "nameSpan": {
-                            "start": 1036,
-                            "end": 1044
+                            "start": 1040,
+                            "end": 1048
                           },
                           "value": {
                             "kind": "application",
@@ -1028,18 +1028,18 @@
                                 "kind": "name",
                                 "name": "html",
                                 "span": {
-                                  "start": 1046,
-                                  "end": 1050
+                                  "start": 1050,
+                                  "end": 1054
                                 }
                               },
                               "field": "option",
                               "fieldSpan": {
-                                "start": 1051,
-                                "end": 1057
+                                "start": 1055,
+                                "end": 1061
                               },
                               "span": {
-                                "start": 1046,
-                                "end": 1057
+                                "start": 1050,
+                                "end": 1061
                               }
                             },
                             "argument": {
@@ -1049,67 +1049,67 @@
                                   "kind": "field",
                                   "name": "value",
                                   "nameSpan": {
-                                    "start": 1060,
-                                    "end": 1065
+                                    "start": 1064,
+                                    "end": 1069
                                   },
                                   "value": {
                                     "kind": "string",
                                     "raw": "\"choice\"",
                                     "span": {
-                                      "start": 1067,
-                                      "end": 1075
+                                      "start": 1071,
+                                      "end": 1079
                                     }
                                   },
                                   "span": {
-                                    "start": 1060,
-                                    "end": 1075
+                                    "start": 1064,
+                                    "end": 1079
                                   }
                                 },
                                 {
                                   "kind": "field",
                                   "name": "children",
                                   "nameSpan": {
-                                    "start": 1077,
-                                    "end": 1085
+                                    "start": 1081,
+                                    "end": 1089
                                   },
                                   "value": {
                                     "kind": "string",
                                     "raw": "\"Choice\"",
                                     "span": {
-                                      "start": 1087,
-                                      "end": 1095
+                                      "start": 1091,
+                                      "end": 1099
                                     }
                                   },
                                   "span": {
-                                    "start": 1077,
-                                    "end": 1095
+                                    "start": 1081,
+                                    "end": 1099
                                   }
                                 }
                               ],
                               "span": {
-                                "start": 1058,
-                                "end": 1097
+                                "start": 1062,
+                                "end": 1101
                               }
                             },
                             "span": {
-                              "start": 1046,
-                              "end": 1097
+                              "start": 1050,
+                              "end": 1101
                             }
                           },
                           "span": {
-                            "start": 1036,
-                            "end": 1097
+                            "start": 1040,
+                            "end": 1101
                           }
                         }
                       ],
                       "span": {
-                        "start": 958,
-                        "end": 1103
+                        "start": 962,
+                        "end": 1107
                       }
                     },
                     "span": {
-                      "start": 946,
-                      "end": 1103
+                      "start": 950,
+                      "end": 1107
                     }
                   },
                   {
@@ -1120,18 +1120,18 @@
                         "kind": "name",
                         "name": "html",
                         "span": {
-                          "start": 1109,
-                          "end": 1113
+                          "start": 1113,
+                          "end": 1117
                         }
                       },
                       "field": "input",
                       "fieldSpan": {
-                        "start": 1114,
-                        "end": 1119
+                        "start": 1118,
+                        "end": 1123
                       },
                       "span": {
-                        "start": 1109,
-                        "end": 1119
+                        "start": 1113,
+                        "end": 1123
                       }
                     },
                     "argument": {
@@ -1141,71 +1141,71 @@
                           "kind": "field",
                           "name": "checked",
                           "nameSpan": {
-                            "start": 1122,
-                            "end": 1129
+                            "start": 1126,
+                            "end": 1133
                           },
                           "value": {
                             "kind": "name",
                             "name": "checked",
                             "span": {
-                              "start": 1122,
-                              "end": 1129
+                              "start": 1126,
+                              "end": 1133
                             }
                           },
                           "span": {
-                            "start": 1122,
-                            "end": 1129
+                            "start": 1126,
+                            "end": 1133
                           }
                         },
                         {
                           "kind": "field",
                           "name": "inputType",
                           "nameSpan": {
-                            "start": 1131,
-                            "end": 1140
+                            "start": 1135,
+                            "end": 1144
                           },
                           "value": {
                             "kind": "string",
                             "raw": "\"checkbox\"",
                             "span": {
-                              "start": 1142,
-                              "end": 1152
+                              "start": 1146,
+                              "end": 1156
                             }
                           },
                           "span": {
-                            "start": 1131,
-                            "end": 1152
+                            "start": 1135,
+                            "end": 1156
                           }
                         },
                         {
                           "kind": "field",
                           "name": "onChange",
                           "nameSpan": {
-                            "start": 1154,
-                            "end": 1162
+                            "start": 1158,
+                            "end": 1166
                           },
                           "value": {
                             "kind": "name",
                             "name": "checkedAction",
                             "span": {
-                              "start": 1164,
-                              "end": 1177
+                              "start": 1168,
+                              "end": 1181
                             }
                           },
                           "span": {
-                            "start": 1154,
-                            "end": 1177
+                            "start": 1158,
+                            "end": 1181
                           }
                         }
                       ],
                       "span": {
-                        "start": 1120,
-                        "end": 1179
+                        "start": 1124,
+                        "end": 1183
                       }
                     },
                     "span": {
-                      "start": 1109,
-                      "end": 1179
+                      "start": 1113,
+                      "end": 1183
                     }
                   },
                   {
@@ -1216,18 +1216,18 @@
                         "kind": "name",
                         "name": "html",
                         "span": {
-                          "start": 1185,
-                          "end": 1189
+                          "start": 1189,
+                          "end": 1193
                         }
                       },
                       "field": "button",
                       "fieldSpan": {
-                        "start": 1190,
-                        "end": 1196
+                        "start": 1194,
+                        "end": 1200
                       },
                       "span": {
-                        "start": 1185,
-                        "end": 1196
+                        "start": 1189,
+                        "end": 1200
                       }
                     },
                     "argument": {
@@ -1237,118 +1237,118 @@
                           "kind": "field",
                           "name": "buttonType",
                           "nameSpan": {
-                            "start": 1199,
-                            "end": 1209
+                            "start": 1203,
+                            "end": 1213
                           },
                           "value": {
                             "kind": "string",
                             "raw": "\"submit\"",
                             "span": {
-                              "start": 1211,
-                              "end": 1219
+                              "start": 1215,
+                              "end": 1223
                             }
                           },
                           "span": {
-                            "start": 1199,
-                            "end": 1219
+                            "start": 1203,
+                            "end": 1223
                           }
                         },
                         {
                           "kind": "field",
                           "name": "disabled",
                           "nameSpan": {
-                            "start": 1221,
-                            "end": 1229
+                            "start": 1225,
+                            "end": 1233
                           },
                           "value": {
                             "kind": "binary",
                             "operator": "==",
                             "operatorSpan": {
-                              "start": 1237,
-                              "end": 1239
+                              "start": 1241,
+                              "end": 1243
                             },
                             "left": {
                               "kind": "name",
                               "name": "draft",
                               "span": {
-                                "start": 1231,
-                                "end": 1236
+                                "start": 1235,
+                                "end": 1240
                               }
                             },
                             "right": {
                               "kind": "string",
                               "raw": "\"\"",
                               "span": {
-                                "start": 1240,
-                                "end": 1242
+                                "start": 1244,
+                                "end": 1246
                               }
                             },
                             "span": {
-                              "start": 1231,
-                              "end": 1242
+                              "start": 1235,
+                              "end": 1246
                             }
                           },
                           "span": {
-                            "start": 1221,
-                            "end": 1242
+                            "start": 1225,
+                            "end": 1246
                           }
                         },
                         {
                           "kind": "field",
                           "name": "children",
                           "nameSpan": {
-                            "start": 1244,
-                            "end": 1252
+                            "start": 1248,
+                            "end": 1256
                           },
                           "value": {
                             "kind": "string",
                             "raw": "\"Add\"",
                             "span": {
-                              "start": 1254,
-                              "end": 1259
+                              "start": 1258,
+                              "end": 1263
                             }
                           },
                           "span": {
-                            "start": 1244,
-                            "end": 1259
+                            "start": 1248,
+                            "end": 1263
                           }
                         }
                       ],
                       "span": {
-                        "start": 1197,
-                        "end": 1261
+                        "start": 1201,
+                        "end": 1265
                       }
                     },
                     "span": {
-                      "start": 1185,
-                      "end": 1261
+                      "start": 1189,
+                      "end": 1265
                     }
                   }
                 ],
                 "span": {
-                  "start": 460,
-                  "end": 1265
+                  "start": 464,
+                  "end": 1269
                 }
               },
               "span": {
-                "start": 450,
-                "end": 1265
+                "start": 454,
+                "end": 1269
               }
             }
           ],
           "span": {
-            "start": 423,
-            "end": 1267
+            "start": 427,
+            "end": 1271
           }
         },
         "span": {
-          "start": 413,
-          "end": 1267
+          "start": 417,
+          "end": 1271
         }
       },
       "span": {
-        "start": 347,
-        "end": 1267
+        "start": 351,
+        "end": 1271
       }
     }
   ]

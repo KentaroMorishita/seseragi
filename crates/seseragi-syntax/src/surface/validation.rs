@@ -23,7 +23,24 @@ pub(crate) fn declaration_diagnostics(tokens: &[Token], module: &SurfaceModule) 
         let end = starts.get(position + 1).copied().unwrap_or(end);
         parser.validate_declaration(start, end, module, &mut diagnostics);
     }
+    late_imports(module, &mut diagnostics);
     diagnostics
+}
+
+/// Imports stand above every declaration of the module (spec 6.5).
+fn late_imports(module: &SurfaceModule, diagnostics: &mut Vec<Diagnostic>) {
+    let first = module
+        .declarations
+        .iter()
+        .map(SurfaceDecl::span)
+        .chain(module.foreign_modules.iter().map(|foreign| foreign.span))
+        .map(|span| span.start)
+        .min();
+    for import in &module.imports {
+        if first.is_some_and(|first| first < import.span.start) {
+            diagnostics.push(error("parser.import-after-declaration", import.span));
+        }
+    }
 }
 
 impl SurfaceParser<'_> {

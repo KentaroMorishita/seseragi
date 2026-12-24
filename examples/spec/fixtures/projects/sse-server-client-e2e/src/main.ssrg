@@ -4,7 +4,7 @@ import * as server from "std/http/server"
 import * as sse from "std/sse"
 import * as streams from "std/stream"
 
-type AppError deriving Show =
+pub type AppError deriving Show =
   | BuildFailure
   | ServerFailure String
   | HttpFailure String

@@ -960,7 +960,7 @@ fn bare_method_captures_keep_refs_cold_effects_and_finalizers() {
 
 #[test]
 fn selected_bare_method_rejects_forged_owner_types_children_and_stages() {
-    let source = "type Mark = | Mark Int\ntrait Pick<A> { fn pick left: A -> (A -> String) }\ninstance Pick<Mark> { fn pick left: Mark -> (Mark -> String) = \\right -> \"selected\" }\npub fn probe -> (Mark -> Mark -> String) = pick";
+    let source = "pub type Mark = | Mark Int\ntrait Pick<A> { fn pick left: A -> (A -> String) }\ninstance Pick<Mark> { fn pick left: Mark -> (Mark -> String) = \\right -> \"selected\" }\npub fn probe -> (Mark -> Mark -> String) = pick";
     let core = compile_core_module(CompileInput::new("forged-λ.ssrg", "native/main", source))
         .unwrap()
         .core_ir;
@@ -1058,7 +1058,7 @@ fn selected_bare_method_rejects_forged_owner_types_children_and_stages() {
 #[test]
 fn bare_method_constructor_arguments_keep_kind_and_fixed_prefix() {
     for constructor in ["Maybe", "Either<Int>"] {
-        let source = format!("type Higher<F<_>> = | Higher F<Int>\ntrait Inspect<A> {{ fn inspect left: A -> (A -> Bool) }}\ninstance<F<_>> Inspect<Higher<F>> {{ fn inspect left: Higher<F> -> (Higher<F> -> Bool) = \\right -> True }}\npub fn probe -> (Higher<{constructor}> -> Higher<{constructor}> -> Bool) = inspect");
+        let source = format!("pub type Higher<F<_>> = | Higher F<Int>\ntrait Inspect<A> {{ fn inspect left: A -> (A -> Bool) }}\ninstance<F<_>> Inspect<Higher<F>> {{ fn inspect left: Higher<F> -> (Higher<F> -> Bool) = \\right -> True }}\npub fn probe -> (Higher<{constructor}> -> Higher<{constructor}> -> Bool) = inspect");
         let core = compile_core_module(CompileInput::new("kind-λ.ssrg", "native/main", &source))
             .unwrap()
             .core_ir;
@@ -1133,7 +1133,7 @@ fn scoped_method_captures_keep_frames_children_and_effect_lifetimes() {
 #[test]
 fn parameter_method_values_reject_forged_frames_and_signatures() {
     for (name, constraint, result) in [("eq", "Eq<A>", "Bool"), ("add", "Add<A, A, A>", "A")] {
-        let source = format!("fn selected<A> -> (A -> A -> {result}) where {constraint} = {name}\ntype Mark = | Mark\ninstance Eq<Mark> {{ fn eq left: Mark -> (Mark -> Bool) = \\right -> True }}\ninstance Add<Mark, Mark, Mark> {{ fn add left: Mark -> (Mark -> Mark) = \\right -> left }}\npub fn probe -> (Mark -> Mark -> {}) = selected ()", if name == "eq" { "Bool" } else { "Mark" });
+        let source = format!("fn selected<A> -> (A -> A -> {result}) where {constraint} = {name}\npub type Mark = | Mark\ninstance Eq<Mark> {{ fn eq left: Mark -> (Mark -> Bool) = \\right -> True }}\ninstance Add<Mark, Mark, Mark> {{ fn add left: Mark -> (Mark -> Mark) = \\right -> left }}\npub fn probe -> (Mark -> Mark -> {}) = selected ()", if name == "eq" { "Bool" } else { "Mark" });
         let core = compile_core_module(CompileInput::new(
             "scoped-forged-λ.ssrg",
             "native/main",
@@ -1950,7 +1950,7 @@ fn method_owned_constructors_cannot_hide_higher_order_slots_in_value_binders() {
 
 #[test]
 fn closed_method_values_reject_higher_order_method_constructor_bindings() {
-    let source = "// 雫🙂\ntrait Pick<Tag> { fn pick<G<_, _>, A, B> left: G<A, B> -> right: G<A, B> -> Bool }\ntype Pair<A, B> = | Pair (A, B)\ntype Holder<H<_>, A> = | Holder H<A>\ninstance Pick<Int> { fn pick<G<_, _>, A, B> left: G<A, B> -> (G<A, B> -> Bool) = \\right -> True }\npub fn probe -> (Pair<Int, String> -> Pair<Int, String> -> Bool) = pick<Int, Pair, Int, String>";
+    let source = "// 雫🙂\ntrait Pick<Tag> { fn pick<G<_, _>, A, B> left: G<A, B> -> right: G<A, B> -> Bool }\npub type Pair<A, B> = | Pair (A, B)\ntype Holder<H<_>, A> = | Holder H<A>\ninstance Pick<Int> { fn pick<G<_, _>, A, B> left: G<A, B> -> (G<A, B> -> Bool) = \\right -> True }\npub fn probe -> (Pair<Int, String> -> Pair<Int, String> -> Bool) = pick<Int, Pair, Int, String>";
     let mut core = compile_core_module(CompileInput::new(
         "higher-local-λ.ssrg",
         "native/main",

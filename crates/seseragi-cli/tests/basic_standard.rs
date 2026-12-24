@@ -1530,7 +1530,7 @@ fn basic_reader_transformer_invalid_inputs_have_identical_ts_and_native_diagnost
         "pub fn invalid -> rt.ReaderT<Int,Maybe,Int> = rt.lift 1",
         "pub fn invalid -> Maybe<Int> = rt.run True (rt.asks (\\n:Int -> n))",
         "pub fn invalid -> Maybe<Int> = rt.run 1 (Just 2)",
-        "struct Box<A> { value:A }\npub fn invalid -> rt.ReaderT<Int,Box,Int> = rt.ask ()",
+        "pub struct Box<A> { value:A }\npub fn invalid -> rt.ReaderT<Int,Box,Int> = rt.ask ()",
         "pub fn invalid -> rt.ReaderT<Int,Int,Int> = rt.ask ()",
     ] {
         let scratch = Scratch::new();
@@ -1736,8 +1736,8 @@ fn basic_writer_transformer_invalid_inputs_have_identical_ts_and_native_diagnost
         "pub fn invalid value:wt.WriterT<String,Maybe,Int> -> wt.WriterT<String,Maybe,Int> = wt.listen value",
         "pub fn invalid -> Maybe<Int> = wt.run (wt.tell \"a\")",
         "pub fn invalid -> Maybe<(Int,String)> = wt.run (Just 1)",
-        "struct Box<A> { value:A }\npub fn invalid -> wt.WriterT<String,Box,Unit> = wt.tell \"a\"",
-        "struct Log { value:Int }\npub fn invalid -> wt.WriterT<Log,Maybe,Unit> = wt.tell (Log { value:1 })",
+        "pub struct Box<A> { value:A }\npub fn invalid -> wt.WriterT<String,Box,Unit> = wt.tell \"a\"",
+        "pub struct Log { value:Int }\npub fn invalid -> wt.WriterT<Log,Maybe,Unit> = wt.tell (Log { value:1 })",
         "pub fn invalid -> wt.WriterT<String,Int,Unit> = wt.tell \"a\"",
     ] {
         let scratch = Scratch::new();
@@ -1984,7 +1984,7 @@ fn basic_state_transformer_invalid_inputs_have_identical_ts_and_native_diagnosti
         "pub fn invalid -> st.StateT<Int,Maybe,Int> = st.lift 1",
         "pub fn invalid -> Maybe<(Int,Int)> = st.run 0 (Just 1)",
         "pub fn invalid value:st.StateT<Int,Maybe,Int> -> Maybe<(Int,Int)> = st.run True value",
-        "struct Box<A> { value:A }\npub fn invalid -> st.StateT<Int,Box,Int> = st.get ()",
+        "pub struct Box<A> { value:A }\npub fn invalid -> st.StateT<Int,Box,Int> = st.get ()",
         "pub fn invalid -> st.StateT<Int,Int,Int> = st.get ()",
         "pub fn invalid -> st.StateT<Int,Maybe,Int> = do { st.put True; st.get () }",
         "pub fn invalid -> st.StateT<Int,Maybe,Int> = do { st.modify (\\n:Int -> show n); st.get () }",
@@ -2160,7 +2160,7 @@ fn basic_maybe_transformer_invalid_inputs_have_identical_ts_and_native_diagnosti
         "pub fn invalid -> mt.MaybeT<Maybe,Int> = mt.fromMaybe True",
         "pub fn invalid -> mt.MaybeT<Maybe,Int> = mt.lift 1",
         "pub fn invalid -> Maybe<Maybe<Int>> = mt.run (Just 1)",
-        "struct Box<A> { value:A }\npub fn invalid -> mt.MaybeT<Box,Int> = mt.fromMaybe (Just 1)",
+        "pub struct Box<A> { value:A }\npub fn invalid -> mt.MaybeT<Box,Int> = mt.fromMaybe (Just 1)",
         "pub fn invalid -> mt.MaybeT<Int,Int> = mt.fromMaybe (Just 1)",
     ] {
         let scratch = Scratch::new();

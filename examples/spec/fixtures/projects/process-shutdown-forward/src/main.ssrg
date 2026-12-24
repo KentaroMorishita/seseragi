@@ -3,7 +3,7 @@ import * as nonEmpty from "std/non-empty-list"
 import * as processes from "std/process"
 import * as streams from "std/stream"
 
-type AppError deriving Show =
+pub type AppError deriving Show =
   | ProcessFailure processes.ProcessError
   | ConsoleFailure ConsoleError
 

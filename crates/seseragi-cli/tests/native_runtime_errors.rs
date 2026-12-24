@@ -210,7 +210,7 @@ pub effect fn main -> Unit fails String = do {{
 #[test]
 fn unhandled_native_errors_use_user_and_standard_show_instances() {
     compare("import * as effects from \"std/effect\"\npub effect fn main -> Unit fails String = effects.fail \"first\\nsecond\\n\"\n", "effects.fail", "first\nsecond\n", false);
-    compare("import * as effects from \"std/effect\"\nstruct Problem { code: Int }\ninstance Show<Problem> {\n  fn show value: Problem -> String = \"problem \" + show value.code\n}\npub effect fn main -> Unit fails Problem = effects.fail (Problem { code: 7 })\n", "effects.fail (Problem", "problem 7", false);
+    compare("import * as effects from \"std/effect\"\npub struct Problem { code: Int }\ninstance Show<Problem> {\n  fn show value: Problem -> String = \"problem \" + show value.code\n}\npub effect fn main -> Unit fails Problem = effects.fail (Problem { code: 7 })\n", "effects.fail (Problem", "problem 7", false);
     compare("import * as effects from \"std/effect\"\nimport * as paths from \"std/path\"\npub effect fn main -> Unit fails paths.PathError = effects.fail (paths.InvalidPathSegment \"a/b\")\n", "effects.fail (paths", "InvalidPathSegment \"a/b\"", false);
 }
 
@@ -227,7 +227,7 @@ fn rendered_benchmark_failure_preserves_ts_message_and_exit_kind() {
 #[test]
 fn unhandled_native_sequence_failures_keep_the_declared_show_instance() {
     compare(
-        "import * as effects from \"std/effect\"\nstruct Problem { code: Int }\ninstance Show<Problem> {\n  fn show value: Problem -> String = \"problem \" + show value.code\n}\npub effect fn main -> Unit fails Problem = do {\n  _result <- effects.fail (Problem { code: 7 })\n  effects.succeed ()\n}\n",
+        "import * as effects from \"std/effect\"\npub struct Problem { code: Int }\ninstance Show<Problem> {\n  fn show value: Problem -> String = \"problem \" + show value.code\n}\npub effect fn main -> Unit fails Problem = do {\n  _result <- effects.fail (Problem { code: 7 })\n  effects.succeed ()\n}\n",
         "effects.fail (Problem",
         "problem 7",
         false,
