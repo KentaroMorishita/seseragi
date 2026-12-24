@@ -2250,7 +2250,10 @@ fn show_internals_expands_only_process_text_frames() {
         } else {
             assert_eq!(plain.lines().count(), 1);
             assert!(plain.contains("Seseragi Defect: foreign pure binding explode threw"));
-            assert!(frames.contains("[seseragi] main"), "{frames}");
+            assert!(
+                frames.contains("[seseragi] main seseragi://fixture/runtime-defect-project/main:"),
+                "{frames}"
+            );
         }
         assert_eq!(
             run(&["--diagnostic-format", "json"]),

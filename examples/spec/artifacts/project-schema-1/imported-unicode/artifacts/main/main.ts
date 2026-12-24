@@ -8,22 +8,22 @@ import { maybeFunctor as _ssrg_maybe_functor } from "@seseragi/runtime/sum"
 import { InvalidScalarRange as _ssrg_text_InvalidScalarRange, type TextSliceError as TextSliceError } from "@seseragi/runtime/text"
 import { subtract as _ssrg_int_subtract } from "@seseragi/runtime/int"
 import { type GraphemeSliceError as GraphemeSliceError } from "@seseragi/runtime/grapheme"
-const $ssrg$source260 = { file: "project/imported-unicode/src/main.ssrg", line: 9, column: 3, uri: "seseragi://fixture/imported-unicode::main", start: 260, end: 286, function: "main" };
-const $ssrg$source270 = { file: "project/imported-unicode/src/main.ssrg", line: 9, column: 13, uri: "seseragi://fixture/imported-unicode::main", start: 270, end: 286, function: "main" };
-const $ssrg$source289 = { file: "project/imported-unicode/src/main.ssrg", line: 10, column: 3, uri: "seseragi://fixture/imported-unicode::main", start: 289, end: 318, function: "main" };
-const $ssrg$source299 = { file: "project/imported-unicode/src/main.ssrg", line: 10, column: 13, uri: "seseragi://fixture/imported-unicode::main", start: 299, end: 318, function: "main" };
-const $ssrg$source305 = { file: "project/imported-unicode/src/main.ssrg", line: 10, column: 19, uri: "seseragi://fixture/imported-unicode::main", start: 305, end: 317, function: "main" };
-const $ssrg$source321 = { file: "project/imported-unicode/src/main.ssrg", line: 11, column: 3, uri: "seseragi://fixture/imported-unicode::main", start: 321, end: 362, function: "main" };
-const $ssrg$source331 = { file: "project/imported-unicode/src/main.ssrg", line: 11, column: 13, uri: "seseragi://fixture/imported-unicode::main", start: 331, end: 362, function: "main" };
-const $ssrg$source337 = { file: "project/imported-unicode/src/main.ssrg", line: 11, column: 19, uri: "seseragi://fixture/imported-unicode::main", start: 337, end: 361, function: "main" };
-const $ssrg$source365 = { file: "project/imported-unicode/src/main.ssrg", line: 12, column: 3, uri: "seseragi://fixture/imported-unicode::main", start: 365, end: 440, function: "main" };
-const $ssrg$source376 = { file: "project/imported-unicode/src/main.ssrg", line: 12, column: 14, uri: "seseragi://fixture/imported-unicode::main", start: 376, end: 396, function: "main" };
-const $ssrg$source402 = { file: "project/imported-unicode/src/main.ssrg", line: 12, column: 40, uri: "seseragi://fixture/imported-unicode::main", start: 402, end: 438, function: "main" };
-const $ssrg$source417 = { file: "project/imported-unicode/src/main.ssrg", line: 12, column: 55, uri: "seseragi://fixture/imported-unicode::main", start: 417, end: 437, function: "main" };
-const $ssrg$source443 = { file: "project/imported-unicode/src/main.ssrg", line: 13, column: 3, uri: "seseragi://fixture/imported-unicode::main", start: 443, end: 529, function: "main" };
-const $ssrg$source453 = { file: "project/imported-unicode/src/main.ssrg", line: 13, column: 13, uri: "seseragi://fixture/imported-unicode::main", start: 453, end: 529, function: "main" };
-const $ssrg$source471 = { file: "project/imported-unicode/src/main.ssrg", line: 13, column: 31, uri: "seseragi://fixture/imported-unicode::main", start: 471, end: 528, function: "main" };
-const $ssrg$source504 = { file: "project/imported-unicode/src/main.ssrg", line: 13, column: 64, uri: "seseragi://fixture/imported-unicode::main", start: 504, end: 507, function: "main" };
+const $ssrg$source260 = { file: "project/imported-unicode/src/main.ssrg", line: 9, column: 3, uri: "seseragi://fixture/imported-unicode/main", start: 260, end: 286, function: "main" };
+const $ssrg$source270 = { file: "project/imported-unicode/src/main.ssrg", line: 9, column: 13, uri: "seseragi://fixture/imported-unicode/main", start: 270, end: 286, function: "main" };
+const $ssrg$source289 = { file: "project/imported-unicode/src/main.ssrg", line: 10, column: 3, uri: "seseragi://fixture/imported-unicode/main", start: 289, end: 318, function: "main" };
+const $ssrg$source299 = { file: "project/imported-unicode/src/main.ssrg", line: 10, column: 13, uri: "seseragi://fixture/imported-unicode/main", start: 299, end: 318, function: "main" };
+const $ssrg$source305 = { file: "project/imported-unicode/src/main.ssrg", line: 10, column: 19, uri: "seseragi://fixture/imported-unicode/main", start: 305, end: 317, function: "main" };
+const $ssrg$source321 = { file: "project/imported-unicode/src/main.ssrg", line: 11, column: 3, uri: "seseragi://fixture/imported-unicode/main", start: 321, end: 362, function: "main" };
+const $ssrg$source331 = { file: "project/imported-unicode/src/main.ssrg", line: 11, column: 13, uri: "seseragi://fixture/imported-unicode/main", start: 331, end: 362, function: "main" };
+const $ssrg$source337 = { file: "project/imported-unicode/src/main.ssrg", line: 11, column: 19, uri: "seseragi://fixture/imported-unicode/main", start: 337, end: 361, function: "main" };
+const $ssrg$source365 = { file: "project/imported-unicode/src/main.ssrg", line: 12, column: 3, uri: "seseragi://fixture/imported-unicode/main", start: 365, end: 440, function: "main" };
+const $ssrg$source376 = { file: "project/imported-unicode/src/main.ssrg", line: 12, column: 14, uri: "seseragi://fixture/imported-unicode/main", start: 376, end: 396, function: "main" };
+const $ssrg$source402 = { file: "project/imported-unicode/src/main.ssrg", line: 12, column: 40, uri: "seseragi://fixture/imported-unicode/main", start: 402, end: 438, function: "main" };
+const $ssrg$source417 = { file: "project/imported-unicode/src/main.ssrg", line: 12, column: 55, uri: "seseragi://fixture/imported-unicode/main", start: 417, end: 437, function: "main" };
+const $ssrg$source443 = { file: "project/imported-unicode/src/main.ssrg", line: 13, column: 3, uri: "seseragi://fixture/imported-unicode/main", start: 443, end: 529, function: "main" };
+const $ssrg$source453 = { file: "project/imported-unicode/src/main.ssrg", line: 13, column: 13, uri: "seseragi://fixture/imported-unicode/main", start: 453, end: 529, function: "main" };
+const $ssrg$source471 = { file: "project/imported-unicode/src/main.ssrg", line: 13, column: 31, uri: "seseragi://fixture/imported-unicode/main", start: 471, end: 528, function: "main" };
+const $ssrg$source504 = { file: "project/imported-unicode/src/main.ssrg", line: 13, column: 64, uri: "seseragi://fixture/imported-unicode/main", start: 504, end: 507, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 const $ssrg$closedDisplay$0 = (() => { const create = () => _ssrg_show_maybeShow<string>(_ssrg_show_charShow); return (<T,>(make: () => T) => { let value: T | undefined; return (): T => (value ??= make()); })(create); })()

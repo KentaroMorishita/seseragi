@@ -3,7 +3,7 @@
   "file": "dist/namespace-call/domain.ts",
   "sourceRoot": "",
   "sources": [
-    "seseragi://fixture/namespace-call::domain"
+    "seseragi://fixture/namespace-call/domain"
   ],
   "sourcesContent": [
     "pub type Hand =\n  | Rock\n  | Paper\n  | Scissors\n\npub fn identity<A> value: A -> A = value\n"

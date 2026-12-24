@@ -1,8 +1,8 @@
 import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/runtime/unicode-version"
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
-const $ssrg$source228 = { file: "project/imported-generic-adt-functor/src/domain.ssrg", line: 11, column: 21, uri: "seseragi://fixture/imported-generic-adt-functor::domain", start: 228, end: 242, function: "map" };
-const $ssrg$source236 = { file: "project/imported-generic-adt-functor/src/domain.ssrg", line: 11, column: 29, uri: "seseragi://fixture/imported-generic-adt-functor::domain", start: 236, end: 242, function: "map" };
-const $ssrg$source343 = { file: "project/imported-generic-adt-functor/src/domain.ssrg", line: 20, column: 3, uri: "seseragi://fixture/imported-generic-adt-functor::domain", start: 343, end: 354, function: "transform" };
+const $ssrg$source228 = { file: "project/imported-generic-adt-functor/src/domain.ssrg", line: 11, column: 21, uri: "seseragi://fixture/imported-generic-adt-functor/domain", start: 228, end: 242, function: "map" };
+const $ssrg$source236 = { file: "project/imported-generic-adt-functor/src/domain.ssrg", line: 11, column: 29, uri: "seseragi://fixture/imported-generic-adt-functor/domain", start: 236, end: 242, function: "map" };
+const $ssrg$source343 = { file: "project/imported-generic-adt-functor/src/domain.ssrg", line: 20, column: 3, uri: "seseragi://fixture/imported-generic-adt-functor/domain", start: 343, end: 354, function: "transform" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 interface $ssrg$Kind<Args extends readonly unknown[] = readonly unknown[]> { readonly args: Args; readonly type: unknown }
