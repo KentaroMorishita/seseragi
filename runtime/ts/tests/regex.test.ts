@@ -244,4 +244,11 @@ describe("portable regex runtime", () => {
     const pattern = compiled("^(a|aa)*b$")
     expect(isMatch(pattern, `${"a".repeat(40_000)}c`)).toBe(false)
   })
+
+  test("keeps nested repetition linear in the input length", () => {
+    const input = "a".repeat(4_000)
+    for (const source of ["(\\w+\\s?)+z", "(a+)+b", "((a*)*)*b"]) {
+      expect(isMatch(compiled(source), input)).toBe(false)
+    }
+  })
 })

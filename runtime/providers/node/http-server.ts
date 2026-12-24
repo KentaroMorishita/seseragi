@@ -17,6 +17,7 @@ import {
 import {
   defineProviderPackage,
   type ProviderPackageEntry,
+  providerFactoryOf,
 } from "@seseragi/runtime/provider-package"
 
 type AbiHeader = Readonly<{ name: string; value: string }>
@@ -107,6 +108,9 @@ export function createNodeHttpServerProvider(
 }
 
 export const provider = createNodeHttpServerProvider()
+export const createProvider = providerFactoryOf(provider, () =>
+  createNodeHttpServerProvider()
+)
 
 function startServer(server: Server, request: ListenRequest): Promise<void> {
   return new Promise((resolve, reject) => {

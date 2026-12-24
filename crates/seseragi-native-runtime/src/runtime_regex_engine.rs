@@ -193,10 +193,13 @@ impl NativeRegex {
     }
 }
 
+// The threads reached at one position. Only whether an iteration has consumed
+// input decides what follows, so where it started must not tell threads apart:
+// that would add a state per scalar.
 enum NativeRegexSeen {
     Gen { marks: Vec<u32>, current: u32 },
-    One(std::collections::HashSet<(usize, i64, Option<usize>)>),
-    Many(std::collections::HashSet<(usize, Vec<i64>, Vec<Option<usize>>)>),
+    One(std::collections::HashSet<(usize, i64, bool)>),
+    Many(std::collections::HashSet<(usize, Vec<(i64, bool)>)>),
 }
 
 impl NativeRegexSeen {
@@ -226,7 +229,7 @@ impl NativeRegexSeen {
         }
     }
 
-    fn insert(&mut self, thread: &NativeRegexThread) -> bool {
+    fn insert(&mut self, thread: &NativeRegexThread, position: usize) -> bool {
         match self {
             Self::Gen { marks, current } => {
                 let slot = &mut marks[thread.instruction];
@@ -240,12 +243,16 @@ impl NativeRegexSeen {
             Self::One(set) => set.insert((
                 thread.instruction,
                 thread.counts[0],
-                thread.iteration_starts[0],
+                thread.iteration_starts[0] == Some(position),
             )),
             Self::Many(set) => set.insert((
                 thread.instruction,
-                thread.counts.clone(),
-                thread.iteration_starts.clone(),
+                thread
+                    .counts
+                    .iter()
+                    .zip(&thread.iteration_starts)
+                    .map(|(count, start)| (*count, *start == Some(position)))
+                    .collect(),
             )),
         }
     }
@@ -293,7 +300,7 @@ impl NativeRegex {
             {
                 continue;
             }
-            if !scratch.seen.insert(&thread) {
+            if !scratch.seen.insert(&thread, position) {
                 continue;
             }
             match &self.instructions[thread.instruction] {

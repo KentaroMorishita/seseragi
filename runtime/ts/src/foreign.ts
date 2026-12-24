@@ -6,10 +6,12 @@ import {
 import {
   awaitEffectValue,
   type Effect,
+  EffectCancellation,
   type EffectContext,
   fail,
   isEffectCancellation,
   mapError,
+  registerResourceFinalizer,
 } from "./effect"
 import { runtimeDefectMessage, runtimeDefectSource } from "./runtime-diagnostic"
 import { Just, type Maybe, Nothing } from "./sum"
@@ -491,6 +493,217 @@ export function invokeForeignTask<Success>(
   }
 }
 
+/** How a release Task ends a registration on the host (spec 8.16). */
+export type ForeignRegistrationRelease =
+  | Readonly<{ readonly kind: "disposer" }>
+  | Readonly<{ readonly kind: "method"; readonly name: string }>
+  | Readonly<{ readonly kind: "function"; readonly path: ForeignPath }>
+
+/** The value of a registration type: what the host returned, and its release. */
+export class ForeignRegistration {
+  readonly token: unknown
+  readonly release: () => void | Promise<void>
+
+  constructor(token: unknown, release: () => void | Promise<void>) {
+    this.token = token
+    this.release = release
+  }
+}
+
+/**
+ * Calls a foreign function with a `retained` callback. The callbacks stay
+ * callable until the returned registration is released.
+ *
+ * A cancellation while the host registers waits for the host's answer and
+ * releases the registration before it ends, so nothing stays registered.
+ */
+export function invokeForeignRegistration<Success>(
+  module: ForeignTaskModule,
+  member: ForeignPath,
+  callKind: ForeignCallKind,
+  arguments_: ReadonlyArray<unknown>,
+  parameterCodecs: ReadonlyArray<ForeignCodec>,
+  hostRelease: ForeignRegistrationRelease,
+  restParameter = false
+): Effect<unknown, JsError, Success> {
+  const label = pathLabel(member)
+  const observedStack = new Error(`foreign task ${label} observed`).stack
+  return async (environment, context) => {
+    const failWith = (phase: JsErrorPhase, cause: unknown) =>
+      fail(jsError(phase, cause, observedStack))(environment, context)
+    let namespace: Record<string, unknown>
+    try {
+      namespace = await awaitTask(module.load(), context)
+    } catch (cause) {
+      if (isEffectCancellation(cause)) throw cause
+      return failWith("ModuleLoad", cause)
+    }
+
+    const scope = createCallbackScope(label)
+    let invocation: ForeignInvocation
+    let releaseToken: (token: unknown) => void | Promise<void>
+    try {
+      // Look the release up first: a missing export must not leave a
+      // registration that nothing can end.
+      releaseToken = hostReleaser(namespace, hostRelease)
+      invocation = prepareInvocation(
+        namespace,
+        member,
+        callKind,
+        encodeArguments(arguments_, parameterCodecs, restParameter, scope)
+      )
+    } catch (cause) {
+      scope.releaseAll()
+      return failWith("BindingLookup", cause)
+    }
+
+    if (context?.cancelled) {
+      scope.releaseAll()
+      throw new EffectCancellation()
+    }
+    let answer = (_result: unknown): void => undefined
+    const answered = new Promise<unknown>((resolve) => {
+      answer = resolve
+    })
+    const cleanup: { started?: Promise<void> } = {}
+    const abandon = (): Promise<void> => {
+      scope.releaseAll()
+      // A rejection means that the host did not register anything.
+      cleanup.started ??= answered.then(
+        (late) => releaseToken(late),
+        () => undefined
+      )
+      return cleanup.started
+    }
+    const settled = () => abandon().catch(() => undefined)
+    // Both are registered before the host runs, because the host may cancel
+    // while it registers. The cancellation starts the cleanup at once and
+    // waits for it. The scope reports its failure: a host that could not
+    // release what the program never got is a defect, as in any finalizer.
+    const unregister = context?.onCancel(settled)
+    const finalizer = context && registerResourceFinalizer(context, abandon)
+    const finish = (): void => {
+      unregister?.()
+      finalizer?.unregister()
+    }
+
+    let token: unknown
+    try {
+      token = runInvocation(invocation)
+    } catch (cause) {
+      answer(Promise.reject(cause))
+      // Nothing may be waiting for the answer.
+      answered.catch(() => undefined)
+      finish()
+      scope.releaseAll()
+      return failWith("SynchronousThrow", cause)
+    }
+    scope.releaseDuringCall()
+    answer(token)
+    try {
+      if (isPromiseLike(token)) token = await awaitTask(answered, context)
+      // A cancellation between the host's answer and this line already
+      // releases the registration, so it must not reach the program.
+      if (cleanup.started !== undefined) throw new EffectCancellation()
+    } catch (cause) {
+      if (isEffectCancellation(cause)) {
+        await settled()
+        unregister?.()
+        throw cause
+      }
+      finish()
+      scope.releaseAll()
+      return failWith("PromiseRejection", cause)
+    }
+    finish()
+    scope.releaseUntilSettled()
+    if (hostRelease.kind === "disposer" && typeof token !== "function") {
+      scope.releaseAll()
+      return failWith(
+        "SynchronousThrow",
+        new TypeError(`return value of ${label} must be a disposer function`)
+      )
+    }
+    return new ForeignRegistration(
+      token,
+      createCallbackReleaser(
+        () => scope.releaseAll(),
+        () => releaseToken(token)
+      )
+    ) as Success
+  }
+}
+
+/** The release Task of a registration. Every call after the first is a no-op. */
+export function releaseForeignRegistration(
+  registration: unknown,
+  member: ForeignPath
+): Effect<unknown, JsError, undefined> {
+  const label = pathLabel(member)
+  const observedStack = new Error(`foreign task ${label} observed`).stack
+  return async (environment, context) => {
+    const failWith = (phase: JsErrorPhase, cause: unknown) =>
+      fail(jsError(phase, cause, observedStack))(environment, context)
+    if (!(registration instanceof ForeignRegistration)) {
+      return failWith(
+        "BindingLookup",
+        new TypeError(`argument 1 of ${label} is not a registration`)
+      )
+    }
+    let pending: void | Promise<void>
+    try {
+      pending = registration.release()
+    } catch (cause) {
+      return failWith("SynchronousThrow", cause)
+    }
+    try {
+      await pending
+    } catch (cause) {
+      return failWith("PromiseRejection", cause)
+    }
+    return undefined
+  }
+}
+
+function hostReleaser(
+  namespace: unknown,
+  release: ForeignRegistrationRelease
+): (token: unknown) => void | Promise<void> {
+  const settle = (result: unknown): void | Promise<void> =>
+    isPromiseLike(result)
+      ? Promise.resolve(result).then(() => undefined)
+      : undefined
+  if (release.kind === "function") {
+    const target = lookup(namespace, release.path)
+    if (typeof target !== "function") {
+      throw new TypeError(
+        `foreign release function ${pathLabel(release.path)} is not callable`
+      )
+    }
+    return (token) => settle(Reflect.apply(target, undefined, [token]))
+  }
+  if (release.kind === "disposer") {
+    return (token) => {
+      if (typeof token !== "function") {
+        throw new TypeError("foreign disposer is not callable")
+      }
+      return settle(Reflect.apply(token, undefined, []))
+    }
+  }
+  const { name } = release
+  return (token) => {
+    const target =
+      (typeof token === "object" || typeof token === "function") &&
+      token !== null
+        ? Reflect.get(token, name)
+        : undefined
+    if (typeof target !== "function") {
+      throw new TypeError(`foreign release method ${name} is not callable`)
+    }
+    return settle(Reflect.apply(target, token, []))
+  }
+}
+
 function awaitTask<Value>(
   value: Promise<Value>,
   context: EffectContext | undefined
@@ -956,6 +1169,8 @@ function convertValue(
     throw new TypeError(`${path} uses an unsupported foreign boundary type`)
   }
   if (codec === "opaque") {
+    // A registration crosses back as the value its host function returned.
+    if (value instanceof ForeignRegistration) return value.token
     if (
       (typeof value !== "object" && typeof value !== "function") ||
       value === null
@@ -1150,7 +1365,7 @@ function convertValue(
           if (typeof result !== "function") invalid(path, "curried function")
           result = Reflect.apply(result, undefined, [argument])
         }
-        if (isPromiseLike(result)) {
+        if (isPromiseLike(result) && !isPromiseCodec(codec.callback.result)) {
           throw new TypeError(`${path} returned PromiseLike`)
         }
         return decodeValue(result, codec.callback.result, `${path} result`)
@@ -1195,6 +1410,10 @@ function convertValue(
     )
   }
   return Object.freeze(copy)
+}
+
+function isPromiseCodec(codec: ForeignCodec): boolean {
+  return typeof codec === "object" && "promise" in codec
 }
 
 function invalid(path: string, expected: string): never {

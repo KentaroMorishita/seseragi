@@ -64,10 +64,12 @@ fn hidden value: Int -> Int = value
 const EXPORTS: &str = r#"["add", "now", "greet", "first", "paint", "sameColor=same<Color>", "tree", "keep", "ticket", "named", "ready", "ask", "sizes"]"#;
 
 fn repository() -> PathBuf {
+    // `canonicalize` gives a `\\?\` path on Windows, which Bun cannot import.
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
+        .ancestors()
+        .nth(2)
         .unwrap()
+        .to_path_buf()
 }
 
 fn seseragi(directory: &Path, arguments: &[&str]) -> Output {
@@ -446,6 +448,61 @@ fn single(root: &Path, exports: &str, source: &str) {
     assert!(locked.status.success(), "{locked:?}");
 }
 
+/// The service of a package has the package's version in its name.
+#[test]
+fn a_service_of_a_package_has_its_provider() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let library = repository().join("examples/spec/packages/sqlite");
+    fs::create_dir_all(root.join("sqlite/src")).unwrap();
+    for file in ["seseragi.toml", "src/lib.ssrg"] {
+        fs::copy(library.join(file), root.join("sqlite").join(file)).unwrap();
+    }
+    package(root, "exports = [\"one\"]");
+    let manifest = root.join("seseragi.toml");
+    let mut text = fs::read_to_string(&manifest).unwrap();
+    text.push_str(
+        "\n[dependencies]\nsqlite = { package = \"seseragi/sqlite\", path = \"sqlite\" }\n",
+    );
+    fs::write(manifest, text).unwrap();
+    fs::write(
+        root.join("src/api.ssrg"),
+        r#"import { Error, Sqlite, Statement, emptyValues, int, openMemory, query } from "sqlite"
+import * as effects from "std/effect"
+
+pub effect fn one -> Array<Int> with sqlite: Sqlite fails Error = do {
+  database <- openMemory 0
+  found <- query database (Statement { sql: "select 1 n", values: emptyValues () }) (int "n")
+  effects.succeed found.rows
+}
+"#,
+    )
+    .unwrap();
+    let locked = seseragi(root, &["lock", "update", "."]);
+    assert!(locked.status.success(), "{locked:?}");
+    let built = emit(root, "embedding", &[]);
+    assert_eq!(built.status.code(), Some(0), "{built:?}");
+    // The program's `Error` must not hide the one that the declarations extend.
+    let declarations = fs::read_to_string(root.join("dist/host-embedding.d.ts")).unwrap();
+    assert!(!declarations.contains("type Error "), "{declarations}");
+    assert!(declarations.contains("extends Error {"), "{declarations}");
+    let ran = host(
+        root,
+        "bun",
+        r#"import { create } from "./dist/host-embedding.js"
+const runtime = await create()
+console.log(JSON.stringify(await runtime.invoke("one", [])))
+await runtime.close()
+"#,
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "{\"kind\":\"success\",\"value\":[1]}\n",
+        "{}",
+        stderr(&ran)
+    );
+}
+
 const CLOCK: &str = r#"import { Clock, sleep } from "std/clock"
 import * as time from "std/time"
 import * as effects from "std/effect"
@@ -470,16 +527,17 @@ fn a_service_comes_from_the_provider_of_the_host_target() {
         r#"import { create } from "./dist/host-embedding.js"
 const runtime = await create()
 console.log(JSON.stringify(await runtime.invoke("wait", [])))
-console.log(await create().catch((error) => error.message))
-await runtime.close()
 const next = await create()
-console.log((await next.invoke("wait", [])).kind)
+const pending = next.invoke("wait", [])
+await runtime.close()
+console.log((await pending).kind)
 await next.close()
+console.log(await create({ bindings: { clock: "secret" } }).catch((error) => error.message))
 "#,
     );
     assert_eq!(
         String::from_utf8_lossy(&ran.stdout),
-        "{\"kind\":\"success\",\"value\":\"waited\"}\nprovider singleton is already owned: seseragi/runtime-bun#clock\nsuccess\n",
+        "{\"kind\":\"success\",\"value\":\"waited\"}\nsuccess\nhost binding is not accepted: clock\n",
         "{}",
         stderr(&ran)
     );
@@ -516,12 +574,6 @@ fn an_environment_that_a_host_cannot_have_is_refused() {
         ),
         (
             r#"["one", "two"]"#,
-            "import { Clock } from \"std/clock\"\n\npub effect fn one -> Int with clock: Clock = succeed 1\n\npub effect fn two -> Int with other: Clock = succeed 2\n",
-            "SES-K0101",
-            "has one instance at a time and already gives `clock` of `one`",
-        ),
-        (
-            r#"["one", "two"]"#,
             "import { Clock } from \"std/clock\"\n\npub effect fn one -> Int with service: Clock = succeed 1\n\npub effect fn two -> Int with service: Console = succeed 2\n",
             "SES-K0101",
             "the environment field `service` is `std/clock::Clock` in `one`",
@@ -554,7 +606,7 @@ fn the_host_target_needs_an_embedding() {
         ),
         (
             ["--emit", "embedding", "--host-target", "browser"],
-            "requires bun-process or node-process",
+            "requires bun-process, node-process, or workers",
         ),
     ] {
         let refused = seseragi(root, &[&["build", "."][..], &options].concat());
@@ -593,4 +645,81 @@ await runtime.close()
         "{}",
         stderr(&ran)
     );
+}
+
+const WORKERS: &str = r#"import { Clock, sleep } from "std/clock"
+import { Random, intBetween } from "std/random"
+import * as time from "std/time"
+import * as effects from "std/effect"
+
+pub effect fn wait -> Int with Clock, Console, Random fails String = do {
+  short <- time.milliseconds 5 |> effects.fromEither |> effects.mapError show
+  sleep short
+  print "wait" |> effects.mapError show
+  println "ed" |> effects.mapError show
+  print "tail" |> effects.mapError show
+  intBetween 7 8 |> effects.mapError show
+}
+"#;
+
+/// The output must load where there is no Node.js module, so the host here
+/// bundles it for a target without them.
+#[test]
+fn workers_output_needs_no_node_module() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    single(root, r#"["wait"]"#, WORKERS);
+    let built = emit(root, "embedding", &["--host-target", "workers"]);
+    assert_eq!(built.status.code(), Some(0), "{built:?}");
+    fs::write(
+        root.join("worker.js"),
+        r#"import { create } from "./dist/host-embedding.js"
+const runtime = await create()
+console.log(JSON.stringify(await runtime.invoke("wait", [])))
+await runtime.close()
+"#,
+    )
+    .unwrap();
+    let bundled = Command::new("bun")
+        .args(["build", "worker.js", "--target=browser", "--format=esm"])
+        .args(["--outfile=bundle.mjs"])
+        .current_dir(root)
+        .output()
+        .unwrap();
+    assert!(bundled.status.success(), "{bundled:?}");
+    let bundle = fs::read_to_string(root.join("bundle.mjs")).unwrap();
+    assert!(!bundle.contains("node:"), "{bundle}");
+    let ran = Command::new("node")
+        .arg("bundle.mjs")
+        .current_dir(root)
+        .output()
+        .unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "waited\n{\"kind\":\"success\",\"value\":7}\ntail\n",
+        "{}",
+        stderr(&ran)
+    );
+}
+
+#[test]
+fn workers_have_no_process_and_no_file_system() {
+    for (source, code) in [
+        (
+            "import { Process } from \"std/process\"\n\npub effect fn run -> Int with Process = succeed 1\n",
+            "SES-K0203",
+        ),
+        (
+            "import { FileSystem } from \"std/fs\"\nimport * as effects from \"std/effect\"\n\npub effect fn run -> Int with FileSystem = effects.succeed 1\n",
+            "SES-K0201",
+        ),
+    ] {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        single(root, r#"["run"]"#, source);
+        let built = emit(root, "embedding", &["--host-target", "workers"]);
+        assert_eq!(built.status.code(), Some(2), "{built:?}");
+        assert!(stderr(&built).contains(code), "{}", stderr(&built));
+        assert!(!root.join("dist").exists());
+    }
 }

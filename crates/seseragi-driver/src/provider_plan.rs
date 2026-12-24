@@ -284,7 +284,8 @@ fn validate_standard_module_targets(
 }
 
 fn standard_target_family(target: &str) -> &str {
-    if target == "browser" {
+    // Workers have the web APIs that these modules use, and no process.
+    if matches!(target, "browser" | "workers") {
         "browser"
     } else if target == "process"
         || target.ends_with("-process")

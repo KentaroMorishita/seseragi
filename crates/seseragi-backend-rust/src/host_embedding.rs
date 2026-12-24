@@ -566,23 +566,30 @@ fn host_type_parameters(parameters: &[seseragi_syntax::TypeParameter]) -> Vec<Ho
         .collect()
 }
 
-/// Names a declared type must not take: TypeScript's reserved type names, the
-/// globals the declarations refer to and the names they define. The list
-/// follows `runtime/ts/src/host-embedding-dts.ts`; source type names start
-/// with an uppercase letter, so lowercase keywords cannot collide.
+/// Names a declared type must not take in any declaration file: the globals
+/// that the written types refer to and the types of [`Writer::support`]. Source
+/// type names start with an uppercase letter, so lowercase keywords cannot
+/// collide.
 const RESERVED: &[&str] = &[
-    "AbortSignal",
     "HostDecimal",
-    "HostInvokeOptions",
-    "HostInvokeError",
-    "HostInvokeResult",
     "HostList",
-    "HostRuntime",
-    "HostRuntimeCreateOptions",
     "Promise",
     "Readonly",
     "ReadonlyArray",
     "Record",
+];
+
+/// The further names that [`RESULT_TYPES`] and the runtime interface use. The
+/// list follows `runtime/ts/src/host-embedding-dts.ts`. A library writes none
+/// of them, so its types may take them.
+const RUNTIME_RESERVED: &[&str] = &[
+    "AbortSignal",
+    "Error",
+    "HostInvokeError",
+    "HostInvokeOptions",
+    "HostInvokeResult",
+    "HostRuntime",
+    "HostRuntimeCreateOptions",
 ];
 
 const RESULT_TYPES: &str = r#"export type HostInvokeResult<Failure, Success> =
@@ -802,7 +809,7 @@ impl HostInterface {
     /// The TypeScript declarations of `create`, `invoke` and `close`.
     pub fn declarations(&self) -> Result<String, RustBackendError> {
         let declared = self.declared_types();
-        let mut writer = Writer::new(&declared);
+        let mut writer = Writer::new(&declared, RUNTIME_RESERVED);
         let mut invocations = String::new();
         for function in &self.functions {
             let line = writer.invocation(function).map_err(|reason| {
@@ -1048,6 +1055,8 @@ struct Writer<'a> {
     definitions: BTreeMap<&'a str, &'a HostTypeDefinition>,
     /// The TypeScript name and the brand constant of each definition.
     names: BTreeMap<&'a str, (String, String)>,
+    /// Names that neither a definition nor a type parameter may take.
+    reserved: BTreeSet<String>,
     /// Definitions already known to have a TypeScript form.
     checked: BTreeSet<&'a str>,
     uses_list: bool,
@@ -1062,8 +1071,14 @@ struct Writer<'a> {
 type Scope = BTreeMap<String, String>;
 
 impl<'a> Writer<'a> {
-    fn new(types: &[&'a HostTypeDefinition]) -> Self {
-        let mut used = RESERVED.iter().map(|name| (*name).to_owned()).collect();
+    /// `reserved` are the names that the file uses besides [`RESERVED`].
+    fn new(types: &[&'a HostTypeDefinition], reserved: &[&str]) -> Self {
+        let reserved = RESERVED
+            .iter()
+            .chain(reserved)
+            .map(|name| (*name).to_owned())
+            .collect::<BTreeSet<_>>();
+        let mut used = reserved.clone();
         let names = types
             .iter()
             .enumerate()
@@ -1084,6 +1099,7 @@ impl<'a> Writer<'a> {
                 .map(|definition| (definition.name.as_str(), *definition))
                 .collect(),
             names,
+            reserved,
             checked: BTreeSet::new(),
             uses_list: false,
             uses_decimal: false,
@@ -1105,9 +1121,10 @@ impl<'a> Writer<'a> {
     }
 
     fn scope(&self, parameters: &[HostTypeParameter]) -> Result<Scope, String> {
-        let mut used = RESERVED
+        let mut used = self
+            .reserved
             .iter()
-            .map(|name| (*name).to_owned())
+            .cloned()
             .chain(self.names.values().map(|(name, _)| name.clone()))
             .chain(self.dictionaries.iter().cloned())
             .collect();

@@ -105,10 +105,13 @@ try {
   Get-ChildItem -Path $binDir -Filter '*.old' -ErrorAction SilentlyContinue |
     Remove-Item -Force -ErrorAction SilentlyContinue
 
-  # The archive's license notice covers Unicode data inside the binaries.
-  $license = Join-Path $extract 'UNICODE-LICENSE'
-  if (Test-Path $license) {
-    Copy-Item -Force $license (Join-Path $installRoot 'UNICODE-LICENSE')
+  # The archive's notices cover the Unicode data and the crates inside the
+  # binaries. An older release has only the first.
+  foreach ($name in @('UNICODE-LICENSE', 'THIRD-PARTY-LICENSES')) {
+    $notice = Join-Path $extract $name
+    if (Test-Path $notice) {
+      Copy-Item -Force $notice (Join-Path $installRoot $name)
+    }
   }
 } finally {
   Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $work

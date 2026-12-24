@@ -1,6 +1,7 @@
 use crate::lexer::lex;
 pub use crate::surface_model::{
-    ByteSpan, ForeignCallKind, ForeignCallMode, SurfaceBlockItem, SurfaceComprehensionClause,
+    ByteSpan, CallbackLifetime, ForeignCallKind, ForeignCallMode, ForeignCallbackLifetime,
+    ForeignRelease, ForeignReleaseHost, SurfaceBlockItem, SurfaceComprehensionClause,
     SurfaceConstraint, SurfaceDecl, SurfaceDoItem, SurfaceExpr, SurfaceForeignMember,
     SurfaceForeignModule, SurfaceImplMember, SurfaceImport, SurfaceImportItem, SurfaceInfixStep,
     SurfaceLambdaParameter, SurfaceMatchArm, SurfaceMethod, SurfaceModule, SurfaceParameter,

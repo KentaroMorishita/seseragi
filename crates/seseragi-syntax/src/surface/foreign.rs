@@ -1,6 +1,7 @@
 use super::{
-    ByteSpan, ForeignCallKind, ForeignCallMode, SurfaceDecl, SurfaceForeignMember,
-    SurfaceForeignModule, SurfaceParser, TypeRef, Visibility,
+    signatures::Signature, ByteSpan, ForeignCallKind, ForeignCallMode, ForeignRelease,
+    ForeignReleaseHost, SurfaceDecl, SurfaceForeignMember, SurfaceForeignModule, SurfaceParser,
+    TypeRef, Visibility,
 };
 use crate::token::TokenKind;
 
@@ -197,8 +198,12 @@ impl SurfaceParser<'_> {
             kind == TokenKind::OperatorEquals
         });
         let signature_end = equals.unwrap_or(end);
-        let (parameters, return_type, rest_parameter) =
-            self.parse_foreign_signature(after_parameters, signature_end)?;
+        let Signature {
+            parameters,
+            return_type,
+            rest_parameter,
+            callback_lifetimes,
+        } = self.parse_foreign_signature(after_parameters, signature_end)?;
         // A property reads one field of its receiver and takes nothing else,
         // and a method's receiver comes before its rest parameter.
         if rest_parameter
@@ -207,7 +212,16 @@ impl SurfaceParser<'_> {
         {
             return None;
         }
-        let host_name = self.foreign_host_name(equals, end, &name)?;
+        let release = equals.and_then(|equals| self.foreign_release(equals, end));
+        if release.is_some()
+            && (mode != ForeignCallMode::Task || call_kind != ForeignCallKind::Function)
+        {
+            return None;
+        }
+        let host_name = match release {
+            Some(_) => name.clone(),
+            None => self.foreign_host_name(equals, end, &name)?,
+        };
         Some(SurfaceForeignMember::Function {
             type_parameters,
             mode,
@@ -217,8 +231,42 @@ impl SurfaceParser<'_> {
             host_name,
             parameters,
             rest_parameter,
+            callback_lifetimes,
+            release,
             return_type,
             span: self.declaration_span(start, end)?,
+        })
+    }
+
+    /// `release name`, `release name method "host"` or
+    /// `release name function "host"` after `=`.
+    fn foreign_release(&self, equals: usize, end: usize) -> Option<ForeignRelease> {
+        let keyword = self.next_significant_token(equals + 1, end)?;
+        if self.raw_at(keyword) != Some("release") {
+            return None;
+        }
+        let target = self.next_significant_token(keyword + 1, end)?;
+        let registration = self.identifier_name_at(target)?;
+        let host = match self.next_significant_token(target + 1, end) {
+            None => ForeignReleaseHost::ReturnedDisposer,
+            Some(kind) => {
+                let name = self.next_significant_token(kind + 1, end)?;
+                if self.kind_at(name) != Some(TokenKind::LiteralString) {
+                    return None;
+                }
+                self.ends_foreign_member(name + 1, end)?;
+                let name = super::unquote(self.raw_at(name)?);
+                match self.raw_at(kind)? {
+                    "method" => ForeignReleaseHost::Method(name),
+                    "function" => ForeignReleaseHost::Function(name),
+                    _ => return None,
+                }
+            }
+        };
+        Some(ForeignRelease {
+            registration,
+            registration_span: self.byte_span(target)?,
+            host,
         })
     }
 
@@ -355,6 +403,7 @@ mod tests {
         parse_module_interface, parse_surface_ast, ForeignCallKind, ForeignCallMode, SurfaceDecl,
         SurfaceForeignMember,
     };
+    use crate::{CallbackLifetime, ForeignReleaseHost};
 
     #[test]
     fn parses_typescript_foreign_functions_into_callable_declarations() {
@@ -386,6 +435,95 @@ mod tests {
             matches!(return_type, crate::TypeRef::Named { name, arguments, .. }
             if name == "Effect" && arguments.len() == 3)
         );
+    }
+
+    #[test]
+    fn reads_callback_lifetimes_and_release_tasks() {
+        let source = concat!(
+            "foreign \"typescript\" from \"./host.mjs\" {\n",
+            "  opaque type OnRegistration\n",
+            "  task fn on name: String -> listener: retained (String -> Unit) -> OnRegistration\n",
+            "  task fn off registration: OnRegistration -> Unit = release on\n",
+            "  task fn offMethod registration: OnRegistration -> Unit = release on method \"off\"\n",
+            "  task fn offExport registration: OnRegistration -> Unit = release on function \"off\"\n",
+            "  task fn each visit: until-settled (String -> Unit) -> Unit\n",
+            "  pure fn once visit: during-call (String -> Unit) -> Unit\n",
+            "  pure fn plain visit: (String -> Unit) -> Unit\n",
+            "}\n",
+        );
+        let module = parse_surface_ast("fixture/main.ssrg", source);
+        let functions = module.foreign_modules[0]
+            .members
+            .iter()
+            .filter_map(|member| match member {
+                SurfaceForeignMember::Function {
+                    callback_lifetimes,
+                    release,
+                    ..
+                } => Some((callback_lifetimes, release)),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        let lifetimes = functions
+            .iter()
+            .map(|(lifetimes, _)| {
+                lifetimes
+                    .iter()
+                    .map(|written| {
+                        assert_eq!(
+                            &source[written.span.start..written.span.end],
+                            written.lifetime.keyword()
+                        );
+                        (written.parameter, written.lifetime)
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            lifetimes,
+            [
+                vec![(1, CallbackLifetime::Retained)],
+                vec![],
+                vec![],
+                vec![],
+                vec![(0, CallbackLifetime::UntilSettled)],
+                vec![(0, CallbackLifetime::DuringCall)],
+                vec![],
+            ]
+        );
+        let releases = functions
+            .iter()
+            .filter_map(|(_, release)| release.as_ref())
+            .map(|release| {
+                assert_eq!(release.registration, "on");
+                release.host.clone()
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            releases,
+            [
+                ForeignReleaseHost::ReturnedDisposer,
+                ForeignReleaseHost::Method("off".to_owned()),
+                ForeignReleaseHost::Function("off".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn rejects_malformed_lifetimes_and_releases() {
+        for member in [
+            "task fn on listener: until - settled (String -> Unit) -> Unit",
+            "task fn on listener: forever (String -> Unit) -> Unit",
+            "pure fn off registration: R -> Unit = release on",
+            "task method fn off registration: R -> Unit = release on",
+            "task fn off registration: R -> Unit = release",
+            "task fn off registration: R -> Unit = release on method",
+            "task fn off registration: R -> Unit = release on member \"off\"",
+        ] {
+            let source = format!("foreign \"typescript\" from \"./host.mjs\" {{\n  {member}\n}}\n");
+            let diagnostics = crate::parse_diagnostics("fixture/main.ssrg", &source).diagnostics;
+            assert!(!diagnostics.is_empty(), "{member}");
+        }
     }
 
     #[test]
