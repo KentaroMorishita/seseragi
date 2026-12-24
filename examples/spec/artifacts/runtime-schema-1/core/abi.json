@@ -7993,6 +7993,46 @@
       }
     },
     {
+      "id": "log.value.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<LogValue>",
+      "boundary": "derived Show<LogValue>",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "logValueShow"
+      }
+    },
+    {
+      "id": "log.value.debug",
+      "kind": "runtime-binding",
+      "typescript": "Debug<LogValue>",
+      "boundary": "derived Debug<LogValue>",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "logValueDebug"
+      }
+    },
+    {
+      "id": "log.event.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<LogEvent>",
+      "boundary": "derived Show<LogEvent>",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "logEventShow"
+      }
+    },
+    {
+      "id": "log.event.debug",
+      "kind": "runtime-binding",
+      "typescript": "Debug<LogEvent>",
+      "boundary": "derived Debug<LogEvent>",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "logEventDebug"
+      }
+    },
+    {
       "id": "web.dom.hydration-mode.show",
       "kind": "runtime-binding",
       "typescript": "Show<HydrationMode>",

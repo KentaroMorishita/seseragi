@@ -606,7 +606,7 @@ mod tests {
                 .count(),
             24
         );
-        assert_eq!(surface.instances.len(), 432);
+        assert_eq!(surface.instances.len(), 436);
         assert_eq!(surface.builtin_instances.len(), 44);
         let parse_error_show = surface
             .instances
@@ -661,7 +661,7 @@ mod tests {
             .iter()
             .filter(|row| row.status == StandardInstanceAuditStatus::SpecifiedAndImplemented)
             .collect::<Vec<_>>();
-        assert_eq!(implemented.len(), 432 + 44 + 12);
+        assert_eq!(implemented.len(), 436 + 44 + 12);
         for instance in SPECIAL_STANDARD_INSTANCES {
             assert!(implemented
                 .iter()
@@ -751,6 +751,10 @@ mod tests {
             "Eq<std/log::LogLevel>",
             "Show<std/log::LogLevel>",
             "Debug<std/log::LogLevel>",
+            "Show<std/log::LogValue>",
+            "Debug<std/log::LogValue>",
+            "Show<std/log::LogEvent>",
+            "Debug<std/log::LogEvent>",
             "Eq<std/web/html::HtmlBuildError>",
             "Eq<std/web/dom::DomError>",
             "Eq<std/web/dom::HydrationMode>",

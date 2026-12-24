@@ -82,7 +82,7 @@ import type {
   JsonReadError,
 } from "./json"
 import type { List, NonEmptyList } from "./list"
-import type { LogError, LogLevel } from "./logger-service"
+import type { LogError, LogEvent, LogLevel, LogValue } from "./logger-service"
 import { entries as mapEntries, type Map as PersistentMap } from "./map"
 import type { NavigationError, UrlBuildError } from "./navigation"
 import type { RoundingMode } from "./number"
@@ -2216,12 +2216,12 @@ export function domRuntimeErrorDebug<Failure>(
   )
 }
 
-export const orderingShow = /* @__PURE__ */ defineShow(
-  (value: Ordering) => text(value.tag)
+export const orderingShow = /* @__PURE__ */ defineShow((value: Ordering) =>
+  text(value.tag)
 )
 
-export const orderingDebug = /* @__PURE__ */ defineDebug(
-  (value: Ordering) => text(value.tag)
+export const orderingDebug = /* @__PURE__ */ defineDebug((value: Ordering) =>
+  text(value.tag)
 )
 
 export const loopControlShow = /* @__PURE__ */ defineShow(
@@ -2232,12 +2232,97 @@ export const loopControlDebug = /* @__PURE__ */ defineDebug(
   (value: LoopControl) => text(value.tag)
 )
 
-export const logLevelShow = /* @__PURE__ */ defineShow(
-  (value: LogLevel) => text(value.tag)
+export const logLevelShow = /* @__PURE__ */ defineShow((value: LogLevel) =>
+  text(value.tag)
 )
 
-export const logLevelDebug = /* @__PURE__ */ defineDebug(
-  (value: LogLevel) => text(value.tag)
+export const logLevelDebug = /* @__PURE__ */ defineDebug((value: LogLevel) =>
+  text(value.tag)
+)
+
+export const logValueShow: Show<LogValue> = /* @__PURE__ */ defineShow(
+  (value: LogValue) => {
+    switch (value.tag) {
+      case "LogString":
+        return constructorDocument(
+          value.tag,
+          showDocument(stringShow, value.value)
+        )
+      case "LogInt":
+        return constructorDocument(
+          value.tag,
+          showDocument(intShow, value.value)
+        )
+      case "LogFloat":
+        return constructorDocument(
+          value.tag,
+          showDocument(floatShow, value.value)
+        )
+      case "LogBool":
+        return constructorDocument(
+          value.tag,
+          showDocument(boolShow, value.value)
+        )
+    }
+  }
+)
+
+export const logValueDebug: Debug<LogValue> = /* @__PURE__ */ defineDebug(
+  (value: LogValue) => {
+    switch (value.tag) {
+      case "LogString":
+        return constructorDocument(
+          value.tag,
+          debugDocument(stringDebug, value.value)
+        )
+      case "LogInt":
+        return constructorDocument(
+          value.tag,
+          debugDocument(intDebug, value.value)
+        )
+      case "LogFloat":
+        return constructorDocument(
+          value.tag,
+          debugDocument(floatDebug, value.value)
+        )
+      case "LogBool":
+        return constructorDocument(
+          value.tag,
+          debugDocument(boolDebug, value.value)
+        )
+    }
+  }
+)
+
+const logFieldsShow = /* @__PURE__ */ listShow(
+  /* @__PURE__ */ tupleShow<readonly [string, LogValue]>(
+    stringShow,
+    logValueShow
+  )
+)
+
+const logFieldsDebug = /* @__PURE__ */ listDebug(
+  /* @__PURE__ */ tupleDebug<readonly [string, LogValue]>(
+    stringDebug,
+    logValueDebug
+  )
+)
+
+/** Shows every field as it is: nothing in a LogEvent is redacted. */
+export const logEventShow = /* @__PURE__ */ defineShow((event: LogEvent) =>
+  structDocument("LogEvent", [
+    ["level", event.level.tag],
+    ["message", showDocument(stringShow, event.message)],
+    ["fields", showDocument(logFieldsShow, event.fields)],
+  ])
+)
+
+export const logEventDebug = /* @__PURE__ */ defineDebug((event: LogEvent) =>
+  structDocument("LogEvent", [
+    ["level", event.level.tag],
+    ["message", debugDocument(stringDebug, event.message)],
+    ["fields", debugDocument(logFieldsDebug, event.fields)],
+  ])
 )
 
 export const hydrationModeShow = /* @__PURE__ */ defineShow(

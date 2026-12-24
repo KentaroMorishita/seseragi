@@ -698,13 +698,13 @@ type LogLevel deriving Eq, Show, Debug =
   | LogWarn
   | LogFailure
 
-type LogValue =
+type LogValue deriving Show, Debug =
   | LogString String
   | LogInt Int
   | LogFloat Float
   | LogBool Bool
 
-struct LogEvent {
+struct LogEvent deriving Show, Debug {
   level: LogLevel,
   message: String,
   fields: List<(String, LogValue)>,
@@ -713,6 +713,9 @@ struct LogEvent {
 fn log event: LogEvent
   -> Effect<{ logger: Logger }, LogError, Unit>
 ```
+
+`LogValue` と `LogEvent` は `Float` を含むため、`Eq` を持ちません。`LogEvent` の `Show` と `Debug` は
+messageとfieldsの中身を伏せずに表示します。秘密の値を入れたeventは、表示も出力もしないでください。
 
 実際のtimestamp、JSON化、送信先、batchingはLogger implementationの責務です。library codeが
 直接consoleへ書かず、必要なLogger requirementをEffectの `R` に現します。

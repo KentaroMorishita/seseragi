@@ -91,6 +91,8 @@ const DERIVED_TYPES: &[(&str, &[&str], &[&str])] = &[
     ("std/prelude::Ordering", &["Eq", "Show", "Debug"], &[]),
     ("std/effect::LoopControl", &["Eq", "Show", "Debug"], &[]),
     ("std/log::LogLevel", &["Eq", "Show", "Debug"], &[]),
+    ("std/log::LogValue", &["Show", "Debug"], &[]),
+    ("std/log::LogEvent", &["Show", "Debug"], &[]),
     ("std/number::RoundingMode", &["Eq", "Show"], &[]),
     ("std/stream::DropStrategy", &["Eq", "Show"], &[]),
     ("std/stream::BufferOverflowError", &["Eq", "Show"], &[]),

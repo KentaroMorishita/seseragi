@@ -1,0 +1,24 @@
+// LogValue and LogEvent show their contents. Show keeps strings as they are,
+// Debug quotes them, and a negative number takes parentheses.
+import {
+  LogBool,
+  LogEvent,
+  LogFloat,
+  LogInfo,
+  LogInt,
+  LogString,
+  LogValue
+} from "std/log"
+
+fn event fields: List<(String, LogValue)> -> LogEvent =
+  LogEvent { level: LogInfo, message: "say \"hi\"", fields }
+
+pub effect fn main -> Unit with console: Console fails ConsoleError = do {
+  println $ show (LogString "a b")
+  println $ debug (LogString "a b")
+  println $ show [LogInt 1, LogInt (-1), LogFloat 1.0, LogFloat (-0.5), LogBool True]
+  println $ debug [LogInt (-1), LogFloat 2.5, LogBool False]
+  println $ show (event `[("user", LogString "mio"), ("left", LogInt (-2))])
+  println $ debug (event `[("user", LogString "mio")])
+  println $ show (Just (event `[]))
+}
