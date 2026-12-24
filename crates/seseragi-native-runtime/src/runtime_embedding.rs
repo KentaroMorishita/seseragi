@@ -539,11 +539,12 @@ impl Drop for HostEnd<'_> {
             std::mem::take(&mut state.messages)
         };
         drop(messages);
-        self.0.finish_close(
-            self.1
-                .take()
-                .unwrap_or_else(|| Err(HostDefect::new("the runtime's thread ended unexpectedly"))),
-        );
+        let result = self
+            .1
+            .take()
+            .unwrap_or_else(|| Err(HostDefect::new("the runtime's thread ended unexpectedly")));
+        // Nothing is left here unless the thread unwinds.
+        self.0.finish_close(host_run_ends(result));
     }
 }
 
@@ -559,8 +560,7 @@ fn native_host_run(
     }
     let initialized = std::panic::catch_unwind(std::panic::AssertUnwindSafe(initialize))
         .map_err(host_panic_defect);
-    let failed = initialized.is_err();
-    if !failed {
+    if initialized.is_ok() {
         started.put(Ok(()));
         native_host_serve(shared);
     }
@@ -572,10 +572,16 @@ fn native_host_run(
         collect_cycles().expect("native root released its Ref borrows");
     })
     .map_err(host_panic_defect);
-    end.1 = Some(host_run_ends(released));
+    let released = host_run_ends(released);
+    end.1 = Some(released.clone());
     drop(end);
-    if failed {
-        started.put(initialized);
+    // Nobody can close a runtime that did not start, so the failures of its
+    // cleanup follow the one that stopped it.
+    if let Err(mut defect) = initialized {
+        defect
+            .messages
+            .extend(released.err().into_iter().flat_map(|error| error.messages));
+        started.put(Err(defect));
     }
 }
 

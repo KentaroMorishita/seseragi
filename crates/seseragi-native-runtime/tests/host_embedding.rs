@@ -322,3 +322,26 @@ fn waiting_on_the_runtime_thread_is_refused() {
         Ok(HostOutcome::Success(1) | HostOutcome::Cancelled)
     ));
 }
+
+#[test]
+fn a_failed_start_and_a_close_report_what_cleanup_raised() {
+    fn ends() {
+        native_host_on_end(|| panic!("registered first"));
+        native_host_on_end(|| panic!("registered last"));
+    }
+    // The cause that stopped the start comes first, and the cleanup follows it
+    // in the reverse order of the registrations.
+    let failed = HostRuntime::start(false, || {
+        ends();
+        panic!("start");
+    });
+    assert_eq!(
+        failed.err().unwrap().messages,
+        ["start", "registered last", "registered first"]
+    );
+    let runtime = HostRuntime::start(false, ends).unwrap();
+    assert_eq!(
+        runtime.close().wait().unwrap_err().messages,
+        ["registered last", "registered first"]
+    );
+}
