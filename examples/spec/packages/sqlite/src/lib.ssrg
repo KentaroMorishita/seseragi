@@ -120,9 +120,16 @@ fn runProgram<A> program: TransactionProgram<A> -> transaction: Transaction
     TransactionProgram run -> run transaction
   }
 
+// Each instance starts with `succeed ()`, so that the runtime, and not the call
+// stack, walks into a program that is nested thousands of steps deep.
 instance Functor<TransactionProgram> {
   fn map<A, B> f: (A -> B) -> program: TransactionProgram<A> -> TransactionProgram<B> =
-    TransactionProgram (\transaction -> map f (runProgram program transaction))
+    TransactionProgram (\transaction -> do {
+      _ <- succeed ()
+      value <- runProgram program transaction
+      succeed $ f value
+    }
+  )
 }
 
 instance Applicative<TransactionProgram> {
@@ -132,6 +139,7 @@ instance Applicative<TransactionProgram> {
   fn apply<A, B> wrapped: TransactionProgram<A -> B> -> program: TransactionProgram<A>
     -> TransactionProgram<B> =
     TransactionProgram (\transaction -> do {
+      _ <- succeed ()
       f <- runProgram wrapped transaction
       value <- runProgram program transaction
       succeed $ f value
@@ -143,6 +151,7 @@ instance Monad<TransactionProgram> {
   fn flatMap<A, B> f: (A -> TransactionProgram<B>) -> program: TransactionProgram<A>
     -> TransactionProgram<B> =
     TransactionProgram (\transaction -> do {
+      _ <- succeed ()
       value <- runProgram program transaction
       runProgram (f value) transaction
     }

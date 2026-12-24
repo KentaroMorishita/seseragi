@@ -24,7 +24,7 @@ version = "0.1.0"
 source_kind = "path"
 source = "../../../packages/postgres"
 manifest_digest = "sha256:5bfc32925ac140103b3bd7af0225f2a4a22d19dd7651f1e04649996b3cad7922"
-content_digest = "sha256:b87eb672aa0fd4bc2fc5de3332b7b928232ff5c4e2f0e4e158e2f49075f2c1e7"
+content_digest = "sha256:8482bdede42a3350b0499f5209b1f0010b72d8aa7a2affcc4c4c852e5f347aa0"
 dependencies = []
 
 [[providers]]
