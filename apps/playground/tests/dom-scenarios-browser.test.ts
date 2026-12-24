@@ -3,7 +3,12 @@ import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, resolve } from "node:path"
 import type { Browser } from "playwright"
-import { launchTestBrowser } from "./browser-test-support"
+import {
+  closeTestEngines,
+  launchTestEngines,
+  type TestEngine,
+  testEngines,
+} from "./browser-test-support"
 import { ensureSeseragiCli, runCommand } from "./cli-test-support"
 import {
   type DomScenario,
@@ -18,7 +23,7 @@ const scenarios: Array<{
   output: string
   scenario: DomScenario
 }> = []
-let browser: Browser | undefined
+let browsers: ReadonlyMap<TestEngine, Browser> = new Map()
 let directory = ""
 
 for (const path of [
@@ -52,7 +57,7 @@ async function expectedStdout(source: string): Promise<string | undefined> {
 beforeAll(async () => {
   directory = await mkdtemp(resolve(tmpdir(), "seseragi-dom-scenarios-"))
   const cli = await ensureSeseragiCli()
-  browser = await launchTestBrowser()
+  browsers = await launchTestEngines()
   await Promise.all(
     scenarios.map(({ source, output }) =>
       runCommand([
@@ -68,11 +73,16 @@ beforeAll(async () => {
 }, 120_000)
 
 afterAll(async () => {
-  await browser?.close()
+  await closeTestEngines(browsers)
   await rm(directory, { recursive: true, force: true })
 }, 60_000)
 
-function run(output: string, scenario: DomScenario): Promise<string> {
+function run(
+  output: string,
+  scenario: DomScenario,
+  engine: TestEngine = "chromium"
+): Promise<string> {
+  const browser = browsers.get(engine)
   if (browser === undefined) throw new Error("the browser did not start")
   return runDomScenario(browser, resolve(directory, output), scenario)
 }
@@ -84,11 +94,13 @@ test("finds the scenarios of lessons and projects", () => {
 })
 
 for (const { name, source, output, scenario } of scenarios) {
-  test(name, async () => {
-    const stdout = await run(output, scenario)
-    const expected = await expectedStdout(source)
-    if (expected !== undefined) expect(stdout).toBe(expected)
-  }, 60_000)
+  for (const engine of testEngines) {
+    test(`${name} in ${engine}`, async () => {
+      const stdout = await run(output, scenario, engine)
+      const expected = await expectedStdout(source)
+      if (expected !== undefined) expect(stdout).toBe(expected)
+    }, 60_000)
+  }
 }
 
 describe("a scenario that does not match its program fails", () => {
