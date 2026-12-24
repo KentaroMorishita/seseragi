@@ -150,6 +150,15 @@ export const linkTargetEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
 /** Standard `Eq<HtmlBuildError>` dictionary. */
 export const htmlBuildErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
 
+/** Standard `Eq<Ordering>` dictionary. */
+export const orderingEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<LoopControl>` dictionary. */
+export const loopControlEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<LogLevel>` dictionary. */
+export const logLevelEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
 /** Standard `Eq<HydrationMode>` dictionary. */
 export const hydrationModeEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
 

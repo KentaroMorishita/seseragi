@@ -88,6 +88,9 @@ const REGEX_RECORDS: &[&str] = &[
 // standard error evidence checks. Ord compares constructors in the order
 // listed here, which is their declaration order.
 const DERIVED_TYPES: &[(&str, &[&str], &[&str])] = &[
+    ("std/prelude::Ordering", &["Eq", "Show", "Debug"], &[]),
+    ("std/effect::LoopControl", &["Eq", "Show", "Debug"], &[]),
+    ("std/log::LogLevel", &["Eq", "Show", "Debug"], &[]),
     ("std/number::RoundingMode", &["Eq", "Show"], &[]),
     ("std/stream::DropStrategy", &["Eq", "Show"], &[]),
     ("std/stream::BufferOverflowError", &["Eq", "Show"], &[]),

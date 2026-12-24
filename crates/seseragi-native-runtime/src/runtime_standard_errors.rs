@@ -528,7 +528,10 @@ fn native_standard_error_text(
             }
             _ => tag.into(),
         },
-        "std/number::RoundingMode"
+        "std/prelude::Ordering"
+        | "std/effect::LoopControl"
+        | "std/log::LogLevel"
+        | "std/number::RoundingMode"
         | "std/stream::DropStrategy"
         | "std/stream::SignalStart"
         | "std/web/html::LinkTarget"

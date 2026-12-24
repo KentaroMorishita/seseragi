@@ -84,7 +84,7 @@ nominalなstruct、ADT、newtypeのEqは、型を定義したmoduleが明示的�
 ## 9.4 EqとOrd
 
 ```seseragi
-type Ordering =
+type Ordering deriving Eq, Show, Debug =
   | Less
   | Equal
   | Greater
@@ -295,7 +295,7 @@ fn forEach<C, R, E, A>
   -> Effect<R, E, Unit>
 where Iterable<C, A>
 
-type LoopControl =
+type LoopControl deriving Eq, Show, Debug =
   | Continue
   | Break
 
@@ -691,7 +691,7 @@ EOFやinput failureを空Stringへまとめません。binary read、明示limit
 application logはConsole文字列出力と分け、Logger serviceを使います。
 
 ```seseragi
-type LogLevel =
+type LogLevel deriving Eq, Show, Debug =
   | LogTrace
   | LogDebug
   | LogInfo

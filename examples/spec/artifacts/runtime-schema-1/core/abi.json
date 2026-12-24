@@ -747,6 +747,9 @@
     {"id":"stream.buffer.overflow-error.eq","kind":"runtime-binding","typescript":"Eq<BufferOverflowError> dictionary","boundary":"derived structural Eq<BufferOverflowError>","instanceIdentity":"Eq<std/stream::BufferOverflowError>","import":{"module":"@seseragi/runtime/equality","export":"bufferOverflowErrorEq"}},
     {"id":"web.html.link-target.eq","kind":"runtime-binding","typescript":"Eq<LinkTarget> dictionary","boundary":"derived structural Eq<LinkTarget>","instanceIdentity":"Eq<std/web/html::LinkTarget>","import":{"module":"@seseragi/runtime/equality","export":"linkTargetEq"}},
     {"id":"web.dom.error.eq","kind":"runtime-binding","typescript":"Eq<DomError> dictionary","boundary":"derived structural Eq<DomError>","instanceIdentity":"Eq<std/web/dom::DomError>","import":{"module":"@seseragi/runtime/equality","export":"domErrorEq"}},
+    {"id":"core.ordering.eq","kind":"runtime-binding","typescript":"Eq<Ordering> dictionary","boundary":"derived structural Eq<Ordering>","instanceIdentity":"Eq<std/prelude::Ordering>","import":{"module":"@seseragi/runtime/equality","export":"orderingEq"}},
+    {"id":"effect.loop-control.eq","kind":"runtime-binding","typescript":"Eq<LoopControl> dictionary","boundary":"derived structural Eq<LoopControl>","instanceIdentity":"Eq<std/effect::LoopControl>","import":{"module":"@seseragi/runtime/equality","export":"loopControlEq"}},
+    {"id":"log.level.eq","kind":"runtime-binding","typescript":"Eq<LogLevel> dictionary","boundary":"derived structural Eq<LogLevel>","instanceIdentity":"Eq<std/log::LogLevel>","import":{"module":"@seseragi/runtime/equality","export":"logLevelEq"}},
     {"id":"web.dom.hydration-mode.eq","kind":"runtime-binding","typescript":"Eq<HydrationMode> dictionary","boundary":"derived structural Eq<HydrationMode>","instanceIdentity":"Eq<std/web/dom::HydrationMode>","import":{"module":"@seseragi/runtime/equality","export":"hydrationModeEq"}},
     {"id":"web.dom.cleanup-mode.eq","kind":"runtime-binding","typescript":"Eq<CleanupMode> dictionary","boundary":"derived structural Eq<CleanupMode>","instanceIdentity":"Eq<std/web/dom::CleanupMode>","import":{"module":"@seseragi/runtime/equality","export":"cleanupModeEq"}},
     {"id":"web.dom.options.eq","kind":"runtime-binding","typescript":"Eq<DomOptions> dictionary","boundary":"derived structural Eq<DomOptions>","instanceIdentity":"Eq<std/web/dom::DomOptions>","import":{"module":"@seseragi/runtime/equality","export":"domOptionsEq"}},
@@ -7927,6 +7930,66 @@
       "import": {
         "module": "@seseragi/runtime/show",
         "export": "domErrorDebug"
+      }
+    },
+    {
+      "id": "core.ordering.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<Ordering>",
+      "boundary": "derived Show<Ordering>",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "orderingShow"
+      }
+    },
+    {
+      "id": "core.ordering.debug",
+      "kind": "runtime-binding",
+      "typescript": "Debug<Ordering>",
+      "boundary": "derived Debug<Ordering>",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "orderingDebug"
+      }
+    },
+    {
+      "id": "effect.loop-control.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<LoopControl>",
+      "boundary": "derived Show<LoopControl>",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "loopControlShow"
+      }
+    },
+    {
+      "id": "effect.loop-control.debug",
+      "kind": "runtime-binding",
+      "typescript": "Debug<LoopControl>",
+      "boundary": "derived Debug<LoopControl>",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "loopControlDebug"
+      }
+    },
+    {
+      "id": "log.level.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<LogLevel>",
+      "boundary": "derived Show<LogLevel>",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "logLevelShow"
+      }
+    },
+    {
+      "id": "log.level.debug",
+      "kind": "runtime-binding",
+      "typescript": "Debug<LogLevel>",
+      "boundary": "derived Debug<LogLevel>",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "logLevelDebug"
       }
     },
     {

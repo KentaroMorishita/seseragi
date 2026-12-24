@@ -43,6 +43,7 @@ import type {
   HydrationMode,
 } from "./dom"
 import type {
+  LoopControl,
   ParallelismError,
   ScheduleDecision,
   ScheduleError,
@@ -81,7 +82,7 @@ import type {
   JsonReadError,
 } from "./json"
 import type { List, NonEmptyList } from "./list"
-import type { LogError } from "./logger-service"
+import type { LogError, LogLevel } from "./logger-service"
 import { entries as mapEntries, type Map as PersistentMap } from "./map"
 import type { NavigationError, UrlBuildError } from "./navigation"
 import type { RoundingMode } from "./number"
@@ -107,7 +108,7 @@ import type {
   DropStrategy,
   SignalStart,
 } from "./stream"
-import type { Either, Maybe } from "./sum"
+import type { Either, Maybe, Ordering } from "./sum"
 import type { TestFailure } from "./test"
 import type { TextSliceError, Utf8DecodeError } from "./text"
 import type { DateTimeError, TimeZoneError } from "./time"
@@ -2214,6 +2215,30 @@ export function domRuntimeErrorDebug<Failure>(
         )
   )
 }
+
+export const orderingShow = /* @__PURE__ */ defineShow(
+  (value: Ordering) => text(value.tag)
+)
+
+export const orderingDebug = /* @__PURE__ */ defineDebug(
+  (value: Ordering) => text(value.tag)
+)
+
+export const loopControlShow = /* @__PURE__ */ defineShow(
+  (value: LoopControl) => text(value.tag)
+)
+
+export const loopControlDebug = /* @__PURE__ */ defineDebug(
+  (value: LoopControl) => text(value.tag)
+)
+
+export const logLevelShow = /* @__PURE__ */ defineShow(
+  (value: LogLevel) => text(value.tag)
+)
+
+export const logLevelDebug = /* @__PURE__ */ defineDebug(
+  (value: LogLevel) => text(value.tag)
+)
 
 export const hydrationModeShow = /* @__PURE__ */ defineShow(
   (mode: HydrationMode) => text(mode.tag)
