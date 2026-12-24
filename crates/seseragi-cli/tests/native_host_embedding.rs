@@ -707,6 +707,7 @@ pub fn swap entry: Entry<Int, String> -> Entry<String, Int> =
 pub fn same value: HostValue -> HostValue = value
 
 pub fn ignore tree: Tree<Int> -> Int = 0
+pub fn both first: Tree<Int> -> second: Tree<Int> -> Int = 0
 
 fn deep count: Int -> tree: Tree<Int> -> Tree<Int> =
   if count == 0 then tree
@@ -765,6 +766,19 @@ fn main() {
             println!("{}", matches!(ended, HostOutcome::Defect(_)));
         }
     }
+    // Nor does the rest of an argument, or another argument, that would drop
+    // after the check has stopped or found an error.
+    let huge = |value| {
+        let mut tree = Tree::Leaf;
+        for _ in 0..5_000_000 {
+            tree = Tree::Node { left: Box::new(tree), value: 0, right: None };
+        }
+        Tree::Node { left: Box::new(tree), value, right: None }
+    };
+    for (first, second) in [(huge(0), Tree::Leaf), (Tree::Leaf, huge(i64::MAX)), (huge(0), huge(0))] {
+        let ended = invoke.both(first, second).wait().unwrap();
+        println!("{}", matches!(ended, HostOutcome::Defect(_)));
+    }
     // A result too deep to convert ends the call, not the process.
     let deep = invoke.chain(1_000_000).wait().unwrap();
     println!("{}", matches!(deep, HostOutcome::Defect(_)));
@@ -781,7 +795,7 @@ fn a_rust_host_uses_the_types_of_the_program() {
     package(
         &root,
         "fixture/types",
-        r#"["older", "double", "grow", "sizes", "inside", "named", "admit", "chain", "swap", "same", "ignore"]"#,
+        r#"["older", "double", "grow", "sizes", "inside", "named", "admit", "chain", "swap", "same", "ignore", "both"]"#,
         TYPES,
     );
     let built = embed(&root, &host.join("generated"));
@@ -818,6 +832,9 @@ fn a_rust_host_uses_the_types_of_the_program() {
             r#"Success(Entry { key: "one", value: 1 })"#,
             "Success(HostPath { ok: Ok(2), some: Some(Some(3)), v: V { value: 1 } })",
             "false",
+            "true",
+            "true",
+            "true",
             "true",
             "true",
             "Success(Node { left: Leaf, right: None, value: 1 })",

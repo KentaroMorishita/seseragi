@@ -265,7 +265,7 @@ impl<'a> NativeTypes<'a> {
                 };
                 let payload = self.rust_type(payload, place, true)?;
                 let tag = quoted(symbol);
-                check.push_str("            crate::runtime::HostValue::check(&self.0, path)?;\n");
+                check.push_str("            crate::runtime::HostValue::check(&self.0, path);\n");
                 (
                     format!("pub struct {name}{plain}(pub {payload});"),
                     format!("crate::runtime::V::adt({tag}, crate::runtime::HostValue::into_value(self.0))"),
@@ -330,7 +330,7 @@ impl<'a> NativeTypes<'a> {
                             let ty = self.rust_type(payload, place, true)?;
                             declared.push_str(&format!("        {rust}({ty}),\n"));
                             check.push_str(&format!(
-                                "                Self::{rust}(value) => crate::runtime::HostValue::check(value, path)?,\n"
+                                "                Self::{rust}(value) => crate::runtime::HostValue::check(value, path),\n"
                             ));
                             into.push_str(&format!(
                                 "                Self::{rust}(value) => crate::runtime::V::adt({tag}, crate::runtime::HostValue::into_value(value)),\n"
@@ -353,7 +353,7 @@ impl<'a> NativeTypes<'a> {
             }
         };
         Ok(format!(
-            "\n    /// `{symbol}`\n    #[derive(Clone, Debug, PartialEq)]\n    {declaration}\n\n    impl{bounded} crate::runtime::HostValue for {name}{plain} {{\n        #[allow(unused_variables)]\n        fn check(&self, path: &crate::runtime::HostPath) -> ::std::result::Result<(), crate::runtime::HostInvokeError> {{\n{check}            ::std::result::Result::Ok(())\n        }}\n        fn into_value(self) -> crate::runtime::V {{\n            {into}\n        }}\n        fn from_value(value: crate::runtime::V) -> Self {{\n            {from}\n        }}\n    }}\n"
+            "\n    /// `{symbol}`\n    #[derive(Clone, Debug, PartialEq)]\n    {declaration}\n\n    impl{bounded} crate::runtime::HostValue for {name}{plain} {{\n        #[allow(unused_variables)]\n        fn check(&self, path: &crate::runtime::HostPath) {{\n{check}        }}\n        fn into_value(self) -> crate::runtime::V {{\n            {into}\n        }}\n        fn from_value(value: crate::runtime::V) -> Self {{\n            {from}\n        }}\n    }}\n"
         ))
     }
 
@@ -419,7 +419,7 @@ struct Field {
 impl Field {
     fn check(&self, value: &str) -> String {
         format!(
-            "            crate::runtime::HostValue::check({value}, &path.field({}))?;\n",
+            "            crate::runtime::HostValue::check({value}, &path.field({}));\n",
             quoted(&self.name)
         )
     }

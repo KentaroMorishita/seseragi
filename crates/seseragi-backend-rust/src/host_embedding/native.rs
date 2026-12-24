@@ -176,18 +176,31 @@ fn method(
     if !function.type_parameters.is_empty() {
         return Err("it is generic; select its type arguments, as name<Type>".into());
     }
-    let mut names = BTreeSet::new();
+    let mut names = BTreeSet::from(["checks_".to_owned()]);
     let mut parameters = String::new();
-    let mut checks = String::new();
+    // Arguments that nest too deeply for the stack leak: dropping them would
+    // need that stack too.
+    let (mut guards, mut checks, mut frees) = (String::new(), String::new(), String::new());
     let mut values = Vec::new();
     for parameter in &function.parameters {
         let name = rust_name(&parameter.name, &mut names);
         parameters.push_str(&format!(", {name}: {}", types.signature(&parameter.ty)?));
+        guards.push_str(&format!(
+            "                let {name} = std::mem::ManuallyDrop::new({name});\n"
+        ));
         checks.push_str(&format!(
-            "                runtime::HostValue::check(&{name}, &runtime::HostPath::argument({}))?;\n",
+            "                checks_.argument({}, &*{name});\n",
             quoted(&parameter.name)
         ));
+        frees.push_str(&format!(
+            "                let {name} = std::mem::ManuallyDrop::into_inner({name});\n"
+        ));
         values.push(format!("runtime::HostValue::into_value({name})"));
+    }
+    if !values.is_empty() {
+        checks = format!(
+            "{guards}                let checks_ = runtime::HostChecks::default();\n{checks}{frees}                checks_.finish()?;\n"
+        );
     }
     if values.is_empty() {
         values.push("runtime::V::Unit".into());

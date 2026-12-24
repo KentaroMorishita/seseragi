@@ -698,13 +698,32 @@ fn native_host_release(context: &NativeContext, outcome: NativeOutcome) -> Nativ
     }
 }
 
-/// A Rust type that a Seseragi value of the host boundary has (spec 7.16).
-/// The conversions run on the runtime's thread.
 /// Where a value stands in an argument. It becomes text only for an error, as
 /// every level of a deep value has one.
 pub struct HostPath<'a> {
+    checks: &'a HostChecks,
     parent: Option<&'a HostPath<'a>>,
     step: HostStep<'a>,
+}
+
+/// Checks the arguments of one invocation. It goes on after the first error:
+/// a value may only drop on this stack once its whole depth was seen to fit.
+#[derive(Default)]
+pub struct HostChecks(RefCell<Option<HostInvokeError>>);
+
+impl HostChecks {
+    pub fn argument(&self, name: &str, value: &impl HostValue) {
+        value.check(&HostPath {
+            checks: self,
+            parent: None,
+            step: HostStep::Name(name),
+        });
+    }
+
+    /// The first error, once every argument was checked.
+    pub fn finish(self) -> Result<(), HostInvokeError> {
+        self.0.into_inner().map_or(Ok(()), Err)
+    }
 }
 
 enum HostStep<'a> {
@@ -714,17 +733,21 @@ enum HostStep<'a> {
 }
 
 impl<'a> HostPath<'a> {
-    pub fn argument(name: &'a str) -> Self {
-        Self {
-            parent: None,
-            step: HostStep::Name(name),
-        }
-    }
     fn then<'b>(&'b self, step: HostStep<'b>) -> HostPath<'b> {
         HostPath {
+            checks: self.checks,
             parent: Some(self),
             step,
         }
+    }
+    fn refuse(&self, message: String) {
+        self.checks
+            .0
+            .borrow_mut()
+            .get_or_insert_with(|| HostInvokeError::InvalidArgument {
+                path: self.to_string(),
+                message,
+            });
     }
     pub fn field<'b>(&'b self, name: &'b str) -> HostPath<'b> {
         self.then(HostStep::Name(name))
@@ -767,9 +790,11 @@ fn host_stack_guard<T>(value: T) -> T {
     value
 }
 
+/// A Rust type that a Seseragi value of the host boundary has (spec 7.16).
+/// The conversions run on the runtime's thread.
 pub trait HostValue: Send + 'static {
-    /// Checks an argument before the invocation starts.
-    fn check(&self, path: &HostPath) -> Result<(), HostInvokeError>;
+    /// Checks an argument before the invocation starts, all of it.
+    fn check(&self, path: &HostPath);
     fn into_value(self) -> V;
     fn from_value(value: V) -> Self;
 }
@@ -782,8 +807,7 @@ pub fn host_type_mismatch(expected: &str) -> ! {
 macro_rules! host_value {
     ($type:ty, $name:literal, $pattern:pat => $value:expr, $self:ident => $into:expr) => {
         impl HostValue for $type {
-            fn check(&self, _: &HostPath) -> Result<(), HostInvokeError> {
-                Ok(())
+            fn check(&self, _: &HostPath) {
             }
             fn into_value($self) -> V {
                 $into
@@ -806,15 +830,11 @@ host_value!(String, "String", value @ V::Text(_) => native_text(&value).to_owned
     self => V::text(&self));
 
 impl HostValue for i64 {
-    fn check(&self, path: &HostPath) -> Result<(), HostInvokeError> {
+    fn check(&self, path: &HostPath) {
         const LIMIT: i64 = 9_007_199_254_740_991;
-        if (-LIMIT..=LIMIT).contains(self) {
-            return Ok(());
+        if !(-LIMIT..=LIMIT).contains(self) {
+            path.refuse(format!("{self} is outside the range of Int"));
         }
-        Err(HostInvokeError::InvalidArgument {
-            path: path.to_string(),
-            message: format!("{self} is outside the range of Int"),
-        })
     }
     fn into_value(self) -> V {
         V::Int(self)
@@ -829,7 +849,7 @@ impl HostValue for i64 {
 
 /// The failure of a function that cannot fail.
 impl HostValue for std::convert::Infallible {
-    fn check(&self, _: &HostPath) -> Result<(), HostInvokeError> {
+    fn check(&self, _: &HostPath) {
         match *self {}
     }
     fn into_value(self) -> V {
@@ -841,11 +861,11 @@ impl HostValue for std::convert::Infallible {
 }
 
 impl<T: HostValue> HostValue for Vec<T> {
-    fn check(&self, path: &HostPath) -> Result<(), HostInvokeError> {
+    fn check(&self, path: &HostPath) {
         native_stack_guard(None);
-        self.iter()
-            .enumerate()
-            .try_for_each(|(index, value)| value.check(&path.index(index)))
+        for (index, value) in self.iter().enumerate() {
+            value.check(&path.index(index));
+        }
     }
     fn into_value(self) -> V {
         V::Array(Shared::new(
@@ -873,9 +893,9 @@ host_value!(char, "Char", V::Char(value) => value, self => V::Char(self));
 // A declared type that contains itself does so through a `Box` or a `Vec`, so
 // these two stop a conversion that nests too deeply.
 impl<T: HostValue> HostValue for Box<T> {
-    fn check(&self, path: &HostPath) -> Result<(), HostInvokeError> {
+    fn check(&self, path: &HostPath) {
         native_stack_guard(None);
-        T::check(self, path)
+        T::check(self, path);
     }
     fn into_value(self) -> V {
         T::into_value(*host_stack_guard(self))
@@ -888,8 +908,10 @@ impl<T: HostValue> HostValue for Box<T> {
 
 /// `Maybe`.
 impl<T: HostValue> HostValue for Option<T> {
-    fn check(&self, path: &HostPath) -> Result<(), HostInvokeError> {
-        self.as_ref().map_or(Ok(()), |value| value.check(path))
+    fn check(&self, path: &HostPath) {
+        if let Some(value) = self {
+            value.check(path);
+        }
     }
     fn into_value(self) -> V {
         match self {
@@ -908,7 +930,7 @@ impl<T: HostValue> HostValue for Option<T> {
 
 /// `Either`, whose `Right` is the success.
 impl<T: HostValue, E: HostValue> HostValue for Result<T, E> {
-    fn check(&self, path: &HostPath) -> Result<(), HostInvokeError> {
+    fn check(&self, path: &HostPath) {
         match self {
             Ok(value) => value.check(path),
             Err(value) => value.check(path),
@@ -932,9 +954,8 @@ impl<T: HostValue, E: HostValue> HostValue for Result<T, E> {
 macro_rules! host_tuple {
     ($count:literal: $($type:ident $index:tt),+) => {
         impl<$($type: HostValue),+> HostValue for ($($type,)+) {
-            fn check(&self, path: &HostPath) -> Result<(), HostInvokeError> {
-                $(self.$index.check(&path.position($index))?;)+
-                Ok(())
+            fn check(&self, path: &HostPath) {
+                $(self.$index.check(&path.position($index));)+
             }
             fn into_value(self) -> V {
                 V::Tuple(Shared::new(vec![$(self.$index.into_value()),+]))
