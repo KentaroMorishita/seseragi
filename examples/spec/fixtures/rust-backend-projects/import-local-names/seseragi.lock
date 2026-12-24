@@ -1,0 +1,16 @@
+schema = 1
+language = "0.1.0"
+standard_library = "0.1.0"
+unicode = "17.0.0"
+timezone_database = "2025b"
+root = "fixture/import-local-names@0.0.0#workspace:."
+
+[[packages]]
+id = "fixture/import-local-names@0.0.0#workspace:."
+name = "fixture/import-local-names"
+version = "0.0.0"
+source_kind = "workspace"
+source = "."
+manifest_digest = "sha256:1323ececf9e2c55180c5d7eb3d4e70d2c1777b3dc903ee96ed24d9514e9b8e51"
+content_digest = "sha256:e69b3c129269e5ad710c7215a5a311ab75521722dd3832b8e2e8a9b43a7c3abb"
+dependencies = []
