@@ -403,10 +403,12 @@ fn type_resolved_module_with_source_facts(
     let deprecations = resolved.deprecations.clone();
     let mut operator_notices = resolved.operator_deprecations.clone();
     let operator_sources = crate::deprecated_operators::sources(&resolved);
+    let environments = crate::diagnostics::EnvironmentParameters::collect(&resolved);
     let (typed, nominal_bindings) = typed_module_with_bindings(resolved, retain_receivers);
     operator_notices.extend(crate::deprecated_operators::local(operator_sources, &typed));
     let mut typed_interface =
         typed_interface_from_modules(shallow, &typed, &dependency_instances, &deprecations);
+    environments.describe(&typed.module, &mut typed_interface.exports);
     typed_interface.operator_deprecations = crate::deprecated_operators::merge(operator_notices)
         .into_iter()
         .filter(|notice| {

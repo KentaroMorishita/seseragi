@@ -40,6 +40,7 @@ fn export_from_surface_decl(
         } if *visibility == Visibility::Public => {
             let type_ref = type_ref.as_ref().map(interface_type_from_type_ref)?;
             Some(InterfaceExport {
+                environment_parameters: Vec::new(),
                 symbol: format!("{module_name}::{name}"),
                 namespace: "value".to_owned(),
                 name: name.clone(),
@@ -69,6 +70,7 @@ fn export_from_surface_decl(
         } if *visibility == Visibility::Public => {
             let type_ref = type_ref.as_ref().map(interface_type_from_type_ref)?;
             Some(InterfaceExport {
+                environment_parameters: Vec::new(),
                 symbol: format!("{module_name}::{name}"),
                 namespace: "value".to_owned(),
                 name: name.clone(),
@@ -100,6 +102,7 @@ fn export_from_surface_decl(
             span,
             ..
         } if *visibility == Visibility::Public => Some(InterfaceExport {
+            environment_parameters: Vec::new(),
             symbol: format!("{module_name}::{name}"),
             namespace: "value".to_owned(),
             name: name.clone(),
@@ -129,6 +132,7 @@ fn export_from_surface_decl(
             span,
             ..
         } if *visibility == Visibility::Public => Some(InterfaceExport {
+            environment_parameters: Vec::new(),
             symbol: format!("{module_name}::{name}"),
             namespace: "type".to_owned(),
             name: name.clone(),
@@ -190,6 +194,7 @@ fn export_from_surface_decl(
             span,
             ..
         } if *visibility == Visibility::Public => Some(InterfaceExport {
+            environment_parameters: Vec::new(),
             symbol: format!("{module_name}::trait({name})"),
             namespace: "trait".to_owned(),
             name: name.clone(),
@@ -223,6 +228,7 @@ fn export_from_surface_decl(
             span,
             ..
         } if *visibility == Visibility::Public => Some(InterfaceExport {
+            environment_parameters: Vec::new(),
             symbol: format!("{module_name}::operator({spelling})"),
             namespace: "operator".to_owned(),
             name: spelling.clone(),
@@ -256,6 +262,7 @@ fn nominal_type_export(
     span: crate::surface::ByteSpan,
 ) -> InterfaceExport {
     InterfaceExport {
+        environment_parameters: Vec::new(),
         symbol: format!("{module_name}::{name}"),
         namespace: "type".to_owned(),
         name: name.to_owned(),
