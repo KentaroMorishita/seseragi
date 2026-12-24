@@ -1296,9 +1296,16 @@ fn type_surface_expression_inner(
             receiver,
             field,
             field_span,
+            type_arguments,
             span,
-            ..
-        } => record::type_member(receiver, field, *field_span, *span, context),
+        } => record::type_member(
+            receiver,
+            field,
+            *field_span,
+            type_arguments.as_deref(),
+            *span,
+            context,
+        ),
         SurfaceExpr::Grouped { value, .. } => type_surface_expression(value, context),
         SurfaceExpr::Lambda {
             parameter,

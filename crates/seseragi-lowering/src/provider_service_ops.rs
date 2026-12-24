@@ -1001,6 +1001,7 @@ const OPERATIONS: &[RuntimeProviderServiceOperation] = &[
 /// instead of calling the export early. Checked against the runtime exports
 /// and the standard interface by `multi_stage_standard_operations_*` below.
 const SOURCE_ARITIES: &[(&str, usize)] = &[
+    ("std/console::printValue", 1),
     ("std/random::intBetween", 2),
     ("std/path::join", 2),
     ("std/path::child", 2),

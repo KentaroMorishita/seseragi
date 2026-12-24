@@ -113,6 +113,9 @@ pub struct InterfaceMethod {
     pub deprecation: Option<crate::Deprecation>,
     pub scheme: InterfaceScheme,
     pub origin: ByteSpan,
+    /// The same as `InterfaceExport::environment_parameters`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub environment_parameters: Vec<usize>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

@@ -213,9 +213,48 @@ fn an_explicit_type_argument_of_a_function_is_checked() {
     );
 }
 
+const JOB: &str = "pub struct Job<R> { run: Effect<R, Never, Int> }\nimpl<R> Job<R> { pub fn swap<S> self: Job<R> -> next: Job<S> -> Job<S> = next }\npub fn a j: Job<{}> -> Int = {\n  let next: Job<{ seed: Int }> = Job { run: succeed 1 }\n";
+
+#[test]
+fn an_explicit_type_argument_of_a_method_is_checked() {
+    for expression in [
+        "j.swap<{}, { seed?: Int }>",
+        "Job.swap<{}, { seed?: Int }>",
+        "Job.swap<{}, { seed?: Int }> j",
+    ] {
+        refused_with_both(&format!("{JOB}  let f = {expression}\n  1\n}}"));
+    }
+    assert_eq!(
+        compile(&format!(
+            "{JOB}  let f = j.swap<{{}}, {{ seed: Int }}> next\n  1\n}}"
+        )),
+        []
+    );
+}
+
+#[test]
+fn an_explicit_type_argument_of_a_prelude_function_is_checked() {
+    for expression in [
+        "succeed<{ seed?: Int }, Never, Int>",
+        "fail<{ seed?: Int }, Int, Int>",
+        "fromEither<{ seed?: Int }, Int, Int>",
+        "mapError<{ seed?: Int }, Int, Int, Int>",
+        "forEach<Array<Int>, { seed?: Int }, Never, Int>",
+    ] {
+        refused_with_both(&format!(
+            "pub fn a u: Unit -> Int = {{\n  let f = {expression}\n  1\n}}"
+        ));
+    }
+    refused_with_both(
+        "pub effect fn a u: Unit -> Int = do {\n  let f = succeed<{ seed?: Int }, Never, Int> 1\n  succeed 1\n}",
+    );
+}
+
 #[test]
 fn a_type_argument_that_is_not_an_environment_may_be_any_type() {
     for source in [
+        "pub fn a u: Unit -> Int = {\n  let f = succeed<{}, Never, { seed?: Int }>\n  1\n}",
+        "pub struct Job<R> { run: Effect<R, Never, Int> }\nimpl<R> Job<R> { pub fn keep<A> self: Job<R> -> x: A -> A = x }\npub fn a j: Job<{}> -> Int = j.keep<{}, Int> 1",
         "pub struct Job<R, A> { run: Effect<R, Never, A> }\npub fn a j: Job<{}, { seed?: Int }> -> Int = 1",
         "pub type Tag<A> = | Tag\npub struct Job<A> { run: Effect<{}, Never, Tag<A>> }\npub fn a j: Job<Int> -> Int = 1",
         "pub fn id<A> x: A -> A = x\npub fn a u: Unit -> Int = id<Int> 1",
@@ -232,6 +271,7 @@ fn compile_modules(main: &str) -> Vec<(String, String)> {
     use seseragi_driver::{compile_project, ProjectModuleInput};
     let base = "pub opaque struct Job<R> { run: Effect<R, Never, Int> }\n\
         pub struct Pair<A, B> { first: A, second: B }\n\
+        impl<R> Job<R> { pub fn swap<S> self: Job<R> -> next: Job<S> -> Job<S> = next }\n\
         pub type Step<R> = | Step (Effect<R, Never, Int>) | Stop\n\
         pub fn pass<R> job: Effect<R, Never, Int> -> Effect<R, Never, Int> = job\n";
     let middle = "import { Job } from \"./base\"\npub import { Pair } from \"./base\"\n\
@@ -287,6 +327,8 @@ fn declarations_of_other_modules_are_checked() {
         "import { pass } from \"./base\"\npub fn a u: Unit -> Int = {\n  let f = pass<ARG>\n  1\n}",
         "import * as base from \"./base\"\npub fn a u: Unit -> Int = {\n  let f = base.pass<ARG>\n  1\n}",
         "import { Step, Stop } from \"./base\"\npub fn a j: Step<ARG> -> Int = 1",
+        "import { Job } from \"./base\"\npub fn a j: Job<{}> -> Int = {\n  let f = j.swap<{}, ARG>\n  1\n}",
+        "import * as base from \"./base\"\npub fn a j: base.Job<{}> -> Int = {\n  let f = j.swap<{}, ARG>\n  1\n}",
         "import { Body } from \"std/http\"\npub fn a j: Body<ARG, Never> -> Int = 1",
         "import { emptyBody } from \"std/http\"\npub fn a u: Unit -> Int = {\n  let f = emptyBody<ARG, Never>\n  1\n}",
     ] {

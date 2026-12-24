@@ -1,8 +1,8 @@
-use super::{walk_module_types, TypeAnnotationVisitor};
+use super::{type_ref_span, walk_module_types, TypeAnnotationVisitor};
 use crate::{ResolvedModule, SymbolId, SymbolKind, SymbolNamespace};
 use seseragi_syntax::{
     ByteSpan, InterfaceExport, InterfaceType, SurfaceBlockItem, SurfaceConstraint, SurfaceDecl,
-    SurfaceParameter, SurfaceRequirement, TypeParameter, TypeRef,
+    SurfaceImplMember, SurfaceParameter, SurfaceRequirement, TypeParameter, TypeRef,
 };
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -29,7 +29,8 @@ pub(crate) struct EnvironmentParameters {
 }
 
 struct Declaration {
-    /// The namespace and the name of a top-level declaration.
+    /// The namespace and the name of a top-level declaration, or the whole
+    /// symbol of a method.
     exported_as: Option<(&'static str, String)>,
     environments: BTreeSet<usize>,
     /// A parameter that is the argument at an index of a local declaration.
@@ -61,6 +62,26 @@ impl EnvironmentParameters {
             .map_or(&NONE, |index| &self.declarations[*index].environments)
     }
 
+    /// The same for the method `symbol`.
+    pub(super) fn of_method(&self, resolved: &ResolvedModule, symbol: &str) -> BTreeSet<usize> {
+        let local = self.declarations.iter().find(|declaration| {
+            declaration
+                .exported_as
+                .as_ref()
+                .is_some_and(|(namespace, name)| *namespace == "method" && name == symbol)
+        });
+        if let Some(local) = local {
+            return local.environments.clone();
+        }
+        resolved
+            .imports
+            .iter()
+            .find(|import| import.export.namespace == "method" && import.export.symbol == symbol)
+            .and_then(|import| self.imported.get(&import.symbol))
+            .cloned()
+            .unwrap_or_default()
+    }
+
     /// Records the parameters in the exports that `module` declares.
     pub(crate) fn describe(&self, module: &str, exports: &mut [InterfaceExport]) {
         let described = self
@@ -69,10 +90,11 @@ impl EnvironmentParameters {
             .filter(|declaration| !declaration.environments.is_empty())
             .filter_map(|declaration| {
                 let (namespace, name) = declaration.exported_as.as_ref()?;
-                Some((
-                    (*namespace, format!("{module}::{name}")),
-                    &declaration.environments,
-                ))
+                let symbol = match *namespace {
+                    "method" => name.clone(),
+                    _ => format!("{module}::{name}"),
+                };
+                Some(((*namespace, symbol), &declaration.environments))
             })
             .collect::<BTreeMap<_, _>>();
         for export in exports {
@@ -84,6 +106,12 @@ impl EnvironmentParameters {
             };
             if let Some(environments) = described.get(&key) {
                 export.environment_parameters = environments.iter().copied().collect();
+            }
+            for method in &mut export.methods {
+                let symbol = format!("{}::{}", export.symbol, method.name);
+                if let Some(environments) = described.get(&("method", symbol)) {
+                    method.environment_parameters = environments.iter().copied().collect();
+                }
             }
         }
     }
@@ -256,7 +284,51 @@ impl<'a> Collector<'a> {
                         .collect(),
                 );
             }
+            SurfaceDecl::Impl {
+                type_parameters,
+                target,
+                constraints,
+                members,
+                ..
+            } => self.methods(type_parameters, target, constraints, members),
             _ => {}
+        }
+    }
+
+    /// A method has the type parameters of its `impl` before its own.
+    fn methods(
+        &mut self,
+        type_parameters: &[TypeParameter],
+        target: &TypeRef,
+        constraints: &[SurfaceConstraint],
+        members: &[SurfaceImplMember],
+    ) {
+        let owner = self
+            .type_targets
+            .get(&(type_ref_span(target).start, type_ref_span(target).end))
+            .and_then(|owner| self.resolved.symbols.get(owner.0 as usize))
+            .and_then(|symbol| symbol.canonical.clone());
+        let Some(owner) = owner else {
+            return;
+        };
+        for member in members {
+            let SurfaceImplMember::Method { method, .. } = member else {
+                continue;
+            };
+            let parameters = [type_parameters, &method.type_parameters].concat();
+            let mut types = signature_types(
+                &method.parameters,
+                Some(&method.return_type),
+                &method.constraints,
+            );
+            types.extend(
+                constraints
+                    .iter()
+                    .flat_map(|constraint| &constraint.arguments),
+            );
+            types.push(target);
+            let symbol = format!("{owner}::{}", method.name);
+            self.add(Some(("method", &symbol)), &[], &parameters, types);
         }
     }
 
@@ -494,7 +566,8 @@ fn exported_environments(export: &InterfaceExport) -> BTreeSet<usize> {
         .iter()
         .copied()
         .collect::<BTreeSet<_>>();
-    if export.namespace == "value" && export.symbol.starts_with("std/") {
+    if matches!(export.namespace.as_str(), "value" | "method") && export.symbol.starts_with("std/")
+    {
         scan_standard_type(
             &export.scheme.type_ref,
             &export.scheme.type_parameters,

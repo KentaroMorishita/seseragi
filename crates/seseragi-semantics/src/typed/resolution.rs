@@ -15,6 +15,7 @@ use super::type_ref::inferred_type_from_expr;
 use super::type_ref::typed_type_contains_hole;
 
 mod console;
+mod effect_functions;
 mod imported_effects;
 mod imported_types;
 mod imports;
@@ -39,6 +40,10 @@ pub(crate) struct TypedResolution<'a> {
     primitive_named_parameters: BTreeMap<String, SymbolId>,
     binding_facts: std::cell::RefCell<Option<source_facts::BindingFacts>>,
     prelude_never: TypedType,
+    /// The method that each `value.method<A>` names, by the start and end of
+    /// that expression, when the number of type arguments is right. Only typing
+    /// the receiver finds it.
+    instantiated_methods: std::cell::RefCell<BTreeMap<(usize, usize), String>>,
 }
 
 impl<'a> TypedResolution<'a> {
@@ -91,6 +96,7 @@ impl<'a> TypedResolution<'a> {
             primitive_named_parameters,
             binding_facts: std::cell::RefCell::new(None),
             prelude_never: prelude_never_type(resolved),
+            instantiated_methods: std::cell::RefCell::default(),
         };
         resolution.infer_compact_effect_callables();
         resolution.infer_top_level_pattern_bindings();
@@ -582,6 +588,19 @@ impl<'a> TypedResolution<'a> {
             };
             Some((identity, dispatch.method.clone()))
         })
+    }
+
+    pub(crate) fn record_instantiated_method(&self, expression: ByteSpan, symbol: &str) {
+        self.instantiated_methods
+            .borrow_mut()
+            .insert((expression.start, expression.end), symbol.to_owned());
+    }
+
+    pub(crate) fn instantiated_method(&self, expression: ByteSpan) -> Option<String> {
+        self.instantiated_methods
+            .borrow()
+            .get(&(expression.start, expression.end))
+            .cloned()
     }
 
     pub(crate) fn inherent_method(
@@ -1184,6 +1203,15 @@ fn collect_callables(
             }
             Some(canonical @ ("std/prelude::succeed" | "std/prelude::fail")) => {
                 callables.insert(symbol.id, standard_effect_constructor_callable(canonical));
+            }
+            Some("std/prelude::mapError" | "std/effect::mapError") => {
+                callables.insert(symbol.id, effect_functions::map_error_callable());
+            }
+            Some("std/prelude::fromEither" | "std/effect::fromEither") => {
+                callables.insert(symbol.id, effect_functions::from_either_callable());
+            }
+            Some("std/prelude::printValue") => {
+                callables.insert(symbol.id, console::print_value_callable());
             }
             Some("std/prelude::reduce") => {
                 callables.insert(symbol.id, standard_reduce_callable());

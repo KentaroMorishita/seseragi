@@ -821,6 +821,7 @@ fn lower_variable(
                     | "std/test::expectFailure"
                     | "std/test::property"
             )
+            || name == PRINT_VALUE
             || runtime_provider_service_operation(&name)
                 .is_some_and(|operation| operation.source_arity.is_some_and(|arity| arity > 1))
             || runtime_stream_operation(&name).is_some()
@@ -1697,6 +1698,11 @@ fn lower_call(
             }
         } else if let Some(operation) = runtime_provider_service_operation(&callee) {
             if let Some(source_arity) = operation.source_arity {
+                let dictionaries = if operation.canonical == PRINT_VALUE {
+                    effect_call_dictionaries(&callee, &evidence, imported_values, imported_types)?
+                } else {
+                    Vec::new()
+                };
                 // The standard declaration fixes the source stages.
                 // Apply extra arguments to the returned function only
                 // after the runtime export has consumed its parameters.
@@ -1705,7 +1711,7 @@ fn lower_call(
                 let result = lower_uncurried_runtime_call(
                     operation.local_name.to_owned(),
                     arguments,
-                    Vec::new(),
+                    dictionaries,
                     &type_ref,
                     imported_types,
                     "provider",
@@ -3170,6 +3176,9 @@ fn curried_binary_reference(operator: &str) -> TypeScriptExpr {
         }),
     }
 }
+
+/// The one Console function that takes a dictionary, after its value.
+const PRINT_VALUE: &str = "std/console::printValue";
 
 fn effect_call_dictionaries(
     callee: &str,
