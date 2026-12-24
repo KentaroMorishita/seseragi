@@ -100,6 +100,30 @@
       "types": "./runtime-node/child-process.ts",
       "default": "./runtime-node/child-process.ts"
     },
+    "./runtime-workers/clock": {
+      "types": "./runtime-workers/clock.ts",
+      "default": "./runtime-workers/clock.ts"
+    },
+    "./runtime-workers/timezones": {
+      "types": "./runtime-workers/timezones.ts",
+      "default": "./runtime-workers/timezones.ts"
+    },
+    "./runtime-workers/http-client": {
+      "types": "./runtime-workers/http-client.ts",
+      "default": "./runtime-workers/http-client.ts"
+    },
+    "./runtime-workers/websocket-client": {
+      "types": "./runtime-workers/websocket-client.ts",
+      "default": "./runtime-workers/websocket-client.ts"
+    },
+    "./runtime-workers/random": {
+      "types": "./runtime-workers/random.ts",
+      "default": "./runtime-workers/random.ts"
+    },
+    "./runtime-workers/entropy": {
+      "types": "./runtime-workers/entropy.ts",
+      "default": "./runtime-workers/entropy.ts"
+    },
     "./runtime-postgres/adapter": {
       "types": "./runtime-postgres/adapter.ts",
       "default": "./runtime-postgres/adapter.ts"

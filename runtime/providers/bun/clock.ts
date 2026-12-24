@@ -5,6 +5,7 @@ import {
 import {
   defineProviderPackage,
   type ProviderPackageEntry,
+  providerFactoryOf,
 } from "@seseragi/runtime/provider-package"
 
 const maximumTimerMilliseconds = 2_147_483_647n
@@ -76,3 +77,6 @@ export function createBunClockProvider(
 }
 
 export const provider = createBunClockProvider()
+export const createProvider = providerFactoryOf(provider, () =>
+  createBunClockProvider()
+)

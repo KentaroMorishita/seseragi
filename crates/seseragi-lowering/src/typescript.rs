@@ -35,6 +35,7 @@ pub use instances::{
     TypeScriptInstanceMethod, TypeScriptShowDictionaryReference,
 };
 use module_imports::lower_module_imports;
+pub use names::typescript_export_name;
 use names::{local_name, module_value_name};
 use runtime::{
     collect_expr_runtime_imports, collect_expr_runtime_requirements,

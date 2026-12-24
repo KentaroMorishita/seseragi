@@ -1,5 +1,13 @@
 # Change Log
 
+## [0.83.12] - 2026-12-24
+
+### Added
+
+- `seseragi build --emit embedding` writes `host-embedding.js` and `host-embedding.d.ts`, which a JavaScript host imports to call the exported functions of a program. `create` starts a runtime, `invoke` calls a function and `close` ends the runtime. A `main` is not needed, and importing the file starts nothing (#1558).
+- `--host-target` chooses the host at build time: `bun-process` (the default), `node-process` or `workers`. On Cloudflare Workers a program can use `Console`, `Logger`, `Clock`, `TimeZones`, `Random`, `Entropy`, `HttpClient` and `WebSocketClient`, without `nodejs_compat`. A service that the chosen host does not have stops the build with a diagnostic that names the function and the field (#1558).
+- The official providers for Bun and Node export `createProvider`. Each Host Embedding runtime gets its own instances, so a host can run several runtimes at once and close one without affecting the others (#1558).
+
 ## [0.83.11] - 2026-12-24
 
 ### Fixed

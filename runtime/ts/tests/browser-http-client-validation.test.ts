@@ -80,4 +80,80 @@ describe("browser/provider-http-client validation", () => {
       ).toThrow(new TypeError("HTTP request body length is invalid"))
     }
   })
+
+  /** Like workerd: a body that fails ends the request instead of failing it. */
+  const swallowing: typeof fetch = (async (
+    _url: unknown,
+    init: RequestInit
+  ) => {
+    const signal = init.signal as AbortSignal
+    const reader = (init.body as ReadableStream<Uint8Array>).getReader()
+    try {
+      while (!(await reader.read()).done) {}
+    } catch {}
+    signal.throwIfAborted()
+    return new Response("stored")
+  }) as never
+
+  const exchanged = async (
+    fetchHost: typeof fetch,
+    pull: () => Promise<
+      { done: true; value: undefined } | { done: false; value: Uint8Array }
+    >
+  ) => {
+    const events: Array<string> = []
+    const ended = Promise.withResolvers<void>()
+    const subscription = createBrowserHttpClientProvider(fetchHost).exchange!(
+      { method: "POST", url: "https://example.com/", headers: [] },
+      {
+        next: (event: { kind: string }) => events.push(event.kind),
+        complete: () => {
+          events.push("complete")
+          ended.resolve()
+        },
+        failure: () => {
+          events.push("failure")
+          ended.resolve()
+        },
+        defect: () => ended.resolve(),
+      },
+      { pull, cancel: async () => {} }
+    ) as {
+      demand: (count: number) => Promise<void>
+      unsubscribe: () => Promise<void>
+    }
+    await subscription.demand(5)
+    await ended.promise
+    return { events, subscription }
+  }
+
+  test("aborts the request when its streaming body fails", async () => {
+    let pulls = 0
+    const { events, subscription } = await exchanged(swallowing, async () => {
+      pulls += 1
+      if (pulls > 1) throw new Error("boom")
+      return { done: false, value: new Uint8Array([97]) }
+    })
+    expect(events).toEqual(["failure"])
+    await subscription.unsubscribe()
+  })
+
+  test("keeps a complete response when the body fails after it", async () => {
+    let signal: AbortSignal | undefined
+    const failing = Promise.withResolvers<never>()
+    const early: typeof fetch = (async (_url: unknown, init: RequestInit) => {
+      signal = init.signal as AbortSignal
+      return new Response("early")
+    }) as never
+    const { events, subscription } = await exchanged(
+      early,
+      () => failing.promise
+    )
+    expect(events).toEqual(["ResponseStarted", "ResponseBodyChunk", "complete"])
+    failing.reject(new Error("late"))
+    await Bun.sleep(1)
+    expect(signal?.aborted).toBe(false)
+    expect(events.at(-1)).toBe("complete")
+    await subscription.unsubscribe()
+  })
 })
