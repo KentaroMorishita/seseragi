@@ -53,6 +53,8 @@ export type HostOpenedService = Readonly<{
 export type HostServiceField = Readonly<{
   field: string
   provider?: ProviderModuleSelection
+  /** The host may give `bindings` to the factory of `provider`. */
+  acceptsBindings?: boolean
   open: (
     loaded: LoadedProviderEntry | undefined
   ) => HostOpenedService | Promise<HostOpenedService>
@@ -101,7 +103,7 @@ export class HostInvokeError extends Error {
 export async function createHostRuntime(
   config: HostEmbeddingConfig
 ): Promise<HostRuntime> {
-  if (config.target !== "node-process" && config.target !== "bun-process") {
+  if (config.target === "browser") {
     throw new TypeError(
       `unsupported host embedding target: ${String(config.target)}`
     )
@@ -326,7 +328,10 @@ function validateServices(
     if (service === undefined) {
       throw new TypeError(`unknown host binding: ${field}`)
     }
-    if (service.provider?.factoryExportName === undefined) {
+    if (
+      service.acceptsBindings !== true ||
+      service.provider?.factoryExportName === undefined
+    ) {
       throw new TypeError(`host binding is not accepted: ${field}`)
     }
   }

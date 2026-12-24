@@ -21,6 +21,7 @@ pub(crate) enum HostOutput {
 pub(crate) enum HostTarget {
     Bun,
     Node,
+    Workers,
 }
 
 impl HostTarget {
@@ -28,7 +29,8 @@ impl HostTarget {
         match value {
             "bun-process" => Ok(Self::Bun),
             "node-process" => Ok(Self::Node),
-            _ => Err("--host-target requires bun-process or node-process".to_owned()),
+            "workers" => Ok(Self::Workers),
+            _ => Err("--host-target requires bun-process, node-process, or workers".to_owned()),
         }
     }
 
@@ -36,6 +38,7 @@ impl HostTarget {
         match self {
             Self::Bun => seseragi_runtime::bun_process_provider_configuration(),
             Self::Node => seseragi_runtime::node_process_provider_configuration(),
+            Self::Workers => seseragi_runtime::workers_provider_configuration(),
         }
     }
 }
@@ -214,10 +217,15 @@ fn embedding(
     target: HostTarget,
     declarations: String,
 ) -> Result<Result<seseragi_runtime::HostEmbedding, RustBackendError>, String> {
-    let environment = match interface.environment() {
+    let mut environment = match interface.environment() {
         Ok(environment) => environment,
         Err(error) => return Ok(Err(error)),
     };
+    // A package's service carries its version here, and provider selection
+    // knows it without one.
+    for field in &mut environment {
+        field.service = seseragi_driver::stable_external_service_identity(&field.service);
+    }
     let problem =
         |field: &seseragi_backend_rust::HostEnvironmentField, code: &str, message: String| {
             let mut error = RustBackendError::from(format!(
@@ -229,11 +237,15 @@ fn embedding(
             error.module = Some(entry_module.to_owned());
             error
         };
+    let configuration = target.providers()?;
     let mut fields = Vec::new();
     for field in &environment {
         let service = seseragi_runtime::HostService::from_canonical(&field.service);
         let reason = match service {
-            Some(service) => match seseragi_runtime::host_embedding_service(service) {
+            Some(service) => match seseragi_runtime::host_embedding_service(
+                service,
+                &configuration.context.target,
+            ) {
                 Ok(()) => {
                     fields.push(seseragi_runtime::HostEmbeddingField {
                         field: field.field.clone(),
@@ -262,7 +274,6 @@ fn embedding(
             service: field.service.clone(),
         })
         .collect::<Vec<_>>();
-    let configuration = target.providers()?;
     let providers = match seseragi_driver::resolve_host_service_providers(
         project,
         &requirements,
@@ -280,27 +291,6 @@ fn embedding(
             return Err(format!("{}: {}", diagnostic.code, diagnostic.message))
         }
     };
-    for (index, provider) in providers.iter().enumerate() {
-        // A provider without a factory has one instance at a time (15.63).
-        let shared = provider.as_ref().and_then(|provider| {
-            providers[..index].iter().position(|earlier| {
-                earlier
-                    .as_ref()
-                    .is_some_and(|earlier| earlier.provider == provider.provider)
-            })
-        });
-        if let (Some(earlier), Some(provider)) = (shared, provider) {
-            let field = &environment[index];
-            return Ok(Err(problem(
-                field,
-                "SES-K0101",
-                format!(
-                    "the provider `{}` has one instance at a time and already gives `{}` of `{}`; use one field name for the service",
-                    provider.provider, environment[earlier].field, environment[earlier].function
-                ),
-            )));
-        }
-    }
     for (field, provider) in fields.iter_mut().zip(providers) {
         field.provider = provider;
     }

@@ -734,3 +734,95 @@ fn conversion_never_overwrites_another_entries_policy_or_partially_publishes() {
         fs::remove_dir_all(directory).unwrap();
     }
 }
+
+// The registration that the converter writes for a `retained` callback runs
+// without a hand-written adapter (spec 8.16).
+#[test]
+fn a_converted_retained_callback_registers_and_releases() {
+    let directory = tempfile::tempdir().unwrap();
+    let package = directory.path().join("package");
+    copy_directory(&fixture("dts-callback-during-call"), &package);
+    fs::write(
+        package.join("host/index.d.ts"),
+        concat!(
+            "export interface Subscription { readonly unsubscribe: () => void }\n",
+            "export declare function subscribe(listener: (event: string) => string): Subscription;\n",
+            "export declare function emit(event: string): string;\n",
+        ),
+    )
+    .unwrap();
+    fs::write(
+        package.join("seseragi.bindings.toml"),
+        concat!(
+            "schema = 1\n\n[entries.api]\ndeclaration = \"host/index.d.ts\"\n",
+            "specifier = \"callback-api\"\noutput = \"callback-api\"\n\n",
+            "[entries.api.symbols.\"subscribe\".callbacks.\"listener\"]\n",
+            "lifetime = \"retained\"\ninvocation = \"sync\"\n",
+            "concurrency = \"serialized\"\nrelease = \"method:unsubscribe\"\n",
+        ),
+    )
+    .unwrap();
+    let manifest = package.join("seseragi.toml");
+    let text = fs::read_to_string(&manifest).unwrap();
+    fs::write(
+        &manifest,
+        format!("{text}\n[run]\nentry = \"main\"\ntarget = \"process\"\n"),
+    )
+    .unwrap();
+    let host = package.join("host/node_modules/callback-api");
+    fs::create_dir_all(&host).unwrap();
+    fs::write(
+        host.join("package.json"),
+        "{\"name\":\"callback-api\",\"version\":\"1.0.0\",\"type\":\"module\",\"exports\":\"./index.js\"}\n",
+    )
+    .unwrap();
+    fs::write(
+        host.join("index.js"),
+        concat!(
+            "let kept;\n",
+            "export function subscribe(listener) { kept = listener; return { unsubscribe() { console.log(\"unsubscribed\"); } }; }\n",
+            "export function emit(event) { try { return kept(event); } catch (error) { return error.name; } }\n",
+        ),
+    )
+    .unwrap();
+    fs::create_dir_all(package.join("src")).unwrap();
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as effects from "std/effect"
+import { emit, releaseSubscribe, subscribe } from "gen/callback-api"
+
+type AppError deriving Show =
+  | ConsoleFailure ConsoleError
+  | HostFailure Js.Error
+
+pub effect fn main -> Unit with Console fails AppError = do {
+  registration <- subscribe (\event -> `heard ${event}`) |> effects.mapError HostFailure
+  before <- emit "a" |> effects.mapError HostFailure
+  println before |> effects.mapError ConsoleFailure
+  releaseSubscribe registration |> effects.mapError HostFailure
+  after <- emit "b" |> effects.mapError HostFailure
+  println after |> effects.mapError ConsoleFailure
+}
+"#,
+    )
+    .unwrap();
+    let path = package.to_str().unwrap();
+    for arguments in [
+        ["dts", "convert", path].as_slice(),
+        &["lock", "update", path],
+    ] {
+        let output = run(arguments);
+        assert!(
+            output.status.success(),
+            "{arguments:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    let output = run(&["run", path]);
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "heard a\nunsubscribed\nCallbackReleasedError\n",
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}

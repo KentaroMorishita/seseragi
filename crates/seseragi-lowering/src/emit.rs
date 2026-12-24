@@ -122,6 +122,20 @@ fn render_typescript_with_sources(module: &TypeScriptModule, source_text: &str) 
             )
             .to_owned(),
         );
+        if module
+            .foreign_modules
+            .iter()
+            .any(|foreign| has_registration(&foreign.members, &foreign.namespaces))
+        {
+            import_lines.push(
+                concat!(
+                    "import { invokeForeignRegistration as _ssrg_foreign_invokeRegistration, ",
+                    "releaseForeignRegistration as _ssrg_foreign_releaseRegistration } ",
+                    "from \"@seseragi/runtime/foreign\""
+                )
+                .to_owned(),
+            );
+        }
         for (index, foreign) in module.foreign_modules.iter().enumerate() {
             if foreign.pure_load {
                 import_lines.push(format!(
@@ -520,6 +534,17 @@ fn foreign_function_body(
             foreign_call_kind(member.call_kind),
             member.return_codec,
         ),
+        seseragi_syntax::ForeignCallMode::Task if member.release => format!(
+            "_ssrg_foreign_releaseRegistration({arguments}, {})",
+            foreign_path(host_path),
+        ),
+        seseragi_syntax::ForeignCallMode::Task if member.registration.is_some() => format!(
+            "_ssrg_foreign_invokeRegistration<{}>({loader}, {}, {:?}, [{arguments}], [{codecs}], {}{spread})",
+            render_typescript_type(&member.return_type),
+            foreign_path(host_path),
+            foreign_call_kind(member.call_kind),
+            foreign_release_host(member.registration.as_ref().expect("registration"), host_path),
+        ),
         seseragi_syntax::ForeignCallMode::Task => format!(
             "_ssrg_foreign_invokeTask<{}>({loader}, {}, {:?}, [{arguments}], [{codecs}], {}{spread})",
             render_typescript_type(&member.return_type),
@@ -621,6 +646,39 @@ fn foreign_path(path: &[String]) -> String {
             .collect::<Vec<_>>()
             .join(", ")
     )
+}
+
+fn has_registration(
+    members: &[TypeScriptForeignMember],
+    namespaces: &[TypeScriptForeignNamespace],
+) -> bool {
+    members
+        .iter()
+        .any(|member| member.registration.is_some() || member.release)
+        || namespaces
+            .iter()
+            .any(|namespace| has_registration(&namespace.members, &namespace.namespaces))
+}
+
+/// The host release of a registration. An export is looked up beside the
+/// registering function.
+fn foreign_release_host(
+    release: &seseragi_syntax::ForeignReleaseHost,
+    host_path: &[String],
+) -> String {
+    match release {
+        seseragi_syntax::ForeignReleaseHost::ReturnedDisposer => {
+            "{ kind: \"disposer\" }".to_owned()
+        }
+        seseragi_syntax::ForeignReleaseHost::Method(name) => {
+            format!("{{ kind: \"method\", name: {name:?} }}")
+        }
+        seseragi_syntax::ForeignReleaseHost::Function(name) => {
+            let mut path = host_path[..host_path.len() - 1].to_vec();
+            path.push(name.clone());
+            format!("{{ kind: \"function\", path: {} }}", foreign_path(&path))
+        }
+    }
 }
 
 fn foreign_call_kind(kind: seseragi_syntax::ForeignCallKind) -> &'static str {
@@ -1416,16 +1474,20 @@ fn render_arrow_type_parameters(parameters: &[seseragi_syntax::TypeParameter]) -
     }
 }
 
+/// A JavaScript string literal. Rust's `{:?}` writes NUL as `\0`, which a
+/// following digit would turn into an octal escape.
+fn render_string(value: &str) -> String {
+    // A str has no custom serializer or fallible I/O operation.
+    serde_json::to_string(value).expect("serializing a string cannot fail")
+}
+
 fn render_typescript_expr(expr: &TypeScriptExpr) -> String {
     match expr {
         TypeScriptExpr::Undefined => "undefined".to_owned(),
         TypeScriptExpr::EmptyDictionary => "({})".to_owned(),
         TypeScriptExpr::Bigint { value } => format!("{value}n"),
         TypeScriptExpr::Number { value } => value.clone(),
-        TypeScriptExpr::String { value } => {
-            // A str has no custom serializer or fallible I/O operation.
-            serde_json::to_string(value).expect("serializing a string cannot fail")
-        }
+        TypeScriptExpr::String { value } => render_string(value),
         TypeScriptExpr::Boolean { value } => value.to_string(),
         TypeScriptExpr::Identifier { name } => name.clone(),
         TypeScriptExpr::RuntimeReference { name } => name.clone(),

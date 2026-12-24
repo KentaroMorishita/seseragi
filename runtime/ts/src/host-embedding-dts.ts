@@ -78,6 +78,7 @@ const reservedInterfaceNames = new Set([
   "Readonly",
   "Record",
   "AbortSignal",
+  "Error",
 ])
 
 function assertSafeIdentifier(value: string, label: string): void {

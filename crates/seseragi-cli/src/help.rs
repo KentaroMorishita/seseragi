@@ -43,6 +43,10 @@ const PROFILE: OptionHelp = option_default(
     "Build profile. release removes development checks.",
     "the package manifest's profile, else development",
 );
+const LOCKED: OptionHelp = option(
+    "--locked",
+    "Exit with status 1 when seseragi.lock is missing or stale (packages only).",
+);
 const PATH_OR_PACKAGE: (&str, &str) = (
     "path",
     "A .ssrg source file, or a package directory (one with seseragi.toml).",
@@ -75,13 +79,13 @@ const COMMANDS: &[CommandHelp] = &[
         name: "run",
         summary: "Compile and run a program",
         usage: &[
-            "seseragi run path/to/app.ssrg [--target process|web|native] [--profile development|release] [--diagnostic-format text|json] [--deny-warnings] [--show-internals] [--signal-mode cancel|forward] [--shutdown-grace-ms ms] [--hash-seed entropy|int] [--random-seed entropy|int] [-- arguments...]",
-            "seseragi run path/to/package [--target process|web|native] [--profile development|release] [--diagnostic-format text|json] [--deny-warnings] [--show-internals] [--signal-mode cancel|forward] [--shutdown-grace-ms ms] [--hash-seed entropy|int] [--random-seed entropy|int] [-- arguments...]",
+            "seseragi run path/to/app.ssrg [--target process|native] [--profile development|release] [--diagnostic-format text|json] [--deny-warnings] [--locked] [--show-internals] [--signal-mode cancel|forward] [--shutdown-grace-ms ms] [--hash-seed entropy|int] [--random-seed entropy|int] [-- arguments...]",
+            "seseragi run path/to/package [--target process|native] [--profile development|release] [--diagnostic-format text|json] [--deny-warnings] [--locked] [--show-internals] [--signal-mode cancel|forward] [--shutdown-grace-ms ms] [--hash-seed entropy|int] [--random-seed entropy|int] [-- arguments...]",
         ],
         arguments: &[PATH_OR_PACKAGE],
         options: &[
             option_default(
-                "--target process|web|native",
+                "--target process|native",
                 "Where the program runs. native builds and runs an executable.",
                 "the manifest's [run].target, else process",
             ),
@@ -95,6 +99,7 @@ const COMMANDS: &[CommandHelp] = &[
                 "--deny-warnings",
                 "Exit with status 1 instead of running when there are warnings (not for native).",
             ),
+            LOCKED,
             option("--show-internals", "Expand generated interop frames in process text diagnostics."),
             option_default(
                 "--signal-mode cancel|forward",
@@ -131,14 +136,14 @@ const COMMANDS: &[CommandHelp] = &[
         name: "build",
         summary: "Compile a program into an output directory",
         usage: &[
-            "seseragi build path/to/app.ssrg [--target process|web|native] [--profile development|release] [--emit javascript|library|embedding|declarations|interface|none] [--host-target bun-process|node-process] [--source-map emit|omit] [--diagnostic-format text|json] [--deny-warnings] [--out-dir path/to/dist]",
-            "seseragi build path/to/package [--target process|web|native] [--profile development|release] [--emit javascript|library|embedding|declarations|interface|none] [--host-target bun-process|node-process] [--source-map emit|omit] [--diagnostic-format text|json] [--deny-warnings] [--out-dir path/to/dist]",
+            "seseragi build path/to/app.ssrg [--target process|web|wasm|native] [--profile development|release] [--emit javascript|library|embedding|declarations|interface|none] [--host-target bun-process|node-process|workers] [--source-map emit|omit] [--diagnostic-format text|json] [--deny-warnings] [--locked] [--out-dir path/to/dist]",
+            "seseragi build path/to/package [--target process|web|wasm|native] [--profile development|release] [--emit javascript|library|embedding|declarations|interface|none] [--host-target bun-process|node-process|workers] [--source-map emit|omit] [--diagnostic-format text|json] [--deny-warnings] [--locked] [--out-dir path/to/dist]",
         ],
         arguments: &[PATH_OR_PACKAGE],
         options: &[
             option_default(
-                "--target process|web|native",
-                "What to build. native writes an executable named program.",
+                "--target process|web|wasm|native",
+                "What to build. native writes an executable named program; wasm writes a library of the functions run.exports selects.",
                 "the manifest's [run].target, else the one target main can use, else process",
             ),
             PROFILE,
@@ -148,8 +153,8 @@ const COMMANDS: &[CommandHelp] = &[
                 "javascript",
             ),
             option_default(
-                "--host-target bun-process|node-process",
-                "What runs the output of --emit embedding. It decides the providers. Until the official providers can be made more than once, only one runtime at a time can use the same one.",
+                "--host-target bun-process|node-process|workers",
+                "What runs the output of --emit embedding. It decides the providers.",
                 "bun-process",
             ),
             option_default(
@@ -166,6 +171,7 @@ const COMMANDS: &[CommandHelp] = &[
                 "--deny-warnings",
                 "Exit with status 1 and write nothing when there are warnings (not for native and wasm).",
             ),
+            LOCKED,
             option_default("--out-dir path", "The output directory.", "dist"),
         ],
         examples: &["seseragi build .", "seseragi build . --target native"],
@@ -176,12 +182,13 @@ const COMMANDS: &[CommandHelp] = &[
         usage: &[
             "seseragi dev [path/to/package] [--target web] [--host 127.0.0.1] [--port 3000] [--open]",
             "seseragi dev [path/to/app.ssrg|path/to/package] --target native",
+            "seseragi dev [path/to/package] --target wasm",
         ],
         arguments: &[PACKAGE],
         options: &[
             option_default(
-                "--target web|native",
-                "web serves the app; native rebuilds an executable into .seseragi/dev.",
+                "--target web|wasm|native",
+                "web serves the app; native and wasm rebuild their output under .seseragi.",
                 "web",
             ),
             option_default("--host address", "The address to listen on (web only).", "127.0.0.1"),
@@ -333,6 +340,22 @@ const COMMANDS: &[CommandHelp] = &[
         examples: &["seseragi dts convert"],
     },
     CommandHelp {
+        name: "options",
+        summary: "Print the options of every command as JSON",
+        usage: &["seseragi options --json"],
+        arguments: &[],
+        options: &[option("--json", "Print JSON. Required.")],
+        examples: &["seseragi options --json"],
+    },
+    CommandHelp {
+        name: "target capabilities",
+        summary: "Print the services and features of a target as JSON",
+        usage: &["seseragi target capabilities process|web|native --json"],
+        arguments: &[("process|web|native", "The target to describe.")],
+        options: &[option("--json", "Print JSON. Required.")],
+        examples: &["seseragi target capabilities web --json"],
+    },
+    CommandHelp {
         name: "upgrade",
         summary: "Check for a newer release and install it",
         usage: &["seseragi upgrade [--check]"],
@@ -377,9 +400,9 @@ pub(crate) fn overview() -> String {
         "Seseragi compiler and tools\n\nUsage: seseragi <command> [arguments]\n\nCommands:\n",
     );
     for command in COMMANDS {
-        text.push_str(&format!("  {:<14}{}\n", command.name, command.summary));
+        text.push_str(&format!("  {:<21}{}\n", command.name, command.summary));
     }
-    text.push_str(&format!("  {:<14}{}\n", "help", "Show help for a command"));
+    text.push_str(&format!("  {:<21}{}\n", "help", "Show help for a command"));
     text.push_str(
         "\nOptions:\n  -h, --help        Show this help\n  -V, --version     Show the version\n      --version-json  Show the version as JSON\n\nRun `seseragi help <command>` or `seseragi <command> --help` for details.\n",
     );
@@ -455,6 +478,24 @@ fn edit_distance(left: &str, right: &str) -> usize {
         previous = current;
     }
     previous[right.len()]
+}
+
+/// The flags a command's help page describes, for the schema's tests.
+#[cfg(test)]
+pub(crate) fn documented_flags() -> Vec<(&'static str, Vec<&'static str>)> {
+    COMMANDS
+        .iter()
+        .map(|command| {
+            let flags = command
+                .options
+                .iter()
+                .flat_map(|option| option.flag.split(", "))
+                .filter_map(|flag| flag.split(' ').next())
+                .filter(|flag| *flag != "--")
+                .collect();
+            (command.name, flags)
+        })
+        .collect()
 }
 
 #[cfg(test)]

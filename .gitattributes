@@ -46,3 +46,6 @@ examples/spec/fixtures/rust-backend/float-conversion*.ssrg text eol=lf
 # Tests rewrite these inputs by exact LF-terminated snippets.
 examples/spec/fixtures/projects/effect-until/** text eol=lf
 examples/spec/fixtures/rust-backend/non-empty-list.ssrg text eol=lf
+
+# Diagnostic sidecars record byte offsets into these sources.
+examples/spec/fixtures/diagnostics/** text eol=lf

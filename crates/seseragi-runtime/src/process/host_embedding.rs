@@ -16,6 +16,9 @@ use std::path::Path;
 
 pub(crate) const HOST_ENTRY: &str = "host-embedding.js";
 const HOST_DECLARATIONS: &str = "host-embedding.d.ts";
+const WORKERS_TARGET: &str = "workers";
+/// Every official provider exports its factory under this name (15.63).
+const PROVIDER_FACTORY: &str = "createProvider";
 
 /// A field of the environment that the exported functions share.
 #[derive(Clone, Debug)]
@@ -29,7 +32,7 @@ pub struct HostEmbeddingField {
 /// What `build --emit embedding` writes beside the program's modules.
 #[derive(Clone, Debug)]
 pub struct HostEmbedding {
-    /// `node-process` or `bun-process`.
+    /// `bun-process`, `node-process` or `workers`.
     pub target: String,
     /// Ordered by field name, which is the order `create` makes them in.
     pub fields: Vec<HostEmbeddingField>,
@@ -43,8 +46,11 @@ pub struct HostEmbedding {
 }
 
 /// Why a Host Embedding cannot give a function this service, if it cannot.
-pub fn host_embedding_service(service: HostService) -> Result<(), &'static str> {
+pub fn host_embedding_service(service: HostService, target: &str) -> Result<(), &'static str> {
     match service {
+        HostService::Stdin | HostService::Process if target == WORKERS_TARGET => {
+            Err("Workers have no process")
+        }
         HostService::Stdin => {
             Err("the standard input belongs to the whole process, which the host owns")
         }
@@ -55,35 +61,61 @@ pub fn host_embedding_service(service: HostService) -> Result<(), &'static str> 
     }
 }
 
-/// The runtime module and the function that make a service: with an argument
-/// from the entry of its provider, without one from the runtime alone.
-fn service_source(service: HostService) -> Option<(&'static str, &'static str, bool)> {
+/// How the generated entry gets a service from the runtime.
+#[derive(Clone, Copy)]
+enum ServiceSource {
+    /// A value, followed by what makes the service of it.
+    Shared(&'static str),
+    /// A function that returns the service and its `close`.
+    Made,
+    /// A function of the loaded entry of the provider.
+    Provided,
+}
+
+/// The module of the runtime and its export that make a service.
+fn service_source(
+    service: HostService,
+    target: &str,
+) -> Option<(&'static str, &'static str, ServiceSource)> {
+    use ServiceSource::{Made, Provided, Shared};
+    if target == WORKERS_TARGET {
+        match service {
+            HostService::Console => return Some(("workers/console", "createWorkersConsole", Made)),
+            HostService::Logger => {
+                return Some(("workers/console", "createWorkersLogger", Shared("()")))
+            }
+            HostService::Process => return None,
+            _ => {}
+        }
+    }
     Some(match service {
-        HostService::Console => ("console", "liveConsole", false),
-        HostService::Logger => ("logger", "liveLogger", false),
-        HostService::Process => ("process", "liveProcess", false),
+        HostService::Console => ("console", "liveConsole", Shared("")),
+        HostService::Logger => ("logger", "liveLogger", Shared("")),
+        HostService::Process => ("process", "liveProcess", Shared("")),
         HostService::ChildProcesses => (
             "provider-child-process",
             "createProviderChildProcesses",
-            true,
+            Provided,
         ),
-        HostService::Clock => ("provider-clock", "createProviderClock", true),
-        HostService::TimeZones => ("provider-timezones", "createProviderTimeZones", true),
-        HostService::Random => ("provider-random", "createProviderRandom", true),
-        HostService::Entropy => ("provider-entropy", "createProviderEntropy", true),
-        HostService::FileSystem => ("provider-filesystem", "createProviderFileSystem", true),
-        HostService::HttpClient => ("provider-http-client", "createProviderHttpClient", true),
-        HostService::HttpServer => ("provider-http-server", "createProviderHttpServer", true),
-        HostService::WebSocketClient => {
-            ("provider-websocket", "createProviderWebSocketClient", true)
-        }
+        HostService::Clock => ("provider-clock", "createProviderClock", Provided),
+        HostService::TimeZones => ("provider-timezones", "createProviderTimeZones", Provided),
+        HostService::Random => ("provider-random", "createProviderRandom", Provided),
+        HostService::Entropy => ("provider-entropy", "createProviderEntropy", Provided),
+        HostService::FileSystem => ("provider-filesystem", "createProviderFileSystem", Provided),
+        HostService::HttpClient => ("provider-http-client", "createProviderHttpClient", Provided),
+        HostService::HttpServer => ("provider-http-server", "createProviderHttpServer", Provided),
+        HostService::WebSocketClient => (
+            "provider-websocket",
+            "createProviderWebSocketClient",
+            Provided,
+        ),
         HostService::WebSocketServer => (
             "provider-websocket-server",
             "createProviderWebSocketServer",
-            true,
+            Provided,
         ),
-        HostService::Postgres => ("provider-postgres", "createProviderPostgres", true),
-        HostService::Sqlite => ("provider-sqlite", "createProviderSqlite", true),
+        HostService::Postgres => ("provider-postgres", "createProviderPostgres", Provided),
+        HostService::Sqlite => ("provider-sqlite", "createProviderSqlite", Provided),
         HostService::Stdin | HostService::Dom | HostService::Navigation | HostService::Storage => {
             return None
         }
@@ -99,23 +131,27 @@ fn host_entry_source(embedding: &HostEmbedding, entry_module: &str) -> Result<St
     ];
     let mut services = String::new();
     for field in &embedding.fields {
-        let (module, name, provided) = service_source(field.service).ok_or_else(|| {
-            format!(
-                "a Host Embedding cannot provide the environment field `{}`",
-                field.field
-            )
-        })?;
+        let (module, name, source) =
+            service_source(field.service, &embedding.target).ok_or_else(|| {
+                format!(
+                    "a Host Embedding cannot provide the environment field `{}`",
+                    field.field
+                )
+            })?;
         let import = format!("import {{ {name} }} from \"@seseragi/runtime/{module}\"");
         if !imports.contains(&import) {
             imports.push(import);
         }
         services.push_str(&format!("      {{\n        field: {:?},\n", field.field));
-        if provided {
-            let provider = field.provider.as_ref().ok_or_else(|| {
-                format!("the environment field `{}` has no provider", field.field)
-            })?;
-            services.push_str(&format!(
-                "        provider: {{\n          provider: {:?},\n          service: {:?},\n          target: {:?},\n          module: {:?},\n          exportName: {:?},\n          loadMode: \"eager\",\n          importModule: () => import({:?}),\n        }},\n        open: (loaded) => ({{ service: {name}(loaded) }}),\n",
+        match source {
+            ServiceSource::Provided => {
+                let provider = field.provider.as_ref().ok_or_else(|| {
+                    format!("the environment field `{}` has no provider", field.field)
+                })?;
+                // A bundler turns the module into an object of getters; the
+                // runtime reads the export only as a value.
+                services.push_str(&format!(
+                "        provider: {{\n          provider: {:?},\n          service: {:?},\n          target: {:?},\n          module: {:?},\n          exportName: {:?},\n          factoryExportName: {PROVIDER_FACTORY:?},\n          loadMode: \"eager\",\n          importModule: () => import({:?}).then(({{ {PROVIDER_FACTORY} }}) => ({{ {PROVIDER_FACTORY} }})),\n        }},\n        open: (loaded) => ({{ service: {name}(loaded) }}),\n",
                 provider.provider,
                 provider.service,
                 embedding.target,
@@ -123,8 +159,13 @@ fn host_entry_source(embedding: &HostEmbedding, entry_module: &str) -> Result<St
                 provider.entry_export,
                 provider.entry_module,
             ));
-        } else {
-            services.push_str(&format!("        open: () => ({{ service: {name} }}),\n"));
+            }
+            ServiceSource::Shared(suffix) => services.push_str(&format!(
+                "        open: () => ({{ service: {name}{suffix} }}),\n"
+            )),
+            ServiceSource::Made => {
+                services.push_str(&format!("        open: () => {name}(),\n"));
+            }
         }
         services.push_str("      },\n");
     }

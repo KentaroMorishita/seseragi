@@ -1335,8 +1335,10 @@ fn attachment_close_is_idempotent_and_stops_further_pulls() {
         items: std::collections::VecDeque::from([crate::AttachmentItem::Value(Value::Int(42))]),
         closed: Arc::clone(&closed),
     });
+    assert!(!attachment.is_closed());
     attachment.close();
     attachment.close();
+    assert!(attachment.is_closed());
     assert_eq!(closed.load(Ordering::SeqCst), 1);
     assert!(matches!(attachment.next(), crate::AttachmentItem::End));
 }

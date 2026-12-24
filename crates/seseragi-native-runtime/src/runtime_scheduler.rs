@@ -213,12 +213,7 @@ struct NativeTask {
     file: Option<NativeFileTask>,
     stdin: Option<NativeStdinTask>,
     child: Option<NativeChildTask>,
-    http: Option<NativeHttpTask>,
     external: Option<NativeExternalRun>,
-    // The exchange whose next event this task waits for.
-    http_next: Option<i64>,
-    // The request body chunk this task waits to hand to its exchange.
-    http_write: Option<NativeHttpWrite>,
     http_server: Option<NativeHttpServerWait>,
     websocket: Option<NativeWebSocketWait>,
     timer: Option<NativeTimer>,
@@ -228,10 +223,7 @@ impl NativeTask {
     // The task waits for a host operation that the scheduler polls.
     fn has_host_wait(&self) -> bool {
         self.file.is_some()
-            || self.http.is_some()
             || self.external.is_some()
-            || self.http_next.is_some()
-            || self.http_write.is_some()
             || self.http_server.is_some()
             || self.websocket.is_some()
             || self.stdin.is_some()
@@ -277,10 +269,7 @@ fn native_hostless_turn(machine: &mut NativeMachine, turn: NativeTurn) -> Native
         NativeTurn::ProcessSignalPull(_) => "program ABI: process signals are unavailable in WASM",
         NativeTurn::ChildProcess(..) => "program ABI: child processes are unavailable in WASM",
         NativeTurn::FileSystem(..)
-        | NativeTurn::Http(..)
         | NativeTurn::External(..)
-        | NativeTurn::HttpNext(..)
-        | NativeTurn::HttpWrite(..)
         | NativeTurn::HttpServerWait(..)
         | NativeTurn::WebSocket(..)
         | NativeTurn::Stdin(..)
@@ -327,10 +316,7 @@ impl NativeScheduler {
                 file: None,
                 stdin: None,
                 child: None,
-                http: None,
                 external: None,
-                http_next: None,
-                http_write: None,
                 http_server: None,
                 websocket: None,
                 timer: None,
@@ -413,15 +399,10 @@ impl NativeScheduler {
             .retain(|id| tasks.get(id).is_some_and(|task| task.has_host_wait()));
         self.poll_process_signals();
         self.poll_files();
-        self.poll_http();
+        native_run_host_service();
         self.poll_external();
-        self.poll_http_next();
-        self.poll_http_write();
         self.poll_http_server();
         self.poll_websocket();
-        for body in native_http_body_tasks_to_stop() {
-            self.cancel(body);
-        }
         for handler in native_ws_server_tasks_to_cancel() {
             self.cancel(handler);
         }
@@ -455,10 +436,7 @@ impl NativeScheduler {
             NativeTurn::Runnable
                 | NativeTurn::Operation(..)
                 | NativeTurn::FileSystem(..)
-                | NativeTurn::Http(..)
                 | NativeTurn::External(..)
-                | NativeTurn::HttpNext(..)
-                | NativeTurn::HttpWrite(..)
                 | NativeTurn::HttpServerWait(..)
                 | NativeTurn::WebSocket(..)
                 | NativeTurn::Stdin(..)
@@ -481,26 +459,6 @@ impl NativeScheduler {
                         task.machine.resume(Err(exit));
                         self.ready.push_back(id);
                     }
-                }
-            }
-            NativeTurn::HttpNext(captures) => {
-                let handle = native_http_int(&captures[0]);
-                match native_http_stream_next(handle) {
-                    Some(outcome) => {
-                        task.machine.resume(outcome);
-                        self.ready.push_back(id);
-                    }
-                    None => task.http_next = Some(handle),
-                }
-            }
-            NativeTurn::HttpWrite(captures) => {
-                let mut write = NativeHttpWrite::new(&captures);
-                match write.poll() {
-                    Some(outcome) => {
-                        task.machine.resume(outcome);
-                        self.ready.push_back(id);
-                    }
-                    None => task.http_write = Some(write),
                 }
             }
             NativeTurn::WebSocket(operation, captures) => {
@@ -537,13 +495,6 @@ impl NativeScheduler {
                     }
                 }
             }
-            NativeTurn::Http(captures) => match NativeHttpTask::start(captures) {
-                Ok(http) => task.http = Some(http),
-                Err(exit) => {
-                    task.machine.resume(Err(exit));
-                    self.ready.push_back(id);
-                }
-            },
             NativeTurn::ChildProcess(operation, captures) => {
                 match NativeChildTask::start(operation, captures) {
                     Ok(child) => task.child = Some(child),
@@ -627,7 +578,6 @@ impl NativeScheduler {
                 self.ready.push_back(id);
             }
             NativeTurn::Complete(outcome) => {
-                native_http_body_task_ended(id, &outcome);
                 native_http_server_task_ended(id, &outcome);
                 native_ws_server_task_ended(id, &outcome);
                 task.handle.fiber().outcome.replace(Some(outcome.clone()));
@@ -720,17 +670,6 @@ impl NativeScheduler {
                 task.machine.resume(outcome);
                 self.ready.push_back(id);
             }
-        }
-        if let Some(http) = &task.http {
-            http.cancel();
-        }
-        if task.http_next.take().is_some() {
-            task.machine.resume(Err(NativeExit::Cancelled));
-            self.ready.push_back(id);
-        }
-        if task.http_write.take().is_some() {
-            task.machine.resume(Err(NativeExit::Cancelled));
-            self.ready.push_back(id);
         }
         if task.http_server.take().is_some() {
             task.machine.resume(Err(NativeExit::Cancelled));
@@ -836,33 +775,6 @@ impl NativeScheduler {
         native_ws_server_attach(server, handler_record, child.fiber().task);
         Some(Ok(V::Bool(true)))
     }
-    fn poll_http_next(&mut self) {
-        for id in &self.hosted {
-            let Some(task) = self.tasks.get_mut(id) else {
-                continue;
-            };
-            let Some(handle) = task.http_next else {
-                continue;
-            };
-            if let Some(outcome) = native_http_stream_next(handle) {
-                task.http_next = None;
-                task.machine.resume(outcome);
-                self.ready.push_back(*id);
-            }
-        }
-    }
-    fn poll_http_write(&mut self) {
-        for id in &self.hosted {
-            let Some(task) = self.tasks.get_mut(id) else {
-                continue;
-            };
-            if let Some(outcome) = task.http_write.as_mut().and_then(NativeHttpWrite::poll) {
-                task.http_write = None;
-                task.machine.resume(outcome);
-                self.ready.push_back(*id);
-            }
-        }
-    }
     fn poll_http_server(&mut self) {
         let waiting: Vec<usize> = self
             .hosted_tasks()
@@ -933,21 +845,6 @@ impl NativeScheduler {
             };
             if let Some(outcome) = external.poll() {
                 task.external = None;
-                task.machine.resume(outcome);
-                self.ready.push_back(*id);
-            }
-        }
-    }
-    fn poll_http(&mut self) {
-        for id in &self.hosted {
-            let Some(task) = self.tasks.get_mut(id) else {
-                continue;
-            };
-            let Some(http) = &mut task.http else {
-                continue;
-            };
-            if let Some(outcome) = http.poll() {
-                task.http = None;
                 task.machine.resume(outcome);
                 self.ready.push_back(*id);
             }

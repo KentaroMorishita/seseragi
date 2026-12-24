@@ -1,5 +1,6 @@
 mod benchmark;
 mod build;
+mod capabilities;
 mod dev;
 mod diagnostics;
 mod doc;
@@ -13,6 +14,7 @@ mod lint;
 mod local_project;
 mod lock;
 mod new;
+mod options;
 mod run;
 mod target;
 mod test;
@@ -75,6 +77,8 @@ fn run(arguments: impl IntoIterator<Item = String>) -> Result<i32, String> {
         [command, arguments @ ..] if command == "lock" => lock::lock(arguments),
         [command, arguments @ ..] if command == "lint" => lint::lint(arguments),
         [command, arguments @ ..] if command == "format" => format::format(arguments),
+        [command, arguments @ ..] if command == "options" => options::options(arguments),
+        [command, arguments @ ..] if command == "target" => capabilities::target(arguments),
         [command, arguments @ ..] if command == "upgrade" => upgrade::upgrade(arguments),
         [flag] if flag == "--version" || flag == "-V" => {
             println!("{}", seseragi_release::format_human_version("seseragi"));

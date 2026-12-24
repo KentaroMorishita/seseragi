@@ -1,6 +1,6 @@
 {
   "name": "@seseragi/runtime",
-  "version": "0.83.5",
+  "version": "0.83.12",
   "private": true,
   "description": "Minimal TypeScript runtime ABI for the Rust Seseragi compiler",
   "type": "module",
@@ -353,6 +353,10 @@
     "./signal": {
       "types": "./src/signal.ts",
       "default": "./src/signal.ts"
+    },
+    "./workers/console": {
+      "types": "./src/workers/console.ts",
+      "default": "./src/workers/console.ts"
     },
     "./browser/console": {
       "types": "./src/browser/console.ts",

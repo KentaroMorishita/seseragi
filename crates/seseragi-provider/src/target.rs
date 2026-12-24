@@ -20,6 +20,10 @@ const TARGET_PROFILES: &[TargetProfile] = &[
         name: "browser",
         services: &[CONSOLE, LOGGER, STDIN, DOM],
     },
+    TargetProfile {
+        name: "workers",
+        services: &[CONSOLE, LOGGER],
+    },
 ];
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -91,6 +95,12 @@ pub fn validate_provider_target(
 
 pub fn is_builtin_service(service: &str) -> bool {
     [CONSOLE, LOGGER, STDIN, PROCESS, DOM].contains(&service)
+}
+
+/// The services the toolchain itself provides on `target`, by identity.
+/// `None` means the target is unknown.
+pub fn builtin_services(target: &str) -> Option<&'static [&'static str]> {
+    profile(target).map(|profile| profile.services)
 }
 
 fn profile(target: &str) -> Option<&'static TargetProfile> {

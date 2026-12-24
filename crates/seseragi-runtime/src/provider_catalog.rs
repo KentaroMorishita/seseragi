@@ -34,6 +34,24 @@ const NODE_WEBSOCKET_CLIENT_MANIFEST: &str = include_str!(
 const NODE_WEBSOCKET_SERVER_MANIFEST: &str = include_str!(
     "../../../examples/spec/artifacts/provider-manifest-schema-1/node-websocket-server/provider.json"
 );
+const WORKERS_CLOCK_MANIFEST: &str = include_str!(
+    "../../../examples/spec/artifacts/provider-manifest-schema-1/workers-clock/provider.json"
+);
+const WORKERS_TIMEZONES_MANIFEST: &str = include_str!(
+    "../../../examples/spec/artifacts/provider-manifest-schema-1/workers-timezones/provider.json"
+);
+const WORKERS_HTTP_CLIENT_MANIFEST: &str = include_str!(
+    "../../../examples/spec/artifacts/provider-manifest-schema-1/workers-http-client/provider.json"
+);
+const WORKERS_WEBSOCKET_CLIENT_MANIFEST: &str = include_str!(
+    "../../../examples/spec/artifacts/provider-manifest-schema-1/workers-websocket-client/provider.json"
+);
+const WORKERS_RANDOM_MANIFEST: &str = include_str!(
+    "../../../examples/spec/artifacts/provider-manifest-schema-1/workers-random/provider.json"
+);
+const WORKERS_ENTROPY_MANIFEST: &str = include_str!(
+    "../../../examples/spec/artifacts/provider-manifest-schema-1/workers-entropy/provider.json"
+);
 const CLOCK_CONTRACT: &str =
     include_str!("../../../examples/spec/artifacts/provider-contract-schema-1/clock/contract.json");
 const TIMEZONES_CONTRACT: &str = include_str!(
@@ -275,19 +293,69 @@ pub fn node_process_provider_configuration() -> Result<ProjectProviderConfigurat
             ("postgres", POSTGRES_CONTRACT, POSTGRES_PG_MANIFEST),
         ],
     )?;
-    for contract in [
-        CLOCK_CONTRACT,
-        TIMEZONES_CONTRACT,
-        RANDOM_CONTRACT,
-        ENTROPY_CONTRACT,
-        SQLITE_CONTRACT,
-    ] {
+    know_contracts(
+        &mut configuration,
+        &[
+            CLOCK_CONTRACT,
+            TIMEZONES_CONTRACT,
+            RANDOM_CONTRACT,
+            ENTROPY_CONTRACT,
+            SQLITE_CONTRACT,
+        ],
+    )?;
+    Ok(configuration)
+}
+
+/// Returns the toolchain-owned provider catalog for a Host Embedding that
+/// runs on Workers (spec 11.14).
+pub fn workers_provider_configuration() -> Result<ProjectProviderConfiguration, String> {
+    let mut configuration = provider_configuration(
+        "workers",
+        "workers",
+        [
+            ("clock", CLOCK_CONTRACT, WORKERS_CLOCK_MANIFEST),
+            ("timezones", TIMEZONES_CONTRACT, WORKERS_TIMEZONES_MANIFEST),
+            (
+                "http-client",
+                HTTP_CLIENT_CONTRACT,
+                WORKERS_HTTP_CLIENT_MANIFEST,
+            ),
+            (
+                "websocket-client",
+                WEBSOCKET_CLIENT_CONTRACT,
+                WORKERS_WEBSOCKET_CLIENT_MANIFEST,
+            ),
+            ("random", RANDOM_CONTRACT, WORKERS_RANDOM_MANIFEST),
+            ("entropy", ENTROPY_CONTRACT, WORKERS_ENTROPY_MANIFEST),
+        ],
+    )?;
+    know_contracts(
+        &mut configuration,
+        &[
+            CHILD_PROCESS_CONTRACT,
+            FILESYSTEM_CONTRACT,
+            HTTP_SERVER_CONTRACT,
+            WEBSOCKET_SERVER_CONTRACT,
+            POSTGRES_CONTRACT,
+            SQLITE_CONTRACT,
+        ],
+    )?;
+    Ok(configuration)
+}
+
+/// Adds the Contracts of services without a provider on the target, so that a
+/// missing provider is reported as such.
+fn know_contracts(
+    configuration: &mut ProjectProviderConfiguration,
+    contracts: &[&str],
+) -> Result<(), String> {
+    for contract in contracts {
         configuration.contracts.push(
             ProviderContract::from_json(contract)
                 .map_err(|error| format!("invalid built-in contract: {error}"))?,
         );
     }
-    Ok(configuration)
+    Ok(())
 }
 
 /// The Contract artifact of a service in the native catalog, as published,

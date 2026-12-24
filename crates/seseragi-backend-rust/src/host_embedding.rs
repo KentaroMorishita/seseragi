@@ -568,6 +568,7 @@ fn host_type_parameters(parameters: &[seseragi_syntax::TypeParameter]) -> Vec<Ho
 /// with an uppercase letter, so lowercase keywords cannot collide.
 const RESERVED: &[&str] = &[
     "AbortSignal",
+    "Error",
     "HostDecimal",
     "HostInvokeOptions",
     "HostInvokeError",
