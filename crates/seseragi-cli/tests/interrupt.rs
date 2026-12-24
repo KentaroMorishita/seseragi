@@ -21,9 +21,12 @@ const PROGRAMS: [(&str, &str); 2] = [("node", "entry.ts"), ("native", "/program"
 
 const PROGRAM: &str = r#"import * as effects from "std/effect"
 
+fn burn count: Int -> total: Int -> Int =
+  if count == 0 then total else burn (count - 1) ((total + count) % 1000)
+
 effect fn spin n: Int -> Unit = do {
   _ <- effects.yieldNow ()
-  spin (n + 1)
+  spin (burn 100000 n)
 }
 
 fn note text: String -> Effect<{ console: Console }, Never, Unit> =
@@ -39,10 +42,13 @@ with Console = do {
 const TESTS: &str = r#"import * as test from "std/test"
 import * as effects from "std/effect"
 
+fn burn count: Int -> total: Int -> Int =
+  if count == 0 then total else burn (count - 1) ((total + count) % 1000)
+
 effect fn spin n: Int -> Unit
 fails test.TestFailure = do {
   _ <- effects.yieldNow ()
-  spin (n + 1)
+  spin (burn 100000 n)
 }
 
 fn note text: String -> Effect<{ console: Console }, Never, Unit> =
@@ -90,7 +96,8 @@ fn package(directory: &Path, tests: &str) -> PathBuf {
 }
 
 /// Presses Ctrl-C once the program has used the processor for a while. The
-/// programs here never wait, so this does not depend on how busy the host is.
+/// programs here compute between their yields, which wait for a timer on Node,
+/// so this does not depend on how busy the host is.
 fn interrupt(command: &mut Command, directory: &Path, program: &str) -> Output {
     unsafe extern "C" {
         fn kill(pid: i32, signal: i32) -> i32;
