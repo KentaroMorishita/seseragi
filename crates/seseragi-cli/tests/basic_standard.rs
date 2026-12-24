@@ -505,6 +505,16 @@ fn imported_trait_method_constraints_run_in_strict_ts_and_native() {
 }
 
 #[test]
+fn local_names_shadow_imports_and_facades_export_operators_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-projects/import-local-names"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-projects/import-local-names/expected.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn imported_types_named_like_local_types_run_in_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend-projects/imported-type-name-collisions"),

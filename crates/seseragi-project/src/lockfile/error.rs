@@ -1,3 +1,4 @@
+use crate::{LocalPackageGraphError, SourceDiagnostics};
 use std::fmt;
 use std::io;
 use std::path::PathBuf;
@@ -28,6 +29,7 @@ pub enum LockError {
     },
     Missing,
     Stale(String),
+    Packages(Box<LocalPackageGraphError>),
     PackageGraph(String),
 }
 
@@ -40,8 +42,17 @@ impl LockError {
         }
     }
 
-    pub const fn code(&self) -> &'static str {
+    /// The diagnostics of an error that points into a manifest.
+    pub fn diagnostics(&self) -> Option<&SourceDiagnostics> {
         match self {
+            Self::Packages(error) => error.diagnostics(),
+            _ => None,
+        }
+    }
+
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Packages(error) => error.code(),
             Self::Missing | Self::Stale(_) => "SES-K0102",
             Self::DuplicateIdentity(_) => "SES-K0104",
             _ => "SES-K0001",
@@ -100,6 +111,7 @@ impl fmt::Display for LockError {
                 formatter,
                 "seseragi.lock is stale: {reason}; run `seseragi lock update` explicitly"
             ),
+            Self::Packages(error) => error.fmt(formatter),
             Self::PackageGraph(reason) => formatter.write_str(reason),
         }
     }

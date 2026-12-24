@@ -12,7 +12,7 @@ use super::retyped::Reader;
 use super::{
     type_surface_expression, PureExpressionContext, SemanticTypeKey, SurfaceExpressionAnalysis,
 };
-use crate::typed::pure_issues::{MonadDoIssue, PureCallIssue};
+use crate::typed::pure_issues::{record_pattern_source, MonadDoIssue, PureCallIssue, TypeSource};
 use crate::typed::type_ref::{inferred_type_from_expr, typed_type_contains_hole};
 
 pub(super) fn type_monad_do(
@@ -239,6 +239,11 @@ fn type_monad_do_with(
                     });
                     let type_ref = pattern_input.type_ref.clone();
                     let mut pattern_analysis = type_pattern(pattern, &pattern_input, &context);
+                    record_pattern_source(
+                        &mut pattern_analysis.issues,
+                        pattern.span(),
+                        TypeSource::Value(value.span()),
+                    );
                     // `1 <- Nothing`: a target cannot test a value whose type
                     // nothing fixes in a bind, and none ever arrives.
                     if type_ref == TypedType::Hole && can_fail(&pattern_analysis.typed) {
@@ -462,6 +467,7 @@ impl DoMonad {
             return Err(invalid_do(
                 origin,
                 PureCallIssue::MissingInstance {
+                    scoped: context.scoped_evidence(),
                     callee: origin,
                     constraint,
                     unfixed_arguments: false,

@@ -65,6 +65,13 @@ function extensionHarness(
     appendLine(line: string) {
       lines.push(line)
     },
+    text: "",
+    clear() {
+      this.text = ""
+    },
+    append(text: string) {
+      this.text += text
+    },
     showCalls: 0,
     show() {
       this.showCalls += 1
@@ -585,6 +592,43 @@ describe("official VS Code extension contract", () => {
     expect(harness.errors[0]).toContain("extension/server version mismatch")
     expect(harness.MockLanguageClient.instances[0].stopped).toBe(true)
     expect(harness.MockLanguageClient.instances[0].running).toBe(false)
+  })
+
+  test("shows the explanation of a type mismatch in its own output", async () => {
+    const harness = extensionHarness()
+    await harness.controller.activate(harness.context)
+    const { middleware } = harness.MockLanguageClient.instances[0]
+      .clientOptions as {
+      middleware: {
+        executeCommand: (
+          command: string,
+          args: unknown[],
+          next: () => Promise<unknown>
+        ) => Promise<unknown>
+      }
+    }
+    const command = "seseragi.explainDiagnostic"
+    for (const text of ["explain d1\n", "explain d2\n"]) {
+      const explanation = { id: "d1", text }
+      expect(
+        await middleware.executeCommand(command, [], async () => explanation)
+      ).toBe(explanation)
+      expect(harness.output.text).toBe(text)
+    }
+    expect(harness.output.showCalls).toBe(2)
+    expect(harness.outputChannels.map(({ name }) => name)).toEqual([
+      "Seseragi Language Server",
+      "Seseragi Projects",
+      "Seseragi Type Explanation",
+    ])
+
+    await middleware.executeCommand(command, [], async () => {
+      throw new Error("unknown diagnostic")
+    })
+    expect(harness.information.at(-1)).toContain("unknown diagnostic")
+    await middleware.executeCommand(command, [], async () => undefined)
+    expect(harness.information.at(-1)).toContain("the document changed")
+    expect(await middleware.executeCommand("other", [], async () => 1)).toBe(1)
   })
 
   test("deactivation also joins an automatic client restart before stopping it", async () => {

@@ -549,6 +549,25 @@ trace nodeはstableなrun-local ID、source range、rule name、input / output t
 interface・compiler versionでは同じ順序です。型はuser syntaxでpretty-printし、alpha-equivalentな型変数名を
 出現順 `a`, `b`, `c` へ正規化します。error recovery由来の仮型は `<unknown>` と表示し、確定型に見せません。
 
+合うinstanceがないときは、要求されたconstraintと、検討した候補をtrace nodeにします。候補のoutput typeには、合わなかった
+引数か、足りないconstraintを書きます。このmoduleで宣言した候補はその宣言を、ほかの候補はconstraintの導入元を
+source rangeにします。候補が多いときは近いものだけを並べ、残りは件数で示します。
+
+LSPのexplain commandは `workspace/executeCommand` の `seseragi.explainDiagnostic` です。引数は次のobject一つです。
+
+| field | 内容 |
+| --- | --- |
+| `uri` | 開いている文書 |
+| `id` | その文書の診断の ID |
+| `version` | `id` を得たときの文書の版。省略すると今の版を使う |
+
+結果は `id`、`uri`、`nodes`、`text` を持ちます。`nodes` は上の順のtrace nodeで、それぞれ `id`、`rule`、`range`、
+`inputTypes`、`outputType` を持ちます。`text` は同じ内容を表示用にした文字列です。文書とworkspaceは変えません。
+
+- `version` が今の文書と違えば `ContentModified`（-32801）で断ります。編集後の同じ ID は、別の診断を指すことがあるためです。
+- ID がないか、保存した制約がない診断なら `RequestFailed`（-32803）で断ります。
+- 説明できる診断には、このcommandを呼ぶcode actionを出します。
+
 ## 12.15 exhaustive match fix
 
 non-exhaustive matchはErrorで、専用codeと不足constructorの一覧を持ちます。LSP code actionは型宣言順に不足armを

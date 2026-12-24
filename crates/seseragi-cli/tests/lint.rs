@@ -589,7 +589,10 @@ fn explains_only_the_selected_saved_local_literal_conflict() {
         assert_eq!(output.status.code(), Some(2));
         assert!(String::from_utf8(output.stderr).unwrap().contains(reason));
     }
-    fixture.write("broken.ssrg", &source.replace("42", "40 + 2"));
+    fixture.write(
+        "broken.ssrg",
+        "let broken: Array<Array<Int>> = [[1], [\"a\"]]\n",
+    );
     let output = fixture.run(&["--explain", "d1"], &path);
     let text = String::from_utf8(output.stderr).unwrap();
     assert!(text.contains("no saved inference explanation"), "{text}");
@@ -806,5 +809,266 @@ fn explains_an_assignment_to_a_value_that_is_not_a_signal() {
             "  d1.2 [38..40) operator: [] -> MutableSignal<<unknown>>\n",
             "  d1.3 [36..37) conflict(d1.2, d1.1): [MutableSignal<<unknown>>, Int] -> <unknown>\n",
         )
+    );
+}
+
+#[test]
+fn explains_binding_conflicts_of_any_value() {
+    for source in [
+        "fn size text: String -> Int = 1\n\nfn f x: Int -> Int = {\n  let y: Bool = size \"a\"\n  x\n}\n",
+        "fn size text: String -> Int = 1\n\nlet y: Bool = size \"a\"\n",
+    ] {
+        assert_explains(
+            source,
+            [
+                ("Bool", "annotation", "Bool"),
+                ("size \"a\"", "value", "Int"),
+            ],
+            true,
+        );
+    }
+}
+
+#[test]
+fn explains_lambda_body_conflicts() {
+    for (source, annotation) in [
+        ("fn f -> Int -> String = \\x -> x + 1\n", "Int -> String"),
+        ("let f: Int -> String = \\x -> x + 1\n", "Int -> String"),
+        (
+            "fn f -> Int -> Int -> String = \\y -> \\x -> x + 1\n",
+            "Int -> Int -> String",
+        ),
+        (
+            "fn g n: Int -> Int = {\n  let f: Int -> String = \\x -> x + 1\n  n\n}\n",
+            "Int -> String",
+        ),
+        (
+            "fn g n: Int -> Int = {\n  fn f -> Int -> String = \\x -> x + 1\n  n\n}\n",
+            "Int -> String",
+        ),
+    ] {
+        assert_explains(
+            source,
+            [
+                (annotation, "annotation result", "String"),
+                ("x + 1", "body", "Int"),
+            ],
+            true,
+        );
+    }
+    assert_explains(
+        "fn text -> String = apply (\\x -> x + 1)\n\nfn apply f: (Int -> String) -> String = f 1\n",
+        [
+            ("apply", "parameter 1 result", "String"),
+            ("x + 1", "body", "Int"),
+        ],
+        true,
+    );
+}
+
+#[test]
+fn explains_pattern_conflicts() {
+    for (value, pattern, rule, expected, actual) in [
+        ("1 + 2", "\"a\"", "scrutinee", "Int", "String"),
+        ("1 + 2", "Just x", "scrutinee", "Int", "Maybe<a>"),
+        (
+            "1 + 2",
+            "(a, b)",
+            "scrutinee",
+            "Int",
+            "(<unknown>, <unknown>)",
+        ),
+        ("1 + 2", "`[x]", "scrutinee", "Int", "List<<unknown>>"),
+        (
+            "1 + 2",
+            "{ name }",
+            "scrutinee",
+            "Int",
+            "{ name: <unknown> }",
+        ),
+        ("Just 7", "Just \"a\"", "scrutinee part", "Int", "String"),
+    ] {
+        let source = format!("fn f -> Int = match {value} {{\n  {pattern} -> 1\n  _ -> 0\n}}\n");
+        let mismatched = pattern.strip_prefix("Just \"").map_or(pattern, |_| "\"a\"");
+        assert_explains(
+            &source,
+            [(value, rule, expected), (mismatched, "pattern", actual)],
+            true,
+        );
+    }
+    for (source, value) in [
+        ("fn f -> Int = {\n  let (a, b) = 1 + 2\n  1\n}\n", "1 + 2"),
+        ("fn f -> Array<Int> = [1 | (a, b) <- [7, 8]]\n", "[7, 8]"),
+    ] {
+        assert_explains(
+            source,
+            [
+                ("(a, b)", "pattern", "(<unknown>, <unknown>)"),
+                (value, "value", "Int"),
+            ],
+            false,
+        );
+    }
+}
+
+#[test]
+fn explains_condition_and_branch_conflicts() {
+    for (source, constraints) in [
+        (
+            "fn f n: Int -> Int = if n * 1 then 1 else 2\n",
+            [("if", "if", "Bool"), ("n * 1", "condition", "Int")],
+        ),
+        (
+            "fn f b: Bool -> Int = if b then 1 else \"a\"\n",
+            [
+                ("1", "then branch", "Int"),
+                ("\"a\"", "else branch", "String"),
+            ],
+        ),
+        (
+            "fn f n: Int -> Int = match n {\n  0 -> 7\n  _ -> \"a\"\n}\n",
+            [("7", "branch", "Int"), ("\"a\"", "branch", "String")],
+        ),
+    ] {
+        assert_explains(source, constraints, true);
+    }
+    for source in [
+        "fn f n: Int -> Int = match n {\n  m when m + 1 -> 1\n  _ -> 0\n}\n",
+        "fn f -> Array<Int> = [m | m <- [1, 2], m + 1]\n",
+    ] {
+        let start = source.find("m + 1").unwrap();
+        let end = start + "m + 1".len();
+        assert_eq!(
+            explanation(source),
+            format!(
+                "  d1.1 [{start}..{end}) guard: [] -> Bool\n  d1.2 [{start}..{end}) condition: [] -> Int\n  d1.3 [{start}..{end}) conflict(d1.1, d1.2): [Bool, Int] -> <unknown>\n"
+            )
+        );
+    }
+}
+
+#[test]
+fn explains_element_and_field_conflicts() {
+    for (source, constraints) in [
+        (
+            "let xs = [1, \"a\"]\n",
+            [("1", "element 1", "Int"), ("\"a\"", "element", "String")],
+        ),
+        (
+            "let xs: List<Int> = `[1, \"a\"]\n",
+            [
+                ("List<Int>", "annotation element", "Int"),
+                ("\"a\"", "element", "String"),
+            ],
+        ),
+        (
+            "let xs: Array<String> = [x + 1 | x <- [1, 2]]\n",
+            [
+                ("Array<String>", "annotation element", "String"),
+                ("x + 1", "element", "Int"),
+            ],
+        ),
+        (
+            "let t = total [1, \"a\"]\n\nfn total xs: Array<Int> -> Int = 1\n",
+            [
+                ("total", "parameter 1 element", "Int"),
+                ("\"a\"", "element", "String"),
+            ],
+        ),
+        (
+            "let p = P { name: 1 }\n\nstruct P { name: String }\n",
+            [("P", "field name", "String"), ("1", "value", "Int")],
+        ),
+    ] {
+        assert_explains(source, constraints, true);
+    }
+
+    let text = explanation(
+        "struct P { name: String }\nstruct Q { name: String }\n\nfn f q: Q -> P = P { ...q, name: \"a\" }\n",
+    );
+    assert!(text.contains(") struct: [] -> P\n"), "{text}");
+    assert!(text.contains(") spread: [] -> Q\n"), "{text}");
+}
+
+#[test]
+fn a_literal_has_the_same_rule_in_a_top_level_let() {
+    assert_explains(
+        "let y: String = 42\n",
+        [("String", "annotation", "String"), ("42", "literal", "Int")],
+        true,
+    );
+}
+
+/// Asserts the lines of the explanation of `d1`, without the spans. Each line
+/// of `expected` may stand for a longer one that starts with it.
+fn assert_searches(source: &str, expected: &[&str]) {
+    let text = explanation(source);
+    let lines = text
+        .lines()
+        .map(|line| line.split_once(") ").map_or(line, |(_, rest)| rest))
+        .collect::<Vec<_>>();
+    assert_eq!(lines.len(), expected.len(), "{text}");
+    for (line, expected) in lines.iter().zip(expected) {
+        assert!(line.starts_with(expected), "{expected}: {text}");
+    }
+}
+
+#[test]
+fn explains_an_operator_without_an_instance() {
+    let text = explanation("let x = 1 + \"a\"\n");
+    for line in [
+        "  d1.1 [10..11) constraint: [Int, String] -> Add<Int, String, <unknown>>\n",
+        ") candidate Add<Int, Int, Int>: [Int, String] -> rejected, argument 2 must be Int, got String\n",
+        ") candidate Add<String, String, String>: [Int, String] -> rejected, argument 1 must be String, got Int\n",
+        ") no instance(d1.1): [Add<Int, String, <unknown>>] -> <unknown>\n",
+    ] {
+        assert!(text.contains(line), "{line}: {text}");
+    }
+}
+
+#[test]
+fn explains_the_instances_that_the_module_declares() {
+    let render = "\
+trait Render<A> { fn render value: A -> String }
+instance Render<Int> { fn render value: Int -> String = \"i\" }
+";
+    let maybe = "instance<A> Render<Maybe<A>> where Render<A> { fn render value: Maybe<A> -> String = \"m\" }\n";
+    // Source order: the candidate below the use comes after the constraint.
+    assert_searches(
+        &format!("{render}let x = render (Just \"a\")\n{maybe}"),
+        &[
+            "candidate Render<Int>: [Maybe<String>] -> rejected, argument 1 must be Int, got Maybe<String>",
+            "constraint: [Maybe<String>] -> Render<Maybe<String>>",
+            "candidate Render<Maybe<a>>: [Maybe<String>] -> rejected, requires Render<String>, which has no instance",
+            "no instance(d1.2): [Render<Maybe<String>>] -> <unknown>",
+        ],
+    );
+}
+
+#[test]
+fn explains_a_derived_instance_and_counts_unrelated_standard_ones() {
+    assert_searches(
+        "struct Plain { value: Int }\ntype Tree<A> deriving Show = | Leaf A\nfn f value: Plain -> String = show (Leaf value)\n",
+        &[
+            "candidate Show<Tree<a>>: [Tree<Plain>] -> rejected, requires Show<Plain>, which has no instance",
+            "constraint: [Tree<Plain>] -> Show<Tree<Plain>>",
+            "",
+            "no instance(d1.2): [Show<Tree<Plain>>] -> <unknown>",
+        ],
+    );
+}
+
+#[test]
+fn explains_the_constraints_that_a_where_gives() {
+    // `Show<A>` holds, so the pair lacks only `Show<B>`.
+    assert_searches(
+        "type Pair<A, B> deriving Show = | Pair (A, B)\nfn f<A, B> x: A -> y: B -> String where Show<A> = show (Pair (x, y))\n",
+        &[
+            "candidate Show<Pair<c, d>>: [Pair<a, b>] -> rejected, requires Show<b>, which has no instance",
+            "constraint: [Pair<a, b>] -> Show<Pair<a, b>>",
+            "candidate where Show<a>: [Pair<a, b>] -> rejected, argument 1 must be a, got Pair<a, b>",
+            "",
+            "no instance(d1.2): [Show<Pair<a, b>>] -> <unknown>",
+        ],
     );
 }

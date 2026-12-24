@@ -35,7 +35,32 @@
       "helps": [
         "Add the missing pattern arms, or add a final _ arm when a catch-all is intended."
       ],
-      "fixes": [],
+      "fixes": [
+        {
+          "title": "Add the missing arms",
+          "edits": [
+            {
+              "range": {
+                "start": 101,
+                "end": 101
+              },
+              "replacement": "    Two -> todo \"handle Two\"\n"
+            }
+          ]
+        },
+        {
+          "title": "Add a catch-all arm",
+          "edits": [
+            {
+              "range": {
+                "start": 101,
+                "end": 101
+              },
+              "replacement": "    _ -> todo \"handle the other values\"\n"
+            }
+          ]
+        }
+      ],
       "expectedType": null,
       "actualType": null
     }

@@ -35,7 +35,13 @@ import {
   type DecimalParseError,
   format as formatDecimal,
 } from "./decimal"
-import type { DomError, DomRuntimeError } from "./dom"
+import type {
+  CleanupMode,
+  DomError,
+  DomOptions,
+  DomRuntimeError,
+  HydrationMode,
+} from "./dom"
 import type {
   ParallelismError,
   ScheduleDecision,
@@ -2162,6 +2168,23 @@ export function domRuntimeErrorDebug<Failure>(
         )
   )
 }
+
+export const hydrationModeShow = /* @__PURE__ */ defineShow(
+  (mode: HydrationMode) => text(mode.tag)
+)
+
+export const cleanupModeShow = /* @__PURE__ */ defineShow((mode: CleanupMode) =>
+  text(mode.tag)
+)
+
+export const domOptionsShow = /* @__PURE__ */ defineShow(
+  (options: DomOptions) =>
+    recordConstructorDocument("DomOptions", [
+      ["eventCapacity", String(options.eventCapacity)],
+      ["hydration", options.hydration.tag],
+      ["cleanup", options.cleanup.tag],
+    ])
+)
 
 export const linkTargetShow = /* @__PURE__ */ defineShow((target: LinkTarget) =>
   text(target.tag)
