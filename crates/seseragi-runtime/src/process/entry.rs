@@ -55,6 +55,7 @@ pub(super) fn entry_source(
     let mut imports_provider_websocket_server = false;
     let mut imports_provider_postgres = false;
     let mut imports_provider_sqlite = false;
+    let internals = options.show_internals;
     if options.diagnostic_format == DiagnosticFormat::Json {
         imports.push(
             "import { renderCancellationDiagnostic, renderJsErrorDiagnostic, renderRuntimeDefectDiagnostic, renderTypedFailureDiagnostic } from \"@seseragi/runtime/foreign\";"
@@ -62,13 +63,8 @@ pub(super) fn entry_source(
         );
     } else {
         imports.push(
-            "import { renderRuntimeDefectText } from \"@seseragi/runtime/foreign\";".to_owned(),
-        );
-    }
-    let expand = options.show_internals && options.diagnostic_format == DiagnosticFormat::Text;
-    if expand {
-        imports.push(
-            r#"import { renderDiagnosticFrames } from "@seseragi/runtime/foreign";"#.to_owned(),
+            "import { renderDiagnosticFrames, renderRuntimeDefectText } from \"@seseragi/runtime/foreign\";"
+                .to_owned(),
         );
         imports
             .push(r#"import { readFileSync, realpathSync, statSync } from "node:fs";"#.to_owned());
@@ -84,7 +80,8 @@ pub(super) fn entry_source(
 };"#
             .to_owned(),
         );
-    } else if options.diagnostic_format == DiagnosticFormat::Json {
+    }
+    if options.diagnostic_format == DiagnosticFormat::Json {
         imports.push("import { readFileSync } from \"node:fs\";".to_owned());
         imports.push("import { fileURLToPath } from \"node:url\";".to_owned());
         startup.push("const readDiagnosticSource = (url: string) => { try { return readFileSync(url.startsWith(\"file:\") ? fileURLToPath(url) : url, \"utf8\"); } catch { return undefined; } };".to_owned());
@@ -616,9 +613,11 @@ pub(super) fn entry_source(
             } else {
                 human.to_owned()
             };
-            let frames = if expand {
-                r#" + renderDiagnosticFrames(result.error, "TypedFailure", readDiagnosticSource)"#
-            } else { "" };
+            let frames = if options.diagnostic_format == DiagnosticFormat::Json {
+                String::new()
+            } else {
+                format!(" + renderDiagnosticFrames(result.error, \"TypedFailure\", readDiagnosticSource, {internals})")
+            };
             format!("const message = {message};\n  if (typeof message !== \"string\") throw new TypeError(\"failure renderer returned a non-string value\");\n  await liveConsole.error((message.endsWith(\"\\n\") ? message : message + \"\\n\"){frames});\n  process.exitCode = 1;")
         }
     };
@@ -632,11 +631,9 @@ pub(super) fn entry_source(
         ProcessSignalMode::Forward => "forward",
     };
     let defect = if options.diagnostic_format == DiagnosticFormat::Json {
-        "await liveConsole.error(renderRuntimeDefectDiagnostic(runtimeDefect, readDiagnosticSource) + \"\\n\");\n  process.exitCode = 70;"
-    } else if expand {
-        "await liveConsole.error(renderRuntimeDefectText(runtimeDefect) + renderDiagnosticFrames(runtimeDefect, \"Defect\", readDiagnosticSource));\n  process.exitCode = 70;"
+        "await liveConsole.error(renderRuntimeDefectDiagnostic(runtimeDefect, readDiagnosticSource) + \"\\n\");\n  process.exitCode = 70;".to_owned()
     } else {
-        "await liveConsole.error(renderRuntimeDefectText(runtimeDefect));\n  process.exitCode = 70;"
+        format!("await liveConsole.error(renderRuntimeDefectText(runtimeDefect) + renderDiagnosticFrames(runtimeDefect, \"Defect\", readDiagnosticSource, {internals}));\n  process.exitCode = 70;")
     };
     let cancellation = if options.diagnostic_format == DiagnosticFormat::Json {
         "await liveConsole.error(renderCancellationDiagnostic() + \"\\n\");\n  process.exitCode = processShutdown.exitCode() ?? 130;"
@@ -647,11 +644,9 @@ pub(super) fn entry_source(
     // dynamic import must still use the language's Defect exit contract, and
     // must not continue into main or acquire any entry resources.
     let initialization_defect = if options.diagnostic_format == DiagnosticFormat::Json {
-        "renderRuntimeDefectDiagnostic(runtimeDefect, readDiagnosticSource) + \"\\n\""
-    } else if expand {
-        "renderRuntimeDefectText(runtimeDefect).trimEnd() + \" (during module initialization)\\n\" + renderDiagnosticFrames(runtimeDefect, \"Defect\", readDiagnosticSource)"
+        "renderRuntimeDefectDiagnostic(runtimeDefect, readDiagnosticSource) + \"\\n\"".to_owned()
     } else {
-        "renderRuntimeDefectText(runtimeDefect).trimEnd() + \" (during module initialization)\\n\""
+        format!("renderRuntimeDefectText(runtimeDefect).trimEnd() + \" (during module initialization)\\n\" + renderDiagnosticFrames(runtimeDefect, \"Defect\", readDiagnosticSource, {internals})")
     };
     startup.push(format!("const reportApplicationImportDefect = async (runtimeDefect: unknown) => {{ await liveConsole.error({initialization_defect}); process.exit(70); }};"));
     let application_imports = application_imports

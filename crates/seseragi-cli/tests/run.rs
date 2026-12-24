@@ -2215,51 +2215,92 @@ fn passes_everything_after_the_separator_to_the_program_on_both_targets() {
 }
 
 #[test]
-fn show_internals_expands_only_process_text_frames() {
-    for (fixture, code) in [
-        ("examples/spec/fixtures/projects/source-map-rejection", 1),
-        (
-            "crates/seseragi-cli/tests/fixtures/runtime-defect-project",
-            70,
-        ),
-    ] {
-        let package = LockedProject::copy(&repository_root().join(fixture));
-        let run = |args: &[&str]| {
-            let output = Command::new(env!("CARGO_BIN_EXE_seseragi"))
-                .arg("run")
-                .arg(&package)
-                .args(args)
-                .output()
-                .unwrap();
-            let text = String::from_utf8(output.stderr).unwrap();
-            assert_eq!(output.status.code(), Some(code), "{text}");
-            assert!(output.stdout.is_empty());
-            text
-        };
-        let plain = run(&[]);
-        let expanded = run(&["--show-internals"]);
-        let frames = expanded.strip_prefix(&plain).unwrap();
-        assert!(frames.starts_with("Thrown\n"), "{expanded}");
+fn text_failures_show_their_places_and_internals_add_boundaries() {
+    let run = |package: &LockedProject, code: i32, args: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .arg("run")
+            .arg(package)
+            .args(args)
+            .output()
+            .unwrap();
+        let text = String::from_utf8(output.stderr).unwrap();
+        assert_eq!(output.status.code(), Some(code), "{text}");
+        assert!(output.stdout.is_empty());
         assert!(
-            !frames.contains("file:") && !frames.contains(&package.display().to_string()),
-            "{frames}"
+            !text.contains("file:") && !text.contains(&package.display().to_string()),
+            "{text}"
         );
-        if code == 1 {
-            assert_eq!(plain, "Js.Error(PromiseRejection): boom\n");
-            assert_eq!(frames, "Thrown\n  [typescript] failNow package://fixture/source-map-rejection/host/failure.mjs:36-59\nObserved\n  [seseragi] main seseragi://fixture/source-map-rejection/main:134-144\n  [interop] failNow - generated\n");
-        } else {
-            assert_eq!(plain.lines().count(), 1);
-            assert!(plain.contains("Seseragi Defect: foreign pure binding explode threw"));
-            assert!(
-                frames.contains("[seseragi] main seseragi://fixture/runtime-defect-project/main:"),
-                "{frames}"
-            );
-        }
+        text
+    };
+    let root = repository_root();
+    let task =
+        LockedProject::copy(&root.join("examples/spec/fixtures/projects/source-map-rejection"));
+    let pure = LockedProject::copy(
+        &root.join("crates/seseragi-cli/tests/fixtures/runtime-defect-project"),
+    );
+    for (package, code) in [(&task, 1), (&pure, 70)] {
         assert_eq!(
-            run(&["--diagnostic-format", "json"]),
-            run(&["--show-internals", "--diagnostic-format", "json"])
+            run(package, code, &["--diagnostic-format", "json"]),
+            run(
+                package,
+                code,
+                &["--show-internals", "--diagnostic-format", "json"]
+            )
         );
     }
+
+    assert_eq!(
+        run(&task, 1, &[]),
+        "Js.Error(PromiseRejection): boom\n\
+         Thrown\n  [typescript] failNow package://fixture/source-map-rejection/host/failure.mjs:36-59\n\
+         Observed\n  [seseragi] main seseragi://fixture/source-map-rejection/main:134-144\n  \
+         [interop] failNow - generated\n"
+    );
+
+    let text = run(&pure, 70, &[]);
+    let (message, frames) = text.split_once('\n').unwrap();
+    assert!(message.contains("Seseragi Defect: foreign pure binding explode threw"));
+    assert!(
+        frames.starts_with(
+            "Thrown\n  [seseragi] main seseragi://fixture/runtime-defect-project/main:"
+        ) && frames.contains("\n  [typescript] explode package://fixture/runtime-defect-project/"),
+        "{text}"
+    );
+
+    // The host has no such export, so the boundary is both where the call
+    // fails and what the `do` receives it from.
+    let source = pure.join("src/main.ssrg");
+    fs::write(
+        &source,
+        "foreign \"typescript\" from \"../host/defect.mjs\" {\n  task fn missing -> Unit\n}\n\
+         pub effect fn main -> Unit\nfails Js.Error = do {\n  _ <- missing ()\n  succeed ()\n}\n",
+    )
+    .unwrap();
+    let updated = Command::new(env!("CARGO_BIN_EXE_seseragi"))
+        .args(["lock", "update"])
+        .arg(&*pure)
+        .status()
+        .unwrap();
+    assert!(updated.success());
+    let boundaries = |args: &[&str]| run(&pure, 1, args).matches("  [interop] ").count();
+    assert_eq!(boundaries(&[]), 1);
+    assert_eq!(boundaries(&["--show-internals"]), 2);
+
+    // The message of a defect inside Seseragi already names its position.
+    fs::write(
+        &source,
+        "fn half n: Int -> Int = 10 / n\n\
+         pub effect fn main -> Unit = do {\n  let _ = half 0\n  succeed ()\n}\n",
+    )
+    .unwrap();
+    let updated = Command::new(env!("CARGO_BIN_EXE_seseragi"))
+        .args(["lock", "update"])
+        .arg(&*pure)
+        .status()
+        .unwrap();
+    assert!(updated.success());
+    assert_eq!(run(&pure, 70, &[]).lines().count(), 1);
+    assert!(run(&pure, 70, &["--show-internals"]).contains("\nThrown\n  [seseragi] half "));
 }
 
 #[test]
