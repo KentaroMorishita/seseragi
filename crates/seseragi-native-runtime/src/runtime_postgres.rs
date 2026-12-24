@@ -497,20 +497,23 @@ pub fn native_postgres_operation(tags: NativePostgresTags, name: &str, arguments
                 native_postgres_external_call(tag_id, "query", vec![pool.clone(), query.clone()]);
             native_postgres_decode_query_effect(tag_id, raw, decoder.clone())
         }
-        ("transactionQuery", [query, decoder]) => V::adt(tags.transaction_program, V::fun(
-            vec![V::Int(tag_id), query.clone(), decoder.clone()],
-            |captures, transaction| {
-                let V::Int(tag_id) = captures[0] else {
-                    panic!("Rust ABI: expected Postgres tag id");
-                };
-                let raw = native_postgres_external_call(
-                    tag_id,
-                    "transactionQuery",
-                    vec![transaction, captures[1].clone()],
-                );
-                native_postgres_decode_query_effect(tag_id, raw, captures[2].clone())
-            },
-        )),
+        ("transactionQuery", [query, decoder]) => V::adt(
+            tags.transaction_program,
+            V::fun(
+                vec![V::Int(tag_id), query.clone(), decoder.clone()],
+                |captures, transaction| {
+                    let V::Int(tag_id) = captures[0] else {
+                        panic!("Rust ABI: expected Postgres tag id");
+                    };
+                    let raw = native_postgres_external_call(
+                        tag_id,
+                        "transactionQuery",
+                        vec![transaction, captures[1].clone()],
+                    );
+                    native_postgres_decode_query_effect(tag_id, raw, captures[2].clone())
+                },
+            ),
+        ),
         ("transaction", [pool, program]) => {
             let acquire = native_postgres_external_call(tag_id, "begin", vec![pool.clone()]);
             let use_fn = V::fun(
