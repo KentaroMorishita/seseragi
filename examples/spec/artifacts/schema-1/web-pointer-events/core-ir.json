@@ -210,7 +210,7 @@
     {
       "symbol": "artifact/web-pointer-events::Action",
       "name": "Action",
-      "visibility": "private",
+      "visibility": "public",
       "opaque": false,
       "typeParameters": [],
       "variants": [
@@ -219,8 +219,8 @@
           "name": "Clicked",
           "origin": {
             "source": "main.ssrg",
-            "start": 56,
-            "end": 63
+            "start": 60,
+            "end": 67
           }
         },
         {
@@ -233,8 +233,8 @@
           },
           "origin": {
             "source": "main.ssrg",
-            "start": 68,
-            "end": 79
+            "start": 72,
+            "end": 83
           }
         },
         {
@@ -247,8 +247,8 @@
           },
           "origin": {
             "source": "main.ssrg",
-            "start": 88,
-            "end": 99
+            "start": 92,
+            "end": 103
           }
         },
         {
@@ -256,15 +256,15 @@
           "name": "Scrolled",
           "origin": {
             "source": "main.ssrg",
-            "start": 111,
-            "end": 119
+            "start": 115,
+            "end": 123
           }
         }
       ],
       "origin": {
         "source": "main.ssrg",
         "start": 38,
-        "end": 119
+        "end": 123
       }
     }
   ],
@@ -274,8 +274,8 @@
       "visibility": "private",
       "origin": {
         "source": "main.ssrg",
-        "start": 121,
-        "end": 245
+        "start": 125,
+        "end": 249
       },
       "valueType": {
         "kind": "function",
@@ -331,8 +331,8 @@
                   },
                   "origin": {
                     "source": "main.ssrg",
-                    "start": 232,
-                    "end": 237
+                    "start": 236,
+                    "end": 241
                   }
                 },
                 "field": "button",
@@ -343,8 +343,8 @@
                 },
                 "origin": {
                   "source": "main.ssrg",
-                  "start": 232,
-                  "end": 244
+                  "start": 236,
+                  "end": 248
                 }
               }
             ],
@@ -355,8 +355,8 @@
             },
             "origin": {
               "source": "main.ssrg",
-              "start": 220,
-              "end": 244
+              "start": 224,
+              "end": 248
             }
           }
         ],
@@ -412,8 +412,8 @@
         },
         "origin": {
           "source": "main.ssrg",
-          "start": 191,
-          "end": 245
+          "start": 195,
+          "end": 249
         }
       }
     },
@@ -422,8 +422,8 @@
       "visibility": "private",
       "origin": {
         "source": "main.ssrg",
-        "start": 247,
-        "end": 381
+        "start": 251,
+        "end": 385
       },
       "valueType": {
         "kind": "function",
@@ -479,8 +479,8 @@
                   },
                   "origin": {
                     "source": "main.ssrg",
-                    "start": 363,
-                    "end": 368
+                    "start": 367,
+                    "end": 372
                   }
                 },
                 "field": "pointerType",
@@ -491,8 +491,8 @@
                 },
                 "origin": {
                   "source": "main.ssrg",
-                  "start": 363,
-                  "end": 380
+                  "start": 367,
+                  "end": 384
                 }
               }
             ],
@@ -503,8 +503,8 @@
             },
             "origin": {
               "source": "main.ssrg",
-              "start": 351,
-              "end": 380
+              "start": 355,
+              "end": 384
             }
           }
         ],
@@ -560,8 +560,8 @@
         },
         "origin": {
           "source": "main.ssrg",
-          "start": 321,
-          "end": 381
+          "start": 325,
+          "end": 385
         }
       }
     },
@@ -570,8 +570,8 @@
       "visibility": "private",
       "origin": {
         "source": "main.ssrg",
-        "start": 383,
-        "end": 498
+        "start": 387,
+        "end": 502
       },
       "valueType": {
         "kind": "function",
@@ -620,8 +620,8 @@
             },
             "origin": {
               "source": "main.ssrg",
-              "start": 490,
-              "end": 498
+              "start": 494,
+              "end": 502
             }
           }
         ],
@@ -677,8 +677,8 @@
         },
         "origin": {
           "source": "main.ssrg",
-          "start": 455,
-          "end": 498
+          "start": 459,
+          "end": 502
         }
       }
     },
@@ -687,8 +687,8 @@
       "visibility": "public",
       "origin": {
         "source": "main.ssrg",
-        "start": 500,
-        "end": 883
+        "start": 504,
+        "end": 887
       },
       "valueType": {
         "kind": "function",
@@ -743,14 +743,14 @@
                   },
                   "origin": {
                     "source": "main.ssrg",
-                    "start": 561,
-                    "end": 568
+                    "start": 565,
+                    "end": 572
                   }
                 },
                 "origin": {
                   "source": "main.ssrg",
-                  "start": 552,
-                  "end": 568
+                  "start": 556,
+                  "end": 572
                 }
               },
               {
@@ -761,14 +761,14 @@
                   "value": true,
                   "origin": {
                     "source": "main.ssrg",
-                    "start": 595,
-                    "end": 599
+                    "start": 599,
+                    "end": 603
                   }
                 },
                 "origin": {
                   "source": "main.ssrg",
-                  "start": 574,
-                  "end": 599
+                  "start": 578,
+                  "end": 603
                 }
               },
               {
@@ -779,14 +779,14 @@
                   "value": true,
                   "origin": {
                     "source": "main.ssrg",
-                    "start": 627,
-                    "end": 631
+                    "start": 631,
+                    "end": 635
                   }
                 },
                 "origin": {
                   "source": "main.ssrg",
-                  "start": 605,
-                  "end": 631
+                  "start": 609,
+                  "end": 635
                 }
               },
               {
@@ -818,14 +818,14 @@
                   },
                   "origin": {
                     "source": "main.ssrg",
-                    "start": 650,
-                    "end": 661
+                    "start": 654,
+                    "end": 665
                   }
                 },
                 "origin": {
                   "source": "main.ssrg",
-                  "start": 637,
-                  "end": 661
+                  "start": 641,
+                  "end": 665
                 }
               },
               {
@@ -857,14 +857,14 @@
                   },
                   "origin": {
                     "source": "main.ssrg",
-                    "start": 678,
-                    "end": 689
+                    "start": 682,
+                    "end": 693
                   }
                 },
                 "origin": {
                   "source": "main.ssrg",
-                  "start": 667,
-                  "end": 689
+                  "start": 671,
+                  "end": 693
                 }
               },
               {
@@ -896,14 +896,14 @@
                   },
                   "origin": {
                     "source": "main.ssrg",
-                    "start": 710,
-                    "end": 723
+                    "start": 714,
+                    "end": 727
                   }
                 },
                 "origin": {
                   "source": "main.ssrg",
-                  "start": 695,
-                  "end": 723
+                  "start": 699,
+                  "end": 727
                 }
               },
               {
@@ -935,14 +935,14 @@
                   },
                   "origin": {
                     "source": "main.ssrg",
-                    "start": 742,
-                    "end": 755
+                    "start": 746,
+                    "end": 759
                   }
                 },
                 "origin": {
                   "source": "main.ssrg",
-                  "start": 729,
-                  "end": 755
+                  "start": 733,
+                  "end": 759
                 }
               },
               {
@@ -974,14 +974,14 @@
                   },
                   "origin": {
                     "source": "main.ssrg",
-                    "start": 776,
-                    "end": 787
+                    "start": 780,
+                    "end": 791
                   }
                 },
                 "origin": {
                   "source": "main.ssrg",
-                  "start": 761,
-                  "end": 787
+                  "start": 765,
+                  "end": 791
                 }
               },
               {
@@ -1013,14 +1013,14 @@
                   },
                   "origin": {
                     "source": "main.ssrg",
-                    "start": 808,
-                    "end": 819
+                    "start": 812,
+                    "end": 823
                   }
                 },
                 "origin": {
                   "source": "main.ssrg",
-                  "start": 793,
-                  "end": 819
+                  "start": 797,
+                  "end": 823
                 }
               },
               {
@@ -1052,14 +1052,14 @@
                   },
                   "origin": {
                     "source": "main.ssrg",
-                    "start": 835,
-                    "end": 847
+                    "start": 839,
+                    "end": 851
                   }
                 },
                 "origin": {
                   "source": "main.ssrg",
-                  "start": 825,
-                  "end": 847
+                  "start": 829,
+                  "end": 851
                 }
               },
               {
@@ -1070,14 +1070,14 @@
                   "value": "Pointer target",
                   "origin": {
                     "source": "main.ssrg",
-                    "start": 863,
-                    "end": 879
+                    "start": 867,
+                    "end": 883
                   }
                 },
                 "origin": {
                   "source": "main.ssrg",
-                  "start": 853,
-                  "end": 879
+                  "start": 857,
+                  "end": 883
                 }
               }
             ],
@@ -1289,8 +1289,8 @@
             },
             "origin": {
               "source": "main.ssrg",
-              "start": 546,
-              "end": 883
+              "start": 550,
+              "end": 887
             }
           }
         ],
@@ -2120,8 +2120,8 @@
         },
         "origin": {
           "source": "main.ssrg",
-          "start": 537,
-          "end": 883
+          "start": 541,
+          "end": 887
         }
       }
     }

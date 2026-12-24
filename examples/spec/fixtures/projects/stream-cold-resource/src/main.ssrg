@@ -2,7 +2,7 @@ import * as effects from "std/effect"
 import * as refs from "std/ref"
 import * as streams from "std/stream"
 
-type AppError deriving Show =
+pub type AppError deriving Show =
   | InvalidBuffer streams.BufferCapacityError
   | ConsoleFailure ConsoleError
 

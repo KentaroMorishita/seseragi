@@ -98,6 +98,7 @@ dependencies = [
 name = "seseragi-native-clients"
 version = "0.0.0"
 dependencies = [
+ "getrandom",
  "rustls",
  "rustls-graviola",
  "seseragi-provider-abi",

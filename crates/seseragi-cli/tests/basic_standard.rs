@@ -505,6 +505,16 @@ fn imported_trait_method_constraints_run_in_strict_ts_and_native() {
 }
 
 #[test]
+fn local_names_shadow_imports_and_facades_export_operators_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-projects/import-local-names"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-projects/import-local-names/expected.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn imported_types_named_like_local_types_run_in_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend-projects/imported-type-name-collisions"),
@@ -857,6 +867,16 @@ fn prelude_combinators_match_strict_ts_and_native() {
         &root().join("examples/spec/fixtures/rust-backend/prelude-combinators.ssrg"),
         &[Case::success(include_bytes!(
             "../../../examples/spec/fixtures/rust-backend/prelude-combinators.stdout"
+        ))],
+    );
+}
+
+#[test]
+fn javascript_reserved_names_and_nul_patterns_match_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/javascript-names.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/javascript-names.stdout"
         ))],
     );
 }
@@ -1520,7 +1540,7 @@ fn basic_reader_transformer_invalid_inputs_have_identical_ts_and_native_diagnost
         "pub fn invalid -> rt.ReaderT<Int,Maybe,Int> = rt.lift 1",
         "pub fn invalid -> Maybe<Int> = rt.run True (rt.asks (\\n:Int -> n))",
         "pub fn invalid -> Maybe<Int> = rt.run 1 (Just 2)",
-        "struct Box<A> { value:A }\npub fn invalid -> rt.ReaderT<Int,Box,Int> = rt.ask ()",
+        "pub struct Box<A> { value:A }\npub fn invalid -> rt.ReaderT<Int,Box,Int> = rt.ask ()",
         "pub fn invalid -> rt.ReaderT<Int,Int,Int> = rt.ask ()",
     ] {
         let scratch = Scratch::new();
@@ -1726,8 +1746,8 @@ fn basic_writer_transformer_invalid_inputs_have_identical_ts_and_native_diagnost
         "pub fn invalid value:wt.WriterT<String,Maybe,Int> -> wt.WriterT<String,Maybe,Int> = wt.listen value",
         "pub fn invalid -> Maybe<Int> = wt.run (wt.tell \"a\")",
         "pub fn invalid -> Maybe<(Int,String)> = wt.run (Just 1)",
-        "struct Box<A> { value:A }\npub fn invalid -> wt.WriterT<String,Box,Unit> = wt.tell \"a\"",
-        "struct Log { value:Int }\npub fn invalid -> wt.WriterT<Log,Maybe,Unit> = wt.tell (Log { value:1 })",
+        "pub struct Box<A> { value:A }\npub fn invalid -> wt.WriterT<String,Box,Unit> = wt.tell \"a\"",
+        "pub struct Log { value:Int }\npub fn invalid -> wt.WriterT<Log,Maybe,Unit> = wt.tell (Log { value:1 })",
         "pub fn invalid -> wt.WriterT<String,Int,Unit> = wt.tell \"a\"",
     ] {
         let scratch = Scratch::new();
@@ -1974,7 +1994,7 @@ fn basic_state_transformer_invalid_inputs_have_identical_ts_and_native_diagnosti
         "pub fn invalid -> st.StateT<Int,Maybe,Int> = st.lift 1",
         "pub fn invalid -> Maybe<(Int,Int)> = st.run 0 (Just 1)",
         "pub fn invalid value:st.StateT<Int,Maybe,Int> -> Maybe<(Int,Int)> = st.run True value",
-        "struct Box<A> { value:A }\npub fn invalid -> st.StateT<Int,Box,Int> = st.get ()",
+        "pub struct Box<A> { value:A }\npub fn invalid -> st.StateT<Int,Box,Int> = st.get ()",
         "pub fn invalid -> st.StateT<Int,Int,Int> = st.get ()",
         "pub fn invalid -> st.StateT<Int,Maybe,Int> = do { st.put True; st.get () }",
         "pub fn invalid -> st.StateT<Int,Maybe,Int> = do { st.modify (\\n:Int -> show n); st.get () }",
@@ -2150,7 +2170,7 @@ fn basic_maybe_transformer_invalid_inputs_have_identical_ts_and_native_diagnosti
         "pub fn invalid -> mt.MaybeT<Maybe,Int> = mt.fromMaybe True",
         "pub fn invalid -> mt.MaybeT<Maybe,Int> = mt.lift 1",
         "pub fn invalid -> Maybe<Maybe<Int>> = mt.run (Just 1)",
-        "struct Box<A> { value:A }\npub fn invalid -> mt.MaybeT<Box,Int> = mt.fromMaybe (Just 1)",
+        "pub struct Box<A> { value:A }\npub fn invalid -> mt.MaybeT<Box,Int> = mt.fromMaybe (Just 1)",
         "pub fn invalid -> mt.MaybeT<Int,Int> = mt.fromMaybe (Just 1)",
     ] {
         let scratch = Scratch::new();
@@ -4464,7 +4484,7 @@ fn basic_json_derived_adts_keep_cold_replay_failure_defects_and_captured_ref_cyc
         serde_json::to_string(&wrapped).unwrap()
     );
     let source = format!(
-        "type Wrapped<A> deriving JsonEncode, JsonDecode = | Wrapped A\n{}",
+        "{}\ntype Wrapped<A> deriving JsonEncode, JsonDecode = | Wrapped A\n",
         original.replace(old, &replacement)
     );
     let original_expected = include_str!(
@@ -4538,7 +4558,7 @@ fn basic_json_derived_adts_recursive_encode_and_decode_unwind_the_host_limit() {
         ("encode","  let render = \\_: Unit -> json.encodeString (deep 512)"),
         ("decode","  let render = \\_: Unit -> match json.decodeString<Deep> (wire 512) { Left _ -> \"domain\"; Right value -> json.encodeString value }"),
     ] {
-        let path=scratch.0.join(format!("adt-host-limit-{name}.ssrg"));fs::write(&path,format!("{declaration}{}",original.replace(old,render))).unwrap();
+        let path=scratch.0.join(format!("adt-host-limit-{name}.ssrg"));fs::write(&path,format!("{}\n{declaration}",original.replace(old,render))).unwrap();
         let out=scratch.0.join(format!("native-{name}"));
         successful(bounded(Command::new(env!("CARGO_BIN_EXE_seseragi")).args(["experimental","build-native"]).arg(&path).args(["--entry","main","--out-dir"]).arg(&out),&scratch.0));
         let result=bounded(Command::new(out.join(format!("program{}",std::env::consts::EXE_SUFFIX))).env("SESERAGI_NATIVE_METRICS","1"),&scratch.0);
@@ -4644,7 +4664,7 @@ fn basic_json_derived_newtypes_recursive_encode_and_decode_unwind_the_host_limit
         ("decode","  let render = \\_: Unit -> match json.decodeString<Deep> \"1\" { Left _ -> \"domain\"; Right value -> json.encodeString value }"),
     ] {
         let path=scratch.0.join(format!("newtype-host-limit-{name}.ssrg"));
-        fs::write(&path,format!("{declaration}{}",original.replace(old,render))).unwrap();
+        fs::write(&path,format!("{}\n{declaration}",original.replace(old,render))).unwrap();
         let out=scratch.0.join(format!("native-{name}"));
         successful(bounded(Command::new(env!("CARGO_BIN_EXE_seseragi")).args(["experimental","build-native"]).arg(&path).args(["--entry","main","--out-dir"]).arg(&out),&scratch.0));
         let result=bounded(Command::new(out.join(format!("program{}",std::env::consts::EXE_SUFFIX))).env("SESERAGI_NATIVE_METRICS","1"),&scratch.0);
@@ -4736,7 +4756,7 @@ fn basic_json_derived_structs_recursive_codec_limit_unwinds_with_finalizer_and_r
     fs::write(
         &path,
         format!(
-            "{declarations}{}",
+            "{}\n{declarations}",
             original.replace(
                 old,
                 "  let render = \\_: Unit -> json.encodeString (deep 512)"
@@ -4866,7 +4886,7 @@ fn basic_json_containers_native_host_limit_unwinds_with_finalizer_and_root_clean
     fs::write(
         &path,
         format!(
-            "{declaration}{}",
+            "{}\n{declaration}",
             source.replace(
                 original,
                 "  let render = \\_: Unit -> json.encodeString (deep 512)"

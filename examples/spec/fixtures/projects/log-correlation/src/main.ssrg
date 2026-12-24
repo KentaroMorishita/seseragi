@@ -3,10 +3,10 @@ import * as effects from "std/effect"
 import * as logs from "std/log"
 import { LogEvent } from "std/log"
 
-type DomainError deriving Show =
+pub type DomainError deriving Show =
   | InvalidInput
 
-type AppError deriving Show =
+pub type AppError deriving Show =
   | DomainFailure DomainError
   | LogFailure logs.LogError
   | ConsoleFailure ConsoleError

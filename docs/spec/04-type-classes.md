@@ -16,6 +16,7 @@ pub trait Eq<A> {
 
 trait methodは型だけを宣言し、本体を持ちません。trait parameterは型または、
 `F<_>` のような型構築子parameterにできます。traitは `where` でsupertraitを要求できます。
+supertraitをたどって自分自身へ戻る宣言はSES-T0203です。
 
 ```seseragi
 pub trait Functor<F<_>> {
@@ -216,7 +217,7 @@ type Color deriving Eq, Ord, Show =
   | Green
   | Blue
 
-newtype UserId deriving Eq, Ord, Hash, Show, Debug = Int
+pub newtype UserId deriving Eq, Ord, Hash, Show, Debug = Int
 ```
 
 `deriving` は型parameterの後、宣言本体の前に置きます。導出できるtraitは `Eq`、`Ord`、

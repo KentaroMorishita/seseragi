@@ -78,10 +78,11 @@ pub(crate) fn build_native(
     path: &std::path::Path,
     destination: &std::path::Path,
     command: seseragi_project::ProjectCommand,
-    profile: seseragi_project::BuildProfile,
+    profile: Option<seseragi_project::BuildProfile>,
 ) -> Result<(), String> {
     let package = crate::local_project::containing_package(path);
     let path = package.as_deref().unwrap_or(path);
+    let profile = selected_profile(path, profile);
     let path = path.to_str().ok_or("native source path must be UTF-8")?;
     let (artifact, source_paths, providers) = compile_native(
         path,
@@ -97,6 +98,22 @@ pub(crate) fn build_native(
         destination,
         Some((std::path::Path::new(path), "main", profile)),
     )
+}
+
+/// The profile of a build (14.11): the invocation's, then the root manifest's,
+/// then development. Loading the package reports a manifest that is not valid.
+fn selected_profile(
+    path: &std::path::Path,
+    invocation: Option<seseragi_project::BuildProfile>,
+) -> seseragi_project::BuildProfile {
+    invocation
+        .or_else(|| {
+            let source = fs::read_to_string(path.join("seseragi.toml")).ok()?;
+            seseragi_project::parse_manifest(&source)
+                .ok()?
+                .build_profile
+        })
+        .unwrap_or_default()
 }
 
 use native_providers::NativeSelection;
@@ -187,12 +204,12 @@ fn compile_native(
                 seseragi_project::standalone_runtime_source_path(path),
             )]),
         )?;
-        let http_client = native_providers::uses_toolchain_http_client(&artifact, &options);
+        let clients = native_clients::linked(&artifact, &options);
         Ok((
             artifact,
             vec![fs::canonicalize(path).map_err(|e| e.to_string())?],
             native_cargo::LinkedProviders {
-                http_client,
+                clients,
                 external: Vec::new(),
             },
         ))
@@ -411,7 +428,7 @@ fn compile_project(
         }
     }
     let linked = native_cargo::LinkedProviders {
-        http_client: native_providers::uses_toolchain_http_client(&artifact, &options),
+        clients: native_clients::linked(&artifact, &options),
         external: linked,
     };
     Ok((artifact, source_paths, linked))
@@ -572,12 +589,15 @@ pub(crate) fn check_project_entry(
     relocate: Relocate<'_>,
     format: seseragi_runtime::DiagnosticFormat,
 ) -> Result<Option<EntryCheck>, String> {
-    if command == seseragi_project::ProjectCommand::Dev {
+    let lockfile = if command == seseragi_project::ProjectCommand::Dev {
         seseragi_project::read_and_validate_development_lockfile(path)
     } else {
         seseragi_project::read_and_validate_lockfile(path)
+    };
+    if let Err(error) = lockfile {
+        crate::local_project::report_lock_error(&error, format)?;
+        return Ok(None);
     }
-    .map_err(|error| format!("{}: {error}", error.code()))?;
     let loaded = match module {
         Some(module) => seseragi_project::load_local_project_module(path, module),
         None => seseragi_project::load_local_project(path),
@@ -711,7 +731,7 @@ fn load_checked_project_entry_with_profile(
                         .collect::<String>(),
                 )
             } else {
-                format!("project compiler rejected package: {:?}", error.error())
+                format!("project compiler rejected package: {}", error.error())
             }
         })?
     };

@@ -82,7 +82,7 @@ fn sequence_rejects_unproven_results_arguments_evidence_and_source_stages_at_ori
     for module in ["array", "list"] {
         for (expression, result) in expressions() {
             let core = checked(&format!(
-                "type Pretender<A> = | Pretender A\n{}",
+                "{}type Pretender<A> = | Pretender A\n",
                 source(module, expression, result)
             ));
             let original = core_expr_origin(&core.functions[0].body).clone();

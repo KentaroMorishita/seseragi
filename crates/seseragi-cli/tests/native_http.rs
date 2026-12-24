@@ -95,7 +95,7 @@ fn http_values_match_bun_node_and_native() {
 }
 
 #[test]
-fn https_never_falls_back_to_plain_http_and_wss_is_rejected() {
+fn https_and_wss_never_fall_back_to_plain_connections() {
     let scratch = tempfile::tempdir().unwrap();
     let directory = scratch.path();
     let input = directory.join("client.ssrg");
@@ -103,7 +103,7 @@ fn https_never_falls_back_to_plain_http_and_wss_is_rejected() {
     let address = listener.local_addr().unwrap();
     // A server without TLS: it records how each client greets it.
     let server = std::thread::spawn(move || {
-        (0..3)
+        (0..4)
             .map(|_| {
                 use std::io::{Read, Write};
                 let (mut peer, _) = listener.accept().unwrap();
@@ -159,8 +159,8 @@ pub effect fn main -> Unit with Console, { httpClient: http.HttpClient, webSocke
         output.stdout,
         b"HttpTlsFailure\nHttpTlsFailure\nHttpTlsFailure\nWebSocketConnectionFailed\n"
     );
-    // Every connection starts with a TLS handshake record, and `wss` opens none.
-    assert_eq!(server.join().unwrap(), [0x16; 3]);
+    // Every connection starts with a TLS handshake record.
+    assert_eq!(server.join().unwrap(), [0x16; 4]);
 }
 
 // The chunked end tells a server that it has the whole body, so a body that
@@ -743,4 +743,106 @@ fn native_http_server_speaks_http1() {
          native HTTP server: request handler failed: HTTP header is invalid\n\
          native HTTP server: request handler failed: HTTP server response body chunks must contain 1 through 65536 bytes\n"
     );
+}
+
+// `attempt` catches failures only, so a defect of a stream given to a provider
+// must end the program on every target.
+fn a_division_by_zero_ends_the_program(input: &Path) {
+    let directory = input.parent().unwrap();
+    let native = directory.join("native");
+    successful(bounded(
+        Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .args(["experimental", "build-native"])
+            .arg(input)
+            .args(["--entry", "main", "--out-dir"])
+            .arg(&native),
+        directory,
+    ));
+    let ts = directory.join("ts");
+    successful(bounded(
+        Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .arg("build")
+            .arg(input)
+            .args(["--target", "process", "--out-dir"])
+            .arg(&ts),
+        directory,
+    ));
+    let mut programs = vec![(
+        "native",
+        Command::new(native.join(format!("program{}", std::env::consts::EXE_SUFFIX))),
+    )];
+    for engine in ["bun", "node"] {
+        let mut command = Command::new(runtime(engine, directory));
+        command.arg(ts.join("entry.js"));
+        programs.push((engine, command));
+    }
+    for (engine, mut program) in programs {
+        let output = process::OwnedChild::start(&mut program, directory)
+            .wait(std::time::Duration::from_secs(20));
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(!output.status.success(), "{engine}");
+        assert_eq!(output.stdout, b"started\n", "{engine}");
+        assert!(stderr.to_lowercase().contains("zero"), "{engine}: {stderr}");
+    }
+}
+
+#[test]
+fn a_defect_of_a_request_body_ends_the_program() {
+    let scratch = tempfile::tempdir().unwrap();
+    let directory = scratch.path();
+    let input = directory.join("client.ssrg");
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    // It answers nothing and waits until each client leaves.
+    let server = std::thread::spawn(move || {
+        for _ in 0..3 {
+            let (mut peer, _) = listener.accept().unwrap();
+            peer.set_read_timeout(Some(std::time::Duration::from_secs(20)))
+                .unwrap();
+            let _ = std::io::copy(&mut peer, &mut std::io::sink());
+        }
+    });
+    let source = r#"import * as http from "std/http"
+import * as bytes from "std/bytes"
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+import * as text from "std/text"
+
+fn part value: Int -> bytes.Bytes = text.encodeUtf8 (show (8 / value))
+
+fn broken -> http.Body<{}, Never> = http.streamBody (streams.map part (streams.fromArray [1, 0]))
+
+pub effect fn main -> Unit with Console, { httpClient: http.HttpClient } fails String = do {
+  url <- http.parseUrl "http://ADDRESS/" |> effects.fromEither |> effects.mapError show
+  println "started" |> effects.mapError show
+  _ <- effects.attempt (http.exchange (broken ()) (http.request http.post url) |> streams.runCollect)
+  println "unreachable" |> effects.mapError show
+}
+"#;
+    fs::write(&input, source.replace("ADDRESS", &address.to_string())).unwrap();
+    a_division_by_zero_ends_the_program(&input);
+    server.join().unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_defect_of_a_child_input_ends_the_program() {
+    let scratch = tempfile::tempdir().unwrap();
+    let input = scratch.path().join("child.ssrg");
+    let source = r#"import * as child from "std/child-process"
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+import * as text from "std/text"
+
+fn part value: Int -> child.ChildInput = child.WriteChildStdin (text.encodeUtf8 (show (8 / value)))
+
+pub effect fn main -> Unit with Console, { childProcesses: child.ChildProcesses } fails String = do {
+  cat <- child.command (child.SearchPath "cat") |> effects.fromEither |> effects.mapError show
+  println "started" |> effects.mapError show
+  _ <- effects.attempt (child.runStreaming (streams.map part (streams.fromArray [1, 0])) cat |> streams.runCollect)
+  println "unreachable" |> effects.mapError show
+}
+"#;
+    fs::write(&input, source).unwrap();
+    a_division_by_zero_ends_the_program(&input);
 }

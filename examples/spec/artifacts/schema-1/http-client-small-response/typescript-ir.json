@@ -5,38 +5,38 @@
   "runtimeSources": [
     {
       "source": "main.ssrg",
-      "start": 412,
-      "end": 433,
+      "start": 416,
+      "end": 437,
       "function": "fetch"
     },
     {
       "source": "main.ssrg",
-      "start": 526,
-      "end": 552,
+      "start": 530,
+      "end": 556,
       "function": "fetch"
     },
     {
       "source": "main.ssrg",
-      "start": 718,
-      "end": 772,
+      "start": 722,
+      "end": 776,
       "function": "fetch"
     },
     {
       "source": "main.ssrg",
-      "start": 866,
-      "end": 920,
+      "start": 870,
+      "end": 924,
       "function": "fetch"
     },
     {
       "source": "main.ssrg",
-      "start": 882,
-      "end": 906,
+      "start": 886,
+      "end": 910,
       "function": "fetch"
     },
     {
       "source": "main.ssrg",
-      "start": 965,
-      "end": 991,
+      "start": 969,
+      "end": 995,
       "function": "fetch"
     }
   ],
@@ -198,12 +198,12 @@
   ],
   "adts": [
     {
-      "exported": false,
+      "exported": true,
       "name": "AppError",
       "typeParameters": [],
       "variants": [
         {
-          "exported": false,
+          "exported": true,
           "name": "BuildFailure",
           "tag": "BuildFailure",
           "payload": {
@@ -213,12 +213,12 @@
           },
           "origin": {
             "source": "main.ssrg",
-            "start": 174,
-            "end": 186
+            "start": 178,
+            "end": 190
           }
         },
         {
-          "exported": false,
+          "exported": true,
           "name": "BytesFailure",
           "tag": "BytesFailure",
           "payload": {
@@ -228,12 +228,12 @@
           },
           "origin": {
             "source": "main.ssrg",
-            "start": 211,
-            "end": 223
+            "start": 215,
+            "end": 227
           }
         },
         {
-          "exported": false,
+          "exported": true,
           "name": "HttpFailure",
           "tag": "HttpFailure",
           "payload": {
@@ -243,12 +243,12 @@
           },
           "origin": {
             "source": "main.ssrg",
-            "start": 244,
-            "end": 255
+            "start": 248,
+            "end": 259
           }
         },
         {
-          "exported": false,
+          "exported": true,
           "name": "TextFailure",
           "tag": "TextFailure",
           "payload": {
@@ -258,15 +258,15 @@
           },
           "origin": {
             "source": "main.ssrg",
-            "start": 275,
-            "end": 286
+            "start": 279,
+            "end": 290
           }
         }
       ],
       "origin": {
         "source": "main.ssrg",
         "start": 140,
-        "end": 307
+        "end": 311
       }
     }
   ],
@@ -285,7 +285,7 @@
       "origin": {
         "source": "main.ssrg",
         "start": 140,
-        "end": 307
+        "end": 311
       },
       "dictionaryExport": "__ssrg$instance$Show$0",
       "implementation": {
@@ -393,7 +393,7 @@
               "arguments": [
                 {
                   "kind": "identifier",
-                  "name": "$ssrg$source412"
+                  "name": "$ssrg$source416"
                 },
                 {
                   "kind": "lambda",
@@ -412,7 +412,7 @@
                         "arguments": [
                           {
                             "kind": "identifier",
-                            "name": "$ssrg$source412"
+                            "name": "$ssrg$source416"
                           },
                           {
                             "kind": "lambda",
@@ -427,7 +427,7 @@
                                   "arguments": [
                                     {
                                       "kind": "identifier",
-                                      "name": "$ssrg$source412"
+                                      "name": "$ssrg$source416"
                                     },
                                     {
                                       "kind": "lambda",
@@ -469,8 +469,8 @@
             },
             "origin": {
               "source": "main.ssrg",
-              "start": 399,
-              "end": 504
+              "start": 403,
+              "end": 508
             }
           },
           {
@@ -487,7 +487,7 @@
               "arguments": [
                 {
                   "kind": "identifier",
-                  "name": "$ssrg$source526"
+                  "name": "$ssrg$source530"
                 },
                 {
                   "kind": "lambda",
@@ -506,7 +506,7 @@
                         "arguments": [
                           {
                             "kind": "identifier",
-                            "name": "$ssrg$source526"
+                            "name": "$ssrg$source530"
                           },
                           {
                             "kind": "lambda",
@@ -521,7 +521,7 @@
                                   "arguments": [
                                     {
                                       "kind": "identifier",
-                                      "name": "$ssrg$source526"
+                                      "name": "$ssrg$source530"
                                     },
                                     {
                                       "kind": "lambda",
@@ -544,7 +544,7 @@
                                             "arguments": [
                                               {
                                                 "kind": "identifier",
-                                                "name": "$ssrg$source526"
+                                                "name": "$ssrg$source530"
                                               },
                                               {
                                                 "kind": "lambda",
@@ -599,8 +599,8 @@
             },
             "origin": {
               "source": "main.ssrg",
-              "start": 509,
-              "end": 699
+              "start": 513,
+              "end": 703
             }
           },
           {
@@ -617,7 +617,7 @@
               "arguments": [
                 {
                   "kind": "identifier",
-                  "name": "$ssrg$source718"
+                  "name": "$ssrg$source722"
                 },
                 {
                   "kind": "lambda",
@@ -636,7 +636,7 @@
                         "arguments": [
                           {
                             "kind": "identifier",
-                            "name": "$ssrg$source718"
+                            "name": "$ssrg$source722"
                           },
                           {
                             "kind": "lambda",
@@ -651,7 +651,7 @@
                                   "arguments": [
                                     {
                                       "kind": "identifier",
-                                      "name": "$ssrg$source718"
+                                      "name": "$ssrg$source722"
                                     },
                                     {
                                       "kind": "lambda",
@@ -729,8 +729,8 @@
             },
             "origin": {
               "source": "main.ssrg",
-              "start": 704,
-              "end": 843
+              "start": 708,
+              "end": 847
             }
           },
           {
@@ -747,7 +747,7 @@
               "arguments": [
                 {
                   "kind": "identifier",
-                  "name": "$ssrg$source866"
+                  "name": "$ssrg$source870"
                 },
                 {
                   "kind": "lambda",
@@ -766,7 +766,7 @@
                         "arguments": [
                           {
                             "kind": "identifier",
-                            "name": "$ssrg$source866"
+                            "name": "$ssrg$source870"
                           },
                           {
                             "kind": "lambda",
@@ -781,7 +781,7 @@
                                   "arguments": [
                                     {
                                       "kind": "identifier",
-                                      "name": "$ssrg$source882"
+                                      "name": "$ssrg$source886"
                                     },
                                     {
                                       "kind": "lambda",
@@ -830,8 +830,8 @@
             },
             "origin": {
               "source": "main.ssrg",
-              "start": 848,
-              "end": 960
+              "start": 852,
+              "end": 964
             }
           }
         ],
@@ -841,7 +841,7 @@
           "arguments": [
             {
               "kind": "identifier",
-              "name": "$ssrg$source965"
+              "name": "$ssrg$source969"
             },
             {
               "kind": "lambda",
@@ -860,7 +860,7 @@
                     "arguments": [
                       {
                         "kind": "identifier",
-                        "name": "$ssrg$source965"
+                        "name": "$ssrg$source969"
                       },
                       {
                         "kind": "lambda",
@@ -875,7 +875,7 @@
                               "arguments": [
                                 {
                                   "kind": "identifier",
-                                  "name": "$ssrg$source965"
+                                  "name": "$ssrg$source969"
                                 },
                                 {
                                   "kind": "lambda",
@@ -890,7 +890,7 @@
                                         "arguments": [
                                           {
                                             "kind": "identifier",
-                                            "name": "$ssrg$source965"
+                                            "name": "$ssrg$source969"
                                           },
                                           {
                                             "kind": "lambda",
@@ -942,8 +942,8 @@
       },
       "origin": {
         "source": "main.ssrg",
-        "start": 309,
-        "end": 1086
+        "start": 313,
+        "end": 1090
       }
     }
   ]

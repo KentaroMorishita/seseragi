@@ -521,6 +521,59 @@ fn native_json_stringify_ref(root: &V) -> String {
     }
     output
 }
+// Eq<Json>. A worklist keeps a deeply nested value from using the call stack.
+// Object fields compare by name, so their order does not matter.
+fn native_json_equal(left: &V, right: &V) -> bool {
+    let mut pending = vec![(left, right)];
+    while let Some((left, right)) = pending.pop() {
+        let (V::Adt(left), V::Adt(right)) = (left, right) else {
+            panic!("Rust ABI: expected Json equality arguments")
+        };
+        let ((tag, x), (other, y)) = (left.get(), right.get());
+        if tag != other {
+            return false;
+        }
+        match (x, y) {
+            (V::Unit, V::Unit) => {}
+            (V::Bool(x), V::Bool(y)) if x == y => {}
+            (V::Text(x), V::Text(y)) if x.get() == y.get() => {}
+            (V::Decimal(x), V::Decimal(y))
+                if x.get().coefficient == y.get().coefficient && x.get().scale == y.get().scale => {
+            }
+            (V::Array(x), V::Array(y)) if x.get().len() == y.get().len() => {
+                pending.extend(x.get().iter().zip(y.get().iter()).rev());
+            }
+            (V::Map(x), V::Map(y)) => {
+                let (x, y) = (x.get(), y.get());
+                if native_map_index_size(&x.order) != native_map_index_size(&y.order) {
+                    return false;
+                }
+                let mut id = x.first;
+                while let Some(current) = id {
+                    let entry = native_map_entry(x, current);
+                    let Some(value) = native_json_field_value_in_map(y, native_text(&entry.key))
+                    else {
+                        return false;
+                    };
+                    pending.push((&entry.value, value));
+                    id = entry.next;
+                }
+            }
+            _ => return false,
+        }
+    }
+    true
+}
+pub fn native_json_eq_dictionary() -> V {
+    V::dict(vec![(
+        "eq",
+        V::fun(vec![], |_, left| {
+            V::fun(vec![left], |captures, right| {
+                V::Bool(native_json_equal(&captures[0], &right))
+            })
+        }),
+    )])
+}
 pub fn native_json_operation(name: &'static str, mut arguments: Vec<V>) -> V {
     match name {
         "std/json::parse" => {

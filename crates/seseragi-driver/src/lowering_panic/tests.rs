@@ -263,7 +263,7 @@ impl MissingFact {
             Self::GeneralizedBinding => "let render = \\value -> show value\n",
             Self::RecursiveTypeImport => "pub fn recurse value: Int -> Int = if value == 0 then 0 else recurse (value - 1)\n",
             Self::ComprehensionGenerator => "pub fn values items: Array<Int> -> Array<Int> = [item | item <- items]\n",
-            Self::DisplayDictionaryImport => "type Box deriving Show = | Box Int\npub fn label value: Box -> String = show value\n",
+            Self::DisplayDictionaryImport => "pub type Box deriving Show = | Box Int\npub fn label value: Box -> String = show value\n",
         }
     }
 

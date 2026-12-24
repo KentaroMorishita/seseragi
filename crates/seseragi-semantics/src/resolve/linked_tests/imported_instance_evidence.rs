@@ -285,7 +285,7 @@ fn preserves_imported_phantom_constraints_in_structural_deriving() {
 #[test]
 fn substitutes_local_struct_parameters_inside_imported_nominal_fields() {
     let domain = "pub struct Box<A> { value: A }\n";
-    let source = "import { Box } from \"./domain\"\nstruct Outer<A> { nested: Box<A> }\npub fn wrap value: Box<Int> -> Outer<Int> = Outer { nested: value }\nlet boxed: Box<Int> = Box { value: 1 }\nlet wrapped: Outer<Int> = Outer { nested: boxed }\n";
+    let source = "import { Box } from \"./domain\"\npub struct Outer<A> { nested: Box<A> }\npub fn wrap value: Box<Int> -> Outer<Int> = Outer { nested: value }\nlet boxed: Box<Int> = Box { value: 1 }\nlet wrapped: Outer<Int> = Outer { nested: boxed }\n";
     let linked = linked_program(
         source,
         [("./domain", "fixture/nested-fields::domain", domain)],

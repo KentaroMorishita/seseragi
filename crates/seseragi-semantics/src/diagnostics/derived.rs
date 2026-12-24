@@ -6,11 +6,16 @@ use std::{
     collections::{BTreeMap, BTreeSet},
 };
 
+use crate::typed::ScopedCallEvidence;
 use crate::{ResolvedModule, SymbolId, SymbolKind, TypedConstraint, TypedType};
 use seseragi_syntax::{
     standard_operator, ByteRange, ByteSpan, Diagnostic, DiagnosticSeverity, SurfaceDecl,
     SurfaceImplMember, SurfaceMethod, TypeParameter, TypeRef,
 };
+
+/// The constraint that no instance met, with the ones that a `where` in scope
+/// meets.
+type MissingInstance = (TypedConstraint, Vec<ScopedCallEvidence>);
 
 /// The errors whose types are not fully determined, noted while the
 /// diagnostics are written.
@@ -25,9 +30,8 @@ pub(super) struct UndeterminedErrors {
     unresolved_traits: BTreeSet<String>,
     /// Each error with the parts of the source that its types come from.
     errors: RefCell<BTreeMap<(usize, usize, String), Vec<ByteSpan>>>,
-    /// Each error that a missing trait instance causes, with the constraint
-    /// that no instance met.
-    missing_instances: RefCell<BTreeMap<(usize, usize, String), TypedConstraint>>,
+    /// Each error that a missing trait instance causes.
+    missing_instances: RefCell<BTreeMap<(usize, usize, String), MissingInstance>>,
     /// Each error of an `effect fn` with the values of its `<-` statements that
     /// are not an Effect.
     failed_binds: RefCell<BTreeMap<(usize, usize, String), Vec<ByteSpan>>>,
@@ -116,12 +120,21 @@ impl UndeterminedErrors {
         &self,
         primary: ByteSpan,
         message_key: &str,
-        constraint: &TypedConstraint,
+        constraint: TypedConstraint,
+        scoped: Vec<ScopedCallEvidence>,
     ) {
         self.missing_instances.borrow_mut().insert(
             (primary.start, primary.end, message_key.to_owned()),
-            constraint.clone(),
+            (constraint, scoped),
         );
+    }
+
+    /// The missing instance that `diagnostic` reports.
+    pub(super) fn missing_instance(&self, diagnostic: &Diagnostic) -> Option<MissingInstance> {
+        self.missing_instances
+            .borrow()
+            .get(&key(diagnostic))
+            .cloned()
     }
 
     /// Notes that `diagnostic` stands in the same `effect fn` as the values
@@ -293,7 +306,7 @@ impl UndeterminedErrors {
         let mut derived = BTreeSet::new();
         for diagnostic in diagnostics.iter() {
             let key = key(diagnostic);
-            let Some(constraint) = missing_instances.get(&key) else {
+            let Some((constraint, _)) = missing_instances.get(&key) else {
                 continue;
             };
             if self.unresolved_traits.contains(&constraint.name)

@@ -8,7 +8,7 @@ import * as text from "std/text"
 // Redirect handling remains explicit at this layer.
 // The fixture intentionally stays within the small-response contract.
 
-type AppError deriving Show =
+pub type AppError deriving Show =
   | BuildFailure http.HttpBuildError
   | BytesFailure bytes.ByteError
   | HttpFailure http.HttpError

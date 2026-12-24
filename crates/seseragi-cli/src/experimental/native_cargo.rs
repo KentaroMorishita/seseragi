@@ -81,15 +81,15 @@ pub(crate) struct ProviderCrate {
 /// The provider crates one native program links.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct LinkedProviders {
-    /// The toolchain's own HTTP client.
-    pub(crate) http_client: bool,
+    /// The toolchain's own HTTP and WebSocket clients, one crate.
+    pub(crate) clients: bool,
     /// Provider crates and `foreign` bridges of the project's packages.
     pub(crate) external: Vec<ProviderCrate>,
 }
 
-/// The toolchain's HTTP client built once for every program under a target
+/// The toolchain's client crate built once for every program under a target
 /// root, as rustc finds it.
-struct HttpClientLibrary {
+struct ClientsLibrary {
     client: PathBuf,
     abi: PathBuf,
     dependencies: PathBuf,
@@ -132,22 +132,22 @@ struct Project {
     /// The merged vendor that replaces crates.io, when a linked provider
     /// vendors crates.
     vendor: Option<BuildVendor>,
-    /// Whether the program links the shared build of the toolchain's HTTP
-    /// client.
-    http_client: bool,
+    /// Whether the program links the shared build of the toolchain's client
+    /// crate.
+    clients: bool,
     _lock: File,
 }
 
 impl Project {
-    /// Links the providers. The toolchain's HTTP client comes from its shared
+    /// Links the providers. The toolchain's client crate comes from its shared
     /// build, unless a package's provider crate is linked too: then Cargo
     /// builds both against one ABI crate.
     fn link(&mut self, providers: &LinkedProviders) -> Result<(), String> {
-        if !providers.http_client || providers.external.is_empty() {
-            self.http_client = providers.http_client;
+        if !providers.clients || providers.external.is_empty() {
+            self.clients = providers.clients;
             return self.link_providers(&providers.external);
         }
-        let directory = self.unpacked_http_client()?;
+        let directory = self.unpacked_clients()?;
         let mut linked = providers.external.clone();
         linked.push(super::native_clients::as_dependency(directory.clone())?);
         self.link_providers(&linked)?;
@@ -167,11 +167,11 @@ impl Project {
         Ok(())
     }
 
-    /// The toolchain's HTTP client sources under the target root. They are
+    /// The toolchain's client crate sources under the target root. They are
     /// written beside their final place and renamed, so a build never sees
     /// a part of them.
-    fn unpacked_http_client(&self) -> Result<PathBuf, String> {
-        let sources = self.target.join("http-client");
+    fn unpacked_clients(&self) -> Result<PathBuf, String> {
+        let sources = self.target.join("native-clients");
         let directory = sources.join(&super::native_clients::digest()[..32]);
         if directory.is_dir() {
             return Ok(directory);
@@ -191,15 +191,15 @@ impl Project {
         }
     }
 
-    /// Builds the toolchain's HTTP client, or reuses an earlier build. The
+    /// Builds the toolchain's client crate, or reuses an earlier build. The
     /// target directory covers the same settings as the runtime's.
-    fn http_client_library(
+    fn clients_library(
         &self,
         profile: BuildProfile,
         toolchain: &Toolchain,
         rustflags: &[String],
-    ) -> Result<HttpClientLibrary, String> {
-        let sources = self.unpacked_http_client()?;
+    ) -> Result<ClientsLibrary, String> {
+        let sources = self.unpacked_clients()?;
         let directory = self.runtime_directory(
             profile,
             &super::native_clients::digest(),
@@ -213,7 +213,7 @@ impl Project {
             format!(
                 "{}={}",
                 sources.display(),
-                Path::new(".").join("http-client").display()
+                Path::new(".").join("native-clients").display()
             ),
         ];
         let vendor = toml::Value::String(sources.join("vendor").to_string_lossy().into_owned());
@@ -240,9 +240,9 @@ impl Project {
                 "--profile",
                 cargo_profile(profile),
                 "--config",
-                "source.crates-io.replace-with=\"seseragi-http-client-vendor\"",
+                "source.crates-io.replace-with=\"seseragi-native-clients-vendor\"",
                 "--config",
-                &format!("source.seseragi-http-client-vendor.directory={vendor}"),
+                &format!("source.seseragi-native-clients-vendor.directory={vendor}"),
                 "--manifest-path",
             ])
             .arg(sources.join("Cargo.toml"))
@@ -284,8 +284,8 @@ impl Project {
                         .and_then(|name| name.to_str())
                         .is_some_and(|name| name.starts_with(&prefix))
             })
-            .ok_or("Cargo did not keep the HTTP client library")?;
-        Ok(HttpClientLibrary {
+            .ok_or("Cargo did not keep the native clients library")?;
+        Ok(ClientsLibrary {
             client,
             abi,
             dependencies,
@@ -440,7 +440,7 @@ impl Project {
             target,
             config,
             vendor: None,
-            http_client: false,
+            clients: false,
             _lock: lock,
         })
     }
@@ -464,9 +464,9 @@ impl Project {
                 )
             });
         let library = self.runtime_library(profile, runtime, toolchain, &linker.rustflags)?;
-        let http_client = self
-            .http_client
-            .then(|| self.http_client_library(profile, toolchain, &linker.rustflags))
+        let clients = self
+            .clients
+            .then(|| self.clients_library(profile, toolchain, &linker.rustflags))
             .transpose()?;
         write_if_changed(&self.directory.join("program.rs"), source.as_bytes())?;
         write_if_changed(
@@ -531,7 +531,7 @@ impl Project {
             .arg("--")
             .arg("--extern")
             .arg(runtime_crate);
-        if let Some(library) = &http_client {
+        if let Some(library) = &clients {
             for (prefix, path) in [
                 (
                     format!("{}=", super::native_clients::LIBRARY),
@@ -717,7 +717,7 @@ impl Project {
                 self.config.build_script(),
                 native_toolchain::build_settings(),
                 self.vendor.as_ref().map(|vendor| &vendor.identity),
-                self.http_client.then(super::native_clients::digest),
+                self.clients.then(super::native_clients::digest),
             )
         );
         Ok(self

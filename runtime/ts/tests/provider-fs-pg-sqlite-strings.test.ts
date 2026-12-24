@@ -129,17 +129,25 @@ describe("provider-filesystem/postgres/sqlite string and timestamp checks", () =
         openFile: async () => ({ kind: "success", value: { id: 1 } }),
       })
       const sqlite = createProviderSqlite(sqliteLoaded)
-      await expect(
-        sqlite.openFile(
-          {
-            filename: "/tmp/app\0.db",
-            readOnly: false,
-            create: true,
-            busyTimeoutMillis: 100,
+      const opened = await sqlite.openFile(
+        {
+          filename: "/tmp/app\0.db",
+          readOnly: false,
+          create: true,
+          busyTimeoutMillis: 100,
+        },
+        execution.context
+      )
+      expect(opened).toMatchObject({
+        kind: "failure",
+        error: {
+          tag: "DriverFailure",
+          value: {
+            operation: "openFile",
+            message: "the filename contains NUL",
           },
-          execution.context
-        )
-      ).rejects.toThrow(/SQLite file configuration is invalid/)
+        },
+      })
     } finally {
       await execution.close()
     }

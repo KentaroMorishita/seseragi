@@ -1,22 +1,22 @@
 import { describe, expect, test } from "bun:test"
 import { fromUint8Array } from "../../../runtime/ts/src/bytes"
 import {
-  captureLimit,
+  type ChildInput,
   CloseChildStdin,
+  captureLimit,
   command,
+  type Executable,
   ExecutablePath,
   runCaptured,
   runInherited,
   runStreaming,
   SearchPath,
-  type ChildInput,
-  type Executable,
 } from "../../../runtime/ts/src/child-process"
 import {
-  fail,
-  run,
   type Effect,
   type EffectContext,
+  fail,
+  run,
 } from "../../../runtime/ts/src/effect"
 import { parse, render } from "../../../runtime/ts/src/path"
 import {
@@ -163,6 +163,44 @@ describe("child-process provider boundary", () => {
       } finally {
         await selected.loader.shutdown()
       }
+    }
+  })
+
+  test("keeps a defect of the input a defect and closes the run", async () => {
+    const defect = new RangeError("division by zero")
+    let closes = 0
+    const selected = await environment({
+      runStreaming(_request, observerValue, attachmentValue) {
+        const observer = observerValue as ProviderSubscriptionObserver
+        const attachment = attachmentValue as { next(): Promise<unknown> }
+        return {
+          demand() {
+            attachment.next().catch((cause: Error) => {
+              observer.failure({
+                kind: "child",
+                error: { tag: "ChildWaitFailed", value: cause.message },
+              })
+            })
+          },
+          unsubscribe() {
+            closes += 1
+          },
+        }
+      },
+    })
+    const input: Effect<unknown, string, ChildInput> = async () => {
+      throw defect
+    }
+    try {
+      await expect(
+        run(
+          runCollect(runStreaming(fromEffect(input), configuredCommand())),
+          selected
+        )
+      ).rejects.toBe(defect)
+      expect(closes).toBe(1)
+    } finally {
+      await selected.loader.shutdown()
     }
   })
 

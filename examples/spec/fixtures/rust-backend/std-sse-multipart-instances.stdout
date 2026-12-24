@@ -1,0 +1,13 @@
+True
+False
+InvalidSseRetryMillis (-1)
+InvalidSseComment "a b"
+True
+False
+[SseInvalidUtf8, SseEventTooLarge 10, SseMalformedRetry x]
+Just (SseMalformedRetry "x")
+True
+False
+InvalidMultipartFieldName a
+InvalidMultipartFileName "a"
+InvalidMultipartFileName "a\0\u{85}"

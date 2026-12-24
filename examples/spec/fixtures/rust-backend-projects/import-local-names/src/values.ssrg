@@ -1,0 +1,5 @@
+pub let count: Int = 100
+
+pub fn twice value: Int -> Int = value * 2
+
+pub operator infixl 6 <+> self: Int -> other: Int -> Int = self * 10 + other

@@ -1207,6 +1207,18 @@
                       }
                     ]
                   }
+                ],
+                "instantiatedTypeArguments": [
+                  {
+                    "kind": "record",
+                    "closed": true,
+                    "fields": []
+                  },
+                  {
+                    "kind": "named",
+                    "name": "Int",
+                    "arguments": []
+                  }
                 ]
               },
               "type": {

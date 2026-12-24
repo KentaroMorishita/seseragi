@@ -1,4 +1,4 @@
-type Badge =
+pub type Badge =
   | Active
   | Paused
 

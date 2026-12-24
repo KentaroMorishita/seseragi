@@ -29,8 +29,10 @@ pub(crate) fn doc(arguments: &[String]) -> Result<i32, String> {
             root.display()
         ));
     }
-    seseragi_project::read_and_validate_lockfile(&root)
-        .map_err(|error| format!("{}: {error}", error.code()))?;
+    if let Err(error) = seseragi_project::read_and_validate_lockfile(&root) {
+        crate::local_project::report_lock_error(&error, seseragi_runtime::DiagnosticFormat::Text)?;
+        return Ok(2);
+    }
     let project = match seseragi_project::load_local_documents(&root) {
         Ok(project) => project,
         Err(error) => {
@@ -416,7 +418,7 @@ fn report_documented_package(
     };
     match report_compile_diagnostics(error, source, DiagnosticFormat::Text) {
         Ok(true) => crate::REPORTED.to_owned(),
-        Ok(false) => format!("documentation compiler rejected package: {error:?}"),
+        Ok(false) => format!("documentation compiler rejected package: {error}"),
         Err(message) => message,
     }
 }

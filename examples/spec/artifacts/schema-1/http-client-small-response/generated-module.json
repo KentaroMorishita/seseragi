@@ -45,6 +45,10 @@
     ]
   },
   "exports": [
+    "BuildFailure",
+    "BytesFailure",
+    "HttpFailure",
+    "TextFailure",
     "fetch"
   ],
   "instances": [

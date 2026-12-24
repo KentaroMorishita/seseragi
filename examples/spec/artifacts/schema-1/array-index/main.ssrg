@@ -1,5 +1,5 @@
-pub fn pick<A> values: Array<A> -> offset: Int -> Maybe<A> = values[offset]
 import * as arrays from "std/array"
+pub fn pick<A> values: Array<A> -> offset: Int -> Maybe<A> = values[offset]
 let values = [10, 20, 30]
 let empty: Array<Int> = []
 let read = pick values

@@ -267,6 +267,25 @@ pub fn probe -> String = {
 "#, "(True, False, False, { a: text, z?: Nothing }, { a: \"text\", z?: Just 1 }, True, True, Named { a: text, z?: Nothing }, Named { a: \"text\", z?: Just 1 }, True)\n");
 }
 
+/// The value of an optional field is the payload of `Just`, so it takes the
+/// parentheses that any other constructor payload takes.
+#[test]
+fn optional_record_fields_parenthesize_values_like_constructor_payloads() {
+    compare(r#"
+type Mark = | Mark Int
+instance Show<Mark> { fn show value: Mark -> String = match value { Mark a -> `-${a}` } }
+struct Holder deriving Show, Debug { value: { a?: Int } }
+pub fn probe -> String = {
+  let negative: { a: Int, b?: Int } = { a: -1, b: -2 }
+  let nested: { b?: Maybe<Int> } = { b: Just 1 }
+  let missing: { b?: Maybe<Int> } = { b: Nothing }
+  let own: { b?: Mark } = { b: Mark 1 }
+  show (show negative, debug negative, show nested, show missing, show own,
+    show (Holder { value: { a: -3 } }))
+}
+"#, "({ a: -1, b?: Just (-2) }, { a: -1, b?: Just (-2) }, { b?: Just (Just 1) }, { b?: Just Nothing }, { b?: Just -1 }, Holder { value: { a?: Just (-3) } })\n");
+}
+
 /// A type parameter named `Int` and the builtin `Int` an alias opens are two
 /// types. Each payload takes its own dictionary (#1812).
 #[test]
@@ -554,6 +573,7 @@ fn every_standard_error_adt_variant_matches_ts_show_and_debug_through_a_derived_
         .filter(|s| s.contains("Error") || s.ends_with("QueueClosed"))
         .collect();
     let errors = StandardErrors::load();
+    let mut imports = String::new();
     let mut source = String::new();
     let mut native = String::from("fn main() {\n");
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -572,7 +592,11 @@ fn every_standard_error_adt_variant_matches_ts_show_and_debug_through_a_derived_
         }
         let (module, export) = &errors.types[name];
         let debug = catalog.contains(&format!("\"Debug<{name}>\""));
-        source.push_str(&format!("import {{ {} as Error{index} }} from {module:?}\ntype Wrapper{index} deriving Show{} = | Wrapped{index} Error{index}\npub fn describe{index} value: Error{index} -> String = show (Wrapped{index} value){}\n", export.name, if debug { ", Debug" } else { "" }, if debug { format!(" + \"|\" + debug (Wrapped{index} value)") } else { String::new() }));
+        imports.push_str(&format!(
+            "import {{ {} as Error{index} }} from {module:?}\n",
+            export.name
+        ));
+        source.push_str(&format!("type Wrapper{index} deriving Show{} = | Wrapped{index} Error{index}\npub fn describe{index} value: Error{index} -> String = show (Wrapped{index} value){}\n", if debug { ", Debug" } else { "" }, if debug { format!(" + \"|\" + debug (Wrapped{index} value)") } else { String::new() }));
         let values = if let Some(constructors) = errors.constructors.get(name) {
             constructors
                 .iter()
@@ -592,7 +616,7 @@ fn every_standard_error_adt_variant_matches_ts_show_and_debug_through_a_derived_
     native.push_str(
         "clear_dictionaries(); clear_globals(); assert_eq!(LIVE.with(Cell::get), 0); }\n",
     );
-    compare_outputs(&source, None, Some(&native), Some(&ts));
+    compare_outputs(&(imports + &source), None, Some(&native), Some(&ts));
 }
 
 #[test]

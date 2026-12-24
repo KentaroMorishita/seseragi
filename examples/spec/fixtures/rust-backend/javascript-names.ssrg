@@ -1,0 +1,36 @@
+// Names and string patterns that JavaScript's strict mode restricts.
+fn package name: String -> String = "pkg-" + name
+fn eval static: Int -> Int = static + 1
+fn implements interface: Int -> protected: Int -> Int = interface * protected
+
+let public: Int = 5
+
+struct Access deriving Eq, Show { private: Int, public: Int }
+
+fn total access: Access -> Int = match access {
+  Access { private, public } -> private + public
+}
+
+fn digits value: String -> String = match value {
+  "\u{0}0" -> "zero"
+  "\u{0}7" -> "seven"
+  "\u{0}9x" -> "nine"
+  "\u{0}" -> "nul"
+  "\"\\\u{301}\u{2028}" -> "escapes"
+  _ -> "other"
+}
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  let private = 2
+  static <- succeed 3
+  println (package "a")
+  println (show (eval 1))
+  println (show (implements private static))
+  println (show ([1, 2] |> map eval))
+  println (show public)
+  println (show (total (Access { private, public })))
+  println (show (Access { private: 1, public: 2 }))
+  for value <- ["\u{0}0", "\u{0}7", "\u{0}9x", "\u{0}", "\"\\\u{301}\u{2028}", "0"] {
+    println (digits value)
+  }
+}

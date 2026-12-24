@@ -1,5 +1,6 @@
 mod dependency;
 mod error;
+mod location;
 mod model;
 mod parse;
 mod requirement;
@@ -7,6 +8,7 @@ mod requirement;
 mod tests;
 
 pub use error::ManifestError;
+pub(crate) use location::{export_target_range, hash_seed_range};
 pub use model::{
     DependencyKey, DependencyPath, DependencyVersionRequirement, LanguageRequirement, LayoutPath,
     Manifest, ManifestBenchmark, ManifestDependency, ManifestFilePath, ManifestForeignNative,

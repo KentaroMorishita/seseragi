@@ -109,8 +109,8 @@ mod tests {
             }
         ));
         for source in [
-            "type Int = | LocalInt\npub fn repeat value: Int -> Int = repeat value\n",
-            "type Int = | LocalInt\npub fn repeat value: Bool -> Int = if value then LocalInt else repeat True\n",
+            "pub type Int = | LocalInt\npub fn repeat value: Int -> Int = repeat value\n",
+            "pub type Int = | LocalInt\npub fn repeat value: Bool -> Int = if value then LocalInt else repeat True\n",
             "pub fn repeat<A> value: A -> A = repeat value\n",
             "pub fn repeat<A> value: A -> A where Show<A> = repeat value\n",
         ] {

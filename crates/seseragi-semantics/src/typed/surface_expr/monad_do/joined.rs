@@ -6,7 +6,8 @@ use std::collections::BTreeMap;
 
 use super::super::pattern::{type_pattern, type_pattern_binding};
 use super::super::{type_surface_expression, PureExpressionContext};
-use super::{apply_constructor, monad_parts, partial, unfixed_as_hole};
+use super::{apply_constructor, monad_parts, partial, unfixed_as_hole, widens};
+use crate::typed::service_conflict::{repeats_a_service, service_type_conflict, ServiceConflict};
 use crate::typed::type_ref::{
     inferred_type_from_expr, is_prelude_never, normalize_requirement_merge,
     typed_type_contains_hole,
@@ -27,20 +28,65 @@ impl Actions<'_> {
         &self,
         first: TypedType,
         context: &PureExpressionContext<'_>,
-    ) -> TypedType {
+    ) -> (TypedType, Option<Box<ServiceConflict>>) {
         let context = context.without_expected();
-        let actions = if matches!(first, TypedType::Named { .. }) {
+        let actions = self.types(&first, &context);
+        let conflict = self.service_conflict(&actions, &context);
+        (join(first, actions), conflict)
+    }
+
+    /// The conflict in `constructor`, when inference joined it before.
+    /// A do block is typed recursively, so this stays out of its frame.
+    #[inline(never)]
+    pub(super) fn known_conflict(
+        &self,
+        constructor: &TypedType,
+        context: &PureExpressionContext<'_>,
+    ) -> Option<Box<ServiceConflict>> {
+        let (environment, _) = channels(constructor)?;
+        if !widens(constructor) || !repeats_a_service(environment) {
+            return None;
+        }
+        let context = context.without_expected();
+        self.service_conflict(&self.types(constructor, &context), &context)
+    }
+
+    fn types(&self, first: &TypedType, context: &PureExpressionContext<'_>) -> Vec<TypedType> {
+        if matches!(first, TypedType::Named { .. }) {
             crate::typed::effect_body::do_action_types(
                 self.items,
                 self.result,
                 self.origin,
-                &context,
+                context,
                 context.resolution,
             )
         } else {
-            self.stream_types(&first, &context)
-        };
-        join(first, actions)
+            self.stream_types(first, context)
+        }
+    }
+
+    /// `types` has the type of each action, before the joined services fix it.
+    fn service_conflict(
+        &self,
+        types: &[TypedType],
+        context: &PureExpressionContext<'_>,
+    ) -> Option<Box<ServiceConflict>> {
+        let origins = self
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                SurfaceDoItem::Expression { value, .. } | SurfaceDoItem::Bind { value, .. } => {
+                    Some(value.span())
+                }
+                SurfaceDoItem::Let { .. } => None,
+            })
+            .chain(self.result.map(SurfaceExpr::span));
+        let environments = origins
+            .zip(types)
+            .filter_map(|(origin, action)| Some((origin, environment(action)?)));
+        service_type_conflict(environments, |_, service| {
+            context.semantic_value_from_typed_type(&service.type_ref)
+        })
     }
 
     fn stream_types(
@@ -156,6 +202,12 @@ fn join(first: TypedType, actions: Vec<TypedType>) -> TypedType {
         },
         other => other,
     }
+}
+
+/// The services that an `Effect<R, E, A>` or `Stream<R, E, A>` needs.
+fn environment(action: &TypedType) -> Option<TypedType> {
+    let (constructor, _) = monad_parts(action)?;
+    channels(&constructor).map(|(environment, _)| environment.clone())
 }
 
 /// The services and the failure of `Effect<R, E>` or `Stream<R, E>`.

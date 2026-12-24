@@ -1776,13 +1776,28 @@ impl<'a> Backend<'a> {
                     quoted(name),
                     self.expr(value, scope)?
                 )),
-                CoreRecordValueItem::Spread { value, .. } => {
+                CoreRecordValueItem::Spread { value, visible, .. } => {
+                    // The value may hold fields that its type does not show.
+                    let visible = match visible {
+                        Some(CoreType::Record { fields, .. }) if fields.is_empty() => {
+                            ".filter(|_| false)".to_owned()
+                        }
+                        Some(CoreType::Record { fields, .. }) => format!(
+                            ".filter(|(key, _)| matches!(&***key, {}))",
+                            fields
+                                .iter()
+                                .map(|field| quoted(&field.name))
+                                .collect::<Vec<_>>()
+                                .join(" | ")
+                        ),
+                        _ => String::new(),
+                    };
                     let spread = self.fresh();
                     let value = self.expr(value, scope)?;
                     if ordered {
-                        output.push_str(&format!("{{ let {spread} = {value}; {record}.extend({spread}.style_fields().into_iter().map(|(key, value)| (key.clone(), value.clone()))); }}"));
+                        output.push_str(&format!("{{ let {spread} = {value}; {record}.extend({spread}.style_fields().into_iter(){visible}.map(|(key, value)| (key.clone(), value.clone()))); }}"));
                     } else {
-                        output.push_str(&format!("{{ let V::Record({spread}) = {value} else {{ panic!(\"Rust ABI: expected record\") }}; {record}.extend({spread}.get().iter().map(|(key, value)| (key.clone(), value.clone()))); }}"));
+                        output.push_str(&format!("{{ let {spread} = {value}; let V::Record({spread}) = {spread} else {{ panic!(\"Rust ABI: expected record\") }}; {record}.extend({spread}.get().iter(){visible}.map(|(key, value)| (key.clone(), value.clone()))); }}"));
                     }
                 }
             }

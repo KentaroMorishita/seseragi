@@ -22,12 +22,12 @@ fn inferred_builtin_literals_do_not_match_same_named_nominal_parameters() {
     for profile in [BuildProfile::Development, BuildProfile::Release] {
         for (decl, literal_expr, nominal_expr) in [
             (
-                "type Array<A> = | LocalArray A\nfn keep<A> value: Array<A> -> Array<A> = value\npub fn probe -> Array<Int> =",
+                "pub type Array<A> = | LocalArray A\nfn keep<A> value: Array<A> -> Array<A> = value\npub fn probe -> Array<Int> =",
                 "keep [1, 2]",
                 "keep (LocalArray 1)",
             ),
             (
-                "type List<A> = | LocalList A\nfn keep<A> value: List<A> -> List<A> = value\npub fn probe -> List<Int> =",
+                "pub type List<A> = | LocalList A\nfn keep<A> value: List<A> -> List<A> = value\npub fn probe -> List<Int> =",
                 "keep `[1, 2]",
                 "keep (LocalList 1)",
             ),

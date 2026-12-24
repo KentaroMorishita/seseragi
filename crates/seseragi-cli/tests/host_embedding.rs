@@ -64,10 +64,12 @@ fn hidden value: Int -> Int = value
 const EXPORTS: &str = r#"["add", "now", "greet", "first", "paint", "sameColor=same<Color>", "tree", "keep", "ticket", "named", "ready", "ask", "sizes"]"#;
 
 fn repository() -> PathBuf {
+    // `canonicalize` gives a `\\?\` path on Windows, which Bun cannot import.
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
+        .ancestors()
+        .nth(2)
         .unwrap()
+        .to_path_buf()
 }
 
 fn seseragi(directory: &Path, arguments: &[&str]) -> Output {

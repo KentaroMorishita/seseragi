@@ -1,6 +1,6 @@
 request built
 request built
-request refused InvalidHeaderName "bad name"
+request refused InvalidHeaderName bad name
 request built
 headers [5]
 headers [6]
@@ -8,4 +8,4 @@ form built
 form built
 form refused
 path base/child
-path refused InvalidPathSegment "../.."
+path refused InvalidPathSegment ../..

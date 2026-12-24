@@ -23,14 +23,126 @@
   ],
   "exports": [
     {
+      "symbol": "artifact/web-keyboard-events::Action",
+      "namespace": "type",
+      "name": "Action",
+      "visibility": "public",
+      "declarationKind": "type",
+      "declaration": {
+        "start": 38,
+        "end": 116
+      },
+      "scheme": {
+        "typeParameters": [],
+        "constraints": [],
+        "type": {
+          "kind": "type-constructor",
+          "name": "Action",
+          "arity": 0
+        }
+      }
+    },
+    {
+      "symbol": "artifact/web-keyboard-events::Focused",
+      "namespace": "value",
+      "name": "Focused",
+      "constructorOf": "artifact/web-keyboard-events::Action",
+      "visibility": "public",
+      "declarationKind": "constructor",
+      "declaration": {
+        "start": 60,
+        "end": 67
+      },
+      "scheme": {
+        "typeParameters": [],
+        "constraints": [],
+        "type": {
+          "kind": "named",
+          "name": "Action",
+          "arguments": []
+        }
+      }
+    },
+    {
+      "symbol": "artifact/web-keyboard-events::Blurred",
+      "namespace": "value",
+      "name": "Blurred",
+      "constructorOf": "artifact/web-keyboard-events::Action",
+      "visibility": "public",
+      "declarationKind": "constructor",
+      "declaration": {
+        "start": 72,
+        "end": 79
+      },
+      "scheme": {
+        "typeParameters": [],
+        "constraints": [],
+        "type": {
+          "kind": "named",
+          "name": "Action",
+          "arguments": []
+        }
+      }
+    },
+    {
+      "symbol": "artifact/web-keyboard-events::KeyPressed",
+      "namespace": "value",
+      "name": "KeyPressed",
+      "constructorOf": "artifact/web-keyboard-events::Action",
+      "visibility": "public",
+      "declarationKind": "constructor",
+      "declaration": {
+        "start": 84,
+        "end": 94
+      },
+      "scheme": {
+        "typeParameters": [],
+        "constraints": [],
+        "type": {
+          "kind": "function",
+          "parameter": {
+            "kind": "named",
+            "name": "String",
+            "arguments": []
+          },
+          "result": {
+            "kind": "named",
+            "name": "Action",
+            "arguments": []
+          }
+        }
+      }
+    },
+    {
+      "symbol": "artifact/web-keyboard-events::ControlKey",
+      "namespace": "value",
+      "name": "ControlKey",
+      "constructorOf": "artifact/web-keyboard-events::Action",
+      "visibility": "public",
+      "declarationKind": "constructor",
+      "declaration": {
+        "start": 106,
+        "end": 116
+      },
+      "scheme": {
+        "typeParameters": [],
+        "constraints": [],
+        "type": {
+          "kind": "named",
+          "name": "Action",
+          "arguments": []
+        }
+      }
+    },
+    {
       "symbol": "artifact/web-keyboard-events::view",
       "namespace": "value",
       "name": "view",
       "visibility": "public",
       "declarationKind": "function",
       "declaration": {
-        "start": 470,
-        "end": 676
+        "start": 474,
+        "end": 680
       },
       "scheme": {
         "typeParameters": [],
@@ -72,8 +184,8 @@
       "visibility": "public",
       "declarationKind": "function",
       "declaration": {
-        "start": 678,
-        "end": 841
+        "start": 682,
+        "end": 845
       },
       "scheme": {
         "typeParameters": [],

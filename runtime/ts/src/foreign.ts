@@ -11,6 +11,8 @@ import {
   fail,
   isEffectCancellation,
   mapError,
+  passCheckpoint,
+  registerResourceFinalizer,
 } from "./effect"
 import { runtimeDefectMessage, runtimeDefectSource } from "./runtime-diagnostic"
 import { Just, type Maybe, Nothing } from "./sum"
@@ -556,45 +558,65 @@ export function invokeForeignRegistration<Success>(
       return failWith("BindingLookup", cause)
     }
 
-    let result: unknown
+    if (context?.cancelled) {
+      scope.releaseAll()
+      throw new EffectCancellation()
+    }
+    let answer = (_result: unknown): void => undefined
+    const answered = new Promise<unknown>((resolve) => {
+      answer = resolve
+    })
+    const cleanup: { started?: Promise<void> } = {}
+    const abandon = (): Promise<void> => {
+      scope.releaseAll()
+      // A rejection means that the host did not register anything.
+      cleanup.started ??= answered.then(
+        (late) => releaseToken(late),
+        () => undefined
+      )
+      return cleanup.started
+    }
+    const settled = () => abandon().catch(() => undefined)
+    // Both are registered before the host runs, because the host may cancel
+    // while it registers. The cancellation starts the cleanup at once and
+    // waits for it. The scope reports its failure: a host that could not
+    // release what the program never got is a defect, as in any finalizer.
+    const unregister = context?.onCancel(settled)
+    const finalizer = context && registerResourceFinalizer(context, abandon)
+    const finish = (): void => {
+      unregister?.()
+      finalizer?.unregister()
+    }
+
+    let token: unknown
     try {
-      result = runInvocation(invocation)
+      token = runInvocation(invocation)
     } catch (cause) {
+      answer(Promise.reject(cause))
+      // Nothing may be waiting for the answer.
+      answered.catch(() => undefined)
+      finish()
       scope.releaseAll()
       return failWith("SynchronousThrow", cause)
     }
     scope.releaseDuringCall()
-    let token = result
-    if (isPromiseLike(result)) {
-      const pending = Promise.resolve(result)
-      const cleanup: { started?: Promise<void> } = {}
-      const abandon = (): Promise<void> => {
-        scope.releaseAll()
-        // A rejection means that the host did not register anything.
-        cleanup.started ??= pending.then(
-          (late) => releaseToken(late),
-          () => undefined
-        )
-        return cleanup.started
-      }
-      // The execution's cancellation waits for this cleanup.
-      const unregister = context?.onCancel(abandon)
-      try {
-        token = await awaitTask(pending, context)
-        // A cancellation between the host's answer and this line already
-        // releases the registration, so it must not reach the program.
-        if (cleanup.started !== undefined) throw new EffectCancellation()
-      } catch (cause) {
-        if (isEffectCancellation(cause)) {
-          await abandon()
-          throw cause
-        }
-        scope.releaseAll()
-        return failWith("PromiseRejection", cause)
-      } finally {
+    answer(token)
+    try {
+      if (isPromiseLike(token)) token = await awaitTask(answered, context)
+      // A cancellation between the host's answer and this line already
+      // releases the registration, so it must not reach the program.
+      if (cleanup.started !== undefined) throw new EffectCancellation()
+    } catch (cause) {
+      if (isEffectCancellation(cause)) {
+        await settled()
         unregister?.()
+        throw cause
       }
+      finish()
+      scope.releaseAll()
+      return failWith("PromiseRejection", cause)
     }
+    finish()
     scope.releaseUntilSettled()
     if (hostRelease.kind === "disposer" && typeof token !== "function") {
       scope.releaseAll()
@@ -683,11 +705,16 @@ function hostReleaser(
   }
 }
 
-function awaitTask<Value>(
+async function awaitTask<Value>(
   value: Promise<Value>,
   context: EffectContext | undefined
 ): Promise<Value> {
-  return context === undefined ? value : awaitEffectValue(value, context)
+  if (context === undefined) return await value
+  try {
+    return await awaitEffectValue(value, context)
+  } finally {
+    passCheckpoint(context)
+  }
 }
 
 function jsError(

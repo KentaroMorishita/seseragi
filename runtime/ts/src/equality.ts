@@ -5,10 +5,12 @@ import {
   type Instant,
   instantNanoseconds,
 } from "./clock-value"
+import type { DomError, DomOptions } from "./dom"
 import type { Headers } from "./http-client"
 import type { List, NonEmptyList } from "./list"
 import { type Path, render as renderPath } from "./path"
 import type { Ord } from "./sequence"
+import type { StorageError } from "./storage"
 import {
   type Either,
   Equal,
@@ -71,6 +73,8 @@ const plainErrorEq = (
         return fields.every((field) => x[field] === y[field])
       },
   })
+
+const plainDomErrorEq = /* @__PURE__ */ plainErrorEq({})
 
 /** Standard `Eq<IntParseError>` dictionary. */
 export const intParseErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({
@@ -143,6 +147,100 @@ export const dropStrategyEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
 
 /** Standard `Eq<LinkTarget>` dictionary. */
 export const linkTargetEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<HtmlBuildError>` dictionary. */
+export const htmlBuildErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<Ordering>` dictionary. */
+export const orderingEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<LoopControl>` dictionary. */
+export const loopControlEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<LogLevel>` dictionary. */
+export const logLevelEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<SseBuildError>` dictionary. */
+export const sseBuildErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<SseParseError>` dictionary. */
+export const sseParseErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<MultipartBuildError>` dictionary. */
+export const multipartBuildErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq(
+  {}
+)
+
+/** Standard `Eq<BlobBuildError>` dictionary. */
+export const blobBuildErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<BlobReadError>` dictionary. */
+export const blobReadErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({
+  BlobReadLimitExceeded: ["limitBytes", "sizeBytes"],
+})
+
+/** Standard `Eq<UrlBuildError>` dictionary. */
+export const urlBuildErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({
+  InvalidUrl: ["offset"],
+  InvalidPercentEncoding: ["offset"],
+})
+
+/** Standard `Eq<NavigationError>` dictionary. */
+export const navigationErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({
+  CrossOriginNavigation: ["expected", "actual"],
+})
+
+/** Standard `Eq<StorageArea>` dictionary. */
+export const storageAreaEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<StorageError>` dictionary. */
+export const storageErrorEq: Eq<unknown> = /* @__PURE__ */ Object.freeze({
+  eq:
+    (left: unknown) =>
+    (right: unknown): boolean => {
+      const a = left as StorageError
+      const b = right as StorageError
+      if (a.tag !== b.tag) return false
+      const x: Readonly<Record<string, unknown>> = a.value
+      const y: Readonly<Record<string, unknown>> = b.value
+      return (
+        a.value.area.tag === b.value.area.tag &&
+        x["key"] === y["key"] &&
+        x["message"] === y["message"]
+      )
+    },
+})
+
+/** Standard `Eq<HydrationMode>` dictionary. */
+export const hydrationModeEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<CleanupMode>` dictionary. */
+export const cleanupModeEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<DomOptions>` dictionary. */
+export const domOptionsEq: Eq<DomOptions> = /* @__PURE__ */ Object.freeze({
+  eq: (left: DomOptions) => (right: DomOptions) =>
+    left.eventCapacity === right.eventCapacity &&
+    left.hydration.tag === right.hydration.tag &&
+    left.cleanup.tag === right.cleanup.tag,
+})
+
+/** Standard `Eq<DomError>` dictionary. */
+export const domErrorEq: Eq<DomError> = /* @__PURE__ */ Object.freeze({
+  eq: (left: DomError) => (right: DomError) => {
+    if (left.tag !== "HydrationMismatch" || right.tag !== "HydrationMismatch") {
+      return plainDomErrorEq.eq(left)(right)
+    }
+    const a = left.value
+    const b = right.value
+    return (
+      a.expected === b.expected &&
+      a.actual === b.actual &&
+      a.path.length === b.path.length &&
+      a.path.every((step, index) => step === b.path[index])
+    )
+  },
+})
 
 /** Standard `Eq<SignalStart>` dictionary. */
 export const signalStartEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})

@@ -107,7 +107,9 @@ open documentごとにshared Analysis APIのsnapshotを一つ保持し、diagnos
 signature help、definition、quick fix、semantic tokenを同じrevisionから返します。hoverはsymbol identity、
 推論型、完全signature、部分適用後の残parameterを表示し、completionはlexical scope内のvisible symbolと
 compiler-owned標準Referenceを使います。`alias.`のmember completionは、そのaliasが指すmoduleだけを
-候補にします。signature helpのactive parameterはcurried applicationで既に適用されたparameter数から求めます。
+候補にします。signature helpのactive parameterは、カーソルがある引数のparameterです。
+引数の後に空白があり、カーソルがその先にあるときは、次に書く引数のparameterです。全部の引数がそろった後は
+signature helpを出しません。hoverは、引数の上では引数の型を返し、外側の呼び出しのsignatureを返しません。
 
 definitionはresolverのsymbol identityとdefinition rangeを使い、source text検索で同名bindingを推測しません。
 single-file adapterでdependency fileを開けないimport memberは、そのdocument内のimport bindingへ移動して
@@ -379,6 +381,7 @@ release noteへ記録し、同じlanguage major内では旧codeから新codeへ�
 | SES-T0101 | Error    | expected typeとactual typeが一致しない      |
 | SES-T0201 | Error    | required trait instanceが存在しない         |
 | SES-T0202 | Error    | trait instanceがambiguous                   |
+| SES-T0203 | Error    | supertraitが直接または間接に循環            |
 | SES-T0301 | Error    | matchがnon-exhaustive                       |
 | SES-T0302 | Error    | 到達不能なmatch arm                         |
 | SES-T0303 | Error    | match coverageのsource complexity上限を超過 |
@@ -390,7 +393,7 @@ release noteへ記録し、同じlanguage major内では旧codeから新codeへ�
 | SES-T0505 | Error    | `impl operator`のsignatureが標準traitと不一致 |
 | SES-T0601 | Error    | 型またはtype aliasの型引数arityが宣言と一致しない |
 | SES-T0602 | Error    | type aliasが直接または間接に循環            |
-| SES-T0603 | Error    | public aliasがprivate型を公開interfaceへ露出 |
+| SES-T0603 | Error    | 公開する宣言のsignatureがprivateな型かtraitを参照 |
 | SES-T0604 | Error    | 型引数のkindが宣言したparameterと一致しない |
 | SES-T0605 | Error    | newtypeが直接または間接に自分自身を含む     |
 | SES-T0606 | Error    | 値の型の位置に型の穴 `_` を書いた           |
@@ -402,6 +405,7 @@ release noteへ記録し、同じlanguage major内では旧codeから新codeへ�
 | SES-K0102 | Error    | lockfileが欠落またはmanifestと不一致        |
 | SES-K0103 | Error    | 未宣言の直接dependencyをimport              |
 | SES-K0104 | Error    | dependency package identityが宣言と不一致   |
+| SES-K0105 | Warning  | releaseのbuildで`hash_seed`を固定           |
 | SES-K0200 | Error    | provider catalogが不正                       |
 | SES-K0201 | Error    | required serviceのproviderが存在しない       |
 | SES-K0202 | Error    | compatible providerが複数あり選択不能        |
@@ -548,6 +552,29 @@ constraintの導入元、検討したが不適合だったvisible implを区別�
 trace nodeはstableなrun-local ID、source range、rule name、input / output typeを持ちます。同じsource・dependency
 interface・compiler versionでは同じ順序です。型はuser syntaxでpretty-printし、alpha-equivalentな型変数名を
 出現順 `a`, `b`, `c` へ正規化します。error recovery由来の仮型は `<unknown>` と表示し、確定型に見せません。
+
+合うinstanceがないときは、要求されたconstraintと、検討した候補をtrace nodeにします。候補のoutput typeには、合わなかった
+引数か、足りないconstraintを書きます。このmoduleで宣言した候補はその宣言を、ほかの候補はconstraintの導入元を
+source rangeにします。候補が多いときは近いものだけを並べ、残りは件数で示します。
+
+多相な名前の使用が期待型か実型を決めたときは、宣言で一般化した型と、使用箇所で具体化した型もtrace nodeにします。具体化の
+input typeは一般化した型です。型parameterを決めた引数かfieldの値も並べます。型引数を書いた使用では、これを省きます。
+宣言がこのmoduleにないときは、一般化のtrace nodeを出しません。
+
+LSPのexplain commandは `workspace/executeCommand` の `seseragi.explainDiagnostic` です。引数は次のobject一つです。
+
+| field | 内容 |
+| --- | --- |
+| `uri` | 開いている文書 |
+| `id` | その文書の診断の ID |
+| `version` | `id` を得たときの文書の版。省略すると今の版を使う |
+
+結果は `id`、`uri`、`nodes`、`text` を持ちます。`nodes` は上の順のtrace nodeで、それぞれ `id`、`rule`、`range`、
+`inputTypes`、`outputType` を持ちます。`text` は同じ内容を表示用にした文字列です。文書とworkspaceは変えません。
+
+- `version` が今の文書と違えば `ContentModified`（-32801）で断ります。編集後の同じ ID は、別の診断を指すことがあるためです。
+- ID がないか、保存した制約がない診断なら `RequestFailed`（-32803）で断ります。
+- 説明できる診断には、このcommandを呼ぶcode actionを出します。
 
 ## 12.15 exhaustive match fix
 

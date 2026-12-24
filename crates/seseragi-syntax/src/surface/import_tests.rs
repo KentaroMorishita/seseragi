@@ -172,3 +172,33 @@ fn accepts_valid_namespace_and_named_import_aliases() {
         artifact.diagnostics
     );
 }
+
+#[test]
+fn an_import_after_a_declaration_is_an_error() {
+    let late = |source: &str| {
+        crate::parse_diagnostics("main.ssrg", source)
+            .diagnostics
+            .into_iter()
+            .map(|diagnostic| {
+                (
+                    diagnostic.message_key,
+                    source[diagnostic.primary.start..diagnostic.primary.end].to_owned(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    for first in ["let x = 1", "foreign \"typescript\" from \"./host\" {\n}"] {
+        assert_eq!(
+            late(&format!("{first}\npub import {{ y }} from \"./y\"\n")),
+            [(
+                "parser.import-after-declaration".to_owned(),
+                "pub import { y } from \"./y\"".to_owned()
+            )],
+            "{first}"
+        );
+    }
+    assert_eq!(
+        late("// notes\nimport { x } from \"./x\"\npub import { y } from \"./y\"\nlet z = 1\n"),
+        []
+    );
+}

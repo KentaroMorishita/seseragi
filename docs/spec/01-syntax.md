@@ -12,7 +12,8 @@ let 次の値 = 42
 let account' = update account
 ```
 
-`//` から行末まではコメントです。ブロックコメントはありません。
+`//` から行末まではコメントです。演算子の直後でも同じで、`=// 説明` は `=` とコメントです。
+ブロックコメントはありません。
 
 ## 1.2 リテラル
 
@@ -168,8 +169,12 @@ map toString values
 括弧は式のグループ化、tuple、Unit にだけ使います。
 
 明示型引数はcallee名へ空白なしで続けます。`identity<String> value` は型適用、
-`identity < value` は比較です。custom infix operatorはoperandとの間に空白を必須とし、
-`left <+> right` のように書きます。operator関数値 `(<+>)` の内側には空白を入れません。
+`identity < value` は比較です。
+
+演算子の両側には空白を書きます。`left<+>right` や `( <+> )` も同じ意味で読み、formatterが
+`left <+> right` と `(<+>)` に直します。ただし、記号の並びは最も長く読みます。右側が前置の
+`-`・`!`・`*` で始まるときは空白が必要です。`5 <+> -2` を空白なしで書くと `<+>-` という
+一つの演算子になります。`5 * -3` や `1 .. -1` も同じです。
 
 情報を受け取らない関数は、名前のないUnit parameterを省略して宣言できます。
 
@@ -303,6 +308,7 @@ operator symbolはASCIIの次の文字を2文字以上組み合わせます。
 ```
 
 標準operator、`->`、`<-`、`..`、`...`、`//`、`??`、`:=` は予約済みで再定義できません。
+`//` を含むsymbolと、`...` で始まるsymbolも、コメントやspreadと区別できないため宣言できません。
 prefixとpostfixのcustom operatorはありません。
 
 型内の単独`&`はEffect / Stream requirement mergeを表すcontextual tokenです。値のinfix operatorでも

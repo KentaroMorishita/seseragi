@@ -22,7 +22,7 @@ version = "0.0.0"
 source_kind = "workspace"
 source = "."
 manifest_digest = "sha256:897f29cdda29cdb3941a4b58b345cdd3f967836f9f2be5b2fd2b98266ffbfc2e"
-content_digest = "sha256:04ee4519fcbcb362f7191bff0a61ce75729ba78ca0a2a4f2206334b07ade943e"
+content_digest = "sha256:d0ec2b5f877cdc1bb39598bdcc20117d9ab510c209ec6697e7a37ec0e8fb6d64"
 dependencies = [
   { import = "model", package = "fixture/deprecation-model@1.0.0#path:vendor/model" },
 ]

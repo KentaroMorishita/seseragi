@@ -323,7 +323,7 @@
       "constraints": [],
       "origin": {
         "start": 140,
-        "end": 307
+        "end": 311
       },
       "implementation": {
         "kind": "derived-show",
@@ -370,7 +370,7 @@
       "kind": "adt",
       "symbol": "artifact/http-client-small-response::AppError",
       "name": "AppError",
-      "visibility": "private",
+      "visibility": "public",
       "opaque": false,
       "typeParameters": [],
       "variants": [
@@ -402,8 +402,8 @@
             }
           },
           "origin": {
-            "start": 174,
-            "end": 186
+            "start": 178,
+            "end": 190
           }
         },
         {
@@ -434,8 +434,8 @@
             }
           },
           "origin": {
-            "start": 211,
-            "end": 223
+            "start": 215,
+            "end": 227
           }
         },
         {
@@ -466,8 +466,8 @@
             }
           },
           "origin": {
-            "start": 244,
-            "end": 255
+            "start": 248,
+            "end": 259
           }
         },
         {
@@ -498,14 +498,14 @@
             }
           },
           "origin": {
-            "start": 275,
-            "end": 286
+            "start": 279,
+            "end": 290
           }
         }
       ],
       "origin": {
         "start": 140,
-        "end": 307
+        "end": 311
       }
     },
     {
@@ -513,8 +513,8 @@
       "symbol": "artifact/http-client-small-response::fetch",
       "visibility": "public",
       "origin": {
-        "start": 309,
-        "end": 1086
+        "start": 313,
+        "end": 1090
       },
       "parameters": [
         {
@@ -526,8 +526,8 @@
             "arguments": []
           },
           "origin": {
-            "start": 329,
-            "end": 336
+            "start": 333,
+            "end": 340
           }
         }
       ],
@@ -574,8 +574,8 @@
                 "arguments": []
               },
               "origin": {
-                "start": 399,
-                "end": 402
+                "start": 403,
+                "end": 406
               }
             },
             "value": {
@@ -746,8 +746,8 @@
                     }
                   },
                   "origin": {
-                    "start": 492,
-                    "end": 504
+                    "start": 496,
+                    "end": 508
                   }
                 },
                 {
@@ -865,8 +865,8 @@
                             "arguments": []
                           },
                           "origin": {
-                            "start": 426,
-                            "end": 433
+                            "start": 430,
+                            "end": 437
                           }
                         }
                       ],
@@ -889,25 +889,25 @@
                         ]
                       },
                       "origin": {
-                        "start": 412,
-                        "end": 433
+                        "start": 416,
+                        "end": 437
                       }
                     }
                   ],
                   "origin": {
-                    "start": 412,
-                    "end": 463
+                    "start": 416,
+                    "end": 467
                   }
                 }
               ],
               "origin": {
-                "start": 412,
-                "end": 504
+                "start": 416,
+                "end": 508
               }
             },
             "origin": {
-              "start": 399,
-              "end": 504
+              "start": 403,
+              "end": 508
             }
           },
           {
@@ -923,8 +923,8 @@
                 "arguments": []
               },
               "origin": {
-                "start": 509,
-                "end": 516
+                "start": 513,
+                "end": 520
               }
             },
             "value": {
@@ -1095,8 +1095,8 @@
                     }
                   },
                   "origin": {
-                    "start": 687,
-                    "end": 699
+                    "start": 691,
+                    "end": 703
                   }
                 },
                 {
@@ -1214,8 +1214,8 @@
                             "arguments": []
                           },
                           "origin": {
-                            "start": 587,
-                            "end": 601
+                            "start": 591,
+                            "end": 605
                           }
                         },
                         {
@@ -1227,8 +1227,8 @@
                             "arguments": []
                           },
                           "origin": {
-                            "start": 602,
-                            "end": 628
+                            "start": 606,
+                            "end": 632
                           }
                         },
                         {
@@ -1245,8 +1245,8 @@
                                 "arguments": []
                               },
                               "origin": {
-                                "start": 539,
-                                "end": 548
+                                "start": 543,
+                                "end": 552
                               }
                             },
                             {
@@ -1259,8 +1259,8 @@
                                 "arguments": []
                               },
                               "origin": {
-                                "start": 549,
-                                "end": 552
+                                "start": 553,
+                                "end": 556
                               }
                             }
                           ],
@@ -1271,8 +1271,8 @@
                             "arguments": []
                           },
                           "origin": {
-                            "start": 526,
-                            "end": 552
+                            "start": 530,
+                            "end": 556
                           }
                         }
                       ],
@@ -1295,25 +1295,25 @@
                         ]
                       },
                       "origin": {
-                        "start": 526,
-                        "end": 628
+                        "start": 530,
+                        "end": 632
                       }
                     }
                   ],
                   "origin": {
-                    "start": 526,
-                    "end": 658
+                    "start": 530,
+                    "end": 662
                   }
                 }
               ],
               "origin": {
-                "start": 526,
-                "end": 699
+                "start": 530,
+                "end": 703
               }
             },
             "origin": {
-              "start": 509,
-              "end": 699
+              "start": 513,
+              "end": 703
             }
           },
           {
@@ -1329,8 +1329,8 @@
                 "arguments": []
               },
               "origin": {
-                "start": 704,
-                "end": 708
+                "start": 708,
+                "end": 712
               }
             },
             "value": {
@@ -1501,8 +1501,8 @@
                     }
                   },
                   "origin": {
-                    "start": 831,
-                    "end": 843
+                    "start": 835,
+                    "end": 847
                   }
                 },
                 {
@@ -1623,8 +1623,8 @@
                                 "arguments": []
                               },
                               "origin": {
-                                "start": 734,
-                                "end": 737
+                                "start": 738,
+                                "end": 741
                               }
                             },
                             {
@@ -1636,8 +1636,8 @@
                                 "arguments": []
                               },
                               "origin": {
-                                "start": 739,
-                                "end": 742
+                                "start": 743,
+                                "end": 746
                               }
                             },
                             {
@@ -1649,8 +1649,8 @@
                                 "arguments": []
                               },
                               "origin": {
-                                "start": 744,
-                                "end": 747
+                                "start": 748,
+                                "end": 751
                               }
                             },
                             {
@@ -1662,8 +1662,8 @@
                                 "arguments": []
                               },
                               "origin": {
-                                "start": 749,
-                                "end": 752
+                                "start": 753,
+                                "end": 756
                               }
                             },
                             {
@@ -1675,8 +1675,8 @@
                                 "arguments": []
                               },
                               "origin": {
-                                "start": 754,
-                                "end": 757
+                                "start": 758,
+                                "end": 761
                               }
                             },
                             {
@@ -1688,8 +1688,8 @@
                                 "arguments": []
                               },
                               "origin": {
-                                "start": 759,
-                                "end": 761
+                                "start": 763,
+                                "end": 765
                               }
                             },
                             {
@@ -1701,8 +1701,8 @@
                                 "arguments": []
                               },
                               "origin": {
-                                "start": 763,
-                                "end": 766
+                                "start": 767,
+                                "end": 770
                               }
                             },
                             {
@@ -1714,8 +1714,8 @@
                                 "arguments": []
                               },
                               "origin": {
-                                "start": 768,
-                                "end": 771
+                                "start": 772,
+                                "end": 775
                               }
                             }
                           ],
@@ -1731,8 +1731,8 @@
                             ]
                           },
                           "origin": {
-                            "start": 733,
-                            "end": 772
+                            "start": 737,
+                            "end": 776
                           }
                         }
                       ],
@@ -1755,25 +1755,25 @@
                         ]
                       },
                       "origin": {
-                        "start": 718,
-                        "end": 772
+                        "start": 722,
+                        "end": 776
                       }
                     }
                   ],
                   "origin": {
-                    "start": 718,
-                    "end": 802
+                    "start": 722,
+                    "end": 806
                   }
                 }
               ],
               "origin": {
-                "start": 718,
-                "end": 843
+                "start": 722,
+                "end": 847
               }
             },
             "origin": {
-              "start": 704,
-              "end": 843
+              "start": 708,
+              "end": 847
             }
           },
           {
@@ -1789,8 +1789,8 @@
                 "arguments": []
               },
               "origin": {
-                "start": 848,
-                "end": 856
+                "start": 852,
+                "end": 860
               }
             },
             "value": {
@@ -1991,8 +1991,8 @@
                     }
                   },
                   "origin": {
-                    "start": 949,
-                    "end": 960
+                    "start": 953,
+                    "end": 964
                   }
                 },
                 {
@@ -2040,8 +2040,8 @@
                             "arguments": []
                           },
                           "origin": {
-                            "start": 904,
-                            "end": 906
+                            "start": 908,
+                            "end": 910
                           }
                         }
                       ],
@@ -2052,8 +2052,8 @@
                         "arguments": []
                       },
                       "origin": {
-                        "start": 882,
-                        "end": 906
+                        "start": 886,
+                        "end": 910
                       }
                     },
                     {
@@ -2066,8 +2066,8 @@
                         "arguments": []
                       },
                       "origin": {
-                        "start": 908,
-                        "end": 912
+                        "start": 912,
+                        "end": 916
                       }
                     },
                     {
@@ -2080,25 +2080,25 @@
                         "arguments": []
                       },
                       "origin": {
-                        "start": 913,
-                        "end": 920
+                        "start": 917,
+                        "end": 924
                       }
                     }
                   ],
                   "origin": {
-                    "start": 866,
-                    "end": 920
+                    "start": 870,
+                    "end": 924
                   }
                 }
               ],
               "origin": {
-                "start": 866,
-                "end": 960
+                "start": 870,
+                "end": 964
               }
             },
             "origin": {
-              "start": 848,
-              "end": 960
+              "start": 852,
+              "end": 964
             }
           }
         ],
@@ -2267,8 +2267,8 @@
                 }
               },
               "origin": {
-                "start": 1071,
-                "end": 1082
+                "start": 1075,
+                "end": 1086
               }
             },
             {
@@ -2388,8 +2388,8 @@
                             "arguments": []
                           },
                           "origin": {
-                            "start": 983,
-                            "end": 991
+                            "start": 987,
+                            "end": 995
                           }
                         }
                       ],
@@ -2400,8 +2400,8 @@
                         "arguments": []
                       },
                       "origin": {
-                        "start": 965,
-                        "end": 991
+                        "start": 969,
+                        "end": 995
                       }
                     }
                   ],
@@ -2423,25 +2423,25 @@
                     ]
                   },
                   "origin": {
-                    "start": 965,
-                    "end": 1016
+                    "start": 969,
+                    "end": 1020
                   }
                 }
               ],
               "origin": {
-                "start": 965,
-                "end": 1044
+                "start": 969,
+                "end": 1048
               }
             }
           ],
           "origin": {
-            "start": 965,
-            "end": 1082
+            "start": 969,
+            "end": 1086
           }
         },
         "origin": {
-          "start": 390,
-          "end": 1086
+          "start": 394,
+          "end": 1090
         }
       }
     }

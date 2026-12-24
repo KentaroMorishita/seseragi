@@ -53,7 +53,7 @@ fn original_file_transform_keeps_the_selected_provider_owner_in_every_declared_e
 fn explicit_fields_aliases_and_renamed_provider_imports_keep_the_same_identity() {
     let explicit = TRANSFORM.replace("with FileSystem", "with fileSystem: FileSystem");
     let alias = format!(
-        "alias Disk = FileSystem\n{}",
+        "{}\nalias Disk = FileSystem\n",
         TRANSFORM.replace("with FileSystem", "with fileSystem: Disk")
     );
     let imported = format!(
@@ -61,7 +61,7 @@ fn explicit_fields_aliases_and_renamed_provider_imports_keep_the_same_identity()
         TRANSFORM.replace("with FileSystem", "with fileSystem: Disk")
     );
     let scoped_control =
-        format!("fn identity<FileSystem> value: FileSystem -> FileSystem = value\n{TRANSFORM}");
+        format!("{TRANSFORM}\nfn identity<FileSystem> value: FileSystem -> FileSystem = value\n");
     for source in [&explicit, &alias, &imported, &scoped_control] {
         for profile in [BuildProfile::Development, BuildProfile::Release] {
             compile_module(

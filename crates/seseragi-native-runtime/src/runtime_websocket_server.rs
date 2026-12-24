@@ -180,9 +180,7 @@ fn native_ws_server_handshake(
         native_ws_server_refuse(stream, "426 Upgrade Required");
         return None;
     }
-    let accept = native_ws_base64(&native_sha1(
-        format!("{}{NATIVE_WS_GUID}", key[0]).as_bytes(),
-    ));
+    let accept = native_ws_accept(key[0]);
     let protocol_header = protocol
         .as_ref()
         .map(|protocol| format!("Sec-WebSocket-Protocol: {protocol}\r\n"))
@@ -216,7 +214,6 @@ fn native_ws_server_connection(
             writer,
             shutdown,
             shared.options.capacity,
-            true,
             protocol,
             &shared.runtime,
         )

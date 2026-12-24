@@ -2268,6 +2268,13 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
         identity: "Debug<std/web/storage::StorageError>",
     },
     PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "DomError",
+        type_canonical: Some("std/web/dom::DomError"),
+        type_arity: 0,
+        identity: "Eq<std/web/dom::DomError>",
+    },
+    PreludeStandardInstance {
         trait_name: "Show",
         type_name: "DomError",
         type_canonical: Some("std/web/dom::DomError"),
@@ -2282,6 +2289,48 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
         identity: "Debug<std/web/dom::DomError>",
     },
     PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "HydrationMode",
+        type_canonical: Some("std/web/dom::HydrationMode"),
+        type_arity: 0,
+        identity: "Eq<std/web/dom::HydrationMode>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Show",
+        type_name: "HydrationMode",
+        type_canonical: Some("std/web/dom::HydrationMode"),
+        type_arity: 0,
+        identity: "Show<std/web/dom::HydrationMode>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "CleanupMode",
+        type_canonical: Some("std/web/dom::CleanupMode"),
+        type_arity: 0,
+        identity: "Eq<std/web/dom::CleanupMode>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Show",
+        type_name: "CleanupMode",
+        type_canonical: Some("std/web/dom::CleanupMode"),
+        type_arity: 0,
+        identity: "Show<std/web/dom::CleanupMode>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "DomOptions",
+        type_canonical: Some("std/web/dom::DomOptions"),
+        type_arity: 0,
+        identity: "Eq<std/web/dom::DomOptions>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Show",
+        type_name: "DomOptions",
+        type_canonical: Some("std/web/dom::DomOptions"),
+        type_arity: 0,
+        identity: "Show<std/web/dom::DomOptions>",
+    },
+    PreludeStandardInstance {
         trait_name: "Show",
         type_name: "DomRuntimeError",
         type_canonical: Some("std/web/dom::DomRuntimeError"),
@@ -2294,6 +2343,244 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
         type_canonical: Some("std/web/dom::DomRuntimeError"),
         type_arity: 1,
         identity: "std/web/dom::DomRuntimeError::Debug",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "Ordering",
+        type_canonical: Some("std/prelude::Ordering"),
+        type_arity: 0,
+        identity: "Eq<std/prelude::Ordering>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Show",
+        type_name: "Ordering",
+        type_canonical: Some("std/prelude::Ordering"),
+        type_arity: 0,
+        identity: "Show<std/prelude::Ordering>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Debug",
+        type_name: "Ordering",
+        type_canonical: Some("std/prelude::Ordering"),
+        type_arity: 0,
+        identity: "Debug<std/prelude::Ordering>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "LoopControl",
+        type_canonical: Some("std/effect::LoopControl"),
+        type_arity: 0,
+        identity: "Eq<std/effect::LoopControl>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Show",
+        type_name: "LoopControl",
+        type_canonical: Some("std/effect::LoopControl"),
+        type_arity: 0,
+        identity: "Show<std/effect::LoopControl>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Debug",
+        type_name: "LoopControl",
+        type_canonical: Some("std/effect::LoopControl"),
+        type_arity: 0,
+        identity: "Debug<std/effect::LoopControl>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "LogLevel",
+        type_canonical: Some("std/log::LogLevel"),
+        type_arity: 0,
+        identity: "Eq<std/log::LogLevel>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Show",
+        type_name: "LogLevel",
+        type_canonical: Some("std/log::LogLevel"),
+        type_arity: 0,
+        identity: "Show<std/log::LogLevel>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Debug",
+        type_name: "LogLevel",
+        type_canonical: Some("std/log::LogLevel"),
+        type_arity: 0,
+        identity: "Debug<std/log::LogLevel>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Show",
+        type_name: "LogValue",
+        type_canonical: Some("std/log::LogValue"),
+        type_arity: 0,
+        identity: "Show<std/log::LogValue>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Debug",
+        type_name: "LogValue",
+        type_canonical: Some("std/log::LogValue"),
+        type_arity: 0,
+        identity: "Debug<std/log::LogValue>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Show",
+        type_name: "LogEvent",
+        type_canonical: Some("std/log::LogEvent"),
+        type_arity: 0,
+        identity: "Show<std/log::LogEvent>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Debug",
+        type_name: "LogEvent",
+        type_canonical: Some("std/log::LogEvent"),
+        type_arity: 0,
+        identity: "Debug<std/log::LogEvent>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "SseBuildError",
+        type_canonical: Some("std/sse::SseBuildError"),
+        type_arity: 0,
+        identity: "Eq<std/sse::SseBuildError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Show",
+        type_name: "SseBuildError",
+        type_canonical: Some("std/sse::SseBuildError"),
+        type_arity: 0,
+        identity: "Show<std/sse::SseBuildError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Debug",
+        type_name: "SseBuildError",
+        type_canonical: Some("std/sse::SseBuildError"),
+        type_arity: 0,
+        identity: "Debug<std/sse::SseBuildError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "SseParseError",
+        type_canonical: Some("std/sse::SseParseError"),
+        type_arity: 0,
+        identity: "Eq<std/sse::SseParseError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Show",
+        type_name: "SseParseError",
+        type_canonical: Some("std/sse::SseParseError"),
+        type_arity: 0,
+        identity: "Show<std/sse::SseParseError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Debug",
+        type_name: "SseParseError",
+        type_canonical: Some("std/sse::SseParseError"),
+        type_arity: 0,
+        identity: "Debug<std/sse::SseParseError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "MultipartBuildError",
+        type_canonical: Some("std/http/multipart::MultipartBuildError"),
+        type_arity: 0,
+        identity: "Eq<std/http/multipart::MultipartBuildError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Show",
+        type_name: "MultipartBuildError",
+        type_canonical: Some("std/http/multipart::MultipartBuildError"),
+        type_arity: 0,
+        identity: "Show<std/http/multipart::MultipartBuildError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Debug",
+        type_name: "MultipartBuildError",
+        type_canonical: Some("std/http/multipart::MultipartBuildError"),
+        type_arity: 0,
+        identity: "Debug<std/http/multipart::MultipartBuildError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "BlobBuildError",
+        type_canonical: Some("std/web/file::BlobBuildError"),
+        type_arity: 0,
+        identity: "Eq<std/web/file::BlobBuildError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Show",
+        type_name: "BlobBuildError",
+        type_canonical: Some("std/web/file::BlobBuildError"),
+        type_arity: 0,
+        identity: "Show<std/web/file::BlobBuildError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Debug",
+        type_name: "BlobBuildError",
+        type_canonical: Some("std/web/file::BlobBuildError"),
+        type_arity: 0,
+        identity: "Debug<std/web/file::BlobBuildError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "BlobReadError",
+        type_canonical: Some("std/web/file::BlobReadError"),
+        type_arity: 0,
+        identity: "Eq<std/web/file::BlobReadError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Show",
+        type_name: "BlobReadError",
+        type_canonical: Some("std/web/file::BlobReadError"),
+        type_arity: 0,
+        identity: "Show<std/web/file::BlobReadError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Debug",
+        type_name: "BlobReadError",
+        type_canonical: Some("std/web/file::BlobReadError"),
+        type_arity: 0,
+        identity: "Debug<std/web/file::BlobReadError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "UrlBuildError",
+        type_canonical: Some("std/web/navigation::UrlBuildError"),
+        type_arity: 0,
+        identity: "Eq<std/web/navigation::UrlBuildError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "NavigationError",
+        type_canonical: Some("std/web/navigation::NavigationError"),
+        type_arity: 0,
+        identity: "Eq<std/web/navigation::NavigationError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "StorageArea",
+        type_canonical: Some("std/web/storage::StorageArea"),
+        type_arity: 0,
+        identity: "Eq<std/web/storage::StorageArea>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "StorageError",
+        type_canonical: Some("std/web/storage::StorageError"),
+        type_arity: 0,
+        identity: "Eq<std/web/storage::StorageError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "Json",
+        type_canonical: Some("std/json::Json"),
+        type_arity: 0,
+        identity: "Eq<std/json::Json>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "HtmlBuildError",
+        type_canonical: Some("std/web/html::HtmlBuildError"),
+        type_arity: 0,
+        identity: "Eq<std/web/html::HtmlBuildError>",
     },
     PreludeStandardInstance {
         trait_name: "Show",
@@ -4617,6 +4904,71 @@ pub fn special_standard_instances() -> &'static [PreludeSpecialInstance] {
 
 #[cfg(test)]
 pub(crate) fn special_standard_instance_constraints() -> Vec<TypedConstraint> {
+    special_instance_heads(["String", "String"])
+}
+
+/// A standard instance as an `instance` declaration would write it.
+pub(crate) struct StandardInstanceTemplate {
+    pub(crate) parameters: Vec<TypeParameter>,
+    pub(crate) arguments: Vec<TypedType>,
+    pub(crate) constraints: Vec<TypedConstraint>,
+}
+
+pub(crate) fn standard_instance_templates(trait_name: &str) -> Vec<StandardInstanceTemplate> {
+    let special = special_instance_heads(["A", "B"])
+        .into_iter()
+        .filter(|head| head.name == trait_name)
+        .map(|head| StandardInstanceTemplate {
+            parameters: vec![TypeParameter::value("A"), TypeParameter::value("B")],
+            arguments: head.arguments,
+            constraints: Vec::new(),
+        });
+    let parameter_arity = trait_by_name(trait_name)
+        .and_then(|declaration| declaration.type_parameters.first())
+        .map_or(0, |parameter| parameter.arity);
+    let registered = STANDARD_INSTANCES
+        .iter()
+        .filter(|instance| instance.trait_name == trait_name)
+        .map(|instance| {
+            let supplied = instance.type_arity.saturating_sub(parameter_arity);
+            let parameters = (0..supplied)
+                .map(|index| TypeParameter::value(format!("T{index}")))
+                .collect::<Vec<_>>();
+            let arguments = parameters
+                .iter()
+                .map(|parameter| named(&parameter.name))
+                .collect::<Vec<_>>();
+            let constraints = standard_instance_constraint_specs(instance.identity)
+                .iter()
+                .map(|required| TypedConstraint {
+                    name: required.trait_name.to_owned(),
+                    arguments: required
+                        .type_argument_indices
+                        .iter()
+                        .filter_map(|index| arguments.get(*index).cloned())
+                        .collect(),
+                })
+                .collect();
+            let name = instance.type_name.to_owned();
+            let head = match instance.type_canonical {
+                Some(canonical) => TypedType::ExternalNamed {
+                    name,
+                    canonical: canonical.to_owned(),
+                    arguments,
+                },
+                None => TypedType::Named { name, arguments },
+            };
+            StandardInstanceTemplate {
+                parameters,
+                arguments: vec![head],
+                constraints,
+            }
+        });
+    special.chain(registered).collect()
+}
+
+/// `elements` are the types that stand for the elements of a collection.
+fn special_instance_heads(elements: [&str; 2]) -> Vec<TypedConstraint> {
     SPECIAL_STANDARD_INSTANCES
         .iter()
         .map(|instance| {
@@ -4654,14 +5006,15 @@ pub(crate) fn special_standard_instance_constraints() -> Vec<TypedConstraint> {
                     let element = if int_element {
                         named("Int")
                     } else {
-                        named("String")
+                        named(elements[0])
                     };
+                    let second = named(elements[1]);
                     let collection = match canonical {
                         Some(canonical) => TypedType::ExternalNamed {
                             name: constructor.to_owned(),
                             canonical: canonical.to_owned(),
                             arguments: if tuple_elements {
-                                vec![element.clone(), element.clone()]
+                                vec![element.clone(), second.clone()]
                             } else {
                                 vec![element.clone()]
                             },
@@ -4670,7 +5023,7 @@ pub(crate) fn special_standard_instance_constraints() -> Vec<TypedConstraint> {
                     };
                     let element = if tuple_elements {
                         TypedType::Tuple {
-                            elements: vec![element.clone(), element],
+                            elements: vec![element, second],
                         }
                     } else {
                         element

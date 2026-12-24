@@ -206,7 +206,8 @@ impl Lexer<'_> {
 
     fn scan_operator_run(&mut self) {
         let start = self.cursor;
-        while self.peek_char().is_some_and(is_operator_char) {
+        // `//` starts a comment also right after an operator.
+        while self.peek_char().is_some_and(is_operator_char) && !self.starts_with("//") {
             self.take_char();
         }
         let raw = &self.source[start..self.cursor];
@@ -403,6 +404,8 @@ fn is_operator_char(char: char) -> bool {
 pub fn is_custom_operator_candidate(spelling: &str) -> bool {
     spelling.len() >= 2
         && spelling.chars().all(is_operator_char)
+        && !spelling.contains("//")
+        && !spelling.starts_with("...")
         && !spelling
             .chars()
             .all(|character| matches!(character, '<' | '>'))

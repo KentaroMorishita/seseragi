@@ -7,55 +7,55 @@
   "declarations": [
     {
       "kind": "type",
-      "visibility": "private",
+      "visibility": "public",
       "name": "Badge",
       "nameSpan": {
-        "start": 5,
-        "end": 10
+        "start": 9,
+        "end": 14
       },
       "variants": [
         {
           "name": "Active",
           "nameSpan": {
-            "start": 17,
-            "end": 23
+            "start": 21,
+            "end": 27
           },
           "span": {
-            "start": 15,
-            "end": 23
+            "start": 19,
+            "end": 27
           }
         },
         {
           "name": "Paused",
           "nameSpan": {
-            "start": 28,
-            "end": 34
+            "start": 32,
+            "end": 38
           },
           "span": {
-            "start": 26,
-            "end": 34
+            "start": 30,
+            "end": 38
           }
         }
       ],
       "span": {
         "start": 0,
-        "end": 34
+        "end": 38
       }
     },
     {
       "kind": "instance",
       "traitName": "Show",
       "traitNameSpan": {
-        "start": 45,
-        "end": 49
+        "start": 49,
+        "end": 53
       },
       "arguments": [
         {
           "kind": "named",
           "name": "Badge",
           "span": {
-            "start": 50,
-            "end": 55
+            "start": 54,
+            "end": 59
           }
         }
       ],
@@ -63,22 +63,22 @@
         {
           "name": "show",
           "nameSpan": {
-            "start": 66,
-            "end": 70
+            "start": 70,
+            "end": 74
           },
           "parameters": [
             {
               "name": "value",
               "nameSpan": {
-                "start": 71,
-                "end": 76
+                "start": 75,
+                "end": 80
               },
               "type": {
                 "kind": "named",
                 "name": "Badge",
                 "span": {
-                  "start": 78,
-                  "end": 83
+                  "start": 82,
+                  "end": 87
                 }
               }
             }
@@ -87,8 +87,8 @@
             "kind": "named",
             "name": "String",
             "span": {
-              "start": 87,
-              "end": 93
+              "start": 91,
+              "end": 97
             }
           },
           "body": {
@@ -97,8 +97,8 @@
               "kind": "name",
               "name": "value",
               "span": {
-                "start": 106,
-                "end": 111
+                "start": 110,
+                "end": 115
               }
             },
             "arms": [
@@ -107,25 +107,25 @@
                   "kind": "constructor",
                   "name": "Active",
                   "nameSpan": {
-                    "start": 120,
-                    "end": 126
+                    "start": 124,
+                    "end": 130
                   },
                   "span": {
-                    "start": 120,
-                    "end": 126
+                    "start": 124,
+                    "end": 130
                   }
                 },
                 "body": {
                   "kind": "string",
                   "raw": "\"active\"",
                   "span": {
-                    "start": 130,
-                    "end": 138
+                    "start": 134,
+                    "end": 142
                   }
                 },
                 "span": {
-                  "start": 120,
-                  "end": 138
+                  "start": 124,
+                  "end": 142
                 }
               },
               {
@@ -133,58 +133,58 @@
                   "kind": "constructor",
                   "name": "Paused",
                   "nameSpan": {
-                    "start": 145,
-                    "end": 151
+                    "start": 149,
+                    "end": 155
                   },
                   "span": {
-                    "start": 145,
-                    "end": 151
+                    "start": 149,
+                    "end": 155
                   }
                 },
                 "body": {
                   "kind": "string",
                   "raw": "\"paused\"",
                   "span": {
-                    "start": 155,
-                    "end": 163
+                    "start": 159,
+                    "end": 167
                   }
                 },
                 "span": {
-                  "start": 145,
-                  "end": 163
+                  "start": 149,
+                  "end": 167
                 }
               }
             ],
             "span": {
-              "start": 100,
-              "end": 169
+              "start": 104,
+              "end": 173
             }
           },
           "span": {
-            "start": 63,
-            "end": 169
+            "start": 67,
+            "end": 173
           }
         }
       ],
       "span": {
-        "start": 36,
-        "end": 171
+        "start": 40,
+        "end": 175
       }
     },
     {
       "kind": "instance",
       "traitName": "Debug",
       "traitNameSpan": {
-        "start": 182,
-        "end": 187
+        "start": 186,
+        "end": 191
       },
       "arguments": [
         {
           "kind": "named",
           "name": "Badge",
           "span": {
-            "start": 188,
-            "end": 193
+            "start": 192,
+            "end": 197
           }
         }
       ],
@@ -192,22 +192,22 @@
         {
           "name": "debug",
           "nameSpan": {
-            "start": 204,
-            "end": 209
+            "start": 208,
+            "end": 213
           },
           "parameters": [
             {
               "name": "value",
               "nameSpan": {
-                "start": 210,
-                "end": 215
+                "start": 214,
+                "end": 219
               },
               "type": {
                 "kind": "named",
                 "name": "Badge",
                 "span": {
-                  "start": 217,
-                  "end": 222
+                  "start": 221,
+                  "end": 226
                 }
               }
             }
@@ -216,8 +216,8 @@
             "kind": "named",
             "name": "String",
             "span": {
-              "start": 226,
-              "end": 232
+              "start": 230,
+              "end": 236
             }
           },
           "body": {
@@ -226,8 +226,8 @@
               "kind": "name",
               "name": "value",
               "span": {
-                "start": 245,
-                "end": 250
+                "start": 249,
+                "end": 254
               }
             },
             "arms": [
@@ -236,25 +236,25 @@
                   "kind": "constructor",
                   "name": "Active",
                   "nameSpan": {
-                    "start": 259,
-                    "end": 265
+                    "start": 263,
+                    "end": 269
                   },
                   "span": {
-                    "start": 259,
-                    "end": 265
+                    "start": 263,
+                    "end": 269
                   }
                 },
                 "body": {
                   "kind": "string",
                   "raw": "\"Badge.Active\"",
                   "span": {
-                    "start": 269,
-                    "end": 283
+                    "start": 273,
+                    "end": 287
                   }
                 },
                 "span": {
-                  "start": 259,
-                  "end": 283
+                  "start": 263,
+                  "end": 287
                 }
               },
               {
@@ -262,42 +262,42 @@
                   "kind": "constructor",
                   "name": "Paused",
                   "nameSpan": {
-                    "start": 290,
-                    "end": 296
+                    "start": 294,
+                    "end": 300
                   },
                   "span": {
-                    "start": 290,
-                    "end": 296
+                    "start": 294,
+                    "end": 300
                   }
                 },
                 "body": {
                   "kind": "string",
                   "raw": "\"Badge.Paused\"",
                   "span": {
-                    "start": 300,
-                    "end": 314
+                    "start": 304,
+                    "end": 318
                   }
                 },
                 "span": {
-                  "start": 290,
-                  "end": 314
+                  "start": 294,
+                  "end": 318
                 }
               }
             ],
             "span": {
-              "start": 239,
-              "end": 320
+              "start": 243,
+              "end": 324
             }
           },
           "span": {
-            "start": 201,
-            "end": 320
+            "start": 205,
+            "end": 324
           }
         }
       ],
       "span": {
-        "start": 173,
-        "end": 322
+        "start": 177,
+        "end": 326
       }
     },
     {
@@ -305,15 +305,15 @@
       "visibility": "public",
       "name": "showTuple",
       "nameSpan": {
-        "start": 331,
-        "end": 340
+        "start": 335,
+        "end": 344
       },
       "parameters": [
         {
           "name": "value",
           "nameSpan": {
-            "start": 341,
-            "end": 346
+            "start": 345,
+            "end": 350
           },
           "type": {
             "kind": "tuple",
@@ -322,22 +322,22 @@
                 "kind": "named",
                 "name": "Int",
                 "span": {
-                  "start": 349,
-                  "end": 352
+                  "start": 353,
+                  "end": 356
                 }
               },
               {
                 "kind": "named",
                 "name": "String",
                 "span": {
-                  "start": 354,
-                  "end": 360
+                  "start": 358,
+                  "end": 364
                 }
               }
             ],
             "span": {
-              "start": 348,
-              "end": 361
+              "start": 352,
+              "end": 365
             }
           }
         }
@@ -346,8 +346,8 @@
         "kind": "named",
         "name": "String",
         "span": {
-          "start": 365,
-          "end": 371
+          "start": 369,
+          "end": 375
         }
       },
       "body": {
@@ -356,26 +356,26 @@
           "kind": "name",
           "name": "show",
           "span": {
-            "start": 376,
-            "end": 380
+            "start": 380,
+            "end": 384
           }
         },
         "argument": {
           "kind": "name",
           "name": "value",
           "span": {
-            "start": 381,
-            "end": 386
+            "start": 385,
+            "end": 390
           }
         },
         "span": {
-          "start": 376,
-          "end": 386
+          "start": 380,
+          "end": 390
         }
       },
       "span": {
-        "start": 324,
-        "end": 386
+        "start": 328,
+        "end": 390
       }
     },
     {
@@ -383,15 +383,15 @@
       "visibility": "public",
       "name": "debugRecord",
       "nameSpan": {
-        "start": 395,
-        "end": 406
+        "start": 399,
+        "end": 410
       },
       "parameters": [
         {
           "name": "value",
           "nameSpan": {
-            "start": 409,
-            "end": 414
+            "start": 413,
+            "end": 418
           },
           "type": {
             "kind": "record",
@@ -400,38 +400,38 @@
               {
                 "name": "zeta",
                 "nameSpan": {
-                  "start": 418,
-                  "end": 422
+                  "start": 422,
+                  "end": 426
                 },
                 "optional": true,
                 "type": {
                   "kind": "named",
                   "name": "String",
                   "span": {
-                    "start": 425,
-                    "end": 431
+                    "start": 429,
+                    "end": 435
                   }
                 }
               },
               {
                 "name": "alpha",
                 "nameSpan": {
-                  "start": 433,
-                  "end": 438
+                  "start": 437,
+                  "end": 442
                 },
                 "type": {
                   "kind": "named",
                   "name": "Int",
                   "span": {
-                    "start": 440,
-                    "end": 443
+                    "start": 444,
+                    "end": 447
                   }
                 }
               }
             ],
             "span": {
-              "start": 416,
-              "end": 445
+              "start": 420,
+              "end": 449
             }
           }
         }
@@ -440,8 +440,8 @@
         "kind": "named",
         "name": "String",
         "span": {
-          "start": 449,
-          "end": 455
+          "start": 453,
+          "end": 459
         }
       },
       "body": {
@@ -450,26 +450,26 @@
           "kind": "name",
           "name": "debug",
           "span": {
-            "start": 460,
-            "end": 465
+            "start": 464,
+            "end": 469
           }
         },
         "argument": {
           "kind": "name",
           "name": "value",
           "span": {
-            "start": 466,
-            "end": 471
+            "start": 470,
+            "end": 475
           }
         },
         "span": {
-          "start": 460,
-          "end": 471
+          "start": 464,
+          "end": 475
         }
       },
       "span": {
-        "start": 388,
-        "end": 471
+        "start": 392,
+        "end": 475
       }
     },
     {
@@ -477,15 +477,15 @@
       "visibility": "public",
       "name": "debugNested",
       "nameSpan": {
-        "start": 480,
-        "end": 491
+        "start": 484,
+        "end": 495
       },
       "parameters": [
         {
           "name": "value",
           "nameSpan": {
-            "start": 494,
-            "end": 499
+            "start": 498,
+            "end": 503
           },
           "type": {
             "kind": "record",
@@ -494,8 +494,8 @@
               {
                 "name": "ranges",
                 "nameSpan": {
-                  "start": 507,
-                  "end": 513
+                  "start": 511,
+                  "end": 517
                 },
                 "type": {
                   "kind": "named",
@@ -512,57 +512,57 @@
                               "kind": "named",
                               "name": "Int",
                               "span": {
-                                "start": 528,
-                                "end": 531
+                                "start": 532,
+                                "end": 535
                               }
                             }
                           ],
                           "span": {
-                            "start": 522,
-                            "end": 532
+                            "start": 526,
+                            "end": 536
                           }
                         },
                         {
                           "kind": "named",
                           "name": "Bool",
                           "span": {
-                            "start": 534,
-                            "end": 538
+                            "start": 538,
+                            "end": 542
                           }
                         }
                       ],
                       "span": {
-                        "start": 521,
-                        "end": 539
+                        "start": 525,
+                        "end": 543
                       }
                     }
                   ],
                   "span": {
-                    "start": 515,
-                    "end": 540
+                    "start": 519,
+                    "end": 544
                   }
                 }
               },
               {
                 "name": "label",
                 "nameSpan": {
-                  "start": 546,
-                  "end": 551
+                  "start": 550,
+                  "end": 555
                 },
                 "optional": true,
                 "type": {
                   "kind": "named",
                   "name": "String",
                   "span": {
-                    "start": 554,
-                    "end": 560
+                    "start": 558,
+                    "end": 564
                   }
                 }
               }
             ],
             "span": {
-              "start": 501,
-              "end": 565
+              "start": 505,
+              "end": 569
             }
           }
         }
@@ -571,8 +571,8 @@
         "kind": "named",
         "name": "String",
         "span": {
-          "start": 569,
-          "end": 575
+          "start": 573,
+          "end": 579
         }
       },
       "body": {
@@ -581,26 +581,26 @@
           "kind": "name",
           "name": "debug",
           "span": {
-            "start": 580,
-            "end": 585
+            "start": 584,
+            "end": 589
           }
         },
         "argument": {
           "kind": "name",
           "name": "value",
           "span": {
-            "start": 586,
-            "end": 591
+            "start": 590,
+            "end": 595
           }
         },
         "span": {
-          "start": 580,
-          "end": 591
+          "start": 584,
+          "end": 595
         }
       },
       "span": {
-        "start": 473,
-        "end": 591
+        "start": 477,
+        "end": 595
       }
     },
     {
@@ -608,8 +608,8 @@
       "visibility": "public",
       "name": "showGeneric",
       "nameSpan": {
-        "start": 600,
-        "end": 611
+        "start": 604,
+        "end": 615
       },
       "typeParameters": [
         "A"
@@ -618,8 +618,8 @@
         {
           "name": "value",
           "nameSpan": {
-            "start": 617,
-            "end": 622
+            "start": 621,
+            "end": 626
           },
           "type": {
             "kind": "tuple",
@@ -628,8 +628,8 @@
                 "kind": "named",
                 "name": "A",
                 "span": {
-                  "start": 625,
-                  "end": 626
+                  "start": 629,
+                  "end": 630
                 }
               },
               {
@@ -639,28 +639,28 @@
                   {
                     "name": "item",
                     "nameSpan": {
-                      "start": 630,
-                      "end": 634
+                      "start": 634,
+                      "end": 638
                     },
                     "type": {
                       "kind": "named",
                       "name": "A",
                       "span": {
-                        "start": 636,
-                        "end": 637
+                        "start": 640,
+                        "end": 641
                       }
                     }
                   }
                 ],
                 "span": {
-                  "start": 628,
-                  "end": 639
+                  "start": 632,
+                  "end": 643
                 }
               }
             ],
             "span": {
-              "start": 624,
-              "end": 640
+              "start": 628,
+              "end": 644
             }
           }
         }
@@ -669,30 +669,30 @@
         "kind": "named",
         "name": "String",
         "span": {
-          "start": 646,
-          "end": 652
+          "start": 650,
+          "end": 656
         }
       },
       "constraints": [
         {
           "name": "Show",
           "nameSpan": {
-            "start": 661,
-            "end": 665
+            "start": 665,
+            "end": 669
           },
           "arguments": [
             {
               "kind": "named",
               "name": "A",
               "span": {
-                "start": 666,
-                "end": 667
+                "start": 670,
+                "end": 671
               }
             }
           ],
           "span": {
-            "start": 661,
-            "end": 668
+            "start": 665,
+            "end": 672
           }
         }
       ],
@@ -702,26 +702,26 @@
           "kind": "name",
           "name": "show",
           "span": {
-            "start": 673,
-            "end": 677
+            "start": 677,
+            "end": 681
           }
         },
         "argument": {
           "kind": "name",
           "name": "value",
           "span": {
-            "start": 678,
-            "end": 683
+            "start": 682,
+            "end": 687
           }
         },
         "span": {
-          "start": 673,
-          "end": 683
+          "start": 677,
+          "end": 687
         }
       },
       "span": {
-        "start": 593,
-        "end": 683
+        "start": 597,
+        "end": 687
       }
     },
     {
@@ -729,15 +729,15 @@
       "visibility": "public",
       "name": "debugBadgeRecord",
       "nameSpan": {
-        "start": 692,
-        "end": 708
+        "start": 696,
+        "end": 712
       },
       "parameters": [
         {
           "name": "value",
           "nameSpan": {
-            "start": 711,
-            "end": 716
+            "start": 715,
+            "end": 720
           },
           "type": {
             "kind": "record",
@@ -746,22 +746,22 @@
               {
                 "name": "badge",
                 "nameSpan": {
-                  "start": 720,
-                  "end": 725
+                  "start": 724,
+                  "end": 729
                 },
                 "type": {
                   "kind": "named",
                   "name": "Badge",
                   "span": {
-                    "start": 727,
-                    "end": 732
+                    "start": 731,
+                    "end": 736
                   }
                 }
               }
             ],
             "span": {
-              "start": 718,
-              "end": 734
+              "start": 722,
+              "end": 738
             }
           }
         }
@@ -770,8 +770,8 @@
         "kind": "named",
         "name": "String",
         "span": {
-          "start": 738,
-          "end": 744
+          "start": 742,
+          "end": 748
         }
       },
       "body": {
@@ -780,26 +780,26 @@
           "kind": "name",
           "name": "debug",
           "span": {
-            "start": 749,
-            "end": 754
+            "start": 753,
+            "end": 758
           }
         },
         "argument": {
           "kind": "name",
           "name": "value",
           "span": {
-            "start": 755,
-            "end": 760
+            "start": 759,
+            "end": 764
           }
         },
         "span": {
-          "start": 749,
-          "end": 760
+          "start": 753,
+          "end": 764
         }
       },
       "span": {
-        "start": 685,
-        "end": 760
+        "start": 689,
+        "end": 764
       }
     },
     {
@@ -807,8 +807,8 @@
       "visibility": "public",
       "name": "main",
       "nameSpan": {
-        "start": 776,
-        "end": 780
+        "start": 780,
+        "end": 784
       },
       "inferredContract": true,
       "returnType": null,
@@ -823,8 +823,8 @@
                 "kind": "name",
                 "name": "println",
                 "span": {
-                  "start": 794,
-                  "end": 801
+                  "start": 798,
+                  "end": 805
                 }
               },
               "argument": {
@@ -835,8 +835,8 @@
                     "kind": "name",
                     "name": "showTuple",
                     "span": {
-                      "start": 803,
-                      "end": 812
+                      "start": 807,
+                      "end": 816
                     }
                   },
                   "argument": {
@@ -846,42 +846,42 @@
                         "kind": "integer",
                         "raw": "42",
                         "span": {
-                          "start": 814,
-                          "end": 816
+                          "start": 818,
+                          "end": 820
                         }
                       },
                       {
                         "kind": "string",
                         "raw": "\"ready\"",
                         "span": {
-                          "start": 818,
-                          "end": 825
+                          "start": 822,
+                          "end": 829
                         }
                       }
                     ],
                     "span": {
-                      "start": 813,
-                      "end": 826
+                      "start": 817,
+                      "end": 830
                     }
                   },
                   "span": {
-                    "start": 803,
-                    "end": 826
+                    "start": 807,
+                    "end": 830
                   }
                 },
                 "span": {
-                  "start": 802,
-                  "end": 827
+                  "start": 806,
+                  "end": 831
                 }
               },
               "span": {
-                "start": 794,
-                "end": 827
+                "start": 798,
+                "end": 831
               }
             },
             "span": {
-              "start": 794,
-              "end": 827
+              "start": 798,
+              "end": 831
             }
           },
           {
@@ -892,8 +892,8 @@
                 "kind": "name",
                 "name": "println",
                 "span": {
-                  "start": 832,
-                  "end": 839
+                  "start": 836,
+                  "end": 843
                 }
               },
               "argument": {
@@ -904,8 +904,8 @@
                     "kind": "name",
                     "name": "debugRecord",
                     "span": {
-                      "start": 841,
-                      "end": 852
+                      "start": 845,
+                      "end": 856
                     }
                   },
                   "argument": {
@@ -915,46 +915,46 @@
                         "kind": "field",
                         "name": "alpha",
                         "nameSpan": {
-                          "start": 855,
-                          "end": 860
+                          "start": 859,
+                          "end": 864
                         },
                         "value": {
                           "kind": "integer",
                           "raw": "1",
                           "span": {
-                            "start": 862,
-                            "end": 863
+                            "start": 866,
+                            "end": 867
                           }
                         },
                         "span": {
-                          "start": 855,
-                          "end": 863
+                          "start": 859,
+                          "end": 867
                         }
                       }
                     ],
                     "span": {
-                      "start": 853,
-                      "end": 865
+                      "start": 857,
+                      "end": 869
                     }
                   },
                   "span": {
-                    "start": 841,
-                    "end": 865
+                    "start": 845,
+                    "end": 869
                   }
                 },
                 "span": {
-                  "start": 840,
-                  "end": 866
+                  "start": 844,
+                  "end": 870
                 }
               },
               "span": {
-                "start": 832,
-                "end": 866
+                "start": 836,
+                "end": 870
               }
             },
             "span": {
-              "start": 832,
-              "end": 866
+              "start": 836,
+              "end": 870
             }
           },
           {
@@ -965,8 +965,8 @@
                 "kind": "name",
                 "name": "println",
                 "span": {
-                  "start": 871,
-                  "end": 878
+                  "start": 875,
+                  "end": 882
                 }
               },
               "argument": {
@@ -977,8 +977,8 @@
                     "kind": "name",
                     "name": "debugRecord",
                     "span": {
-                      "start": 880,
-                      "end": 891
+                      "start": 884,
+                      "end": 895
                     }
                   },
                   "argument": {
@@ -988,66 +988,66 @@
                         "kind": "field",
                         "name": "zeta",
                         "nameSpan": {
-                          "start": 894,
-                          "end": 898
+                          "start": 898,
+                          "end": 902
                         },
                         "value": {
                           "kind": "string",
                           "raw": "\"last\"",
                           "span": {
-                            "start": 900,
-                            "end": 906
+                            "start": 904,
+                            "end": 910
                           }
                         },
                         "span": {
-                          "start": 894,
-                          "end": 906
+                          "start": 898,
+                          "end": 910
                         }
                       },
                       {
                         "kind": "field",
                         "name": "alpha",
                         "nameSpan": {
-                          "start": 908,
-                          "end": 913
+                          "start": 912,
+                          "end": 917
                         },
                         "value": {
                           "kind": "integer",
                           "raw": "1",
                           "span": {
-                            "start": 915,
-                            "end": 916
+                            "start": 919,
+                            "end": 920
                           }
                         },
                         "span": {
-                          "start": 908,
-                          "end": 916
+                          "start": 912,
+                          "end": 920
                         }
                       }
                     ],
                     "span": {
-                      "start": 892,
-                      "end": 918
+                      "start": 896,
+                      "end": 922
                     }
                   },
                   "span": {
-                    "start": 880,
-                    "end": 918
+                    "start": 884,
+                    "end": 922
                   }
                 },
                 "span": {
-                  "start": 879,
-                  "end": 919
+                  "start": 883,
+                  "end": 923
                 }
               },
               "span": {
-                "start": 871,
-                "end": 919
+                "start": 875,
+                "end": 923
               }
             },
             "span": {
-              "start": 871,
-              "end": 919
+              "start": 875,
+              "end": 923
             }
           },
           {
@@ -1058,8 +1058,8 @@
                 "kind": "name",
                 "name": "println",
                 "span": {
-                  "start": 924,
-                  "end": 931
+                  "start": 928,
+                  "end": 935
                 }
               },
               "argument": {
@@ -1070,8 +1070,8 @@
                     "kind": "name",
                     "name": "debugNested",
                     "span": {
-                      "start": 933,
-                      "end": 944
+                      "start": 937,
+                      "end": 948
                     }
                   },
                   "argument": {
@@ -1081,8 +1081,8 @@
                         "kind": "field",
                         "name": "ranges",
                         "nameSpan": {
-                          "start": 953,
-                          "end": 959
+                          "start": 957,
+                          "end": 963
                         },
                         "value": {
                           "kind": "array",
@@ -1094,42 +1094,42 @@
                                   "kind": "binary",
                                   "operator": "..",
                                   "operatorSpan": {
-                                    "start": 964,
-                                    "end": 966
+                                    "start": 968,
+                                    "end": 970
                                   },
                                   "left": {
                                     "kind": "integer",
                                     "raw": "1",
                                     "span": {
-                                      "start": 963,
-                                      "end": 964
+                                      "start": 967,
+                                      "end": 968
                                     }
                                   },
                                   "right": {
                                     "kind": "integer",
                                     "raw": "3",
                                     "span": {
-                                      "start": 966,
-                                      "end": 967
+                                      "start": 970,
+                                      "end": 971
                                     }
                                   },
                                   "span": {
-                                    "start": 963,
-                                    "end": 967
+                                    "start": 967,
+                                    "end": 971
                                   }
                                 },
                                 {
                                   "kind": "boolean",
                                   "value": true,
                                   "span": {
-                                    "start": 969,
-                                    "end": 973
+                                    "start": 973,
+                                    "end": 977
                                   }
                                 }
                               ],
                               "span": {
-                                "start": 962,
-                                "end": 974
+                                "start": 966,
+                                "end": 978
                               }
                             },
                             {
@@ -1139,18 +1139,10 @@
                                   "kind": "binary",
                                   "operator": "..=",
                                   "operatorSpan": {
-                                    "start": 978,
-                                    "end": 981
+                                    "start": 982,
+                                    "end": 985
                                   },
                                   "left": {
-                                    "kind": "integer",
-                                    "raw": "3",
-                                    "span": {
-                                      "start": 977,
-                                      "end": 978
-                                    }
-                                  },
-                                  "right": {
                                     "kind": "integer",
                                     "raw": "3",
                                     "span": {
@@ -1158,60 +1150,68 @@
                                       "end": 982
                                     }
                                   },
+                                  "right": {
+                                    "kind": "integer",
+                                    "raw": "3",
+                                    "span": {
+                                      "start": 985,
+                                      "end": 986
+                                    }
+                                  },
                                   "span": {
-                                    "start": 977,
-                                    "end": 982
+                                    "start": 981,
+                                    "end": 986
                                   }
                                 },
                                 {
                                   "kind": "boolean",
                                   "value": false,
                                   "span": {
-                                    "start": 984,
-                                    "end": 989
+                                    "start": 988,
+                                    "end": 993
                                   }
                                 }
                               ],
                               "span": {
-                                "start": 976,
-                                "end": 990
+                                "start": 980,
+                                "end": 994
                               }
                             }
                           ],
                           "span": {
-                            "start": 961,
-                            "end": 991
+                            "start": 965,
+                            "end": 995
                           }
                         },
                         "span": {
-                          "start": 953,
-                          "end": 991
+                          "start": 957,
+                          "end": 995
                         }
                       }
                     ],
                     "span": {
-                      "start": 945,
-                      "end": 998
+                      "start": 949,
+                      "end": 1002
                     }
                   },
                   "span": {
-                    "start": 933,
-                    "end": 998
+                    "start": 937,
+                    "end": 1002
                   }
                 },
                 "span": {
-                  "start": 932,
-                  "end": 999
+                  "start": 936,
+                  "end": 1003
                 }
               },
               "span": {
-                "start": 924,
-                "end": 999
+                "start": 928,
+                "end": 1003
               }
             },
             "span": {
-              "start": 924,
-              "end": 999
+              "start": 928,
+              "end": 1003
             }
           }
         ],
@@ -1221,8 +1221,8 @@
             "kind": "name",
             "name": "println",
             "span": {
-              "start": 1004,
-              "end": 1011
+              "start": 1008,
+              "end": 1015
             }
           },
           "argument": {
@@ -1233,8 +1233,8 @@
                 "kind": "name",
                 "name": "debugBadgeRecord",
                 "span": {
-                  "start": 1013,
-                  "end": 1029
+                  "start": 1017,
+                  "end": 1033
                 }
               },
               "argument": {
@@ -1244,51 +1244,51 @@
                     "kind": "field",
                     "name": "badge",
                     "nameSpan": {
-                      "start": 1032,
-                      "end": 1037
+                      "start": 1036,
+                      "end": 1041
                     },
                     "value": {
                       "kind": "name",
                       "name": "Active",
                       "span": {
-                        "start": 1039,
-                        "end": 1045
+                        "start": 1043,
+                        "end": 1049
                       }
                     },
                     "span": {
-                      "start": 1032,
-                      "end": 1045
+                      "start": 1036,
+                      "end": 1049
                     }
                   }
                 ],
                 "span": {
-                  "start": 1030,
-                  "end": 1047
+                  "start": 1034,
+                  "end": 1051
                 }
               },
               "span": {
-                "start": 1013,
-                "end": 1047
+                "start": 1017,
+                "end": 1051
               }
             },
             "span": {
-              "start": 1012,
-              "end": 1048
+              "start": 1016,
+              "end": 1052
             }
           },
           "span": {
-            "start": 1004,
-            "end": 1048
+            "start": 1008,
+            "end": 1052
           }
         },
         "span": {
-          "start": 785,
-          "end": 1052
+          "start": 789,
+          "end": 1056
         }
       },
       "span": {
-        "start": 762,
-        "end": 1052
+        "start": 766,
+        "end": 1056
       }
     }
   ],
@@ -1298,7 +1298,7 @@
       "kind": "module",
       "origin": {
         "start": 0,
-        "end": 1052
+        "end": 1056
       }
     },
     {
@@ -1307,7 +1307,7 @@
       "kind": "declaration",
       "origin": {
         "start": 0,
-        "end": 34
+        "end": 38
       }
     },
     {
@@ -1315,8 +1315,8 @@
       "parent": 0,
       "kind": "declaration",
       "origin": {
-        "start": 36,
-        "end": 171
+        "start": 40,
+        "end": 175
       }
     },
     {
@@ -1324,8 +1324,8 @@
       "parent": 2,
       "kind": "function",
       "origin": {
-        "start": 63,
-        "end": 169
+        "start": 67,
+        "end": 173
       }
     },
     {
@@ -1333,8 +1333,8 @@
       "parent": 3,
       "kind": "match-arm",
       "origin": {
-        "start": 120,
-        "end": 138
+        "start": 124,
+        "end": 142
       }
     },
     {
@@ -1342,8 +1342,8 @@
       "parent": 3,
       "kind": "match-arm",
       "origin": {
-        "start": 145,
-        "end": 163
+        "start": 149,
+        "end": 167
       }
     },
     {
@@ -1351,8 +1351,8 @@
       "parent": 0,
       "kind": "declaration",
       "origin": {
-        "start": 173,
-        "end": 322
+        "start": 177,
+        "end": 326
       }
     },
     {
@@ -1360,8 +1360,8 @@
       "parent": 6,
       "kind": "function",
       "origin": {
-        "start": 201,
-        "end": 320
+        "start": 205,
+        "end": 324
       }
     },
     {
@@ -1369,8 +1369,8 @@
       "parent": 7,
       "kind": "match-arm",
       "origin": {
-        "start": 259,
-        "end": 283
+        "start": 263,
+        "end": 287
       }
     },
     {
@@ -1378,8 +1378,8 @@
       "parent": 7,
       "kind": "match-arm",
       "origin": {
-        "start": 290,
-        "end": 314
+        "start": 294,
+        "end": 318
       }
     },
     {
@@ -1387,8 +1387,8 @@
       "parent": 0,
       "kind": "function",
       "origin": {
-        "start": 324,
-        "end": 386
+        "start": 328,
+        "end": 390
       }
     },
     {
@@ -1396,8 +1396,8 @@
       "parent": 0,
       "kind": "function",
       "origin": {
-        "start": 388,
-        "end": 471
+        "start": 392,
+        "end": 475
       }
     },
     {
@@ -1405,8 +1405,8 @@
       "parent": 0,
       "kind": "function",
       "origin": {
-        "start": 473,
-        "end": 591
+        "start": 477,
+        "end": 595
       }
     },
     {
@@ -1414,8 +1414,8 @@
       "parent": 0,
       "kind": "function",
       "origin": {
-        "start": 593,
-        "end": 683
+        "start": 597,
+        "end": 687
       }
     },
     {
@@ -1423,8 +1423,8 @@
       "parent": 0,
       "kind": "function",
       "origin": {
-        "start": 685,
-        "end": 760
+        "start": 689,
+        "end": 764
       }
     },
     {
@@ -1432,8 +1432,8 @@
       "parent": 0,
       "kind": "function",
       "origin": {
-        "start": 762,
-        "end": 1052
+        "start": 766,
+        "end": 1056
       }
     },
     {
@@ -1441,8 +1441,8 @@
       "parent": 15,
       "kind": "do-block",
       "origin": {
-        "start": 785,
-        "end": 1052
+        "start": 789,
+        "end": 1056
       }
     }
   ],
@@ -1455,8 +1455,8 @@
       "kind": "type",
       "scope": 0,
       "origin": {
-        "start": 5,
-        "end": 10
+        "start": 9,
+        "end": 14
       }
     },
     {
@@ -1467,8 +1467,8 @@
       "kind": "constructor",
       "scope": 0,
       "origin": {
-        "start": 17,
-        "end": 23
+        "start": 21,
+        "end": 27
       }
     },
     {
@@ -1479,8 +1479,8 @@
       "kind": "constructor",
       "scope": 0,
       "origin": {
-        "start": 28,
-        "end": 34
+        "start": 32,
+        "end": 38
       }
     },
     {
@@ -1491,8 +1491,8 @@
       "kind": "function",
       "scope": 0,
       "origin": {
-        "start": 331,
-        "end": 340
+        "start": 335,
+        "end": 344
       }
     },
     {
@@ -1503,8 +1503,8 @@
       "kind": "function",
       "scope": 0,
       "origin": {
-        "start": 395,
-        "end": 406
+        "start": 399,
+        "end": 410
       }
     },
     {
@@ -1515,8 +1515,8 @@
       "kind": "function",
       "scope": 0,
       "origin": {
-        "start": 480,
-        "end": 491
+        "start": 484,
+        "end": 495
       }
     },
     {
@@ -1527,8 +1527,8 @@
       "kind": "function",
       "scope": 0,
       "origin": {
-        "start": 600,
-        "end": 611
+        "start": 604,
+        "end": 615
       }
     },
     {
@@ -1539,8 +1539,8 @@
       "kind": "function",
       "scope": 0,
       "origin": {
-        "start": 692,
-        "end": 708
+        "start": 696,
+        "end": 712
       }
     },
     {
@@ -1551,8 +1551,8 @@
       "kind": "effect-function",
       "scope": 0,
       "origin": {
-        "start": 776,
-        "end": 780
+        "start": 780,
+        "end": 784
       }
     },
     {
@@ -1574,8 +1574,8 @@
       "kind": "parameter",
       "scope": 3,
       "origin": {
-        "start": 71,
-        "end": 76
+        "start": 75,
+        "end": 80
       }
     },
     {
@@ -1609,8 +1609,8 @@
       "kind": "parameter",
       "scope": 7,
       "origin": {
-        "start": 210,
-        "end": 215
+        "start": 214,
+        "end": 219
       }
     },
     {
@@ -1632,8 +1632,8 @@
       "kind": "parameter",
       "scope": 10,
       "origin": {
-        "start": 341,
-        "end": 346
+        "start": 345,
+        "end": 350
       }
     },
     {
@@ -1655,8 +1655,8 @@
       "kind": "parameter",
       "scope": 11,
       "origin": {
-        "start": 409,
-        "end": 414
+        "start": 413,
+        "end": 418
       }
     },
     {
@@ -1714,8 +1714,8 @@
       "kind": "parameter",
       "scope": 12,
       "origin": {
-        "start": 494,
-        "end": 499
+        "start": 498,
+        "end": 503
       }
     },
     {
@@ -1725,8 +1725,8 @@
       "kind": "type-parameter",
       "scope": 13,
       "origin": {
-        "start": 593,
-        "end": 683
+        "start": 597,
+        "end": 687
       }
     },
     {
@@ -1736,8 +1736,8 @@
       "kind": "parameter",
       "scope": 13,
       "origin": {
-        "start": 617,
-        "end": 622
+        "start": 621,
+        "end": 626
       }
     },
     {
@@ -1747,8 +1747,8 @@
       "kind": "parameter",
       "scope": 14,
       "origin": {
-        "start": 711,
-        "end": 716
+        "start": 715,
+        "end": 720
       }
     },
     {
@@ -1770,8 +1770,8 @@
       "namespace": "trait",
       "target": 9,
       "origin": {
-        "start": 45,
-        "end": 49
+        "start": 49,
+        "end": 53
       }
     },
     {
@@ -1779,8 +1779,8 @@
       "namespace": "type",
       "target": 0,
       "origin": {
-        "start": 50,
-        "end": 55
+        "start": 54,
+        "end": 59
       }
     },
     {
@@ -1788,8 +1788,8 @@
       "namespace": "type",
       "target": 0,
       "origin": {
-        "start": 78,
-        "end": 83
+        "start": 82,
+        "end": 87
       }
     },
     {
@@ -1797,8 +1797,8 @@
       "namespace": "type",
       "target": 11,
       "origin": {
-        "start": 87,
-        "end": 93
+        "start": 91,
+        "end": 97
       }
     },
     {
@@ -1806,8 +1806,8 @@
       "namespace": "value",
       "target": 10,
       "origin": {
-        "start": 106,
-        "end": 111
+        "start": 110,
+        "end": 115
       }
     },
     {
@@ -1815,8 +1815,8 @@
       "namespace": "value",
       "target": 1,
       "origin": {
-        "start": 120,
-        "end": 126
+        "start": 124,
+        "end": 130
       }
     },
     {
@@ -1824,8 +1824,8 @@
       "namespace": "value",
       "target": 2,
       "origin": {
-        "start": 145,
-        "end": 151
+        "start": 149,
+        "end": 155
       }
     },
     {
@@ -1833,8 +1833,8 @@
       "namespace": "trait",
       "target": 12,
       "origin": {
-        "start": 182,
-        "end": 187
+        "start": 186,
+        "end": 191
       }
     },
     {
@@ -1842,8 +1842,8 @@
       "namespace": "type",
       "target": 0,
       "origin": {
-        "start": 188,
-        "end": 193
+        "start": 192,
+        "end": 197
       }
     },
     {
@@ -1851,8 +1851,8 @@
       "namespace": "type",
       "target": 0,
       "origin": {
-        "start": 217,
-        "end": 222
+        "start": 221,
+        "end": 226
       }
     },
     {
@@ -1860,8 +1860,8 @@
       "namespace": "type",
       "target": 11,
       "origin": {
-        "start": 226,
-        "end": 232
+        "start": 230,
+        "end": 236
       }
     },
     {
@@ -1869,8 +1869,8 @@
       "namespace": "value",
       "target": 13,
       "origin": {
-        "start": 245,
-        "end": 250
+        "start": 249,
+        "end": 254
       }
     },
     {
@@ -1878,8 +1878,8 @@
       "namespace": "value",
       "target": 1,
       "origin": {
-        "start": 259,
-        "end": 265
+        "start": 263,
+        "end": 269
       }
     },
     {
@@ -1887,8 +1887,8 @@
       "namespace": "value",
       "target": 2,
       "origin": {
-        "start": 290,
-        "end": 296
+        "start": 294,
+        "end": 300
       }
     },
     {
@@ -1896,8 +1896,8 @@
       "namespace": "type",
       "target": 14,
       "origin": {
-        "start": 349,
-        "end": 352
+        "start": 353,
+        "end": 356
       }
     },
     {
@@ -1905,8 +1905,8 @@
       "namespace": "type",
       "target": 11,
       "origin": {
-        "start": 354,
-        "end": 360
+        "start": 358,
+        "end": 364
       }
     },
     {
@@ -1914,8 +1914,8 @@
       "namespace": "type",
       "target": 11,
       "origin": {
-        "start": 365,
-        "end": 371
+        "start": 369,
+        "end": 375
       }
     },
     {
@@ -1926,8 +1926,8 @@
         16
       ],
       "origin": {
-        "start": 376,
-        "end": 380
+        "start": 380,
+        "end": 384
       }
     },
     {
@@ -1935,8 +1935,8 @@
       "namespace": "value",
       "target": 15,
       "origin": {
-        "start": 381,
-        "end": 386
+        "start": 385,
+        "end": 390
       }
     },
     {
@@ -1944,8 +1944,8 @@
       "namespace": "type",
       "target": 11,
       "origin": {
-        "start": 425,
-        "end": 431
+        "start": 429,
+        "end": 435
       }
     },
     {
@@ -1953,8 +1953,8 @@
       "namespace": "type",
       "target": 14,
       "origin": {
-        "start": 440,
-        "end": 443
+        "start": 444,
+        "end": 447
       }
     },
     {
@@ -1962,8 +1962,8 @@
       "namespace": "type",
       "target": 11,
       "origin": {
-        "start": 449,
-        "end": 455
+        "start": 453,
+        "end": 459
       }
     },
     {
@@ -1974,8 +1974,8 @@
         18
       ],
       "origin": {
-        "start": 460,
-        "end": 465
+        "start": 464,
+        "end": 469
       }
     },
     {
@@ -1983,8 +1983,8 @@
       "namespace": "value",
       "target": 17,
       "origin": {
-        "start": 466,
-        "end": 471
+        "start": 470,
+        "end": 475
       }
     },
     {
@@ -1992,8 +1992,8 @@
       "namespace": "type",
       "target": 19,
       "origin": {
-        "start": 515,
-        "end": 540
+        "start": 519,
+        "end": 544
       }
     },
     {
@@ -2001,8 +2001,8 @@
       "namespace": "type",
       "target": 20,
       "origin": {
-        "start": 522,
-        "end": 532
+        "start": 526,
+        "end": 536
       }
     },
     {
@@ -2010,8 +2010,8 @@
       "namespace": "type",
       "target": 14,
       "origin": {
-        "start": 528,
-        "end": 531
+        "start": 532,
+        "end": 535
       }
     },
     {
@@ -2019,8 +2019,8 @@
       "namespace": "type",
       "target": 21,
       "origin": {
-        "start": 534,
-        "end": 538
+        "start": 538,
+        "end": 542
       }
     },
     {
@@ -2028,8 +2028,8 @@
       "namespace": "type",
       "target": 11,
       "origin": {
-        "start": 554,
-        "end": 560
+        "start": 558,
+        "end": 564
       }
     },
     {
@@ -2037,8 +2037,8 @@
       "namespace": "type",
       "target": 11,
       "origin": {
-        "start": 569,
-        "end": 575
+        "start": 573,
+        "end": 579
       }
     },
     {
@@ -2049,8 +2049,8 @@
         18
       ],
       "origin": {
-        "start": 580,
-        "end": 585
+        "start": 584,
+        "end": 589
       }
     },
     {
@@ -2058,8 +2058,8 @@
       "namespace": "value",
       "target": 22,
       "origin": {
-        "start": 586,
-        "end": 591
+        "start": 590,
+        "end": 595
       }
     },
     {
@@ -2067,8 +2067,8 @@
       "namespace": "type",
       "target": 23,
       "origin": {
-        "start": 625,
-        "end": 626
+        "start": 629,
+        "end": 630
       }
     },
     {
@@ -2076,8 +2076,8 @@
       "namespace": "type",
       "target": 23,
       "origin": {
-        "start": 636,
-        "end": 637
+        "start": 640,
+        "end": 641
       }
     },
     {
@@ -2085,8 +2085,8 @@
       "namespace": "type",
       "target": 11,
       "origin": {
-        "start": 646,
-        "end": 652
+        "start": 650,
+        "end": 656
       }
     },
     {
@@ -2094,8 +2094,8 @@
       "namespace": "trait",
       "target": 9,
       "origin": {
-        "start": 661,
-        "end": 665
+        "start": 665,
+        "end": 669
       }
     },
     {
@@ -2103,8 +2103,8 @@
       "namespace": "type",
       "target": 23,
       "origin": {
-        "start": 666,
-        "end": 667
+        "start": 670,
+        "end": 671
       }
     },
     {
@@ -2115,8 +2115,8 @@
         16
       ],
       "origin": {
-        "start": 673,
-        "end": 677
+        "start": 677,
+        "end": 681
       }
     },
     {
@@ -2124,8 +2124,8 @@
       "namespace": "value",
       "target": 24,
       "origin": {
-        "start": 678,
-        "end": 683
+        "start": 682,
+        "end": 687
       }
     },
     {
@@ -2133,8 +2133,8 @@
       "namespace": "type",
       "target": 0,
       "origin": {
-        "start": 727,
-        "end": 732
+        "start": 731,
+        "end": 736
       }
     },
     {
@@ -2142,8 +2142,8 @@
       "namespace": "type",
       "target": 11,
       "origin": {
-        "start": 738,
-        "end": 744
+        "start": 742,
+        "end": 748
       }
     },
     {
@@ -2154,8 +2154,8 @@
         18
       ],
       "origin": {
-        "start": 749,
-        "end": 754
+        "start": 753,
+        "end": 758
       }
     },
     {
@@ -2163,8 +2163,8 @@
       "namespace": "value",
       "target": 25,
       "origin": {
-        "start": 755,
-        "end": 760
+        "start": 759,
+        "end": 764
       }
     },
     {
@@ -2172,8 +2172,8 @@
       "namespace": "value",
       "target": 26,
       "origin": {
-        "start": 794,
-        "end": 801
+        "start": 798,
+        "end": 805
       }
     },
     {
@@ -2181,8 +2181,8 @@
       "namespace": "value",
       "target": 3,
       "origin": {
-        "start": 803,
-        "end": 812
+        "start": 807,
+        "end": 816
       }
     },
     {
@@ -2190,8 +2190,8 @@
       "namespace": "value",
       "target": 26,
       "origin": {
-        "start": 832,
-        "end": 839
+        "start": 836,
+        "end": 843
       }
     },
     {
@@ -2199,8 +2199,8 @@
       "namespace": "value",
       "target": 4,
       "origin": {
-        "start": 841,
-        "end": 852
+        "start": 845,
+        "end": 856
       }
     },
     {
@@ -2208,8 +2208,8 @@
       "namespace": "value",
       "target": 26,
       "origin": {
-        "start": 871,
-        "end": 878
+        "start": 875,
+        "end": 882
       }
     },
     {
@@ -2217,8 +2217,8 @@
       "namespace": "value",
       "target": 4,
       "origin": {
-        "start": 880,
-        "end": 891
+        "start": 884,
+        "end": 895
       }
     },
     {
@@ -2226,8 +2226,8 @@
       "namespace": "value",
       "target": 26,
       "origin": {
-        "start": 924,
-        "end": 931
+        "start": 928,
+        "end": 935
       }
     },
     {
@@ -2235,24 +2235,24 @@
       "namespace": "value",
       "target": 5,
       "origin": {
-        "start": 933,
-        "end": 944
+        "start": 937,
+        "end": 948
       }
     },
     {
       "spelling": "..",
       "namespace": "operator",
       "origin": {
-        "start": 964,
-        "end": 966
+        "start": 968,
+        "end": 970
       }
     },
     {
       "spelling": "..=",
       "namespace": "operator",
       "origin": {
-        "start": 978,
-        "end": 981
+        "start": 982,
+        "end": 985
       }
     },
     {
@@ -2260,8 +2260,8 @@
       "namespace": "value",
       "target": 26,
       "origin": {
-        "start": 1004,
-        "end": 1011
+        "start": 1008,
+        "end": 1015
       }
     },
     {
@@ -2269,8 +2269,8 @@
       "namespace": "value",
       "target": 7,
       "origin": {
-        "start": 1013,
-        "end": 1029
+        "start": 1017,
+        "end": 1033
       }
     },
     {
@@ -2278,8 +2278,8 @@
       "namespace": "value",
       "target": 1,
       "origin": {
-        "start": 1039,
-        "end": 1045
+        "start": 1043,
+        "end": 1049
       }
     }
   ],

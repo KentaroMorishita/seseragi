@@ -1,0 +1,54 @@
+import * as effects from "std/effect"
+import * as signals from "std/signal"
+
+struct Point deriving Show { x: Int, y: Int }
+
+fn setThen<E> after: Effect<{}, E, Unit> -> count: signals.MutableSignal<Int>
+  -> Effect<{}, E, Unit> =
+  do {
+    effects.scoped $ do {
+      after
+      signals.set 7 count
+    }
+    after
+  }
+
+fn assignThen<E> after: Effect<{}, E, Unit> -> count: signals.MutableSignal<Int>
+  -> Effect<{}, E, Int> =
+  do {
+    effects.scoped $ do {
+      after
+      count := 8
+    }
+    read <- effects.scoped $ do {
+      after
+      * count
+    }
+    succeed (read + 1)
+  }
+
+fn moveThen<E> after: Effect<{}, E, Unit> -> point: signals.MutableSignal<Point>
+  -> Effect<{}, E, Point> =
+  do {
+    moved <- effects.scoped $ do {
+      after
+      point := Point { x: 3, y: 4 }
+      signals.read point
+    }
+    after
+    succeed moved
+  }
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  count <- signals.make 1
+  setThen (succeed ()) count
+  value <- *count
+  println (show value)
+  next <- assignThen (succeed ()) count
+  println (show next)
+  point <- signals.make (Point { x: 1, y: 2 })
+  moved <- moveThen (succeed ()) point
+  println (show moved)
+  failed <- effects.attempt $ setThen (effects.fail "stop") count
+  println (show failed)
+}

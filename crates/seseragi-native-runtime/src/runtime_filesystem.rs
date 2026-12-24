@@ -751,9 +751,9 @@ fn native_standard_tag(value: &V, owner: &str) -> String {
         .expect("Rust ABI: variant owner")
         .into()
 }
-fn native_filesystem_display(name: &str, value: &V) -> String {
+fn native_filesystem_display(name: &str, value: &V, debug: bool) -> String {
     match name {
-        "std/path::Path" => native_json_string(native_path_text(value)),
+        "std/path::Path" => native_error_string(debug, native_path_text(value)),
         "std/path::PathError" => {
             let tag = native_standard_tag(value, "std/path::");
             match tag.as_str() {
@@ -763,7 +763,7 @@ fn native_filesystem_display(name: &str, value: &V) -> String {
                 ),
                 "InvalidPathSegment" => format!(
                     "{tag} {}",
-                    native_json_string(native_text(&value.payload()))
+                    native_error_string(debug, native_text(&value.payload()))
                 ),
                 "EmptyPath" | "InvalidDriveRoot" | "InvalidUncRoot" | "AbsoluteChildPath" => tag,
                 _ => panic!("Rust ABI: PathError variant"),
@@ -777,14 +777,22 @@ fn native_filesystem_display(name: &str, value: &V) -> String {
                 assert!(other.tagged("std/prelude::Just"));
                 format!(
                     "Just {}",
-                    native_json_string(native_path_text(&other.payload()))
+                    native_error_string(debug, native_path_text(&other.payload()))
                 )
             };
             format!(
                 "FileSystemError {{ operation: {}, path: {}, otherPath: {other}, kind: {} }}",
-                native_filesystem_display("std/fs::FileSystemOperation", &value.field("operation")),
-                native_json_string(native_path_text(&value.field("path"))),
-                native_filesystem_display("std/fs::FileSystemErrorKind", &value.field("kind"))
+                native_filesystem_display(
+                    "std/fs::FileSystemOperation",
+                    &value.field("operation"),
+                    debug
+                ),
+                native_error_string(debug, native_path_text(&value.field("path"))),
+                native_filesystem_display(
+                    "std/fs::FileSystemErrorKind",
+                    &value.field("kind"),
+                    debug
+                )
             )
         }
         "std/fs::FileTextError" => {
@@ -797,7 +805,7 @@ fn native_filesystem_display(name: &str, value: &V) -> String {
             // InvalidUtf8 is a variant application; FileSystemError is a
             // struct and stays bare.
             let payload = value.payload();
-            let text = native_filesystem_display(child, &payload);
+            let text = native_filesystem_display(child, &payload, debug);
             format!(
                 "{tag} {}",
                 native_parenthesized(&text, native_is_application(&payload))
@@ -805,7 +813,7 @@ fn native_filesystem_display(name: &str, value: &V) -> String {
         }
         "std/fs::FileMetadata" => format!(
             "FileMetadata {{ fileType: {}, sizeBytes: {}, modified: {}, created: {} }}",
-            native_filesystem_display("std/fs::FileType", &value.field("fileType")),
+            native_filesystem_display("std/fs::FileType", &value.field("fileType"), debug),
             value.field("sizeBytes").render(),
             native_standard_tag(&value.field("modified"), "std/prelude::"),
             native_standard_tag(&value.field("created"), "std/prelude::")
@@ -817,13 +825,13 @@ fn native_filesystem_display(name: &str, value: &V) -> String {
             } else {
                 format!(
                     "Just {}",
-                    native_filesystem_display("std/fs::FileType", &file_type.payload())
+                    native_filesystem_display("std/fs::FileType", &file_type.payload(), debug)
                 )
             };
             format!(
                 "DirectoryEntry {{ name: {}, path: {}, fileType: {file_type} }}",
-                native_json_string(native_text(&value.field("name"))),
-                native_json_string(native_path_text(&value.field("path"))),
+                native_error_string(debug, native_text(&value.field("name"))),
+                native_error_string(debug, native_path_text(&value.field("path"))),
             )
         }
         "std/text::Utf8DecodeError" => {
@@ -838,7 +846,7 @@ fn native_filesystem_display(name: &str, value: &V) -> String {
             if tag == "OtherFileSystemError" {
                 format!(
                     "{tag} {}",
-                    native_json_string(native_text(&value.payload()))
+                    native_error_string(debug, native_text(&value.payload()))
                 )
             } else {
                 tag
@@ -854,11 +862,17 @@ pub fn native_filesystem_display_dictionary(name: &'static str, debug: bool) -> 
     let method = if debug { "debug" } else { "show" };
     let display = (
         method,
-        V::fun(vec![V::text(name)], |c, value| {
-            native_display(|| V::text(&native_filesystem_display(native_text(&c[0]), &value)))
+        V::fun(vec![V::text(name), V::Bool(debug)], |c, value| {
+            native_display(|| {
+                V::text(&native_filesystem_display(
+                    native_text(&c[0]),
+                    &value,
+                    matches!(c[1], V::Bool(true)),
+                ))
+            })
         }),
     );
-    // A Path renders as a quoted string, not as an application.
+    // A Path renders as a string, not as an application.
     if name == "std/path::Path" {
         V::dict(vec![display])
     } else {

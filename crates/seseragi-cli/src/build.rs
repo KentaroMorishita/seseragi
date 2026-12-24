@@ -200,7 +200,7 @@ pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
             Path::new(&path),
             Path::new(&output_directory),
             ProjectCommand::Build,
-            profile.unwrap_or_default(),
+            profile,
         )
         .map(|()| {
             println!("Built {} -> {}", path, output_directory);

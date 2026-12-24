@@ -1,6 +1,6 @@
-// `Hidden` is not `pub`, but the public traits below name it. Another
-// module can use their instances here; its own `Hidden` is a different type.
-struct Hidden deriving Show { value: Int }
+// The public traits below name `Hidden` and the private alias `Secret`.
+// `main` does not import them; its own `Hidden` is a different type.
+pub struct Hidden deriving Show { value: Int }
 alias Secret = Hidden
 
 pub struct Shown deriving Show { value: Int }
