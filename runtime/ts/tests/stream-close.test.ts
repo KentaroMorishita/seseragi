@@ -747,6 +747,22 @@ test("a parent cancellation reaches a stopped branch closing its source", async 
   }
 })
 
+test("a parent cancellation ends nested branches that are closing", async () => {
+  const log: string[] = []
+  const root = createEffectExecution()
+  const inner = streams.zip(closedOnCancel(log), streams.empty())
+  const running = run(
+    streams.runCollect(streams.zip(inner, streams.empty())),
+    {},
+    root.context
+  ).catch(() => undefined)
+  await delay(40)
+  const ended = root.cancel().then(() => "ended")
+  expect(await Promise.race([ended, delay(2000)])).toBe("ended")
+  await running
+  expect(log).toEqual(["closed", "open-released"])
+})
+
 test("a close that comes while an inner stream closes waits for it", async () => {
   let finishClose = (): void => undefined
   const slow = streams.fromPull<unknown, never, number>(() => {
