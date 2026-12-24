@@ -2766,7 +2766,8 @@ input Streamをcancelし、pipeをdrainしてから最後のexit eventを出し�
 返し、cleanup中に判明した後続failureをdiagnosticへ添付します。
 
 runCapturedはinput writeとstdout / stderr readをconcurrentに進め、stdinを閉じてからchild終了まで待ち、
-stdout / stderrをそれぞれCaptureLimitまで保持します。既定limitは
+stdout / stderrをそれぞれCaptureLimitまで保持します。childがinputを読み終える前に終了した場合は失敗にせず、
+残りのinputを捨てて結果を返します。既定limitは
 各channel 8 MiBです。どちらかがlimitを超えた時点でchildをtermination手順に従って終了し、
 ChildOutputLimitExceededで失敗します。runInheritedはparent hostのstdin / stdout / stderrをそのまま継承し、
 終了statusだけを返します。どちらもcancellation時はrunStreamingと同じtermination / reapを保証します。

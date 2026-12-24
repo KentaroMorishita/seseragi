@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { zeroDuration } from "../src/clock"
 import {
   bracket,
   createEffectExecution,
@@ -6,6 +7,7 @@ import {
   recover,
   run,
   succeed,
+  timeout,
 } from "../src/effect"
 import {
   CallbackReleasedError,
@@ -159,6 +161,59 @@ describe("retained callback registrations (#1695)", () => {
     expect(disposed).toBe(1)
     await execution.close()
   })
+
+  test("a failed release after a cancellation is a defect", async () => {
+    let calls = 0
+    const host = {
+      on: async () => {
+        await Bun.sleep(20)
+        return () => {
+          calls += 1
+          throw new Error("host refused")
+        }
+      },
+    }
+    const clock = { now: () => 0n as never, sleep: async () => undefined }
+    const program = timeout(
+      zeroDuration(),
+      register(host, { kind: "disposer" })
+    )
+    await expect(run(program, { clock } as never)).rejects.toThrow(
+      "host refused"
+    )
+    expect(calls).toBe(1)
+  })
+
+  for (const answer of ["at once", "later"] as const) {
+    test(`a host that cancels while it registers, answering ${answer}, reports a failed release`, async () => {
+      let calls = 0
+      const execution = createEffectExecution()
+      let cancelled: Promise<unknown> | undefined
+      const dispose = () => {
+        calls += 1
+        throw new Error("host refused")
+      }
+      const host = {
+        on() {
+          cancelled = execution.cancel().then(
+            () => undefined,
+            (error: unknown) => error
+          )
+          return answer === "at once"
+            ? dispose
+            : Bun.sleep(5).then(() => dispose)
+        },
+      }
+      const observed = await run(
+        register(host, { kind: "disposer" }),
+        {},
+        execution.context
+      ).catch((error: unknown) => error)
+      expect(isEffectCancellation(observed)).toBe(true)
+      expect(await cancelled).toMatchObject({ message: "host refused" })
+      expect(calls).toBe(1)
+    })
+  }
 
   test("a cancellation right after the host's answer releases once", async () => {
     for (let turns = 0; turns < 6; turns += 1) {
