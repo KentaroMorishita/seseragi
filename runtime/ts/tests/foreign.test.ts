@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { readFileSync } from "node:fs"
 import {
   type Decimal,
   format as formatDecimal,
@@ -9,8 +10,10 @@ import {
   annotateForeignTask,
   createForeignTaskModule,
   invokeForeignPure,
+  invokeForeignRegistration,
   invokeForeignTask,
   nullableToMaybe,
+  releaseForeignRegistration,
   renderCancellationDiagnostic,
   renderJsErrorDiagnostic,
   renderRuntimeDefectDiagnostic,
@@ -219,6 +222,79 @@ describe("foreign TypeScript boundary", () => {
         {}
       )
     ).toEqual({ kind: "success", value: "x, y" })
+  })
+
+  test("reports its own errors as generated interop frames", async () => {
+    const readSource = (url: string) =>
+      readFileSync(url.replace(/^file:\/\//, ""), "utf8")
+    const host = {
+      half: () => 1.5,
+      throws: () => {
+        throw new TypeError("host boom")
+      },
+      arrow: () => 1,
+    }
+    const module = createForeignTaskModule(async () => host)
+    const thrown = async (
+      member: string,
+      effect = invokeForeignTask(module, member, "function", [], [], "int")
+    ) => {
+      const exit = await run(effect, {})
+      if (exit.kind !== "failure") throw new Error("expected a failure")
+      const text = renderJsErrorDiagnostic(exit.error, readSource)
+      return JSON.parse(text ?? "null").groups[0]
+    }
+    const generated = (name: string | null) => ({
+      role: "Thrown",
+      frames: [
+        {
+          language: "interop",
+          function: name,
+          uri: null,
+          range: null,
+          generated: true,
+        },
+      ],
+    })
+
+    expect(await thrown("missing")).toEqual(generated("missing"))
+    expect(await thrown("half")).toEqual(generated("half"))
+    expect(await thrown("throws")).toMatchObject({
+      frames: [{ language: "typescript", function: "throws" }],
+    })
+
+    expect(
+      await thrown(
+        "arrow",
+        invokeForeignTask(module, "arrow", "constructor", [], [], "int")
+      )
+    ).toEqual(generated("arrow"))
+    expect(
+      await thrown(
+        "half",
+        invokeForeignRegistration(module, "half", "function", [], [], {
+          kind: "disposer",
+        })
+      )
+    ).toEqual(generated("half"))
+    expect(
+      await thrown("stop", releaseForeignRegistration({}, "stop"))
+    ).toEqual(generated("stop"))
+
+    const pure = (member: string) => {
+      try {
+        invokeForeignPure(host, member, "function", [], [], "int")
+      } catch (error) {
+        const text = renderRuntimeDefectDiagnostic(error, readSource)
+        return JSON.parse(text).groups[0]
+      }
+      throw new Error("expected a defect")
+    }
+    expect(pure("half")).toEqual(generated(null))
+    expect(pure("missing")).toEqual(generated(null))
+    expect(pure("throws")).toMatchObject({
+      frames: [{ language: "typescript", function: "throws" }],
+    })
   })
 
   test("memoizes task module success and failure and preserves phases", async () => {

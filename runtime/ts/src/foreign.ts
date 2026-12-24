@@ -49,6 +49,12 @@ export type JsError = Readonly<{
   }>
 }>
 
+/**
+ * An error the generated boundary raises itself, such as a missing binding or
+ * a value of the wrong type. Its stack only has runtime frames.
+ */
+class BoundaryError extends TypeError {}
+
 export type JsUnknown = unknown
 export type JsNullOr<Value> = Value | null
 export type JsNullable<Value> = Value | null | undefined
@@ -372,7 +378,7 @@ export function invokeForeignPure<Result>(
     const invocation = prepareInvocation(namespace, member, callKind, encoded)
     result = runInvocation(invocation)
   } catch (cause) {
-    throw new TypeError(
+    throw new BoundaryError(
       `foreign pure binding ${label} threw: ${runtimeDefectMessage(cause)}`,
       { cause }
     )
@@ -381,7 +387,9 @@ export function invokeForeignPure<Result>(
   }
   if (isPromiseLike(result)) {
     scope.releaseUntilSettled()
-    throw new TypeError(`foreign pure binding ${label} returned PromiseLike`)
+    throw new BoundaryError(
+      `foreign pure binding ${label} returned PromiseLike`
+    )
   }
   scope.releaseUntilSettled()
   return decodeValue(result, returnCodec, `return value of ${label}`) as Result
@@ -622,7 +630,9 @@ export function invokeForeignRegistration<Success>(
       scope.releaseAll()
       return failWith(
         "SynchronousThrow",
-        new TypeError(`return value of ${label} must be a disposer function`)
+        new BoundaryError(
+          `return value of ${label} must be a disposer function`
+        )
       )
     }
     return new ForeignRegistration(
@@ -648,7 +658,7 @@ export function releaseForeignRegistration(
     if (!(registration instanceof ForeignRegistration)) {
       return failWith(
         "BindingLookup",
-        new TypeError(`argument 1 of ${label} is not a registration`)
+        new BoundaryError(`argument 1 of ${label} is not a registration`)
       )
     }
     let pending: void | Promise<void>
@@ -677,7 +687,7 @@ function hostReleaser(
   if (release.kind === "function") {
     const target = lookup(namespace, release.path)
     if (typeof target !== "function") {
-      throw new TypeError(
+      throw new BoundaryError(
         `foreign release function ${pathLabel(release.path)} is not callable`
       )
     }
@@ -686,7 +696,7 @@ function hostReleaser(
   if (release.kind === "disposer") {
     return (token) => {
       if (typeof token !== "function") {
-        throw new TypeError("foreign disposer is not callable")
+        throw new BoundaryError("foreign disposer is not callable")
       }
       return settle(Reflect.apply(token, undefined, []))
     }
@@ -699,7 +709,7 @@ function hostReleaser(
         ? Reflect.get(token, name)
         : undefined
     if (typeof target !== "function") {
-      throw new TypeError(`foreign release method ${name} is not callable`)
+      throw new BoundaryError(`foreign release method ${name} is not callable`)
     }
     return settle(Reflect.apply(target, token, []))
   }
@@ -823,16 +833,13 @@ function jsErrorDiagnostic(
   readSource: (url: string) => string | undefined
 ) {
   if (!isJsError(value)) return undefined
-  const thrown = hostDiagnosticFrame(value, readSource)
+  const thrown =
+    value.cause instanceof BoundaryError
+      ? boundaryFrame(value.adapterFrame.function)
+      : hostDiagnosticFrame(value, readSource)
   const observed = [
     ...(value.observedFrame === undefined ? [] : [value.observedFrame]),
-    {
-      language: "interop" as const,
-      function: value.adapterFrame.function,
-      uri: null,
-      range: null,
-      generated: true,
-    },
+    boundaryFrame(value.adapterFrame.function),
   ]
   return {
     schema: 1,
@@ -868,6 +875,11 @@ function runtimeDefectDiagnostic(
   readSource: (url: string) => string | undefined
 ) {
   const source = runtimeDefectSource(value)
+  // A pure call wraps what it caught, which the host may have thrown.
+  const origin =
+    value instanceof BoundaryError && Object.hasOwn(value, "cause")
+      ? value.cause
+      : value
   const frame: RuntimeDiagnosticFrame | undefined =
     source !== undefined
       ? {
@@ -877,9 +889,11 @@ function runtimeDefectDiagnostic(
           range: { start: source.start, end: source.end },
           generated: false,
         }
-      : value instanceof Error
-        ? stackDiagnosticFrame(value.stack, readSource)
-        : undefined
+      : origin instanceof BoundaryError
+        ? boundaryFrame(null)
+        : origin instanceof Error
+          ? stackDiagnosticFrame(origin.stack, readSource)
+          : undefined
   return {
     schema: 1,
     kind: "Defect",
@@ -944,6 +958,16 @@ function isJsError(value: unknown): value is JsError {
     typeof value.message === "string" &&
     "adapterFrame" in value
   )
+}
+
+function boundaryFrame(name: string | null): RuntimeDiagnosticFrame {
+  return {
+    language: "interop",
+    function: name,
+    uri: null,
+    range: null,
+    generated: true,
+  }
 }
 
 function hostDiagnosticFrame(
@@ -1011,7 +1035,7 @@ function requireNamespace(value: unknown): Record<string, unknown> {
     (typeof value !== "object" && typeof value !== "function") ||
     value === null
   ) {
-    throw new TypeError("foreign module did not evaluate to a namespace")
+    throw new BoundaryError("foreign module did not evaluate to a namespace")
   }
   return value as Record<string, unknown>
 }
@@ -1022,7 +1046,7 @@ function lookup(namespace: unknown, member: ForeignPath): unknown {
   for (const segment of path) {
     const object = requireNamespace(current)
     if (!Object.hasOwn(object, segment)) {
-      throw new TypeError(
+      throw new BoundaryError(
         `foreign binding ${pathLabel(path)} is missing at ${segment}`
       )
     }
@@ -1059,8 +1083,13 @@ function prepareInvocation(
   if (callKind === "function" || callKind === "constructor") {
     const target = lookup(namespace, path)
     if (typeof target !== "function") {
-      throw new TypeError(
+      throw new BoundaryError(
         `foreign ${callKind} binding ${label} is not callable`
+      )
+    }
+    if (callKind === "constructor" && !isConstructor(target)) {
+      throw new BoundaryError(
+        `foreign constructor binding ${label} is not a constructor`
       )
     }
     return callKind === "constructor"
@@ -1077,7 +1106,7 @@ function prepareInvocation(
         }
   }
   if (arguments_.length === 0) {
-    throw new TypeError(
+    throw new BoundaryError(
       `foreign ${callKind} binding ${label} requires a receiver`
     )
   }
@@ -1086,25 +1115,36 @@ function prepareInvocation(
     (typeof receiver !== "object" && typeof receiver !== "function") ||
     receiver === null
   ) {
-    throw new TypeError(
+    throw new BoundaryError(
       `foreign ${callKind} receiver ${label} is not an object`
     )
   }
   const key = typeof path === "string" ? path : path.at(-1)
-  if (key === undefined) throw new TypeError("foreign member path is empty")
+  if (key === undefined) throw new BoundaryError("foreign member path is empty")
   const target = Reflect.get(receiver, key)
   if (callKind === "property") {
     if (rest.length !== 0) {
-      throw new TypeError(
+      throw new BoundaryError(
         `foreign property binding ${label} has extra arguments`
       )
     }
     return { kind: "value", value: target }
   }
   if (typeof target !== "function") {
-    throw new TypeError(`foreign method binding ${label} is not callable`)
+    throw new BoundaryError(`foreign method binding ${label} is not callable`)
   }
   return { kind: "call", target, receiver, arguments: rest }
+}
+
+// A proxy can be constructed only when its target can. The trap keeps host code
+// from running.
+function isConstructor(target: object): boolean {
+  try {
+    Reflect.construct(new Proxy(target, { construct: () => ({}) }) as never, [])
+    return true
+  } catch {
+    return false
+  }
 }
 
 function runInvocation(invocation: ForeignInvocation): unknown {
@@ -1128,7 +1168,7 @@ function encodeArguments(
   scope?: CallbackScope
 ): ReadonlyArray<unknown> {
   if (values.length !== codecs.length) {
-    throw new TypeError("foreign binding arity mismatch")
+    throw new BoundaryError("foreign binding arity mismatch")
   }
   const encoded = values.map((value, index) =>
     encodeValue(
@@ -1141,7 +1181,7 @@ function encodeArguments(
   if (!restParameter) return encoded
   const rest = encoded.at(-1)
   if (!Array.isArray(rest)) {
-    throw new TypeError("foreign rest argument is not an array")
+    throw new BoundaryError("foreign rest argument is not an array")
   }
   return [...encoded.slice(0, -1), ...rest]
 }
@@ -1172,7 +1212,7 @@ function convertValue(
 ): unknown {
   if (codec === "js-unknown") return value
   if (codec === "unsupported") {
-    throw new TypeError(`${path} uses an unsupported foreign boundary type`)
+    throw new BoundaryError(`${path} uses an unsupported foreign boundary type`)
   }
   if (codec === "opaque") {
     // A registration crosses back as the value its host function returned.
@@ -1358,7 +1398,7 @@ function convertValue(
         // a defect.
         const expected = codec.callback.parameters.length
         if (arguments_.length < expected) {
-          throw new TypeError(
+          throw new BoundaryError(
             `${path} was called with ${arguments_.length} argument(s), expected ${expected}`
           )
         }
@@ -1372,7 +1412,7 @@ function convertValue(
           result = Reflect.apply(result, undefined, [argument])
         }
         if (isPromiseLike(result) && !isPromiseCodec(codec.callback.result)) {
-          throw new TypeError(`${path} returned PromiseLike`)
+          throw new BoundaryError(`${path} returned PromiseLike`)
         }
         return decodeValue(result, codec.callback.result, `${path} result`)
       }
@@ -1423,7 +1463,7 @@ function isPromiseCodec(codec: ForeignCodec): boolean {
 }
 
 function invalid(path: string, expected: string): never {
-  throw new TypeError(`${path} must be ${expected}`)
+  throw new BoundaryError(`${path} must be ${expected}`)
 }
 
 function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
