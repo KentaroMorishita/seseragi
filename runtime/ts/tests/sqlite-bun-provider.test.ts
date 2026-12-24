@@ -122,6 +122,15 @@ test("a statement and its values must match", async () => {
   )
   expect(await execute(`${trigger};`)).toMatchObject({ changes: 0 })
 
+  const long = `'${"it''s ".repeat(100_000)}' /*${"; ".repeat(500_000)}*/`
+  const three = [sqlite.floatValue(3)]
+  expect(
+    await select(database, `select length(${long}) n, ? x`, three)
+  ).toEqual([{ n: 500_000, x: 3 }])
+  expect(await select(database, `select ${long}; select 2`)).toEqual(
+    failed("query", "one statement")
+  )
+
   expect(await select(database, "select 1", [1])).toEqual(
     failed("query", "takes 0 values, but 1")
   )

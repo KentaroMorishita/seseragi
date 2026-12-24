@@ -47,7 +47,8 @@ SQLiteが受け取れない値や、一部だけが実行される文は、実�
 - busyTimeoutMillisは、0以上2147483647以下でなければならない。
 
 `execute`で追加した行のrowidがSeseragi Int範囲外のときは、行を追加した後に`DriverFailure`となる。
-行を追加しない文では、SQLiteに範囲外のrowidが残っていても失敗せず、lastInsertRowIdを0とする。
+SQLiteは、行を追加しない文の後も前のrowidを返す。そのため、範囲外のrowidが前と同じときは失敗せず、
+lastInsertRowIdを0とする。消した行を同じrowidで追加し直したときも、この扱いになる。
 
 ## 17.3 row decode
 

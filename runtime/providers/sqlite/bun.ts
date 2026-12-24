@@ -163,11 +163,16 @@ type SqlToken = Readonly<{
   text: string
 }>
 
-/** Splits SQL only as far as parameters and semicolons can be told from text. */
+/**
+ * Splits SQL only as far as parameters and semicolons can be told from text. A
+ * doubled quote inside a string gives two strings, which makes no difference.
+ */
 function sqlTokens(sql: string): ReadonlyArray<SqlToken> {
   const pattern =
-    /(?<blank>[ \t\n\f\r]+|--[^\n]*|\/\*[\s\S]*?(?:\*\/|$))|(?<semicolon>;)|(?<parameter>\?\d*|[$@:#](?:[\w$\u0080-\uffff]|::)+(?:\([^)\s]*\))?)|'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|[\w$\u0080-\uffff]+|[\s\S]/gu
-  return [...sql.matchAll(pattern)].map((match) => {
+    /(?<blank>[ \t\n\f\r]+|--[^\n]*|\/\*[\s\S]*?(?:\*\/|$))|(?<semicolon>;)|(?<parameter>\?\d*|[$@:#](?:[\w$\u0080-\uffff]|::)+(?:\([^)\s]*\))?)|'[^']*'|"[^"]*"|`[^`]*`|\[[^\]]*\]|[\w$\u0080-\uffff]+|[\s\S]/gu
+  let length = 0
+  const tokens = [...sql.matchAll(pattern)].map((match): SqlToken => {
+    length += match[0].length
     const { blank, semicolon, parameter } = match.groups ?? {}
     const kind =
       blank !== undefined
@@ -179,6 +184,9 @@ function sqlTokens(sql: string): ReadonlyArray<SqlToken> {
             : "other"
     return { kind, text: match[0] }
   })
+  // The regular expression engine may give up on a very long token.
+  if (length !== sql.length) throw new TypeError("The SQL is too long to read")
+  return tokens
 }
 
 /**
