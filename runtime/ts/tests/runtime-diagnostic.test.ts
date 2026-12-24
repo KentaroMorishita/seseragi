@@ -308,13 +308,7 @@ test("internal frames show only logical locations and safe names", () => {
   }
   const frames = (value: unknown) =>
     renderDiagnosticFrames(value, "TypedFailure", () => "throw err")
-  expect(frames(failure)).toBe("Observed\n  [interop] failNow - generated\n")
-  expect(
-    frames({
-      ...failure,
-      hostStack: failure.hostStack.replace("async fn", "fn"),
-    })
-  ).toBe(
+  expect(frames(failure)).toBe(
     "Thrown\n  [typescript] fn package://demo/fail.js:0-9\nObserved\n  [interop] failNow - generated\n"
   )
   expect(

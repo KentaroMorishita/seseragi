@@ -835,8 +835,8 @@ function jsErrorDiagnostic(
   if (!isJsError(value)) return undefined
   const thrown =
     value.cause instanceof BoundaryError
-      ? boundaryFrame(value.adapterFrame.function)
-      : hostDiagnosticFrame(value, readSource)
+      ? [boundaryFrame(value.adapterFrame.function)]
+      : hostDiagnosticFrames(value.hostStack, readSource)
   const observed = [
     ...(value.observedFrame === undefined ? [] : [value.observedFrame]),
     boundaryFrame(value.adapterFrame.function),
@@ -847,7 +847,7 @@ function jsErrorDiagnostic(
     phase: value.phase,
     message: value.message,
     groups: [
-      { role: "Thrown", frames: thrown === undefined ? [] : [thrown] },
+      { role: "Thrown", frames: thrown },
       { role: "Observed", frames: observed },
     ],
   }
@@ -880,26 +880,32 @@ function runtimeDefectDiagnostic(
     value instanceof BoundaryError && Object.hasOwn(value, "cause")
       ? value.cause
       : value
-  const frame: RuntimeDiagnosticFrame | undefined =
-    source !== undefined
-      ? {
-          language: "seseragi",
-          function: source.function ?? null,
-          uri: source.uri,
-          range: { start: source.start, end: source.end },
-          generated: false,
-        }
-      : origin instanceof BoundaryError
-        ? boundaryFrame(null)
-        : origin instanceof Error
-          ? stackDiagnosticFrame(origin.stack, readSource)
-          : undefined
+  let frames: ReadonlyArray<RuntimeDiagnosticFrame> = []
+  if (source !== undefined) {
+    frames = [
+      {
+        language: "seseragi",
+        function: source.function ?? null,
+        uri: source.uri,
+        range: { start: source.start, end: source.end },
+        generated: false,
+      },
+    ]
+  } else if (origin instanceof BoundaryError) {
+    frames = [boundaryFrame(null)]
+  } else if (origin !== value) {
+    if (origin instanceof Error) {
+      frames = hostDiagnosticFrames(origin.stack, readSource)
+    }
+  } else if (value instanceof Error) {
+    frames = stackDiagnosticFrames(value.stack, readSource).slice(0, 1)
+  }
   return {
     schema: 1,
     kind: "Defect",
     phase: null,
     message: runtimeDefectMessage(value),
-    groups: [{ role: "Thrown", frames: frame === undefined ? [] : [frame] }],
+    groups: [{ role: "Thrown", frames }],
   }
 }
 
@@ -970,24 +976,66 @@ function boundaryFrame(name: string | null): RuntimeDiagnosticFrame {
   }
 }
 
-function hostDiagnosticFrame(
-  error: JsError,
+type StackLine = Readonly<{ name: string | null; url: string; line: number }>
+
+// Reads `at name (url:1:2)`, `at new Name (url:1:2)`, `at async name (…)` and,
+// for a function without a name, `at url:1:2`. The innermost call is first.
+function stackLines(stack: string | undefined): StackLine[] {
+  const lines: StackLine[] = []
+  for (const text of (stack ?? "").split("\n")) {
+    const match =
+      /^\s*at\s+(?:async\s+)?(?:(?:new\s+)?(.+?)\s+\((.+):(\d+):\d+\)|([^\s(]+):(\d+):\d+)$/.exec(
+        text
+      )
+    if (match === null) continue
+    const [, call, callUrl, callLine, bareUrl, bareLine] = match
+    const name = call?.replace(/\s+\[as .*\]$/, "")
+    lines.push({
+      name: name === undefined || name === "<anonymous>" ? null : name,
+      url: callUrl ?? bareUrl ?? "",
+      line: Number(callLine ?? bareLine),
+    })
+  }
+  return lines
+}
+
+/** The calls of the host, from the one the boundary made to the one that threw. */
+function hostDiagnosticFrames(
+  stack: string | undefined,
   readSource: (url: string) => string | undefined
-): RuntimeDiagnosticFrame | undefined {
-  return stackDiagnosticFrame(error.hostStack, readSource)
+): RuntimeDiagnosticFrame[] {
+  const lines = stackLines(stack)
+  // A bundle can hold the host and this runtime in one file. Only the name of
+  // the call tells them apart there, and a minified one does not.
+  const runtime = stackLines(new Error().stack)[0]?.url
+  const boundary = lines.findIndex(
+    ({ name, url }) =>
+      url === runtime && (name === "runInvocation" || url !== lines[0]?.url)
+  )
+  const host =
+    boundary === -1 && lines[0]?.url === runtime
+      ? lines.slice(0, 1)
+      : lines.slice(0, boundary === -1 ? undefined : boundary)
+  return host
+    .flatMap((line) => stackDiagnosticFrame(line, readSource) ?? [])
+    .reverse()
+}
+
+function stackDiagnosticFrames(
+  stack: string | undefined,
+  readSource: (url: string) => string | undefined
+): RuntimeDiagnosticFrame[] {
+  return stackLines(stack).flatMap(
+    (line) => stackDiagnosticFrame(line, readSource) ?? []
+  )
 }
 
 function stackDiagnosticFrame(
-  stack: string | undefined,
+  { name, url, line }: StackLine,
   readSource: (url: string) => string | undefined
 ): RuntimeDiagnosticFrame | undefined {
-  const match = stack?.match(/\n\s*at\s+([^\s(]+)\s+\((.+):(\d+):(\d+)\)/)
-  if (match == null) return undefined
-  const [, functionName, url, lineText] = match
-  if (url === undefined || lineText === undefined) return undefined
   const source = readSource(url)
   if (source === undefined) return undefined
-  const line = Number(lineText)
   const lines = source.split("\n")
   const statement = lines[line - 1]
   if (statement === undefined) return undefined
@@ -1002,7 +1050,7 @@ function stackDiagnosticFrame(
   const end = start + new TextEncoder().encode(trimmed).length
   return {
     language: "typescript",
-    function: functionName ?? null,
+    function: name,
     uri: packageUri(url),
     range: { start, end },
     generated: false,
@@ -1149,14 +1197,20 @@ function isConstructor(target: object): boolean {
 
 function runInvocation(invocation: ForeignInvocation): unknown {
   if (invocation.kind === "value") return invocation.value
+  // Neither call may be in the tail position: Bun would drop this frame, which
+  // is where a stack leaves the host. Bun also joins a `const` that is used once
+  // with its `return`, so the result is assigned.
+  let result: unknown
   if (invocation.kind === "construct") {
-    return Reflect.construct(invocation.target, invocation.arguments)
+    result = Reflect.construct(invocation.target, invocation.arguments)
+  } else {
+    result = Reflect.apply(
+      invocation.target,
+      invocation.receiver,
+      invocation.arguments
+    )
   }
-  return Reflect.apply(
-    invocation.target,
-    invocation.receiver,
-    invocation.arguments
-  )
+  return result
 }
 
 // With a rest parameter, the last argument is an array whose elements go to

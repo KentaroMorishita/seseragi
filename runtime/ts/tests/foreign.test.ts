@@ -297,6 +297,78 @@ describe("foreign TypeScript boundary", () => {
     })
   })
 
+  test("reports every host call from the outermost to the one that threw", async () => {
+    // Bun drops the frame of a call in the tail position, so no call is there.
+    const inner = (): number => {
+      throw new Error("inner")
+    }
+    async function later() {
+      await null
+      const value = inner()
+      return value + 1
+    }
+    function runInvocation() {
+      const value = inner()
+      return value + 1
+    }
+    class Boom {
+      constructor() {
+        throw new TypeError("constructor")
+      }
+    }
+    const host = {
+      outer: () => {
+        const value = inner()
+        return value + 1
+      },
+      later,
+      Boom,
+      parse: () => JSON.parse("{"),
+      runInvocation,
+      unnamed: (() => () => {
+        throw new Error("unnamed")
+      })(),
+    }
+    const readSource = (url: string) =>
+      readFileSync(url.replace(/^file:\/\//, ""), "utf8")
+    const names = (diagnostic: string | undefined) =>
+      JSON.parse(diagnostic ?? "null").groups[0].frames.map(
+        (frame: { language: string; function: string | null }) => {
+          expect(frame.language).toBe("typescript")
+          return frame.function
+        }
+      )
+    const module = createForeignTaskModule(async () => host)
+    const task = async (
+      member: string,
+      kind: "function" | "constructor" = "function"
+    ) => {
+      const exit = await run(
+        invokeForeignTask(module, member, kind, [], [], "int"),
+        {}
+      )
+      if (exit.kind !== "failure") throw new Error("expected a failure")
+      return names(renderJsErrorDiagnostic(exit.error, readSource))
+    }
+
+    expect(await task("outer")).toEqual(["outer", "inner"])
+    expect(await task("later")).toEqual(["later", "inner"])
+    expect(await task("Boom", "constructor")).toEqual(["Boom"])
+    expect(await task("unnamed")).toEqual([null])
+    expect(await task("runInvocation")).toEqual(["runInvocation", "inner"])
+    // The tail call of the host leaves no frame of it, nor one of the runtime.
+    expect(await task("parse")).toEqual([])
+    try {
+      invokeForeignPure(host, "outer", "function", [], [], "int")
+      throw new Error("expected a defect")
+    } catch (error) {
+      expect(names(renderRuntimeDefectDiagnostic(error, readSource))).toEqual([
+        "outer",
+        "inner",
+      ])
+    }
+  })
+
   test("memoizes task module success and failure and preserves phases", async () => {
     let loads = 0
     const module = createForeignTaskModule(async () => {
