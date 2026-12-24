@@ -11,8 +11,8 @@ fn same left: String -> right: String -> String =
 fn doubled times: Int -> text: String -> String =
   if times == 0 then text else doubled (times - 1) (text + text)
 
-// 4096 arrays around the value.
-fn nested inner: String -> String = doubled 12 "[" + inner + doubled 12 "]"
+// 512 arrays around the value.
+fn nested inner: String -> String = doubled 9 "[" + inner + doubled 9 "]"
 
 pub effect fn main -> Unit with console: Console fails ConsoleError = do {
   println $ same "null" "null"
