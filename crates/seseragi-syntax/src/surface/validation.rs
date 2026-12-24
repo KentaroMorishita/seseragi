@@ -35,49 +35,13 @@ pub(crate) fn declaration_diagnostics(tokens: &[Token], module: &SurfaceModule) 
 }
 
 /// The names of the struct fields and of the record type fields that the
-/// declarations write.
+/// declarations write, also in their bodies.
 fn field_name_spans(declarations: &[SurfaceDecl]) -> Vec<ByteSpan> {
+    let mut types = crate::diagnostics::written_types(declarations);
     let mut spans = Vec::new();
-    let mut types: Vec<&TypeRef> = Vec::new();
     for declaration in declarations {
-        match declaration {
-            SurfaceDecl::Let { type_ref, .. } => types.extend(type_ref),
-            SurfaceDecl::EffectFn {
-                parameters,
-                return_type,
-                ..
-            } => {
-                types.extend(parameters.iter().map(|parameter| &parameter.type_ref));
-                types.extend(return_type);
-            }
-            SurfaceDecl::Fn {
-                parameters,
-                return_type,
-                ..
-            }
-            | SurfaceDecl::Operator {
-                parameters,
-                return_type,
-                ..
-            } => {
-                types.extend(parameters.iter().map(|parameter| &parameter.type_ref));
-                types.push(return_type);
-            }
-            SurfaceDecl::Newtype { representation, .. } => types.push(representation),
-            SurfaceDecl::Alias { target, .. } => types.push(target),
-            SurfaceDecl::Type { variants, .. } => {
-                types.extend(
-                    variants
-                        .iter()
-                        .filter_map(|variant| variant.payload.as_ref()),
-                );
-            }
-            SurfaceDecl::Struct { fields, .. } => {
-                spans.extend(fields.iter().map(|field| field.name_span));
-                types.extend(fields.iter().map(|field| &field.type_ref));
-            }
-            SurfaceDecl::Trait { .. } | SurfaceDecl::Impl { .. } | SurfaceDecl::Instance { .. } => {
-            }
+        if let SurfaceDecl::Struct { fields, .. } = declaration {
+            spans.extend(fields.iter().map(|field| field.name_span));
         }
     }
     while let Some(type_ref) = types.pop() {

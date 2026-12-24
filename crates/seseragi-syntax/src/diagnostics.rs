@@ -11,6 +11,7 @@ use serde::Serialize;
 mod guidance;
 mod mistakes;
 mod surface_errors;
+pub(crate) use surface_errors::written_types;
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]

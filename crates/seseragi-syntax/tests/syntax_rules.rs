@@ -87,6 +87,15 @@ fn field_names_start_with_a_lowercase_letter() {
         "type T = | A { Foo: Int }\n",
         "fn f x: { Foo: Int } -> Int = 1\n",
         "let r: (Int, { Foo: Int }) = g ()\n",
+        "effect fn f -> Int\nwith a: { Foo: Int } = g ()\n",
+        "trait Q<A> {\n  fn q x: A -> { Foo: Int }\n}\n",
+        "impl S {\n  fn q self: S -> x: { Foo: Int } -> Int = 1\n}\n",
+        "instance Q<Int> {\n  fn q x: Int -> { Foo: Int } = g x\n}\n",
+        "fn f x: Int -> Int = {\n  let g: { Foo: Int } = h x\n  x\n}\n",
+        "fn f x: Int -> Int = {\n  fn g y: { Foo: Int } -> Int = 1\n  x\n}\n",
+        "effect fn f -> Int = do {\n  let g: { Foo: Int } = h ()\n  succeed 1\n}\n",
+        "let f = \\r: { Foo: Int } -> 1\n",
+        "let f = keep<{ Foo: Int }> 1\n",
     ] {
         assert_problem(
             source,
