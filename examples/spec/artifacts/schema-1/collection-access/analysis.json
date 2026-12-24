@@ -1030,7 +1030,7 @@
     {
       "range": {
         "start": 99,
-        "end": 109
+        "end": 104
       },
       "symbol": 12
     },
@@ -1051,7 +1051,7 @@
     {
       "range": {
         "start": 145,
-        "end": 154
+        "end": 149
       },
       "symbol": 15
     },
@@ -1107,7 +1107,7 @@
     {
       "range": {
         "start": 304,
-        "end": 314
+        "end": 309
       },
       "symbol": 20
     },
@@ -1163,14 +1163,14 @@
     {
       "range": {
         "start": 424,
-        "end": 441
+        "end": 429
       },
       "symbol": 20
     },
     {
       "range": {
         "start": 430,
-        "end": 440
+        "end": 435
       },
       "symbol": 12
     },
@@ -1233,14 +1233,14 @@
     {
       "range": {
         "start": 568,
-        "end": 584
+        "end": 573
       },
       "symbol": 20
     },
     {
       "range": {
         "start": 574,
-        "end": 583
+        "end": 578
       },
       "symbol": 15
     },
@@ -1310,7 +1310,7 @@
     {
       "range": {
         "start": 731,
-        "end": 744
+        "end": 736
       },
       "symbol": 12
     },

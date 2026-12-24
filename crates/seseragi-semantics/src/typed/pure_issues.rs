@@ -1,7 +1,7 @@
 use super::explained::ExplainedTypes;
 use super::semantic_types::SemanticValueType;
 use crate::TypedType;
-use seseragi_syntax::{ByteSpan, SurfaceExpr};
+use seseragi_syntax::{ByteSpan, SurfaceExpr, SurfaceRecordItem};
 
 /// What required the expected type of an argument or operand.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -55,6 +55,23 @@ impl PureCallIssue {
         }
     }
 
+    #[inline(never)]
+    pub(crate) fn lambda_parameter(
+        parameter: ByteSpan,
+        annotation: ByteSpan,
+        expected: &SemanticValueType,
+        actual: &SemanticValueType,
+    ) -> Self {
+        Self::LambdaParameterTypeMismatch {
+            parameter,
+            annotation,
+            expected: expected.type_ref.clone(),
+            expected_by: None,
+            actual: actual.type_ref.clone(),
+            explained: ExplainedTypes::new(expected, actual),
+        }
+    }
+
     /// An operand of an operator that requires `Bool`.
     #[inline(never)]
     pub(crate) fn bool_operand(
@@ -89,21 +106,33 @@ pub(crate) struct BindingConflict {
 
 /// What gave a lambda body or a pattern its expected type. The construct
 /// around it knows this, so it is recorded after the mismatch is found.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum TypeSource {
     Annotation(ByteSpan),
-    Parameter { callee: ByteSpan, index: usize },
+    Parameter {
+        callee: ByteSpan,
+        index: usize,
+    },
     Scrutinee(ByteSpan),
     Value(ByteSpan),
+    /// The first element of a collection, which the others must match.
+    FirstElement(ByteSpan),
+    /// The declaration of a field of the struct that `structure` names.
+    Field {
+        structure: ByteSpan,
+        name: String,
+    },
 }
 
 impl TypeSource {
-    pub(crate) fn rule(self) -> (String, ByteSpan) {
+    pub(crate) fn rule(&self) -> (String, ByteSpan) {
         match self {
-            Self::Annotation(span) => ("annotation".to_owned(), span),
-            Self::Parameter { callee, index } => (format!("parameter {}", index + 1), callee),
-            Self::Scrutinee(span) => ("scrutinee".to_owned(), span),
-            Self::Value(span) => ("value".to_owned(), span),
+            Self::Annotation(span) => ("annotation".to_owned(), *span),
+            Self::Parameter { callee, index } => (format!("parameter {}", index + 1), *callee),
+            Self::Scrutinee(span) => ("scrutinee".to_owned(), *span),
+            Self::Value(span) => ("value".to_owned(), *span),
+            Self::FirstElement(span) => ("element 1".to_owned(), *span),
+            Self::Field { structure, name } => (format!("field {name}"), *structure),
         }
     }
 }
@@ -155,8 +184,43 @@ pub(crate) fn record_pattern_source(
         } = issue
         {
             if conflict.source.is_none() {
-                conflict.source = Some(source);
+                conflict.source = Some(source.clone());
                 conflict.nested = *mismatched != pattern;
+            }
+        }
+    }
+}
+
+/// What required the expected type of a lambda body or a [`SavedConflict`].
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum ConflictSource {
+    Rule(String, ByteSpan),
+    /// The part that `path` names of the type that `source` gives, such as
+    /// ` element` or ` item 1`; all of it when `path` is empty.
+    Part {
+        source: TypeSource,
+        path: String,
+    },
+}
+
+impl ConflictSource {
+    /// The index of the parameter of `callee` that gave the type.
+    pub(crate) fn parameter_of(&mut self, callee: ByteSpan) -> Option<&mut usize> {
+        match self {
+            Self::Part {
+                source: TypeSource::Parameter { callee: by, index },
+                ..
+            } if *by == callee => Some(index),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn rule(&self) -> (String, ByteSpan) {
+        match self {
+            Self::Rule(rule, span) => (rule.clone(), *span),
+            Self::Part { source, path } => {
+                let (rule, span) = source.rule();
+                (rule + path, span)
             }
         }
     }
@@ -166,7 +230,7 @@ pub(crate) fn record_pattern_source(
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct SavedConflict {
     /// Absent until the construct around the expression records it.
-    pub(crate) expected: Option<(String, ByteSpan)>,
+    pub(crate) expected: Option<ConflictSource>,
     pub(crate) actual: (&'static str, ByteSpan),
     pub(crate) explained: ExplainedTypes,
 }
@@ -180,7 +244,7 @@ impl SavedConflict {
         actual_type: &SemanticValueType,
     ) -> Box<Self> {
         Box::new(Self {
-            expected: Some((rule.into(), span)),
+            expected: Some(ConflictSource::Rule(rule.into(), span)),
             actual,
             explained: ExplainedTypes::new(expected_type, actual_type),
         })
@@ -209,17 +273,30 @@ impl SavedConflict {
         actual: &TypedType,
         resolution: &super::TypedResolution<'_>,
     ) -> Box<Self> {
+        Self::primitive(
+            "Bool",
+            (rule, position),
+            ("condition", condition),
+            actual,
+            resolution,
+        )
+    }
+
+    /// A value where only the type that `primitive` names is allowed.
+    #[inline(never)]
+    pub(crate) fn primitive(
+        primitive: &str,
+        position: (&'static str, ByteSpan),
+        value: (&'static str, ByteSpan),
+        actual: &TypedType,
+        resolution: &super::TypedResolution<'_>,
+    ) -> Box<Self> {
         let expected = resolution.owned_primitive_value(TypedType::Named {
-            name: "Bool".to_owned(),
+            name: primitive.to_owned(),
             arguments: Vec::new(),
         });
         let actual = resolution.semantic_value_from_typed_type(actual);
-        Self::new(
-            (rule, position),
-            ("condition", condition),
-            &expected,
-            &actual,
-        )
+        Self::new(position, value, &expected, &actual)
     }
 }
 
@@ -231,18 +308,32 @@ pub(crate) fn record_expected_source(
     value: &SurfaceExpr,
     source: TypeSource,
 ) {
-    if let Some(PureCallIssue::LambdaBodyTypeMismatch {
-        body,
-        expected_by: expected_by @ None,
-        ..
-    }) = &mut analysis.pure_call_issue
-    {
-        if any_result(
-            value,
-            &|result| matches!(result, SurfaceExpr::Lambda { body: found, .. } if found.span() == *body),
-        ) {
-            *expected_by = Some(source);
-        }
+    let lambda = match &mut analysis.pure_call_issue {
+        Some(PureCallIssue::LambdaBodyTypeMismatch {
+            body, expected_by, ..
+        }) => Some((*body, expected_by, false)),
+        Some(PureCallIssue::LambdaParameterTypeMismatch {
+            parameter,
+            expected_by,
+            ..
+        }) => Some((*parameter, expected_by, true)),
+        _ => None,
+    };
+    if let Some((span, expected_by @ None, in_parameter)) = lambda {
+        let mismatched = |result: &SurfaceExpr| match result {
+            SurfaceExpr::Lambda { parameter, .. } if in_parameter => parameter.name_span == span,
+            SurfaceExpr::Lambda { body, .. } => body.span() == span,
+            _ => false,
+        };
+        let by = if any_result(value, &mismatched) {
+            Some(ConflictSource::Part {
+                source: source.clone(),
+                path: String::new(),
+            })
+        } else {
+            part_source(value, &source, &|part| any_result(part, &mismatched))
+        };
+        *expected_by = by.map(Box::new);
     }
     if let Some(ArrayIssue::ElementTypeMismatch {
         element,
@@ -250,28 +341,77 @@ pub(crate) fn record_expected_source(
         ..
     }) = &mut analysis.array_issue
     {
-        if conflict.expected.is_none() && any_result(value, &|result| has_element(result, *element))
-        {
-            let (rule, span) = source.rule();
-            conflict.expected = Some((format!("{rule} element"), span));
+        if conflict.expected.is_none() {
+            conflict.expected = part_source(value, &source, &|found| found.span() == *element);
         }
     }
 }
 
-fn has_element(value: &SurfaceExpr, element: ByteSpan) -> bool {
-    match value {
-        SurfaceExpr::Array { elements, .. } | SurfaceExpr::List { elements, .. } => {
-            elements.iter().any(|found| found.span() == element)
-        }
-        SurfaceExpr::ArrayComprehension { element: found, .. }
-        | SurfaceExpr::ListComprehension { element: found, .. } => found.span() == element,
-        _ => false,
+/// What gave the part of `value` that `matches` its expected type, when
+/// `source` gives that of `value`.
+fn part_source(
+    value: &SurfaceExpr,
+    source: &TypeSource,
+    matches: &impl Fn(&SurfaceExpr) -> bool,
+) -> Option<ConflictSource> {
+    let (path, first) = containing_parts(value, matches)?;
+    if !matches!(source, TypeSource::Value(_)) {
+        return Some(ConflictSource::Part {
+            source: source.clone(),
+            path,
+        });
     }
+    // Nothing around the value gives its type, so the elements themselves do.
+    // The first one fits, or it would be the one that matches.
+    first
+        .filter(|first| !matches(first))
+        .map(|first| ConflictSource::Rule("element 1".to_owned(), first.span()))
+}
+
+/// The way from the result of `value` to its part that `matches`, and the first
+/// element when the part is an element of a collection.
+fn containing_parts<'a>(
+    value: &'a SurfaceExpr,
+    matches: &impl Fn(&SurfaceExpr) -> bool,
+) -> Option<(String, Option<&'a SurfaceExpr>)> {
+    let containing = std::cell::Cell::new(None);
+    any_result(value, &|result| {
+        let part = |step: String, part: &'a SurfaceExpr, first| {
+            if matches(part) {
+                return Some((step, first));
+            }
+            containing_parts(part, matches).map(|(path, first)| (step + &path, first))
+        };
+        let found = match result {
+            SurfaceExpr::Array { elements, .. } | SurfaceExpr::List { elements, .. } => elements
+                .iter()
+                .find_map(|element| part(" element".to_owned(), element, elements.first())),
+            SurfaceExpr::ArrayComprehension { element, .. }
+            | SurfaceExpr::ListComprehension { element, .. } => {
+                part(" element".to_owned(), element, Some(&**element))
+            }
+            SurfaceExpr::Tuple { elements, .. } => elements
+                .iter()
+                .enumerate()
+                .find_map(|(index, item)| part(format!(" item {}", index + 1), item, None)),
+            SurfaceExpr::Record { items, .. } => items.iter().find_map(|item| match item {
+                SurfaceRecordItem::Field { name, value, .. } => {
+                    part(format!(" field {name}"), value, None)
+                }
+                SurfaceRecordItem::Spread { .. } => None,
+            }),
+            _ => None,
+        };
+        let matched = found.is_some();
+        containing.set(found);
+        matched
+    });
+    containing.into_inner()
 }
 
 /// Whether `matches` holds for an expression that gives the result of `value`,
 /// or of a function that `value` evaluates to.
-fn any_result(value: &SurfaceExpr, matches: &impl Fn(&SurfaceExpr) -> bool) -> bool {
+fn any_result<'a>(value: &'a SurfaceExpr, matches: &impl Fn(&'a SurfaceExpr) -> bool) -> bool {
     matches(value)
         || match value {
             SurfaceExpr::Lambda { body, .. } => any_result(body, matches),
@@ -358,13 +498,16 @@ pub(crate) enum PureCallIssue {
     },
     LambdaParameterTypeMismatch {
         parameter: ByteSpan,
+        annotation: ByteSpan,
         expected: TypedType,
+        expected_by: Option<Box<ConflictSource>>,
         actual: TypedType,
+        explained: ExplainedTypes,
     },
     LambdaBodyTypeMismatch {
         body: ByteSpan,
         expected: TypedType,
-        expected_by: Option<TypeSource>,
+        expected_by: Option<Box<ConflictSource>>,
         actual: TypedType,
         explained: ExplainedTypes,
     },
@@ -426,6 +569,7 @@ pub(crate) enum ArrayIssue {
     InvalidIndexType {
         index: ByteSpan,
         actual: TypedType,
+        conflict: Box<SavedConflict>,
     },
     EmptyWithoutExpectedType {
         collection: &'static str,
@@ -518,9 +662,11 @@ pub(crate) enum RecordIssue {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct RangeIssue {
-    pub(crate) endpoint: ByteSpan,
     pub(crate) position: &'static str,
     pub(crate) actual: TypedType,
+    /// Its actual side is the endpoint. The analysis of every expression has
+    /// room for this issue, so the types stay in the box.
+    pub(crate) conflict: Box<SavedConflict>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

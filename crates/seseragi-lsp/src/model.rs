@@ -43,6 +43,15 @@ pub struct TextDocumentClientCapabilities {
     pub completion: CompletionClientCapabilities,
     #[serde(default)]
     pub signature_help: SignatureHelpClientCapabilities,
+    #[serde(default)]
+    pub document_symbol: DocumentSymbolClientCapabilities,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentSymbolClientCapabilities {
+    #[serde(default)]
+    pub hierarchical_document_symbol_support: bool,
 }
 
 #[derive(Default, Deserialize)]

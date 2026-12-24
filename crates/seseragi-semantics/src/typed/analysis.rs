@@ -9,6 +9,7 @@ use super::pure_issues::{
     RangeIssue, RecordIssue, TypeSource,
 };
 use super::semantic_types::{semantic_values_are_compatible, SemanticValueType};
+use super::surface_expr::instantiation::explain_value;
 use super::surface_expr::{analyze_resolved_expression, PureExpressionContext};
 use super::type_ref::inferred_type_from_expr;
 
@@ -59,7 +60,7 @@ pub(crate) fn analyze_pure_function(
         key: expression.semantic_type.clone(),
     };
     let semantically_compatible = semantic_values_are_compatible(&expected, &actual);
-    let function_body_issue = (expression.conditional_issue.is_none()
+    let mut function_body_issue = (expression.conditional_issue.is_none()
         && expression.array_issue.is_none()
         && expression.record_issue.is_none()
         && expression.range_issue.is_none()
@@ -77,6 +78,9 @@ pub(crate) fn analyze_pure_function(
         )
     })
     .flatten();
+    if let Some(issue) = &mut function_body_issue {
+        explain_value(&mut issue.explained, body, &actual, &context);
+    }
 
     PureFunctionAnalysis {
         conditional_issue: expression.conditional_issue,

@@ -118,13 +118,14 @@ with Console, { webSocketClient: websocket.WebSocketClient } =
     }
   }
 
-// Messages echoed after `closeConnection` are dropped; the Stream ends with
-// the server's answer to the close.
+// The server echoes only once it got the close. Messages that arrive after
+// `closeConnection` are dropped; the Stream ends with the server's answer to
+// the close.
 effect fn closing base: String -> Unit
 with Console, { webSocketClient: websocket.WebSocketClient }
 fails websocket.WebSocketError =
   do {
-    connection <- connectTo (base + "/echo") ["a.v1", "b.v2"] 8
+    connection <- connectTo (base + "/late-echo") ["a.v1", "b.v2"] 8
     say ("closing protocol " + escape (websocket.selectedProtocol connection))
     websocket.sendText "雪" connection
     websocket.sendBytes (payload ()) connection

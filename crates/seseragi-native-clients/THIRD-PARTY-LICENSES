@@ -1,5 +1,5 @@
 The seseragi command carries these crates and links them into native programs
-that use HttpClient. A crate without a text of its own is used under
+that use HttpClient or WebSocketClient. A crate without a text of its own is used under
 Apache-2.0, whose text is below.
 
 - cfg-if-1.0.5: MIT OR Apache-2.0

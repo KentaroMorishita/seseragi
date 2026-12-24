@@ -1,6 +1,6 @@
-//! The toolchain's own HTTP client provider (spec 15.55). The CLI carries its
-//! source and the crates.io sources it needs, so a program that uses
-//! `HttpClient` builds offline.
+//! The toolchain's own HTTP and WebSocket client providers (spec 15.55), which
+//! one crate holds. The CLI carries its source and the crates.io sources it
+//! needs, so a program that uses either client builds offline.
 use super::native_cargo::ProviderCrate;
 use super::native_provider_vendor::{ProviderVendor, VendoredCrate};
 use seseragi_backend_rust::NativeExternalProvider;
@@ -8,7 +8,22 @@ use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub(crate) const IDENTITY: &str = "seseragi/runtime-native#http-client";
+/// The providers of the crate: the service, its capability in a compiled
+/// program, the identity and the exported function.
+const PROVIDERS: [(&str, &str, &str, &str); 2] = [
+    (
+        seseragi_backend_rust::HTTP_CLIENT_SERVICE,
+        "http-client",
+        "seseragi/runtime-native#http-client",
+        "http_client_provider",
+    ),
+    (
+        seseragi_backend_rust::WEBSOCKET_CLIENT_SERVICE,
+        "websocket-client",
+        "seseragi/runtime-native#websocket-client",
+        "websocket_client_provider",
+    ),
+];
 pub(super) const PACKAGE: &str = "seseragi-native-clients";
 pub(super) const LIBRARY: &str = "seseragi_native_clients";
 
@@ -29,19 +44,57 @@ const VENDOR: &[u8] = include_bytes!("../../../seseragi-native-clients/vendor.ta
 const FILES: &[(&str, &str)] = &[
     crate_file!("src/lib.rs"),
     crate_file!("src/exchange.rs"),
+    // In the repository these two include the runtime's files.
+    (
+        "src/frame.rs",
+        include_str!("../../../seseragi-native-runtime/src/runtime_websocket_frame.rs"),
+    ),
+    (
+        "src/url.rs",
+        include_str!("../../../seseragi-native-runtime/src/runtime_http_url.rs"),
+    ),
     crate_file!("src/http1.rs"),
     crate_file!("src/transport.rs"),
+    crate_file!("src/websocket.rs"),
     crate_file!("ring/Cargo.toml"),
     crate_file!("ring/src/lib.rs"),
 ];
 
-/// How a program names the provider.
-pub(crate) fn binding() -> NativeExternalProvider {
-    NativeExternalProvider {
-        identity: IDENTITY.to_owned(),
+/// The toolchain's provider for a service, when this crate has it.
+pub(crate) fn default_identity(service: &str) -> Option<&'static str> {
+    PROVIDERS
+        .iter()
+        .find(|provider| provider.0 == service)
+        .map(|provider| provider.2)
+}
+
+/// How a program names one of the crate's providers.
+pub(crate) fn binding(identity: &str) -> Option<NativeExternalProvider> {
+    let (_, _, identity, export) = PROVIDERS.iter().find(|provider| provider.2 == identity)?;
+    Some(NativeExternalProvider {
+        identity: (*identity).to_owned(),
         crate_name: LIBRARY.to_owned(),
-        export: "http_client_provider".to_owned(),
-    }
+        export: (*export).to_owned(),
+    })
+}
+
+/// Whether a compiled program links the crate: it uses one of the services
+/// and no other provider is selected for it.
+pub(crate) fn linked(
+    artifact: &seseragi_backend_rust::RustArtifact,
+    options: &seseragi_backend_rust::RustTargetOptions,
+) -> bool {
+    PROVIDERS.iter().any(|(service, capability, identity, _)| {
+        artifact
+            .metadata
+            .capabilities
+            .iter()
+            .any(|used| used == capability)
+            && options
+                .external_providers
+                .get(*service)
+                .is_some_and(|provider| provider.identity == *identity)
+    })
 }
 
 /// Covers every file `unpack` writes.
@@ -88,7 +141,7 @@ pub(super) fn unpack(directory: &Path) -> Result<(), String> {
     }
     tar::Archive::new(flate2::read::GzDecoder::new(VENDOR))
         .unpack(directory.join("vendor"))
-        .map_err(|error| format!("cannot unpack the HTTP client's crates: {error}"))
+        .map_err(|error| format!("cannot unpack the native clients' crates: {error}"))
 }
 
 /// The unpacked crate as a path dependency, for a build that also links an
@@ -125,7 +178,7 @@ pub(super) fn as_dependency(directory: PathBuf) -> Result<ProviderCrate, String>
                         version,
                         directory: source,
                         digest,
-                        provider: IDENTITY.to_owned(),
+                        provider: "seseragi/runtime-native".to_owned(),
                     }
                 }),
             )

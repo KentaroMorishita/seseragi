@@ -461,7 +461,7 @@ fn a_provider_builds_with_the_crates_it_vendors() {
 }
 
 #[test]
-fn an_external_provider_and_the_toolchain_http_client_share_a_build() {
+fn an_external_provider_and_the_toolchain_clients_share_a_build() {
     let scratch = tempfile::tempdir().unwrap();
     let package = fixture(scratch.path());
     vendor_step(&package);
@@ -470,26 +470,38 @@ fn an_external_provider_and_the_toolchain_http_client_share_a_build() {
     // A server without TLS.
     std::thread::spawn(move || {
         use std::io::{Read, Write};
-        let (mut peer, _) = listener.accept().unwrap();
-        let _ = peer.read(&mut [0; 1024]);
-        let _ = peer.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n");
+        for _ in 0..2 {
+            let (mut peer, _) = listener.accept().unwrap();
+            let _ = peer.read(&mut [0; 1024]);
+            let _ = peer.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n");
+        }
     });
     let source = r#"import * as clock from "std/clock"
 import { Clock } from "std/clock"
 import * as effects from "std/effect"
 import * as http from "std/http"
+import * as streams from "std/stream"
 import * as time from "std/time"
+import * as websocket from "std/websocket"
+
+fn connected result: Either<websocket.WebSocketError, websocket.WebSocketConnection> -> String = match result {
+  Left (websocket.WebSocketConnectionFailed _) -> "WebSocketConnectionFailed"
+  _ -> "unexpected connection"
+}
 
 fn result response: Either<http.HttpError, http.Response> -> String = match response {
   Left (http.HttpTlsFailure _) -> "HttpTlsFailure"
   _ -> "unexpected response"
 }
 
-pub effect fn main -> Unit with Clock, Console, { httpClient: http.HttpClient } fails String = do {
+pub effect fn main -> Unit with Clock, Console, { httpClient: http.HttpClient, webSocketClient: websocket.WebSocketClient } fails String = do {
   clock.sleep (time.zeroDuration ())
   url <- http.parseUrl "https://ADDRESS/" |> effects.fromEither |> effects.mapError show
   response <- effects.attempt (http.sendEmpty (http.defaultBodyLimit ()) (http.request http.get url))
   println (result response) |> effects.mapError show
+  capacity <- streams.bufferCapacity 4 |> effects.fromEither |> effects.mapError (\_ -> "capacity")
+  connection <- effects.attempt (websocket.connect { url: "wss://ADDRESS/", protocols: [], receiveBuffer: capacity })
+  println (connected connection) |> effects.mapError show
 }
 "#;
     fs::write(
@@ -499,7 +511,7 @@ pub effect fn main -> Unit with Clock, Console, { httpClient: http.HttpClient } 
     .unwrap();
     lock(&package);
     successful(build(&package));
-    assert_eq!(run(&package), "HttpTlsFailure\n");
+    assert_eq!(run(&package), "HttpTlsFailure\nWebSocketConnectionFailed\n");
 }
 
 #[test]

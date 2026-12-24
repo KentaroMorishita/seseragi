@@ -1,5 +1,26 @@
 # Change Log
 
+## [0.83.14] - 2026-12-24
+
+### Added
+
+- `seseragi lint --explain` and the language server also show where the expected type comes from when it is fixed by a use of a generic name: the generalized type, the type of this use, and the argument or field that fixed it (#1666).
+- They also explain mismatches of lambdas and elements inside arrays, Lists, tuples, records and struct fields, of annotated lambda parameters, of array indexes, and of the ends of a range (#1666).
+- Native programs can connect to `wss://` servers with the default `WebSocketClient`. It uses the same TLS and the same bundled certificate authorities as `https://`, and does not read the certificate store of the OS. An expired or untrusted certificate, or one for another host, fails with `WebSocketConnectionFailed` before the handshake request is sent (#2056).
+- Editors that support a hierarchical outline show local functions under the function that contains them (#2108).
+
+### Changed
+
+- Signature help points at the argument under the cursor instead of the number of applied arguments. Hover on an argument shows the type of that argument, and completion of a record field says whether it is required (#2128).
+- The default native `WebSocketClient` is now an official provider crate, shared with `HttpClient`. A `seseragi.lock` that names the native official providers must be updated with `seseragi lock update` (#2056).
+
+### Fixed
+
+- Rename changes only names. It replaced the whole declaration of a type parameter, dropped the arguments of a generic type such as `Box<Int>`, and renamed the field of a record written as `{ size, }`. A rename that would make a name refer to another symbol now stops with an error (#2108).
+- The formatter joins a type parameter list that is broken over lines inside a block with comments (#2108).
+- A `do` block that ends with `signal := value` or `*signal` type checks as an argument of a function, as it does with `signals.set` and `signals.read` (#2105).
+- The default native `WebSocketClient` cuts the connection when the peer does not answer a close within 30 seconds. `messages` then ends with `RemoteClosed` with code 1006. Before, the connection and its thread stayed until the peer disconnected (#2093).
+
 ## [0.83.13] - 2026-12-24
 
 ### Added

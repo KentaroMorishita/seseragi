@@ -33,7 +33,7 @@ pub(super) fn array_diagnostic(
             ),
             None,
         ),
-        ArrayIssue::InvalidIndexType { index, actual } => (
+        ArrayIssue::InvalidIndexType { index, actual, .. } => (
             "array.index-not-int".to_owned(),
             *index,
             format!("array index must be Int, received {}", type_label(actual)),
@@ -70,6 +70,9 @@ pub(super) fn array_diagnostic(
     let inference_conflict = match issue {
         ArrayIssue::ElementTypeMismatch { conflict, .. } => {
             super::inference::saved_conflict(conflict.as_deref(), scope)
+        }
+        ArrayIssue::InvalidIndexType { conflict, .. } => {
+            super::inference::saved_conflict(Some(conflict), scope)
         }
         _ => None,
     };

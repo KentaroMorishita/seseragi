@@ -12,6 +12,7 @@ use crate::{SymbolId, TypedPattern, TypedType};
 use seseragi_syntax::{SurfaceExpr, SurfacePattern, TypeRef};
 use std::collections::BTreeMap;
 
+use super::instantiation::explain_value;
 use super::{PureExpressionContext, SurfaceExpressionAnalysis};
 
 mod literal;
@@ -145,7 +146,7 @@ pub(crate) fn type_pattern_binding(
     let source = annotation.map_or(TypeSource::Value(value.span()), |annotation| {
         TypeSource::Annotation(type_ref_span(annotation))
     });
-    record_expected_source(&mut expression, value, source);
+    record_expected_source(&mut expression, value, source.clone());
     let actual = SemanticValueType {
         type_ref: application_argument_type_from_expr(&expression.value),
         key: expression.semantic_type.clone(),
@@ -161,11 +162,13 @@ pub(crate) fn type_pattern_binding(
             conflict: annotation
                 .filter(|_| !expression.has_issues())
                 .map(|annotation| {
+                    let mut explained = ExplainedTypes::new(expected, &actual);
+                    explain_value(&mut explained, ungrouped, &actual, &expression_context);
                     Box::new(BindingConflict {
                         annotation: type_ref_span(annotation),
                         value: ungrouped.span(),
                         rule: binding_value_rule(ungrouped),
-                        explained: ExplainedTypes::new(expected, &actual),
+                        explained,
                     })
                 }),
             binding: pattern.span(),

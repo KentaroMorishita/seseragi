@@ -97,6 +97,7 @@ include!("runtime_http_external.rs");
 include!("runtime_http_multipart.rs");
 include!("runtime_http_server.rs");
 include!("runtime_sse.rs");
+include!("runtime_websocket_frame.rs");
 include!("runtime_websocket.rs");
 include!("runtime_websocket_server.rs");
 include!("runtime_process_signals.rs");

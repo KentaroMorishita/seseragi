@@ -147,8 +147,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 0,
-        "end": 75
+        "start": 12,
+        "end": 13
       }
     },
     {
@@ -421,8 +421,8 @@
     },
     {
       "range": {
-        "start": 0,
-        "end": 75
+        "start": 12,
+        "end": 13
       },
       "symbol": 6
     },
@@ -443,7 +443,7 @@
     {
       "range": {
         "start": 23,
-        "end": 31
+        "end": 28
       },
       "symbol": 7
     },
@@ -464,7 +464,7 @@
     {
       "range": {
         "start": 50,
-        "end": 58
+        "end": 55
       },
       "symbol": 11
     },
@@ -492,7 +492,7 @@
     {
       "range": {
         "start": 149,
-        "end": 159
+        "end": 154
       },
       "symbol": 7
     },
