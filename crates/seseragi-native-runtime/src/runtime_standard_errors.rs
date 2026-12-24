@@ -8,7 +8,9 @@ fn native_error_tag(value: &V) -> &'static str {
 // Show gives a String as it is; Debug quotes and escapes it.
 fn native_error_string(debug: bool, value: &str) -> String {
     if debug {
-        native_json_string(value)
+        let mut output = String::new();
+        native_string_debug_into(value, &mut output);
+        output
     } else {
         value.to_owned()
     }
