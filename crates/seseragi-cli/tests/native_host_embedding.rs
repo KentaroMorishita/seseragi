@@ -666,6 +666,14 @@ pub type Tree<A> =
 pub struct Pair<A, B> { first: A, second: Array<B> }
 pub struct Folder { name: String, folders: Array<Folder> }
 
+// Names that the generated code uses too.
+pub struct Entry<K, V> { key: K, value: V }
+pub struct V { value: Int }
+pub newtype Ok = Int
+pub newtype Some = Int
+pub type HostValue =
+  | HostPath { v: V, ok: Ok, some?: Some }
+
 pub type Refusal =
   | TooYoung User
   | Unknown UserId
@@ -693,6 +701,13 @@ pub effect fn admit user: User -> UserId fails Refusal =
   else if user.age < 18 then fail (TooYoung user)
   else succeed (UserId user.age)
 
+pub fn swap entry: Entry<Int, String> -> Entry<String, Int> =
+  Entry { key: entry.value, value: entry.key }
+
+pub fn same value: HostValue -> HostValue = value
+
+pub fn ignore tree: Tree<Int> -> Int = 0
+
 fn deep count: Int -> tree: Tree<Int> -> Tree<Int> =
   if count == 0 then tree
   else deep (count - 1) (Node ({ left: tree, value: count, right: Nothing }))
@@ -700,7 +715,10 @@ fn deep count: Int -> tree: Tree<Int> -> Tree<Int> =
 pub fn chain count: Int -> Tree<Int> = deep count Leaf
 "#;
 
-const TYPES_HOST: &str = r#"use seseragi_fixture_types::{types::*, HostInvokeError, HostOutcome};
+const TYPES_HOST: &str = r#"use seseragi_fixture_types::{
+    types::{self, Entry, Folder, HostValue, Pair, Result, Shape, Tree, User, UserId, V},
+    HostInvokeError, HostOutcome,
+};
 
 fn main() {
     let runtime = seseragi_fixture_types::create().unwrap();
@@ -732,6 +750,21 @@ fn main() {
     println!("{}", refused(invoke.double(shape).wait().unwrap_err()));
     let pair = Pair { first: 'x', second: vec![UserId(1), UserId(i64::MAX)] };
     println!("{}", refused(invoke.sizes(pair).wait().unwrap_err()));
+    let entry = Entry { key: 1, value: "one".into() };
+    println!("{:?}", invoke.swap(entry).wait().unwrap());
+    let value = HostValue::HostPath { v: V { value: 1 }, ok: types::Ok(2), some: Some(types::Some(3)) };
+    println!("{:?}", invoke.same(value).wait().unwrap());
+    // So does an argument, wherever its conversion runs out of stack.
+    for depth in [20_000, 300_000, 500_000, 1_000_000] {
+        let mut tree = Tree::Leaf;
+        for value in 0..depth {
+            tree = Tree::Node { left: Box::new(tree), value, right: None };
+        }
+        let ended = invoke.ignore(tree).wait().unwrap();
+        if depth == 20_000 || depth == 1_000_000 {
+            println!("{}", matches!(ended, HostOutcome::Defect(_)));
+        }
+    }
     // A result too deep to convert ends the call, not the process.
     let deep = invoke.chain(1_000_000).wait().unwrap();
     println!("{}", matches!(deep, HostOutcome::Defect(_)));
@@ -748,7 +781,7 @@ fn a_rust_host_uses_the_types_of_the_program() {
     package(
         &root,
         "fixture/types",
-        r#"["older", "double", "grow", "sizes", "inside", "named", "admit", "chain"]"#,
+        r#"["older", "double", "grow", "sizes", "inside", "named", "admit", "chain", "swap", "same", "ignore"]"#,
         TYPES,
     );
     let built = embed(&root, &host.join("generated"));
@@ -761,6 +794,7 @@ fn a_rust_host_uses_the_types_of_the_program() {
     );
     let text = String::from_utf8_lossy(&run.stderr);
     assert!(run.status.success(), "{text}");
+    assert!(!text.contains("warning"), "{text}");
     let output = String::from_utf8_lossy(&run.stdout);
     assert_eq!(
         output.lines().collect::<Vec<_>>(),
@@ -781,6 +815,10 @@ fn a_rust_host_uses_the_types_of_the_program() {
             "user.age",
             "shape.height",
             "pair.second[1]",
+            r#"Success(Entry { key: "one", value: 1 })"#,
+            "Success(HostPath { ok: Ok(2), some: Some(Some(3)), v: V { value: 1 } })",
+            "false",
+            "true",
             "true",
             "Success(Node { left: Leaf, right: None, value: 1 })",
         ]

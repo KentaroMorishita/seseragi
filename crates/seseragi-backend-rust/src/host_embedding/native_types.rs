@@ -70,7 +70,7 @@ impl<'a> NativeTypes<'a> {
             return Ok(String::new());
         }
         let mut output = String::from(
-            "\n/// The types of the program that its functions take and give.\n#[allow(non_snake_case, clippy::all)]\npub mod types {\n    use crate::runtime::{self, HostInvokeError, HostValue, V};\n",
+            "\n/// The types of the program that its functions take and give.\n#[allow(non_snake_case, clippy::all)]\npub mod types {\n",
         );
         for (symbol, name) in &self.names {
             let definition = self.definitions[symbol];
@@ -226,7 +226,7 @@ impl<'a> NativeTypes<'a> {
                 format!("<{}>", parameters.join(", "))
             }
         };
-        let (plain, bounded) = (list(""), list(": HostValue"));
+        let (plain, bounded) = (list(""), list(": crate::runtime::HostValue"));
         let mut check = String::new();
         let (declaration, into, from) = match &definition.shape {
             HostShape::Opaque => return Err("it is opaque".into()),
@@ -249,7 +249,7 @@ impl<'a> NativeTypes<'a> {
                         into_record(&fields)
                     ),
                     format!(
-                        "let fields = runtime::host_fields(&value);\n            Self {{ {} }}",
+                        "let fields = crate::runtime::host_fields(&value);\n            Self {{ {} }}",
                         from_record(&fields)
                     ),
                 )
@@ -265,12 +265,12 @@ impl<'a> NativeTypes<'a> {
                 };
                 let payload = self.rust_type(payload, place, true)?;
                 let tag = quoted(symbol);
-                check.push_str("            HostValue::check(&self.0, path)?;\n");
+                check.push_str("            crate::runtime::HostValue::check(&self.0, path)?;\n");
                 (
                     format!("pub struct {name}{plain}(pub {payload});"),
-                    format!("V::adt({tag}, HostValue::into_value(self.0))"),
+                    format!("crate::runtime::V::adt({tag}, crate::runtime::HostValue::into_value(self.0))"),
                     format!(
-                        "match runtime::host_variant(&value) {{\n                ({tag}, value) => Self(HostValue::from_value(value.clone())),\n                _ => runtime::host_type_mismatch({}),\n            }}",
+                        "match crate::runtime::host_variant(&value) {{\n                ({tag}, value) => Self(crate::runtime::HostValue::from_value(value.clone())),\n                _ => crate::runtime::host_type_mismatch({}),\n            }}",
                         quoted(symbol)
                     ),
                 )
@@ -279,14 +279,16 @@ impl<'a> NativeTypes<'a> {
                 let mut used = BTreeSet::new();
                 let mut declared = String::new();
                 let (mut into, mut from) = (String::new(), String::new());
+                check.push_str("            match self {\n");
                 for variant in variants {
                     let rust = rust_name(&variant.name, &mut used);
                     let tag = quoted(&variant.symbol);
                     match &variant.payload {
                         None => {
                             declared.push_str(&format!("        {rust},\n"));
+                            check.push_str(&format!("                Self::{rust} => {{}}\n"));
                             into.push_str(&format!(
-                                "                Self::{rust} => V::adt({tag}, V::Unit),\n"
+                                "                Self::{rust} => crate::runtime::V::adt({tag}, crate::runtime::V::Unit),\n"
                             ));
                             from.push_str(&format!(
                                 "                ({tag}, _) => Self::{rust},\n"
@@ -308,21 +310,19 @@ impl<'a> NativeTypes<'a> {
                                     .collect::<String>()
                             ));
                             let names = patterns(&fields);
-                            if !fields.is_empty() {
-                                check.push_str(&format!(
-                                    "            if let Self::{rust} {{ {names} }} = self {{\n{}            }}\n",
-                                    fields
-                                        .iter()
-                                        .map(|field| field.check(&field.local))
-                                        .collect::<String>()
-                                ));
-                            }
+                            check.push_str(&format!(
+                                "                Self::{rust} {{ {names} }} => {{\n{}                }}\n",
+                                fields
+                                    .iter()
+                                    .map(|field| field.check(&field.local))
+                                    .collect::<String>()
+                            ));
                             into.push_str(&format!(
-                                "                Self::{rust} {{ {names} }} => V::adt({tag}, {}),\n",
+                                "                Self::{rust} {{ {names} }} => crate::runtime::V::adt({tag}, {}),\n",
                                 into_record(&fields)
                             ));
                             from.push_str(&format!(
-                                "                ({tag}, value) => {{\n                    let fields = runtime::host_fields(value);\n                    Self::{rust} {{ {} }}\n                }}\n",
+                                "                ({tag}, value) => {{\n                    let fields = crate::runtime::host_fields(value);\n                    Self::{rust} {{ {} }}\n                }}\n",
                                 from_record(&fields)
                             ));
                         }
@@ -330,29 +330,30 @@ impl<'a> NativeTypes<'a> {
                             let ty = self.rust_type(payload, place, true)?;
                             declared.push_str(&format!("        {rust}({ty}),\n"));
                             check.push_str(&format!(
-                                "            if let Self::{rust}(value) = self {{\n                HostValue::check(value, path)?;\n            }}\n"
+                                "                Self::{rust}(value) => crate::runtime::HostValue::check(value, path)?,\n"
                             ));
                             into.push_str(&format!(
-                                "                Self::{rust}(value) => V::adt({tag}, HostValue::into_value(value)),\n"
+                                "                Self::{rust}(value) => crate::runtime::V::adt({tag}, crate::runtime::HostValue::into_value(value)),\n"
                             ));
                             from.push_str(&format!(
-                                "                ({tag}, value) => Self::{rust}(HostValue::from_value(value.clone())),\n"
+                                "                ({tag}, value) => Self::{rust}(crate::runtime::HostValue::from_value(value.clone())),\n"
                             ));
                         }
                     }
                 }
+                check.push_str("            }\n");
                 (
                     format!("pub enum {name}{plain} {{\n{declared}    }}"),
                     format!("match self {{\n{into}            }}"),
                     format!(
-                        "match runtime::host_variant(&value) {{\n{from}                _ => runtime::host_type_mismatch({}),\n            }}",
+                        "match crate::runtime::host_variant(&value) {{\n{from}                _ => crate::runtime::host_type_mismatch({}),\n            }}",
                         quoted(symbol)
                     ),
                 )
             }
         };
         Ok(format!(
-            "\n    /// `{symbol}`\n    #[derive(Clone, Debug, PartialEq)]\n    {declaration}\n\n    impl{bounded} HostValue for {name}{plain} {{\n        #[allow(unused_variables)]\n        fn check(&self, path: &str) -> ::std::result::Result<(), HostInvokeError> {{\n{check}            Ok(())\n        }}\n        fn into_value(self) -> V {{\n            {into}\n        }}\n        fn from_value(value: V) -> Self {{\n            {from}\n        }}\n    }}\n"
+            "\n    /// `{symbol}`\n    #[derive(Clone, Debug, PartialEq)]\n    {declaration}\n\n    impl{bounded} crate::runtime::HostValue for {name}{plain} {{\n        #[allow(unused_variables)]\n        fn check(&self, path: &crate::runtime::HostPath) -> ::std::result::Result<(), crate::runtime::HostInvokeError> {{\n{check}            ::std::result::Result::Ok(())\n        }}\n        fn into_value(self) -> crate::runtime::V {{\n            {into}\n        }}\n        fn from_value(value: crate::runtime::V) -> Self {{\n            {from}\n        }}\n    }}\n"
         ))
     }
 
@@ -418,7 +419,7 @@ struct Field {
 impl Field {
     fn check(&self, value: &str) -> String {
         format!(
-            "            HostValue::check({value}, &format!(\"{{path}}.{{}}\", {}))?;\n",
+            "            crate::runtime::HostValue::check({value}, &path.field({}))?;\n",
             quoted(&self.name)
         )
     }
@@ -438,13 +439,13 @@ fn into_record(fields: &[Field]) -> String {
         .map(|field| {
             let (name, local) = (quoted(&field.name), &field.local);
             if field.optional {
-                format!("{local}.map(|value| ({name}, HostValue::into_value(value)))")
+                format!("{local}.map(|value| ({name}, crate::runtime::HostValue::into_value(value)))")
             } else {
-                format!("Some(({name}, HostValue::into_value({local})))")
+                format!("::std::option::Option::Some(({name}, crate::runtime::HostValue::into_value({local})))")
             }
         })
         .collect::<Vec<_>>();
-    format!("runtime::host_record([{}])", values.join(", "))
+    format!("crate::runtime::host_record([{}])", values.join(", "))
 }
 
 fn from_record(fields: &[Field]) -> String {
@@ -457,7 +458,7 @@ fn from_record(fields: &[Field]) -> String {
                 "host_field"
             };
             format!(
-                "{}: runtime::{read}(fields, {})",
+                "{}: crate::runtime::{read}(fields, {})",
                 field.rust,
                 quoted(&field.name)
             )

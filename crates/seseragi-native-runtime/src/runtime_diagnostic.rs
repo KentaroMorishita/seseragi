@@ -320,9 +320,14 @@ fn native_program_thread<T: Send + 'static>(
 
 #[inline(always)]
 pub fn native_stack_guard(source: Option<&'static NativeSource>) {
-    if native_stack_address() < NATIVE_STACK_LIMIT.with(Cell::get) {
+    if native_stack_low() {
         native_stack_exhausted(source);
     }
+}
+
+#[inline(always)]
+fn native_stack_low() -> bool {
+    native_stack_address() < NATIVE_STACK_LIMIT.with(Cell::get)
 }
 
 #[cold]
