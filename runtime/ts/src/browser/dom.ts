@@ -903,9 +903,13 @@ export function createBrowserDom(
               const eventTarget = event.target
               if (!(eventTarget instanceof document.defaultView!.Element))
                 return
-              const matched = eventTarget.closest<HTMLElement>(
-                `[data-ssrg-event-${handlerKind}]`
-              )
+              const selector = `[data-ssrg-event-${handlerKind}]`
+              // An event that does not bubble, such as scroll, belongs to its
+              // target alone. Capturing it here must not reach a parent.
+              const matched =
+                event.bubbles || eventTarget.matches(selector)
+                  ? eventTarget.closest<HTMLElement>(selector)
+                  : null
               if (matched === null || !element.contains(matched)) return
               const id = matched.getAttribute(`data-ssrg-event-${handlerKind}`)
               if (id === null) return
