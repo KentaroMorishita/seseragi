@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { readFileSync } from "node:fs"
 import {
   type Decimal,
   format as formatDecimal,
@@ -219,6 +220,55 @@ describe("foreign TypeScript boundary", () => {
         {}
       )
     ).toEqual({ kind: "success", value: "x, y" })
+  })
+
+  test("reports its own errors as generated interop frames", async () => {
+    const readSource = (url: string) =>
+      readFileSync(url.replace(/^file:\/\//, ""), "utf8")
+    const host = {
+      half: () => 1.5,
+      throws: () => {
+        throw new TypeError("host boom")
+      },
+    }
+    const module = createForeignTaskModule(async () => host)
+    const thrown = async (member: string) => {
+      const exit = await run(
+        invokeForeignTask(module, member, "function", [], [], "int"),
+        {}
+      )
+      if (exit.kind !== "failure") throw new Error("expected a failure")
+      const text = renderJsErrorDiagnostic(exit.error, readSource)
+      return JSON.parse(text ?? "null").groups[0]
+    }
+    const generated = (name: string | null) => ({
+      role: "Thrown",
+      frames: [
+        {
+          language: "interop",
+          function: name,
+          uri: null,
+          range: null,
+          generated: true,
+        },
+      ],
+    })
+
+    expect(await thrown("missing")).toEqual(generated("missing"))
+    expect(await thrown("half")).toEqual(generated("half"))
+    expect(await thrown("throws")).toMatchObject({
+      frames: [{ language: "typescript", function: "throws" }],
+    })
+
+    let defect: unknown
+    try {
+      invokeForeignPure(host, "half", "function", [], [], "int")
+    } catch (error) {
+      defect = error
+    }
+    expect(
+      JSON.parse(renderRuntimeDefectDiagnostic(defect, readSource)).groups[0]
+    ).toEqual(generated(null))
   })
 
   test("memoizes task module success and failure and preserves phases", async () => {
