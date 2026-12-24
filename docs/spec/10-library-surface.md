@@ -2148,7 +2148,10 @@ fn merge<R, E, A>
 finalizer完了後にそのfailureを返します。終了またはfailureで打ち切る前に、同じscheduler turnで出た他方の結果も
 見ます。`yieldNow` のあとに再開した処理は後のturnです。同じturnではfailureを終了より優先し、両方がfailureなら
 leftを選びます。
-`merge` は両sourceを同時に開始し、利用可能になった値から出します。同じscheduler turnならleftを先に出します。
+`merge` は両sourceを同時に開始し、利用可能になった値から出します。値が届いたscheduler turn（5.11）を比べ、
+早いturnに届いた側を先に、同じturnならleftを先に出します。leftが待たずに値を出し続け、consumerもcheckpointに
+着かない間は、すべて同じturnなのでleftが続きます。値を持っているときは、他方の到着を待たずに出します。
+すでに届いているfailureは、先に届いた値よりも優先します。
 一方が通常終了しても他方を継続し、一方がfailureなら他方をcancelしてfinalizer完了後にそのfailureを返します。同じturnのfailureはleftを選びます。mergeは各sourceに
 高々一件だけ未完了のdemandを出し、sourceごとに高々一件の完成済みvalueを保持します。
 failure時は選ばれなかったsourceを含む両sourceのfinalizer完了を待ちますが、sibling source間のfinalizer外部操作順は
@@ -2195,6 +2198,10 @@ fn bufferFailing<R, E, A>
 lossless backpressureです。`bufferDropping DropOldest` は満杯時に最古の未消費値を捨てて新値を入れ、
 `DropLatest` は到着した新値を捨てます。`bufferFailing` はsource failureを `Left error`、満杯時の
 overflowを `Right (BufferOverflow capacity)` として一度だけ失敗し、producerをcancelします。
+
+`bufferDropping` と `bufferFailing` のproducerは、bufferが満杯のときだけ、次の値をsourceへ要求する前に
+一度 `yieldNow` と同じように順番を譲ります。空きがある間は譲りません。値を捨てるか失敗するかは、
+その値が届いた時点の空きで決めます。譲っている間にcancelされたら、次の値を要求しません。
 
 bufferのconsumerがcancelされた場合、待機中producerへcancellationを伝播して保持値を破棄します。
 producerの完了後は保持値をFIFOでdrainしてから完了します。producer failureは保持値より優先し、保持値を

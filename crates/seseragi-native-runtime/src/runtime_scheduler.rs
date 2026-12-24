@@ -30,6 +30,8 @@ enum ConcurrentOperation {
     QueueClose,
     // Offers to a buffer that does not wait for space; see `offer_bounded`.
     QueueOfferBounded,
+    // Whether such a buffer has no space for another value.
+    QueueFull,
     SemaphoreMake,
     SemaphoreAcquire,
     SemaphoreRelease,
@@ -42,6 +44,9 @@ enum ConcurrentOperation {
     // Whether a Fiber ends in the turn another one ended in, or an earlier
     // one. Waits while the Fiber is still in that turn.
     EndsInTurn,
+    // Enters the turn in the first capture, unless it is Unit, and returns the
+    // turn the Fiber is in: its order, and whether it began on the test clock.
+    Turn,
     // Removes a finished Fiber from the caller's scopes, so a long-lived
     // stream that forks a timer per value does not keep every one. Not a
     // source operation.
@@ -83,10 +88,13 @@ pub struct NativeFiber {
     outcome: RefCell<Option<NativeOutcome>>,
     // The turn the Fiber is in, or the one it ended in.
     turn: Cell<u64>,
+    // As `turn`, but it goes on counting after a sleep on the test clock.
+    order: Cell<u64>,
 }
 impl NativeFiber {
-    fn enter_turn(&self, turn: u64) {
+    fn enter_turn(&self, turn: u64, order: u64) {
         self.turn.set(self.turn.get().max(turn));
+        self.order.set(self.order.get().max(order));
     }
 }
 // The turn after a sleep on the test clock, which takes no time. Two Fibers in
@@ -179,7 +187,7 @@ impl FiberWait {
     fn enter_turn(self, waiting: &V, ended: &V) {
         let turn = ended.fiber().turn.get();
         if !matches!(self, Self::Interrupt(interrupted_in) if turn == interrupted_in) {
-            waiting.fiber().enter_turn(turn);
+            waiting.fiber().enter_turn(turn, ended.fiber().order.get());
         }
     }
 
@@ -353,6 +361,7 @@ impl NativeScheduler {
             task: id,
             outcome: RefCell::new(None),
             turn: Cell::new(self.turn),
+            order: Cell::new(self.turn),
         }));
         self.tasks.insert(
             id,
@@ -477,7 +486,7 @@ impl NativeScheduler {
         }
         if std::mem::take(&mut task.checkpoint) {
             self.turn += 1;
-            task.handle.fiber().enter_turn(self.turn);
+            task.handle.fiber().enter_turn(self.turn, self.turn);
         }
         let process = task.machine.context.process.clone();
         let turn = task.machine.turn();
@@ -1114,6 +1123,7 @@ impl NativeScheduler {
         if turn != VIRTUAL_TURN {
             child.fiber().turn.set(turn);
         }
+        child.fiber().order.set(task.handle.fiber().order.get());
         let scope = task
             .machine
             .context
@@ -1144,6 +1154,7 @@ impl NativeScheduler {
             | ConcurrentOperation::QueueSize
             | ConcurrentOperation::QueueClose
             | ConcurrentOperation::QueueOfferBounded
+            | ConcurrentOperation::QueueFull
             | ConcurrentOperation::SemaphoreMake
             | ConcurrentOperation::SemaphoreAcquire
             | ConcurrentOperation::SemaphoreRelease
@@ -1157,7 +1168,8 @@ impl NativeScheduler {
                     environment.borrow_mut().instant += native_duration_nanoseconds(&c[0])
                         .expect("canonical test Duration")
                         as u128;
-                    task.handle.fiber().enter_turn(VIRTUAL_TURN);
+                    self.turn += 1;
+                    task.handle.fiber().enter_turn(VIRTUAL_TURN, self.turn);
                     task.machine.resume(Ok(V::Unit));
                     self.ready.push_back(id);
                     return;
@@ -1248,6 +1260,20 @@ impl NativeScheduler {
                 task.waiting = Some(NativeWait::EndsInTurn(c[0].clone(), limit, 0));
                 self.deciding.push(id);
                 return;
+            }
+            ConcurrentOperation::Turn => {
+                let fiber = task.handle.fiber();
+                if !matches!(c[0], V::Unit) {
+                    let V::Int(order) = c[0].index(0) else {
+                        panic!("Rust ABI: Fiber turn")
+                    };
+                    let virtual_turn = c[0].index(1).boolean();
+                    fiber.enter_turn(if virtual_turn { VIRTUAL_TURN } else { 0 }, order as u64);
+                }
+                Ok(V::Tuple(Shared::new(vec![
+                    V::Int(fiber.order.get() as i64),
+                    V::Bool(fiber.turn.get() == VIRTUAL_TURN),
+                ])))
             }
             ConcurrentOperation::PollDeferred => Ok(native_maybe(
                 c[0].deferred().result.borrow().clone().map(native_either),

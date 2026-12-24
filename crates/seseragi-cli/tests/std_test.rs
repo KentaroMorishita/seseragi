@@ -440,6 +440,49 @@ pub let tests:t.Test = t.suite "steps" [
 }
 
 #[test]
+fn merged_streams_keep_the_order_of_turns_on_the_test_clock() {
+    let scratch = tempfile::tempdir().unwrap();
+    let directory = scratch.path();
+    let package = package(directory);
+    // The left side never runs out, and both it and the consumer sleep.
+    fs::write(
+        package.join("tests/basic.ssrg"),
+        r#"
+import * as t from "std/test"
+import * as e from "std/effect"
+import * as clock from "std/clock"
+import { Clock } from "std/clock"
+import * as time from "std/time"
+import * as refs from "std/ref"
+import * as streams from "std/stream"
+effect fn nap -> Unit with Clock = match time.milliseconds 10 {
+  Left _ -> e.succeed ()
+  Right duration -> clock.sleep duration
+}
+fn counting -> streams.Stream<{ clock: Clock }, Never, Int> =
+  streams.flatMap (\_: Unit -> streams.unfold (\n: Int -> Just (n, n + 1)) 0) (streams.fromEffect (nap ()))
+effect fn keep seen: refs.Ref<String> -> value: Int -> Unit with Clock = do {
+  refs.update (\values: String -> `${values} ${value}`) seen
+  nap ()
+  e.yieldNow ()
+}
+effect fn ordered -> Unit with Clock fails t.TestFailure = do {
+  seen <- refs.make ""
+  streams.merge (streams.fromArray [100, 200, 300]) (counting ())
+    |> streams.take 8
+    |> streams.runForEach (keep seen)
+  values <- refs.get seen
+  t.equal " 100 0 200 1 300 2 3 4" values
+}
+pub let tests: t.Test = t.test "merge" (ordered ())
+"#,
+    )
+    .unwrap();
+    let output = compare(&package, directory, &[], 0);
+    assert!(output.stdout.starts_with(b"PASS "), "{output:?}");
+}
+
+#[test]
 fn native_test_cases_read_and_provide_services_like_ts() {
     let scratch = tempfile::tempdir().unwrap();
     let directory = scratch.path();

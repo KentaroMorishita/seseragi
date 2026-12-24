@@ -20,6 +20,14 @@ import {
   withResourceAcquisition,
   yieldNow,
   shareTurn,
+  type Arrival,
+  countStep,
+  currentTurn,
+  enterDemand,
+  enterTurn,
+  forkTurn,
+  passCheckpoint,
+  settleTurn,
 } from "./effect"
 import type { Iterator as SeseragiIterator } from "./iterator"
 import { type Either, Left, type Maybe, Right } from "./sum"
@@ -410,7 +418,8 @@ export function zip<Environment, Failure, LeftValue, RightValue>(
           leftBranch,
           rightBranch,
         ]
-        for (const branch of branches) startMergeDemand(branch)
+        for (const branch of branches)
+          startMergeDemand(branch, currentTurn(context))
         let turnEnded = false
         while (true) {
           const settled = branches.map((branch) => branch.settled)
@@ -462,7 +471,9 @@ export function zip<Environment, Failure, LeftValue, RightValue>(
           )
           // Let every completion from the same scheduler turn become visible
           // before the checks above choose.
-          await settleMicrotasks()
+          await settleTurn(() =>
+            branches.every((branch) => branch.settled !== undefined)
+          )
         }
       },
       close,
@@ -475,11 +486,17 @@ export function merge<Environment, Failure, Value>(
   left: Stream<Environment, Failure, Value>
 ): Stream<Environment, Failure, Value> {
   return makeStream(async (environment, context) => {
-    const leftBranch = await openMergeBranch(left, environment, context)
+    const leftBranch = await openMergeBranch(
+      left,
+      environment,
+      context,
+      forkTurn
+    )
     const rightBranch = await openMergeBranch(
       right,
       environment,
-      context
+      context,
+      forkTurn
     ).catch((error) => cleanupThenThrow(error, [() => closeBranch(leftBranch)]))
     const branches = [leftBranch, rightBranch] as const
     let closed = false
@@ -490,10 +507,12 @@ export function merge<Environment, Failure, Value>(
       await closeBranches(branches)
     })
     return Object.freeze({
-      async next() {
+      async next(pull = context) {
         if (closed) return done()
         while (true) {
-          for (const branch of branches) startMergeDemand(branch)
+          for (const branch of branches) {
+            startMergeDemand(branch, currentTurn(pull))
+          }
           const pending = branches.flatMap((branch) =>
             branch.pending === undefined ? [] : [branch.pending]
           )
@@ -501,21 +520,26 @@ export function merge<Environment, Failure, Value>(
             await close()
             return done()
           }
-          await Promise.race(pending)
-          // Let every completion from the same scheduler turn become visible;
-          // the ordered scan below then gives left deterministic priority.
-          await settleMicrotasks()
-          const failure = branches.find(
-            (branch) => branch.settled?.kind === "failure"
-          )?.settled
+          const settled = (branch: MergeBranch<Value>): boolean =>
+            branch.settled !== undefined
+          const allSettled = (): boolean =>
+            branches.every((branch) => branch.done || settled(branch))
+          // Everything that arrives in this turn is seen before the choice.
+          await settleTurn(allSettled)
+          if (!branches.some(settled)) {
+            await Promise.race(pending)
+            passCheckpoint(pull)
+            await settleTurn(allSettled)
+          }
+          const failure = earliestArrival(branches, "failure")?.settled
           if (failure?.kind === "failure") {
+            enterTurn(pull, failure.turn)
             return await cleanupThenThrow(failure.error, [close])
           }
-          const ready = branches.find(
-            (branch) => branch.settled?.kind === "result"
-          )
+          const ready = earliestArrival(branches, "result")
           if (ready?.settled?.kind === "result") {
             const result = ready.settled.value
+            enterTurn(pull, ready.settled.turn)
             ready.pending = undefined
             ready.settled = undefined
             if (result.done) {
@@ -1004,7 +1028,16 @@ export function cursor<Value>(
   next: (context?: EffectContext) => Promise<IteratorResult<Value>>,
   close: () => Promise<void> = async () => undefined
 ): StreamCursor<Value> {
-  return Object.freeze({ next, close: onceAsync(close) })
+  return Object.freeze({
+    next(context?: EffectContext) {
+      const pulled = next(context)
+      // Each layer of a stream counts, so a long chain or a filter that skips
+      // many values is seen to make progress within its turn.
+      void pulled.then(countStep, countStep)
+      return pulled
+    },
+    close: onceAsync(close),
+  })
 }
 
 function transform<Environment, Failure, Value, Result>(
@@ -1167,13 +1200,14 @@ type Branch<Value> = {
 async function openBranch<Environment, Failure, Value>(
   source: Stream<Environment, Failure, Value>,
   environment: Environment,
-  context: EffectContext
+  context: EffectContext,
+  linkTurn = shareTurn
 ): Promise<Branch<Value>> {
   // The branch is linked to its parent here, not by createEffectExecution:
   // when the parent is cancelled, the branch settles in the native order,
   // like a branch its consumer stops.
   const execution = createEffectExecution()
-  shareTurn(context, execution.context)
+  linkTurn(context, execution.context)
   let cancel = (): Promise<void> => execution.cancel()
   const detachCancel = context.onCancel(() => cancel())
   let forget = (): void => undefined
@@ -1359,8 +1393,8 @@ async function closeBranches(
 }
 
 type MergeSettlement<Value> =
-  | Readonly<{ kind: "result"; value: IteratorResult<Value> }>
-  | Readonly<{ kind: "failure"; error: unknown }>
+  | Readonly<{ kind: "result"; value: IteratorResult<Value>; turn: Arrival }>
+  | Readonly<{ kind: "failure"; error: unknown; turn: Arrival }>
 
 type MergeBranch<Value> = Branch<Value> & {
   pending: Promise<void> | undefined
@@ -1371,27 +1405,61 @@ type MergeBranch<Value> = Branch<Value> & {
 async function openMergeBranch<Environment, Failure, Value>(
   source: Stream<Environment, Failure, Value>,
   environment: Environment,
-  context: EffectContext
+  context: EffectContext,
+  linkTurn = shareTurn
 ): Promise<MergeBranch<Value>> {
   // The same object, not a copy: a parent's cancellation settles the branch
   // that openBranch returned.
-  return Object.assign(await openBranch(source, environment, context), {
-    pending: undefined,
-    settled: undefined,
-    done: false,
-  })
-}
-
-function startMergeDemand<Value>(branch: MergeBranch<Value>): void {
-  if (branch.done || branch.pending !== undefined) return
-  branch.pending = pullBranch(branch).then(
-    (value) => {
-      branch.settled = { kind: "result", value }
-    },
-    (error: unknown) => {
-      branch.settled = { kind: "failure", error }
+  return Object.assign(
+    await openBranch(source, environment, context, linkTurn),
+    {
+      pending: undefined,
+      settled: undefined,
+      done: false,
     }
   )
+}
+
+// Asks a branch for its next outcome, in the consumer's turn `asked`.
+function startMergeDemand<Value>(
+  branch: MergeBranch<Value>,
+  asked: Arrival
+): void {
+  if (branch.done || branch.pending !== undefined) return
+  const { context } = branch.execution
+  enterDemand(context, asked)
+  const started = currentTurn(context).order
+  // An outcome that passed no checkpoint arrived in the consumer's turn.
+  const arrived = (): Arrival => {
+    const turn = currentTurn(context)
+    return turn.order === started ? asked : turn
+  }
+  branch.pending = pullBranch(branch).then(
+    (value) => {
+      branch.settled = { kind: "result", value, turn: arrived() }
+    },
+    (error: unknown) => {
+      branch.settled = { kind: "failure", error, turn: arrived() }
+    }
+  )
+}
+
+// The branch whose outcome arrived in the earliest turn; the first of one turn.
+function earliestArrival<Value>(
+  branches: ReadonlyArray<MergeBranch<Value>>,
+  kind: MergeSettlement<Value>["kind"]
+): MergeBranch<Value> | undefined {
+  let earliest: MergeBranch<Value> | undefined
+  for (const branch of branches) {
+    if (branch.settled?.kind !== kind) continue
+    if (
+      earliest?.settled === undefined ||
+      branch.settled.turn.order < earliest.settled.turn.order
+    ) {
+      earliest = branch
+    }
+  }
+  return earliest
 }
 
 async function closeAll(
@@ -1448,14 +1516,6 @@ function onceAsync(action: () => Promise<void>): () => Promise<void> {
     result ??= action()
     return result
   }
-}
-
-// Lets the completions a side's pull queues as microtasks run, however many
-// layers of combinators it passes through, before a stream chooses between
-// its sides. It does not wait for the next turn, so a side that is ready
-// never waits for one that is not.
-async function settleMicrotasks(): Promise<void> {
-  for (let tick = 0; tick < 64; tick += 1) await undefined
 }
 
 /** @internal Shared with `stream-signal.ts`. */
