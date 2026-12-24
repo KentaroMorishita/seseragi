@@ -224,6 +224,12 @@ impl Diagnostic {
             "effect.explicit-success-mismatch" => {
                 "Effect body success does not match the declared return type".to_owned()
             }
+            "effect.environment-not-record" => {
+                "The environment of an Effect or a Stream must be a record type".to_owned()
+            }
+            "effect.environment-optional-field" => {
+                "An environment cannot have an optional field".to_owned()
+            }
             "effect.requirement-without-field-name" => {
                 "with takes a standard service or a named field".to_owned()
             }
@@ -539,6 +545,12 @@ impl Diagnostic {
             }
             "effect.explicit-success-mismatch" => {
                 "Return the declared success type, or change the effect function return type."
+            }
+            "effect.environment-not-record" => {
+                "Write the services that the computation needs, as in `{ console: Console }`, or `{}` for none."
+            }
+            "effect.environment-optional-field" => {
+                "Make the field required, or let an operation of the service return a Maybe."
             }
             "effect.requirement-without-field-name" => {
                 "Write a standard service such as `Console`, or name the field, as in `with primary: Database`."

@@ -7,6 +7,7 @@ use seseragi_syntax::{
 use std::collections::{BTreeMap, BTreeSet};
 
 mod argument_kinds;
+mod environments;
 mod service_requirements;
 
 pub(super) fn collect_alias_diagnostics(
@@ -21,6 +22,7 @@ pub(super) fn collect_alias_diagnostics(
     collect_supertrait_cycle_diagnostics(resolved, diagnostics);
     collect_private_exposure_diagnostics(resolved, diagnostics);
     collect_requirement_merge_diagnostics(resolved, resolution, diagnostics);
+    environments::collect(resolved, resolution, diagnostics);
     service_requirements::collect(resolved, resolution, diagnostics);
 }
 
