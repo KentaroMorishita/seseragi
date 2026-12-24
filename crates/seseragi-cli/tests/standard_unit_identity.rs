@@ -141,7 +141,7 @@ fn queue_nominal_unit_arguments_fail_before_either_target_emits_outputs() {
             "FakeUnit",
         ),
     ] {
-        let source = format!("import * as queue from \"std/queue\"\n{declarations}\nimport * as effects from \"std/effect\"\npub effect fn main = do {{ queue.unbounded<Int> {value}; effects.succeed () }}\n");
+        let source = format!("import * as queue from \"std/queue\"\nimport * as effects from \"std/effect\"\n{declarations}\npub effect fn main = do {{ queue.unbounded<Int> {value}; effects.succeed () }}\n");
         let fixture = Fixture::new(&source);
         for native in [false, true] {
             let out = fixture.path().join(if native { "native" } else { "ts" });
