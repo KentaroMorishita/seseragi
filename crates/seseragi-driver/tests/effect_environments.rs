@@ -88,8 +88,73 @@ fn records_and_type_parameters_are_environments() {
         "pub fn a<R> e: Effect<R, Never, Int> -> Int = 1",
         "pub fn a<R> e: Effect<R & { seed: Int }, Never, Int> -> Int = 1",
         "alias Env<A> = { seed: A }\npub fn a u: Unit -> Effect<Env<Int>, Never, Int> = succeed 1",
+        "alias Handler<R> = Int -> Effect<R, Never, Int>\npub fn a<R> h: Handler<R> -> Int = 1",
+        "alias Maybes<F<_>> = F<Int>\npub fn a h: Maybes<Maybe> -> Int = 1",
         "alias Both<R, A> = Effect<R, Never, A>\npub fn a e: Both<{}, { seed?: Int }> -> Int = 1",
     ] {
         assert_eq!(compile(source), [], "{source}");
     }
+}
+
+#[test]
+fn an_alias_reports_the_argument_that_it_uses_as_an_environment() {
+    let optional = "effect.environment-optional-field";
+    let not_record = "effect.environment-not-record";
+    for (alias, used, message_key, at) in [
+        (
+            "Handler<R> = Int -> Effect<R, Never, Int>",
+            "Handler<{ seed?: Int }>",
+            optional,
+            "seed",
+        ),
+        (
+            "Rec<R> = { run: Effect<R, Never, Int> }",
+            "Rec<Flags>",
+            optional,
+            "Flags",
+        ),
+        (
+            "M<R> = Maybe<Effect<R, Never, Int>>",
+            "M<Int>",
+            not_record,
+            "Int",
+        ),
+        (
+            "Logged<R> = Effect<R & { console: Console }, Never, Int>",
+            "Logged<{ seed?: Int }>",
+            optional,
+            "seed",
+        ),
+        (
+            "Logged<R> = Effect<R & { console: Console }, Never, Int>",
+            "Logged<Int>",
+            not_record,
+            "Int",
+        ),
+        (
+            "Twice<R> = Maybe<App<R>>",
+            "Twice<{ seed?: Int }>",
+            optional,
+            "seed",
+        ),
+    ] {
+        refused(
+            &format!("alias {alias}\npub fn a h: {used} -> Int = 1"),
+            message_key,
+            at,
+        );
+    }
+}
+
+#[test]
+fn the_success_type_with_the_same_type_is_not_reported() {
+    let source = format!(
+        "{PRELUDE}alias Both<A, R> = Effect<R, Never, A>\npub fn a h: Both<Int, Int> -> Int = 1\n"
+    );
+    let error = compile_module(CompileInput::new("main.ssrg", "main.ssrg", &source)).unwrap_err();
+    let [diagnostic] = error.diagnostics.as_slice() else {
+        panic!("{:#?}", error.diagnostics);
+    };
+    let second = source.find("Int, Int>").unwrap() + "Int, ".len();
+    assert_eq!(diagnostic.primary.start, second);
 }

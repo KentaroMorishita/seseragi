@@ -1,7 +1,9 @@
 use super::{error, type_ref_span, type_target, walk_module_types};
 use crate::typed::TypedResolution;
 use crate::{ResolvedModule, SymbolKind, TypedType};
-use seseragi_syntax::{ByteRange, ByteSpan, Diagnostic, RelatedDiagnostic, TypeRef};
+use seseragi_syntax::{
+    ByteRange, ByteSpan, Diagnostic, RelatedDiagnostic, TypeRecordField, TypeRef,
+};
 
 /// An environment is a record that names every service it needs, so it is
 /// always known whether a service exists (spec 5.5). The operands of `R & S`
@@ -27,16 +29,12 @@ pub(super) fn collect(
             report(first, resolved, resolution, diagnostics);
             return;
         }
-        // An alias such as `App<R> = Effect<R, Never, Int>` takes the
-        // environment as one of its own arguments.
-        let expanded = resolution.semantic_value_from_type_ref(type_ref).type_ref;
-        let Some(environment) = environment_of(&expanded) else {
-            return;
-        };
-        if let Some(argument) = arguments.iter().find(|argument| {
-            resolution.semantic_value_from_type_ref(argument).type_ref == *environment
-        }) {
-            report(argument, resolved, resolution, diagnostics);
+        // An alias such as `Handler<R> = Int -> Effect<R, Never, Int>` takes
+        // environments as its own arguments.
+        for (index, argument) in arguments.iter().enumerate() {
+            if is_environment_argument(type_ref, index, resolution) {
+                report(argument, resolved, resolution, diagnostics);
+            }
         }
     });
 }
@@ -56,15 +54,70 @@ fn is_effect_or_stream(canonical: &str) -> bool {
     matches!(canonical, "std/prelude::Effect" | "std/stream::Stream")
 }
 
-fn environment_of(type_ref: &TypedType) -> Option<&TypedType> {
+/// No source can write this field name.
+const MARKER: &str = "$environment";
+
+/// Whether the alias that `type_ref` names uses its argument at `index` as an
+/// environment, on its own or in `R & S`. The alias is expanded with a marked
+/// record in place of the argument. A nominal type keeps the record as its own
+/// argument, so only an alias can move it into an environment.
+fn is_environment_argument(
+    type_ref: &TypeRef,
+    index: usize,
+    resolution: &TypedResolution<'_>,
+) -> bool {
+    let mut marked = type_ref.clone();
+    let TypeRef::Named {
+        arguments, span, ..
+    } = &mut marked
+    else {
+        return false;
+    };
+    arguments[index] = TypeRef::Record {
+        closed: true,
+        fields: vec![TypeRecordField {
+            name: MARKER.to_owned(),
+            name_span: *span,
+            optional: false,
+            type_ref: TypeRef::Hole { span: *span },
+        }],
+        span: *span,
+    };
+    has_marked_environment(&resolution.semantic_value_from_type_ref(&marked).type_ref)
+}
+
+fn has_marked_environment(type_ref: &TypedType) -> bool {
+    let within = |types: &[TypedType]| types.iter().any(has_marked_environment);
     match type_ref {
-        TypedType::Named { name, arguments } if name == "Effect" => arguments.first(),
+        TypedType::Named { name, arguments } => {
+            (name == "Effect" && arguments.first().is_some_and(is_marked)) || within(arguments)
+        }
         TypedType::ExternalNamed {
             canonical,
             arguments,
             ..
-        } if is_effect_or_stream(canonical) => arguments.first(),
-        _ => None,
+        } => {
+            (is_effect_or_stream(canonical) && arguments.first().is_some_and(is_marked))
+                || within(arguments)
+        }
+        TypedType::Record { fields, .. } => fields
+            .iter()
+            .any(|field| has_marked_environment(&field.type_ref)),
+        TypedType::Tuple { elements } => within(elements),
+        TypedType::Function { parameter, result } => {
+            has_marked_environment(parameter) || has_marked_environment(result)
+        }
+        TypedType::RequirementMerge { operands } => within(operands),
+        TypedType::TypeFunction { body, .. } => has_marked_environment(body),
+        TypedType::Hole | TypedType::TypeFunctionParameter { .. } => false,
+    }
+}
+
+fn is_marked(environment: &TypedType) -> bool {
+    match environment {
+        TypedType::Record { fields, .. } => fields.iter().any(|field| field.name == MARKER),
+        TypedType::RequirementMerge { operands } => operands.iter().any(is_marked),
+        _ => false,
     }
 }
 

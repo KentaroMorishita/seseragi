@@ -57,7 +57,7 @@ pub use surface::{
     SurfaceImportItem, SurfaceInfixStep, SurfaceLambdaParameter, SurfaceMatchArm, SurfaceMethod,
     SurfaceModule, SurfaceParameter, SurfacePattern, SurfacePatternBinding, SurfaceRecordItem,
     SurfaceRecordPatternField, SurfaceRequirement, SurfaceTemplatePart, SurfaceVariant,
-    TypeParameter, TypeRef, Visibility,
+    TypeParameter, TypeRecordField, TypeRef, Visibility,
 };
 pub use surface_model::{DeclarationDeprecation, Deprecation};
 pub use token::{Token, TokenKind, TokenStream};
