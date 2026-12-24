@@ -39,6 +39,15 @@ fn saved r: N -> String = {
   show (x, y)
 }
 effect fn say r: W -> Unit with Console fails ConsoleError = println (shown r)
+fn choose b: Bool -> r: N -> W = if b then { y: 3 } else r
+fn chooseCopy b: Bool -> r: N -> W = if b then { ...r } else r
+fn matched b: Bool -> r: N -> W = match b {
+  True -> { y: 3 }
+  False -> r
+}
+fn mixed r: N -> Array<W> = [{ y: 3 }, r, { x: "s", y: 4 }]
+fn mixedList r: N -> List<W> = `[r, { y: 3 }]
+fn mixedTuple b: Bool -> r: N -> (W, Int) = if b then ({ y: 3 }, 1) else (r, 1)
 
 fn over r: N -> { x: Int, y: Int } = { ...{ x: 5 }, ...r }
 fn keep o: { x?: Int } -> { x: Int } = { ...{ x: 1 }, ...o }
@@ -69,6 +78,12 @@ pub effect fn main -> Unit with Console fails ConsoleError = do {
   println $ shown r
   println (r |> shown)
   say r
+  println $ lines [choose True r, choose False r]
+  println $ lines [chooseCopy True r, chooseCopy False r]
+  println $ lines [matched True r, matched False r]
+  println $ lines (mixed r)
+  println $ lines [w | w <- mixedList r]
+  println $ lines [first (mixedTuple True r), first (mixedTuple False r)]
   println $ show ((over { x: "hidden", y: 1 }).x + 1)
   println $ show [(keep {}).x, (keep { x: 7 }).x]
   println $ show [(join { x: "hidden", y: 1 } {}).x, (join { x: "hidden", y: 1 } { x: 3 }).x]

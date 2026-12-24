@@ -357,10 +357,8 @@ fn collect_cycle_diagnostics(resolved: &ResolvedModule, diagnostics: &mut Vec<Di
     }
 }
 
-/// A newtype is erasable, so its representation must not contain the newtype
-/// again, directly or through an alias or another newtype (spec 2.18). Any
-/// other type around it, such as `Maybe<Chain>`, a tuple, a struct or an ADT,
-/// is a real layer and breaks the cycle.
+/// An instance needs the instances of every supertrait, so a trait that reaches
+/// itself could have none.
 fn collect_supertrait_cycle_diagnostics(
     resolved: &ResolvedModule,
     diagnostics: &mut Vec<Diagnostic>,
@@ -406,6 +404,10 @@ fn collect_supertrait_cycle_diagnostics(
     }
 }
 
+/// A newtype is erasable, so its representation must not contain the newtype
+/// again, directly or through an alias or another newtype (spec 2.18). Any
+/// other type around it, such as `Maybe<Chain>`, a tuple, a struct or an ADT,
+/// is a real layer and breaks the cycle.
 fn collect_newtype_cycle_diagnostics(resolved: &ResolvedModule, diagnostics: &mut Vec<Diagnostic>) {
     let owner_of = |name_span: &ByteSpan| {
         resolved

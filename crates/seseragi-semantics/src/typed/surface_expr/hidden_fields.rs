@@ -26,8 +26,7 @@ pub(super) fn drop_hidden_fields(
     if !shows_new_field(
         &expected.type_ref,
         &inferred_type_from_expr(&analysis.value),
-    ) || holds_only_typed_fields(&analysis.value)
-        || analysis.has_issues()
+    ) || analysis.has_issues()
     {
         return;
     }
@@ -103,7 +102,7 @@ fn shows_new_field(expected: &TypedType, actual: &TypedType) -> bool {
     }
 }
 
-/// A record literal holds exactly the fields of its type.
+/// A record literal holds exactly the fields of its type, so nothing is hidden.
 fn holds_only_typed_fields(value: &TypedExpr) -> bool {
     match value {
         TypedExpr::Record { .. } => true,
@@ -118,9 +117,43 @@ fn holds_only_typed_fields(value: &TypedExpr) -> bool {
     }
 }
 
-fn rebuild(value: TypedExpr, expected: &TypedType, origin: ByteSpan, depth: usize) -> TypedExpr {
+/// Gives a value that hides nothing its expected type. The other branches of
+/// an `if` and the other elements of an array may have been rebuilt to it.
+fn retype(value: &mut TypedExpr, expected: &TypedType) {
+    match value {
+        TypedExpr::Block { result, .. } => retype(result, expected),
+        TypedExpr::If {
+            then_branch,
+            else_branch,
+            ..
+        } => {
+            retype(then_branch, expected);
+            retype(else_branch, expected);
+        }
+        TypedExpr::Match { arms, .. } => {
+            for arm in arms {
+                retype(&mut arm.body, expected);
+            }
+        }
+        _ => {}
+    }
+    if let Some(type_ref) = value.value_type_mut() {
+        *type_ref = expected.clone();
+    }
+}
+
+fn rebuild(
+    mut value: TypedExpr,
+    expected: &TypedType,
+    origin: ByteSpan,
+    depth: usize,
+) -> TypedExpr {
     let actual = inferred_type_from_expr(&value);
-    if !shows_new_field(expected, &actual) || holds_only_typed_fields(&value) {
+    if !shows_new_field(expected, &actual) {
+        return value;
+    }
+    if holds_only_typed_fields(&value) {
+        retype(&mut value, expected);
         return value;
     }
     match (expected, actual) {
