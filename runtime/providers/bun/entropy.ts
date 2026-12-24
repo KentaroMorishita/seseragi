@@ -1,10 +1,11 @@
+import { providerFactoryOf } from "@seseragi/runtime/provider-package"
 import { createEntropyProvider } from "../entropy"
 
-export const provider = createEntropyProvider(
-  "seseragi/runtime-bun#entropy",
-  ["bun-process"],
-  {
+const create = () =>
+  createEntropyProvider("seseragi/runtime-bun#entropy", ["bun-process"], {
     available: () => typeof globalThis.crypto?.getRandomValues === "function",
     fill: (values) => globalThis.crypto.getRandomValues(values),
-  }
-)
+  })
+
+export const provider = create()
+export const createProvider = providerFactoryOf(provider, create)

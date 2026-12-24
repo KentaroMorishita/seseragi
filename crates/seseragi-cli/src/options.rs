@@ -181,10 +181,22 @@ const COMMANDS: &[Command] = &[
             O::new(
                 "emit",
                 &["--emit"],
-                Value::Enum(&["javascript", "declarations", "interface", "none"]),
+                Value::Enum(&[
+                    "javascript",
+                    "embedding",
+                    "declarations",
+                    "interface",
+                    "none",
+                ]),
             )
             .default(Default::String("javascript")),
             HELP,
+            O::new(
+                "host-target",
+                &["--host-target"],
+                Value::Enum(&["bun-process", "node-process", "workers"]),
+            )
+            .default(Default::String("bun-process")),
             LOCKED,
             O::new("out-dir", &["--out-dir"], Value::Path).default(Default::String("dist")),
             PROFILE,

@@ -264,7 +264,7 @@ fn emit_rejects_unknown_repeated_and_unsupported_uses() {
         ),
         (
             vec!["--emit", "declarations"],
-            "--emit declarations and interface build a package",
+            "--emit embedding, declarations and interface build a package",
         ),
         (
             vec!["--emit", "interface", "--target", "native"],

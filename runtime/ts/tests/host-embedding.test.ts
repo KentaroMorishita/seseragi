@@ -51,6 +51,7 @@ const label = (
 ): HostServiceField => ({
   field,
   provider,
+  acceptsBindings: true,
   open: (loaded) => ({ service: loaded?.entry }),
 })
 
@@ -230,7 +231,33 @@ describe("Host Embedding runtime API (#1558)", () => {
         bindings: { label: { label: "ignored" } },
         exports: {},
       })
-    ).rejects.toThrow("provider bindings require factoryExportName")
+    ).rejects.toThrow("host binding is not accepted: label")
+  })
+
+  test("rejects bindings for a field that does not accept them", async () => {
+    const created: Array<unknown> = []
+    const mod = makeLabelModule([])
+    const selection = {
+      provider: "acme/label#label",
+      service: "acme/label::Label",
+      target: "node-process" as const,
+      module: "acme/label",
+      exportName: "provider",
+      factoryExportName: "createProvider",
+      loadMode: "eager" as const,
+      importModule: async () => {
+        created.push(mod)
+        return mod
+      },
+    }
+    const refused = createHostRuntime({
+      target: "node-process",
+      services: [{ ...label(selection), acceptsBindings: false }],
+      bindings: { label: { label: "secret" } },
+      exports: {},
+    })
+    await expect(refused).rejects.toThrow("host binding is not accepted: label")
+    expect(created).toEqual([])
   })
 
   test("gives each field its own instance of one provider", async () => {
