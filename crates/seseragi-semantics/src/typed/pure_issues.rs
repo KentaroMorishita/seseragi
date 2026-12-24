@@ -1,5 +1,6 @@
 use super::explained::ExplainedTypes;
 use super::semantic_types::SemanticValueType;
+use super::service_conflict::ServiceConflict;
 use crate::TypedType;
 use seseragi_syntax::{ByteSpan, SurfaceExpr, SurfaceRecordItem};
 
@@ -558,6 +559,9 @@ pub(crate) enum MonadDoIssue {
     MissingFinalExpression {
         do_block: ByteSpan,
     },
+    /// Boxed, since every analysis of an expression holds an issue: a larger
+    /// one costs stack at every level of a nested expression.
+    ServiceTypeConflict(Box<ServiceConflict>),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

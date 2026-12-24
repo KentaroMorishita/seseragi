@@ -13,6 +13,7 @@ use super::{
     type_surface_expression, PureExpressionContext, SemanticTypeKey, SurfaceExpressionAnalysis,
 };
 use crate::typed::pure_issues::{record_pattern_source, MonadDoIssue, PureCallIssue, TypeSource};
+use crate::typed::service_conflict::ServiceConflict;
 use crate::typed::type_ref::{inferred_type_from_expr, typed_type_contains_hole};
 
 pub(super) fn type_monad_do(
@@ -122,20 +123,9 @@ fn type_monad_do_with(
     let expected = fixed_expectation(base_context).cloned();
     let mut monad = None;
     if let Some(expected) = &expected {
-        let Some((written, _)) = monad_parts(&expected.type_ref) else {
-            return invalid_monad_do(
-                origin,
-                MonadDoIssue::ResultTypeNotMonadic {
-                    expression: origin,
-                    actual: expected.type_ref.clone(),
-                },
-            );
-        };
-        // `MaybeT<Effect<R, E, _>, A>` names the monad `MaybeT<Effect<R, E>>`;
-        // later stages see the one partly applied spelling.
-        match DoMonad::select(partial(&written), origin, base_context) {
+        match DoMonad::expected(&expected.type_ref, items, result, origin, base_context) {
             Ok(selected) => monad = Some(selected),
-            Err(invalid) => return invalid,
+            Err(invalid) => return *invalid,
         }
     }
 
@@ -360,6 +350,7 @@ fn type_monad_do_with(
     let DoMonad {
         constructor,
         evidence,
+        service_conflict,
         ..
     } = monad.expect("the do monad was selected");
     if let Some(issue) = monad_type_issue(
@@ -370,16 +361,23 @@ fn type_monad_do_with(
     ) {
         merged.monad_do_issue = merged.monad_do_issue.take().or(Some(issue));
     }
+    // An action that does not match the joined services follows from the
+    // conflict.
+    if let Some(conflict) = service_conflict {
+        merged.monad_do_issue = Some(MonadDoIssue::ServiceTypeConflict(conflict));
+    }
     let (type_ref, key) = match expected {
         // `wt.listen (do { ...; pure 1 })` expects `WriterT<W, Maybe, _>`:
         // the call fixes the monad, and the final expression the payload.
-        Some(expected) => match open_payload_filled(&expected.type_ref, &result_type) {
-            Some(filled) => {
-                let key = base_context.semantic_value_from_typed_type(&filled).key;
-                (filled, key)
+        Some(expected) => {
+            match open_payload_filled(&expected.type_ref, &result_type, &result_context) {
+                Some(filled) => {
+                    let key = base_context.semantic_value_from_typed_type(&filled).key;
+                    (filled, key)
+                }
+                None => (expected.type_ref, expected.key),
             }
-            None => (expected.type_ref, expected.key),
-        },
+        }
         None => match monad_payload(&constructor, &result_type, &result_context) {
             // The final expression may need fewer services than the block.
             Some(payload) if widens(&constructor) => {
@@ -416,9 +414,45 @@ struct DoMonad {
     constructor: TypedType,
     evidence: crate::TypedCallEvidence,
     intermediate: super::SemanticValueType,
+    /// A service that the actions need with different types. An annotation
+    /// fixes each service, so there an action does not match it instead.
+    service_conflict: Option<Box<ServiceConflict>>,
 }
 
 impl DoMonad {
+    /// The monad that the expected type names. A do block is typed recursively,
+    /// so this and its temporaries stay out of its frame.
+    #[inline(never)]
+    fn expected(
+        expected: &TypedType,
+        items: &[SurfaceDoItem],
+        result: Option<&SurfaceExpr>,
+        origin: ByteSpan,
+        context: &PureExpressionContext<'_>,
+    ) -> Result<Self, Box<SurfaceExpressionAnalysis>> {
+        let Some((written, _)) = monad_parts(expected) else {
+            return Err(Box::new(invalid_monad_do(
+                origin,
+                MonadDoIssue::ResultTypeNotMonadic {
+                    expression: origin,
+                    actual: expected.clone(),
+                },
+            )));
+        };
+        // `MaybeT<Effect<R, E, _>, A>` names the monad `MaybeT<Effect<R, E>>`;
+        // later stages see the one partly applied spelling.
+        let mut selected = Self::select(partial(&written), origin, context).map_err(Box::new)?;
+        // The type that inference gave this block, as for the body of a
+        // lambda, keeps the conflict of its actions.
+        let actions = joined::Actions {
+            items,
+            result,
+            origin,
+        };
+        selected.service_conflict = actions.known_conflict(&selected.constructor, context);
+        Ok(selected)
+    }
+
     /// Selects the monad from the type of the first action or of the final
     /// expression when the do block has no expected type.
     fn infer(
@@ -439,10 +473,13 @@ impl DoMonad {
         let mut constructor = partial(&constructor);
         // An Effect or Stream do block joins the services and failures of
         // all its actions, which one action cannot fix.
+        let mut service_conflict = None;
         if widens(&constructor) {
-            constructor = actions.joined_constructor(constructor, context);
+            (constructor, service_conflict) = actions.joined_constructor(constructor, context);
         }
-        Self::select(constructor, origin, context)
+        let mut selected = Self::select(constructor, origin, context)?;
+        selected.service_conflict = service_conflict;
+        Ok(selected)
     }
 
     fn select(
@@ -480,6 +517,7 @@ impl DoMonad {
             constructor,
             evidence,
             intermediate,
+            service_conflict: None,
         })
     }
 }
@@ -703,16 +741,19 @@ fn names_an_open_monad(expected: &TypedType) -> bool {
 }
 
 // The expected type with its open payload replaced by the payload of the
-// final expression, when both name the same monad.
-fn open_payload_filled(expected: &TypedType, result: &TypedType) -> Option<TypedType> {
+// final expression, when that expression runs in the expected monad.
+fn open_payload_filled(
+    expected: &TypedType,
+    result: &TypedType,
+    context: &PureExpressionContext<'_>,
+) -> Option<TypedType> {
     let (constructor, payload) = monad_parts(expected)?;
     if !typed_type_contains_hole(&payload) {
         return None;
     }
-    let (result_constructor, result_payload) = monad_parts(result)?;
-    (partial(&constructor) == partial(&result_constructor)
-        && !typed_type_contains_hole(&result_payload))
-    .then(|| apply_constructor(&constructor, result_payload))
+    let result_payload = monad_payload(&constructor, result, context)?;
+    (!typed_type_contains_hole(&result_payload))
+        .then(|| apply_constructor(&constructor, result_payload))
 }
 
 // Only Effect and Stream widen their services and a Never failure.
