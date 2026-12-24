@@ -1,5 +1,52 @@
 # Change Log
 
+## [0.84.0] - 2026-12-24
+
+### Changed
+
+- A field that the type of a record does not show stays hidden when the value takes a wider type or is spread. For example, `{ x: 1, y: 2 }` passed as `{ y: Int }` and then as `{ x?: String, y: Int }` now reads `x` as `Nothing` instead of the `Int`. To keep a field, name it in every type that the value passes through. Both TypeScript and native targets change (#2107).
+- A spread whose optional field has a different type from the same field before it, as in `{ ...{ x: 1 }, ...o }` with `o: { x?: String }`, is now an error (`SES-T0101`). Write the field after the spreads, as in `{ ...{ x: 1 }, ...o, x: "a" }`, or give both fields the same type. When the types match and the earlier field is required, the result is now required (#2107).
+- Two fields with one name in a `struct` or a record type, two methods with one name in a `trait`, and a trait listed twice in `deriving` are now errors (`SES-N0002`). Remove or rename the repeated one (#2107).
+- An `impl` for a type of another module, such as `impl Maybe<Int>`, is now an error (`SES-T0503`), also through an alias. Write a function that takes the value, or wrap the type in a `struct` or `newtype` of your module and write the `impl` for it (#2107).
+- A top-level `let` that refers to itself, as in `let f: Int -> Int = \x -> f x`, is now an error (`SES-N0201`). Declare it with `fn`, as in `fn f x: Int -> Int = f x` (#2107).
+- Supertraits that lead back to the same trait are now an error at the declaration (`SES-T0203`). No instance of such a trait could be written before. Remove one of the `where` constraints (#2107).
+- A view that `dom.mount` or `dom.mountContent` starts ends with the scope that called it, and ending a view cancels its running dispatch. A program whose `main` ends without `awaitMount` no longer leaves the view on the page: use `dom.run` or `dom.runContent`, or call `dom.awaitMount` at the end of `main`. Work after a `dom.unmount` inside a dispatch no longer runs: move it before the call, or do it after `awaitMount` (#2146).
+- The environment of an `Effect` or a `Stream` must be a record type without optional fields, as the specification says. A type such as `Effect<{ seed?: Int }, Never, Int>` or `Effect<Int, Never, Int>` is now an error (#2166).
+- `seseragi dts convert` rejects a mutable tuple such as `[string, number]` in a parameter or result with `SES-F0101` instead of converting it to the immutable `(String, Float)`. Declare it as `readonly [string, number]`, set `type = "Js.Unknown"` for it in `seseragi.bindings.toml`, or pass it through a hand-written adapter (#1927).
+- `Show` on standard library errors no longer puts quotes around strings, as sections 4 and 9.11 of the specification say. For example, `show (InvalidJsonValue "x")` is now `InvalidJsonValue x` instead of `InvalidJsonValue "x"`. The message for an unhandled error changes in the same way. Update programs and tests that compare this text, or use `Debug`, which keeps the quotes. Both TypeScript and native targets change (#2066).
+- `run`, `build` and `dev` on the TypeScript targets apply the `[providers]` table of the root `seseragi.toml` instead of ignoring it. A program that uses a service whose selected provider is not available for its target, such as a native provider on Bun, stops with `SES-K0208` before `main`. Remove the selection to use the default provider of each target, or select a provider that supports the target (#2065).
+- `effects.timeout`, `timeoutFail`, `race`, `parallel`, `traverseParallel` and `forEachParallel` no longer depend on how many steps each side takes within one scheduler turn. The source of a `timeout`, the left side of a `race` and the lowest index of a parallel failure win whenever they end in the same turn. A zero `timeout` around an Effect that never waits now returns its success or failure instead of `Nothing`. To keep a side later, start it with `effects.yieldNow ()` (#2103).
+- An `[exports]` target whose module is missing, or is spelled with a different case than the file, is now an error (`SES-K0101`) at its line in `seseragi.toml`. Correct the module path or remove the export (#2106).
+- A custom `[web].index` must hold `<!-- seseragi:head -->` inside `<head>` and `<!-- seseragi:entry -->` inside `<body>`. Move a marker that is in the other element (#2106).
+- `seseragi build` with the `release` profile warns (`SES-K0105`) when `hash_seed` is a fixed integer. Use `"entropy"`, the default, for a production build (#2106).
+- The error for packages that depend on each other names them, as in `` `acme/app` -> `acme/http` -> `acme/app` `` (#2106).
+- `streams.merge` passes on the value that arrived in the earlier scheduler turn first, so a left side that never runs out no longer holds back the right side. Within one turn the left side still goes first, and a failure that has arrived still goes before a value. On the native target, `bufferDropping` and `bufferFailing` yield only while the buffer is full, so they keep the same values as on TypeScript (#2102).
+- On the TypeScript target, `effects.race` and `timeout` no longer let the time it takes to close a `streams.merge` or `streams.zip` decide the winner. The side that ended in the earlier scheduler turn wins, as on the native target (#2120).
+- The value of an optional record field is shown with the parentheses that any other constructor payload takes: `{ b?: Just (-2) }` instead of `{ b?: Just -2 }`. In multi-line output, the value now starts on the line after `Just`. Update programs and tests that compare this text (#2131).
+- `run`, `build` and `dev` read `bun.lock` and `package-lock.json` for the host packages that `foreign` blocks use. A broken lockfile, a package missing from `package.json` or from the lockfile, and a requirement or version that differs from the lockfile or from the installed package are now errors. Run the install command of the package manager again to fix them (#2106).
+- A public declaration that shows a type or trait declared without `pub` is now an error (`SES-T0603`), not only a `pub alias`. This includes the failure type of `main`, as in `pub effect fn main -> Unit fails AppError`, and the inferred contract of a `pub effect fn` that leaves it out. Add `pub` to the type or trait, or use `pub opaque type` to keep its constructors hidden (#2132).
+- An `import` after a declaration is now a syntax error. Move it to the top of the file (#2132).
+- `seseragi/sqlite` refuses SQL with more than one statement, and values that do not match the number of parameters, instead of dropping the rest. Write one `Statement` for each statement and pass exactly the values that it takes (#2168).
+- `seseragi/sqlite` binds a `Float` without a fraction, such as `floatValue 3.0`, as a real. Before, it became an integer, so `select ? / 2` gave `1` (#2168).
+- Type parameters must start with an uppercase letter: write `fn f<A> x: A -> A` instead of `fn f<a>`. Field names must start with a lowercase letter, also where a type declares them. Both are now errors at the declaration (`SES-P0001`) (#2171).
+- An operator of precedence 8 binds tighter than a prefix `-`, `!` or `*` on its left, as the specification says. Write parentheses, as in `(-a) ^^ b`, to keep the earlier meaning (#2171).
+- An operator can no longer contain `//`, which starts a comment, or start with `...` (#2171).
+- Two actions of one `do` block that need a service of the same name with different types are now an error (`SES-E0001`), also in a nested `do`. Before, a value of the wrong type could reach the program. Give each service its own field name (#2125).
+- A nested `do` whose last action never fails, as in `v <- effects.scoped $ do { ...; signals.read count }`, now has the type of its value. The native target builds such a program, and using the value as another type is now an error (`SES-T0101`) (#2112).
+
+### Added
+
+- `==` works on `Json`. The order of object fields does not matter, and numbers compare by value, so `1` equals `1.0` (#2131).
+- Symbols such as `<:`, `>:` and `>->` can be declared as operators (#2171).
+- `==`, `show` and `debug` work on `Ordering`, `LoopControl`, `LogLevel` and the errors of `std/sse`, `std/http/multipart` and `std/web/file`. `show` and `debug` work on `LogValue` and `LogEvent`, and `==` works on the errors of `std/web/navigation` and `std/web/storage`, on `StorageArea` and on `UrlBuildError` (#2131).
+
+### Fixed
+
+- `seseragi/sqlite` reports input that SQLite cannot take, such as empty SQL or `NaN`, as a `DriverFailure`, and an integer column outside the range of `Int` as a `RowDecodeFailure`. Both stopped the program before (#2168).
+- A `seseragi/sqlite` database stays usable after a statement ends its transaction, and the statements after it do not run (#2168).
+- A string or character without a closing quote is an error (`SES-P0001`). Before, the opening quote became part of the value (#2171).
+- A comment right after an operator, as in `let a =// note`, and a line that starts with `..`, `..=` or `:=` are read as specified. The formatter writes optional fields as `id?: String` (#2171).
+
 ## [0.83.14] - 2026-12-24
 
 ### Added
