@@ -117,7 +117,7 @@ fn alias_fields_keep_defining_structs_without_consumer_imports() {
         let directory = scratch.path();
         let source = if shadow {
             format!(
-                "import * as regex from \"./shadow\"\npub struct RegexSpan {{ start: Bool }}\n{MAIN}\npub fn local value:regex.RegexSpan -> String = value.start\npub fn own value:RegexSpan -> Bool = value.start\n"
+                "import * as regex from \"./shadow\"\n{MAIN}\npub struct RegexSpan {{ start: Bool }}\npub fn local value:regex.RegexSpan -> String = value.start\npub fn own value:RegexSpan -> Bool = value.start\n"
             )
             .replace("from \"./model\"", "from \"./facade\"")
         } else {
@@ -192,7 +192,7 @@ fn alias_fields_reject_missing_fields_wrong_results_and_different_owners() {
         let scratch = tempfile::tempdir().unwrap();
         let directory = scratch.path();
         let source = format!(
-            "import * as regex from \"./shadow\"\nstruct RegexSpan {{ start: Bool }}\n{MAIN}\n{wrong}"
+            "import * as regex from \"./shadow\"\n{MAIN}\nstruct RegexSpan {{ start: Bool }}\n{wrong}"
         );
         let project = package(directory, &source);
         let ts_output = directory.join("ts");
