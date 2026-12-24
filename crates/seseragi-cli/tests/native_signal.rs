@@ -28,6 +28,7 @@ fn signal_fixtures_and_official_samples_match_bun_node_and_native() {
     for (name, sample) in [
         ("signal-transactions", false),
         ("signal-observer-queue", false),
+        ("signal-subscribe-updates", false),
         ("signal-switch-distinct", false),
         ("signal-many-subscribers", false),
         ("signal-scopes", false),

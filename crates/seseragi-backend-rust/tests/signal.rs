@@ -50,6 +50,7 @@ fn shared_signal_fixtures_emit_native_rust() {
     for name in [
         "signal-transactions",
         "signal-observer-queue",
+        "signal-subscribe-updates",
         "signal-switch-distinct",
         "signal-many-subscribers",
         "signal-scopes",

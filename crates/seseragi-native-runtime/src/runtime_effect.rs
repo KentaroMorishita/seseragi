@@ -106,7 +106,7 @@ fn catch_native(action: impl FnOnce() -> NativeOutcome) -> NativeOutcome {
 enum NativeFrame {
     Source(Option<&'static NativeSource>),
     SignalPublication(SignalPublication),
-    SignalSubscribe(V, V),
+    SignalSubscribe(V),
     Bind(V, Option<&'static NativeSource>),
     Map(V, Option<&'static NativeSource>),
     Recover(V, Option<&'static NativeSource>),
@@ -329,17 +329,9 @@ impl NativeMachine {
                         Instruction::SignalTransaction => {
                             signal_transaction(c[0].clone(), context, stack)
                         }
-                        Instruction::SignalSubscribe => match context
-                            .checkpoint()
-                            .and_then(|_| catch_native(|| Ok(c[0].apply(signal_current(&c[1])))))
-                        {
-                            Ok(plan) => {
-                                stack
-                                    .push(NativeFrame::SignalSubscribe(c[1].clone(), c[0].clone()));
-                                NativeState::Evaluate(plan)
-                            }
-                            Err(error) => NativeState::Return(Err(error)),
-                        },
+                        Instruction::SignalSubscribe => {
+                            signal_start_subscription(c[1].clone(), c[0].clone(), context, stack)
+                        }
                         Instruction::Native(code) => NativeState::Return(
                             context
                                 .checkpoint()
@@ -502,10 +494,8 @@ impl NativeMachine {
                         NativeFrame::SignalPublication(publication) => {
                             publication.resume(result, context, stack)
                         }
-                        NativeFrame::SignalSubscribe(source, observer) => {
-                            NativeState::Return(result.and_then(|_| {
-                                catch_native(|| Ok(signal_subscribe(source, observer, context)))
-                            }))
+                        NativeFrame::SignalSubscribe(subscription) => {
+                            signal_resume_subscription(subscription, result, context, stack)
                         }
                         NativeFrame::Bind(next, source) => match result {
                             Ok(value) => match context
