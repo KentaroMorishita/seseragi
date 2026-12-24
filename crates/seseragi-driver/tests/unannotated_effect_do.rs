@@ -272,6 +272,71 @@ fn an_effect_block_joins_its_services_and_its_failure() {
     }
 }
 
+/// Reads the service `seed` of the given type.
+fn seed(field_type: &str) -> String {
+    format!("effects.service (\\env: {{ seed: {field_type} }} -> env.seed)")
+}
+
+const SERVICE_IMPORTS: &str = "import * as effects from \"std/effect\"\nimport * as streams from \"std/stream\"\nimport * as con from \"std/console\"\nalias Seed = Int\n";
+
+/// One environment cannot hold a service as two types (spec 5.4).
+#[test]
+fn a_service_that_two_actions_need_with_different_types_is_an_error() {
+    let actions = |first: &str, second: &str| {
+        format!("do {{\n  a <- {first}\n  println \"x\"\n  b <- {second}\n  succeed b\n}}")
+    };
+    let block = actions(&seed("Int"), &seed("String"));
+    let mut cases = places(&block)
+        .into_iter()
+        .chain([format!("effect fn b u: Unit = {block}")])
+        .map(|place| (place, seed("String")))
+        .collect::<Vec<_>>();
+    let streams = |field_type: &str| format!("streams.fromEffect ({})", seed(field_type));
+    cases.push((
+        format!(
+            "let b = do {{\n  a <- {}\n  {}\n}}",
+            streams("Int"),
+            streams("String")
+        ),
+        streams("String"),
+    ));
+    let missed = cases
+        .into_iter()
+        .filter_map(|(source, at)| {
+            let found = errors(&format!("{SERVICE_IMPORTS}{source}\n"));
+            let expected = [("effect.service-type-conflict".to_owned(), at)];
+            (found != expected).then(|| format!("{source}\n{found:?}"))
+        })
+        .collect::<Vec<_>>();
+    assert!(missed.is_empty(), "{}", missed.join("\n\n"));
+}
+
+#[test]
+fn a_service_that_two_actions_need_with_one_type_is_joined() {
+    for (first, second) in [
+        ("Int", "Int"),
+        ("Seed", "Int"),
+        ("Console", "con.Console"),
+        ("Maybe<Seed>", "Maybe<Int>"),
+    ] {
+        let block = format!(
+            "do {{\n  a <- {}\n  b <- {}\n  succeed ()\n}}",
+            seed(first),
+            seed(second)
+        );
+        for place in places(&block)
+            .into_iter()
+            .chain([format!("effect fn b u: Unit = {block}")])
+        {
+            assert_eq!(
+                errors(&format!("{SERVICE_IMPORTS}{place}\n")),
+                [],
+                "{place}"
+            );
+        }
+    }
+}
+
 /// Finding the joined type must not type the statements again at every level.
 #[test]
 fn nested_effect_blocks_do_not_multiply_the_checking_time() {

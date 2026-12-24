@@ -13,8 +13,8 @@ pub(super) mod contracts;
 mod intrinsics;
 
 use contracts::{
-    compact_failure_conflict, explicit_environment_mismatch, explicit_failure_mismatch,
-    explicit_success_mismatch,
+    compact_failure_conflict, compact_service_conflict, explicit_environment_mismatch,
+    explicit_failure_mismatch, explicit_success_mismatch,
 };
 use intrinsics::invalid_intrinsic_issues;
 
@@ -294,6 +294,11 @@ pub(crate) fn validate_effect_function(
 
     compact_failure_conflict(&typed_body, &body_analysis.action_types, resolution)
         .into_iter()
+        .chain(compact_service_conflict(
+            &typed_body,
+            &body_analysis.action_types,
+            resolution,
+        ))
         .collect()
 }
 

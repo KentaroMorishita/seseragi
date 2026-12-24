@@ -161,6 +161,9 @@ impl Diagnostic {
             "effect.compact-failure-conflict" => {
                 "This effect function can fail with more than one error type".to_owned()
             }
+            "effect.service-type-conflict" => {
+                "Two actions need one service name with different types".to_owned()
+            }
             "expression.type-annotation" => {
                 "An expression cannot carry a type annotation".to_owned()
             }
@@ -557,6 +560,9 @@ impl Diagnostic {
             }
             "effect.compact-failure-conflict" => {
                 "Define one error type for this function and convert each failure with mapError or recover."
+            }
+            "effect.service-type-conflict" => {
+                "Give each service its own field name, or write the environment type of the Effect."
             }
             "impl.unused-type-parameter" => {
                 "Remove the parameter, or move it to the method that uses it, as in `fn map<B> self: Box<A> -> ...`."

@@ -20,6 +20,36 @@ pub(super) fn monad_do_diagnostic(
     function_span: ByteSpan,
     scope: &TypeScope,
 ) -> Diagnostic {
+    if let MonadDoIssue::ServiceTypeConflict {
+        service,
+        earlier,
+        later,
+    } = issue
+    {
+        // The first related entry labels the primary span.
+        let related = [later, earlier].map(|operation| RelatedDiagnostic {
+            source: None,
+            message: format!(
+                "operation needs {service} as {}",
+                type_label(&operation.type_ref)
+            ),
+            primary: ByteRange {
+                start: operation.origin.start,
+                end: operation.origin.end,
+            },
+        });
+        return Diagnostic {
+            type_difference: None,
+            inference_conflict: None,
+            id: String::new(),
+            code: "SES-E0001".to_owned(),
+            severity: DiagnosticSeverity::Error,
+            message_key: "effect.service-type-conflict".to_owned(),
+            primary: related[0].primary,
+            related: related.into(),
+            fixes: Vec::new(),
+        };
+    }
     let (message_key, primary, message) = match issue {
         MonadDoIssue::ResultTypeNotMonadic { expression, actual } => (
             "do.result-type-not-monadic",
@@ -53,6 +83,7 @@ pub(super) fn monad_do_diagnostic(
             *do_block,
             "do block requires a final monadic expression".to_owned(),
         ),
+        MonadDoIssue::ServiceTypeConflict { .. } => unreachable!("reported above"),
     };
     if has_undetermined_type(issue, scope) {
         scope.undetermined.note(primary, message_key);
@@ -94,9 +125,9 @@ fn has_undetermined_type(issue: &MonadDoIssue, scope: &TypeScope) -> bool {
         } => scope
             .undetermined
             .only_differ_there(expected, actual, *expression),
-        MonadDoIssue::RefutableBindPattern { .. } | MonadDoIssue::MissingFinalExpression { .. } => {
-            false
-        }
+        MonadDoIssue::RefutableBindPattern { .. }
+        | MonadDoIssue::MissingFinalExpression { .. }
+        | MonadDoIssue::ServiceTypeConflict { .. } => false,
     }
 }
 
