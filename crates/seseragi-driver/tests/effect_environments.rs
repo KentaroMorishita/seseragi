@@ -236,7 +236,7 @@ fn compile_modules(main: &str) -> Vec<(String, String)> {
         pub fn pass<R> job: Effect<R, Never, Int> -> Effect<R, Never, Int> = job\n";
     let middle = "import { Job } from \"./base\"\npub import { Pair } from \"./base\"\n\
         pub opaque struct Wrapped<R> { job: Job<R> }\npub alias Also<R> = Job<R>\n\
-        pub alias Same<R> = R\n";
+        pub alias Same<R> = R\npub alias Twice<R> = Same<Same<R>>\n";
     let mut graph = seseragi_project::ModuleGraph::new();
     graph.add_module("fixture/base".into(), vec![]).unwrap();
     graph
@@ -283,6 +283,7 @@ fn declarations_of_other_modules_are_checked() {
         "import { Wrapped } from \"./middle\"\npub fn a j: Wrapped<ARG> -> Int = 1",
         "import { Also } from \"./middle\"\npub fn a j: Also<ARG> -> Int = 1",
         "import { Same } from \"./middle\"\npub struct Mine<R> { run: Effect<Same<R>, Never, Int> }\npub fn a j: Mine<ARG> -> Int = 1",
+        "import { Twice } from \"./middle\"\npub struct Mine<R> { run: Effect<Twice<R>, Never, Int> }\npub fn a j: Mine<ARG> -> Int = 1",
         "import { pass } from \"./base\"\npub fn a u: Unit -> Int = {\n  let f = pass<ARG>\n  1\n}",
         "import * as base from \"./base\"\npub fn a u: Unit -> Int = {\n  let f = base.pass<ARG>\n  1\n}",
         "import { Step, Stop } from \"./base\"\npub fn a j: Step<ARG> -> Int = 1",
