@@ -264,6 +264,8 @@ struct NativeMachine {
 }
 enum NativeTurn {
     Runnable,
+    // Runnable after an operation that is a checkpoint, though it did not wait.
+    Checkpoint,
     Operation(ConcurrentOperation, Vec<V>),
     FileSystem(NativeFileOperation, Vec<V>),
     Stdin(NativeStdinOperation, Vec<V>),
@@ -697,8 +699,13 @@ impl NativeMachine {
 
             // Only Effect checkpoints yield. A pure callback runs to completion.
             if context.checkpoints != before {
+                let checkpoint = matches!(state, NativeState::YieldReturn(_));
                 self.state = Some(state);
-                return NativeTurn::Runnable;
+                return if checkpoint {
+                    NativeTurn::Checkpoint
+                } else {
+                    NativeTurn::Runnable
+                };
             }
         }
     }

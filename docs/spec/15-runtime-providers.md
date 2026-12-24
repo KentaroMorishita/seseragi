@@ -939,8 +939,13 @@ native providerは、TypeScriptの基盤の後に次の順で実装します。
 TLS は 1.2 と 1.3 を使います。TLS に必要な機能が CPU にないときは、`https://` を `HttpTlsFailure` にします。
 x86_64 では AES、PCLMULQDQ、BMI1、BMI2、ADX、AVX、AVX2、aarch64 では NEON、AES、PMULL、SHA-2 の命令が必要です。
 
-既定の WebSocketClient は `ws://` だけに対応しています。`wss://` では `WebSocketConnectionFailed` を返し、
-暗号化せずに接続を試みることはありません。公式プロバイダーへの切り替えは、まだ実装していません。
+既定の WebSocketClient も 15.55 の公式プロバイダーで、`ws://` と `wss://` に対応しています。TLS の版と CPU の条件は
+HttpClient と同じです。`wss://` の接続に失敗したときは `WebSocketConnectionFailed` を返し、暗号化せずに接続を
+試みることはありません。
+既定の WebSocketClient の `closeConnection` は、close frame を書き終えてから戻ります。相手がデータを受け取らず、
+5秒以内に書き終えられなければ、接続を切って戻ります。取り消した `sendText` と `sendBytes` の接続も同じです。
+close frame を書いてから30秒の間に相手が close を返さなければ、接続を切ります。`messages` は code 1006 の
+`RemoteClosed` で終わります。
 外部の provider は `https://` と `wss://` の URL も受け取るので、TLS を自分で扱えます。
 
 外部のWebSocketClient providerでは、TypeScriptのclientと同じく、`connect`でconnectionのhandleを得て、すぐに
@@ -1133,7 +1138,7 @@ native runtimeに組み込んだhostも、catalogのproviderです。toolchain�
 | `std/time::TimeZones` | `seseragi/runtime-native#timezones` |
 
 組み込みproviderの`entry.crate`は、toolchainが同梱するpackage `seseragi/runtime-native`の中のcrateを指します。
-`HttpClient`の公式providerは`native-clients`、ほかの組み込みproviderは`native-runtime`にあります。
+`HttpClient`と`WebSocketClient`の公式providerは`native-clients`、ほかの組み込みproviderは`native-runtime`にあります。
 `native-clients`は、選択した公式providerを使うprogramだけがリンクします。依存するcrateのソースもtoolchainが
 同梱するので、ビルドはネットワークを使いません。
 

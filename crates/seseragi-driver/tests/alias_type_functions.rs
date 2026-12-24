@@ -189,7 +189,7 @@ fn remaining_alias_instance_shapes_compile_cleanly_in_both_profiles() {
 
 #[test]
 fn stream_requirement_merge_alias_registers_and_selects_as_a_constructor_head() {
-    let source = "import * as streams from \"std/stream\"\nstruct Audit { token: Int }\nalias Logged<R> = streams.Stream<R & { audit: Audit }, Never, Int>\ntrait Tag<F<_>> { fn tag<R> value: F<R> -> String }\ninstance Tag<Logged> { fn tag<R> value: streams.Stream<R & { audit: Audit }, Never, Int> -> String = \"stream\" }\npub fn probe value: streams.Stream<{ audit: Audit }, Never, Int> -> String = tag<Logged, {}> value\n";
+    let source = "import * as streams from \"std/stream\"\npub struct Audit { token: Int }\nalias Logged<R> = streams.Stream<R & { audit: Audit }, Never, Int>\ntrait Tag<F<_>> { fn tag<R> value: F<R> -> String }\ninstance Tag<Logged> { fn tag<R> value: streams.Stream<R & { audit: Audit }, Never, Int> -> String = \"stream\" }\npub fn probe value: streams.Stream<{ audit: Audit }, Never, Int> -> String = tag<Logged, {}> value\n";
     for profile in profiles() {
         let compiled = compile_module(
             CompileInput::new("stream-merge-雫.ssrg", "fixture/stream-merge", source)

@@ -1,10 +1,11 @@
 // `std/http.parseUrl` follows the WHATWG URL parser of the TS target for the
 // inputs it can accept: ASCII text whose `%` signs start valid escapes. Only
 // what `parseUrl` observes is kept: the scheme, the presence of credentials
-// and of a fragment, and the serialized URL.
+// and of a fragment, and the serialized URL. The client crate
+// `seseragi-native-clients` compiles this same file for WebSocket URLs.
 
 #[derive(Debug, PartialEq)]
-enum NativeHttpUrl {
+pub(crate) enum NativeHttpUrl {
     Http {
         href: String,
         credentials: bool,
@@ -28,7 +29,7 @@ const NATIVE_URL_SPECIAL: [(&str, Option<u16>); 6] = [
     ("file", None),
 ];
 
-fn native_url_parse(input: &str) -> Option<NativeHttpUrl> {
+pub(crate) fn native_url_parse(input: &str) -> Option<NativeHttpUrl> {
     let trimmed = input.trim_matches(|c: char| c <= ' ');
     let text: std::borrow::Cow<'_, str> =
         if trimmed.bytes().any(|b| matches!(b, b'\t' | b'\n' | b'\r')) {

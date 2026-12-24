@@ -1,7 +1,7 @@
 import * as effects from "std/effect"
 import * as analytics from "gen/analytics"
 
-type AppError deriving Show =
+pub type AppError deriving Show =
   | ConsoleFailure ConsoleError
   | ForeignFailure Js.Error
 

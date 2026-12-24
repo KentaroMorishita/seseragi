@@ -377,8 +377,16 @@ fn lower_structural_expr(
                                 )?,
                             }
                         }
-                        CoreRecordValueItem::Spread { value, .. } => {
+                        CoreRecordValueItem::Spread { value, visible, .. } => {
                             TypeScriptRecordValueItem::Spread {
+                                visible: visible
+                                    .map(|visible| {
+                                        super::types::type_ref_from_core_type(
+                                            &visible,
+                                            &imported_types.erasing_unbound_names(),
+                                        )
+                                    })
+                                    .transpose()?,
                                 value: lower_core_expr_to_typescript(
                                     value,
                                     imported_values,

@@ -46,7 +46,7 @@ describe("derived standard instances", () => {
     ).toBe("InvalidFloat { offset: 1 }")
     expect(httpVersionShow.show({ tag: "Http1_1" })).toBe("Http1_1")
     expect(testFailureShow.show(failure("1"))).toBe(
-      'AssertionFailed { message: "differ \\"x\\"", expected: Just "1", actual: Nothing }'
+      'AssertionFailed { message: differ "x", expected: Just 1, actual: Nothing }'
     )
   })
 
@@ -89,7 +89,7 @@ describe("std/json error instances", () => {
         kind: { tag: "UnknownJsonTag", value: 'a "b"' },
       })
     ).toBe(
-      'DecodeError { path: [JsonField "items", JsonIndex (-1)], kind: UnknownJsonTag "a \\"b\\"" }'
+      'DecodeError { path: [JsonField items, JsonIndex (-1)], kind: UnknownJsonTag a "b" }'
     )
     expect(
       jsonReadErrorShow.show({
@@ -99,11 +99,11 @@ describe("std/json error instances", () => {
           value: { path: [], field: "a" },
         },
       })
-    ).toBe('JsonSyntaxFailure (DuplicateJsonField { path: [], field: "a" })')
+    ).toBe("JsonSyntaxFailure (DuplicateJsonField { path: [], field: a })")
     expect(
       jsonReadErrorShow.show({ tag: "JsonDecodeFailure", value: decode(0) })
     ).toBe(
-      'JsonDecodeFailure DecodeError { path: [JsonIndex 0], kind: ExpectedJsonType "number" }'
+      "JsonDecodeFailure DecodeError { path: [JsonIndex 0], kind: ExpectedJsonType number }"
     )
   })
 

@@ -36,6 +36,12 @@ fn standard_derived_instances_match_bun_node_and_native() {
         "std-path-instant-eq",
         "std-value-instances",
         "std-time-instances",
+        "std-web-instances",
+        "std-enum-instances",
+        "std-log-instances",
+        "std-sse-multipart-instances",
+        "std-browser-errors",
+        "std-json-equality",
     ] {
         let input = root.join(format!("examples/spec/fixtures/rust-backend/{name}.ssrg"));
         let expected = fs::read(input.with_extension("stdout")).unwrap();
@@ -93,4 +99,48 @@ fn standard_derived_instances_match_bun_node_and_native() {
             assert!(output.stderr.is_empty(), "{name} {engine}: {output:?}");
         }
     }
+}
+
+// The mount options exist only where a DOM does, so native has no value of
+// them; a program on Bun can still build, compare and show them.
+#[test]
+fn mount_options_and_modes_compare_and_show() {
+    let scratch = Scratch(
+        std::env::temp_dir().join(format!("seseragi-std-mount-options-{}", std::process::id())),
+    );
+    fs::create_dir(&scratch.0).unwrap();
+    let input = scratch.0.join("main.ssrg");
+    fs::write(
+        &input,
+        r#"import * as dom from "std/web/dom"
+
+let small = dom.DomOptions {
+  eventCapacity: 8,
+  hydration: dom.HydrateStrict,
+  cleanup: dom.PreserveRenderedDom
+}
+
+pub effect fn main -> Unit with console: Console fails ConsoleError = do {
+  println $ show small
+  println $ show dom.HydrateOrReplace
+  println $ show dom.ClearRenderedDom
+  println $ show (dom.defaultOptions () == dom.defaultOptions ())
+  println $ show (dom.defaultOptions () == small)
+  println $ show (dom.FreshMount == dom.HydrateStrict)
+  println $ show (dom.ClearRenderedDom == dom.ClearRenderedDom)
+}
+"#,
+    )
+    .unwrap();
+    let output = successful(bounded(
+        Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .arg("run")
+            .arg(&input),
+        &scratch.0,
+    ));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "DomOptions { eventCapacity: 8, hydration: HydrateStrict, cleanup: PreserveRenderedDom }\n\
+         HydrateOrReplace\nClearRenderedDom\nTrue\nFalse\nFalse\nTrue\n"
+    );
 }

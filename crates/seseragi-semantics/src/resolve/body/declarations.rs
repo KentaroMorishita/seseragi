@@ -10,7 +10,8 @@ mod types;
 
 pub(super) use types::resolve_type_ref;
 use types::{
-    declaration_scope, register_parameters, register_type_parameters, resolve_requirements,
+    declaration_scope, register_parameters, register_type_parameters, report_repeated_names,
+    resolve_requirements,
 };
 
 pub(super) fn register_module_declarations(resolver: &mut Resolver, declarations: &[SurfaceDecl]) {
@@ -96,6 +97,12 @@ pub(super) fn register_module_declarations(resolver: &mut Resolver, declarations
                     SymbolKind::Trait,
                     name,
                     *name_span,
+                );
+                report_repeated_names(
+                    resolver,
+                    methods
+                        .iter()
+                        .map(|method| (method.name.as_str(), method.name_span)),
                 );
                 for method in methods {
                     resolver.register_trait_method(trait_id, name, &method.name, method.name_span);
@@ -266,12 +273,18 @@ pub(super) fn resolve_declarations(resolver: &mut Resolver, declarations: &[Surf
                 }
             }
             SurfaceDecl::Newtype {
+                name_span,
+                deriving,
                 type_parameters,
                 representation,
                 span,
                 ..
             } => {
                 let scope = declaration_scope(resolver, module_scope, type_parameters, *span);
+                report_repeated_names(
+                    resolver,
+                    deriving.iter().map(|name| (name.as_str(), *name_span)),
+                );
                 resolve_type_ref(resolver, scope, representation);
             }
             SurfaceDecl::Alias {
@@ -284,12 +297,18 @@ pub(super) fn resolve_declarations(resolver: &mut Resolver, declarations: &[Surf
                 resolve_type_ref(resolver, scope, target);
             }
             SurfaceDecl::Type {
+                name_span,
+                deriving,
                 type_parameters,
                 variants,
                 span,
                 ..
             } => {
                 let scope = declaration_scope(resolver, module_scope, type_parameters, *span);
+                report_repeated_names(
+                    resolver,
+                    deriving.iter().map(|name| (name.as_str(), *name_span)),
+                );
                 for variant in variants {
                     if let Some(payload) = &variant.payload {
                         resolve_type_ref(resolver, scope, payload);
@@ -297,12 +316,24 @@ pub(super) fn resolve_declarations(resolver: &mut Resolver, declarations: &[Surf
                 }
             }
             SurfaceDecl::Struct {
+                name_span,
+                deriving,
                 type_parameters,
                 fields,
                 span,
                 ..
             } => {
                 let scope = declaration_scope(resolver, module_scope, type_parameters, *span);
+                report_repeated_names(
+                    resolver,
+                    deriving.iter().map(|name| (name.as_str(), *name_span)),
+                );
+                report_repeated_names(
+                    resolver,
+                    fields
+                        .iter()
+                        .map(|field| (field.name.as_str(), field.name_span)),
+                );
                 for field in fields {
                     resolve_type_ref(resolver, scope, &field.type_ref);
                 }

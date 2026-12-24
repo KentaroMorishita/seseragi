@@ -35,7 +35,7 @@ fn public_entrypoint_underscore_and_used_type_are_not_unused() {
     )
     .is_empty());
     assert!(diagnostics(
-        "struct Item { value: Int }\npub fn read item: Item -> Int = item.value\n"
+        "pub struct Item { value: Int }\npub fn read item: Item -> Int = item.value\n"
     )
     .is_empty());
 }
@@ -91,7 +91,7 @@ fn canonical_subscription_is_owned_but_same_named_user_type_is_not() {
 
 #[test]
 fn advisory_counterexamples_do_not_become_architecture_warnings() {
-    let source = "pub fn predicate value: Int -> Bool = value > 0\npub fn protocol status: String -> String = status\npub fn join a: String -> b: String -> c: String -> d: String -> String = a + b + c + d\nimport * as signals from \"std/signal\"\npub fn retain target: signals.MutableSignal<Int> -> signals.MutableSignal<Int> = target\n";
+    let source = "import * as signals from \"std/signal\"\npub fn predicate value: Int -> Bool = value > 0\npub fn protocol status: String -> String = status\npub fn join a: String -> b: String -> c: String -> d: String -> String = a + b + c + d\npub fn retain target: signals.MutableSignal<Int> -> signals.MutableSignal<Int> = target\n";
     assert!(diagnostics(source).is_empty());
 }
 
@@ -267,7 +267,7 @@ fn public_signal_input_rejects_alias_escape_write_and_captured_reads() {
     }
     let mixed = "import * as signals from \"std/signal\"\nimport * as eff from \"std/effect\"\npub effect fn mixed source: signals.MutableSignal<Int> -> Int = do {\n value <- signals.read source\n signals.set value source\n eff.succeed value\n}\n";
     assert!(readonly_signal_facts(mixed).is_empty());
-    let fake = "struct MutableSignal { value: Int }\nfn read source: MutableSignal -> Int = source.value\npub fn snapshot source: MutableSignal -> Int = read source\n";
+    let fake = "pub struct MutableSignal { value: Int }\nfn read source: MutableSignal -> Int = source.value\npub fn snapshot source: MutableSignal -> Int = read source\n";
     assert!(readonly_signal_facts(fake).is_empty());
     let host = "import * as signals from \"std/signal\"\nforeign \"typescript\" from \"./host.mjs\" {\n pure fn inspect source: signals.MutableSignal<Int> -> Int\n}\npub fn handToHost source: signals.MutableSignal<Int> -> Task<Int> = {\n let _host = inspect source\n signals.read source\n}\n";
     // A signal has no foreign codec, so it cannot be handed to a host at all.

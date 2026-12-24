@@ -17,8 +17,12 @@ pub(super) fn collect_conditional_diagnostics(
     };
 
     diagnostics.push(match issue {
-        ConditionalIssue::ConditionNotBool { condition, actual } => Diagnostic {
-            inference_conflict: None,
+        ConditionalIssue::ConditionNotBool {
+            condition,
+            actual,
+            conflict,
+        } => Diagnostic {
+            inference_conflict: super::inference::saved_conflict(conflict.as_deref(), scope),
             type_difference: type_difference(
                 &crate::TypedType::Named {
                     name: "Bool".to_owned(),
@@ -44,8 +48,9 @@ pub(super) fn collect_conditional_diagnostics(
             else_branch,
             then_type,
             else_type,
+            conflict,
         } => Diagnostic {
-            inference_conflict: None,
+            inference_conflict: super::inference::saved_conflict(conflict.as_deref(), scope),
             type_difference: type_difference(then_type, else_type, scope),
             id: String::new(),
             code: "SES-T0101".to_owned(),

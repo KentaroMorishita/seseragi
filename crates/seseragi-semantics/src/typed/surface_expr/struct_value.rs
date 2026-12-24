@@ -7,7 +7,7 @@ use super::open_branch::{
     fixed_by, has_open_position, is_open, is_open_field_value, is_open_position,
 };
 use super::{type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
-use crate::typed::pure_issues::RecordIssue;
+use crate::typed::pure_issues::{record_expected_source, RecordIssue, SavedConflict, TypeSource};
 use crate::typed::semantic_types::{
     instantiate_callable, semantic_values_are_compatible, SemanticTypeKey, SemanticValueType,
 };
@@ -179,6 +179,7 @@ pub(super) fn type_struct(
     } else {
         None
     };
+    let explicit = explicit_arguments.is_some();
     let arguments = explicit_arguments.unwrap_or_else(|| {
         contextual_arguments.unwrap_or_else(|| {
             let parameter_arguments = struct_type
@@ -427,8 +428,9 @@ pub(super) fn type_struct(
     let mut children = Vec::with_capacity(items.len());
     let mut issue = arity_issue;
     let mut spread_count = 0;
+    let name_span_of_struct = name_span;
 
-    for (index, (item, analysis)) in analyzed_items.into_iter().enumerate() {
+    for (index, (item, mut analysis)) in analyzed_items.into_iter().enumerate() {
         match item {
             SurfaceRecordItem::Field {
                 name,
@@ -443,6 +445,14 @@ pub(super) fn type_struct(
                     });
                 }
                 let expected = fields.get(name).cloned();
+                record_expected_source(
+                    &mut analysis,
+                    value,
+                    TypeSource::Field {
+                        structure: name_span_of_struct,
+                        name: name.clone(),
+                    },
+                );
                 if expected.is_none() {
                     issue.get_or_insert(RecordIssue::UnknownStructField {
                         field: *name_span,
@@ -463,6 +473,12 @@ pub(super) fn type_struct(
                         issue.get_or_insert(RecordIssue::StructFieldType {
                             field: value.span(),
                             name: name.clone(),
+                            conflict: Some(SavedConflict::new(
+                                (format!("field {name}"), name_span_of_struct),
+                                ("value", value.span()),
+                                &expected,
+                                &actual,
+                            )),
                             expected: expected.type_ref,
                             actual: actual.type_ref,
                         });
@@ -497,6 +513,12 @@ pub(super) fn type_struct(
                 if !semantic_values_are_compatible(&expected, &actual) {
                     issue.get_or_insert(RecordIssue::StructSpreadType {
                         spread: *span,
+                        conflict: Some(SavedConflict::new(
+                            ("struct", name_span_of_struct),
+                            ("spread", *span),
+                            &expected,
+                            &actual,
+                        )),
                         expected: expected.type_ref,
                         actual: actual.type_ref,
                     });
@@ -510,6 +532,16 @@ pub(super) fn type_struct(
         }
     }
 
+    if !struct_type.type_parameters.is_empty() {
+        super::instantiation::explain_struct_field(
+            &mut issue,
+            (owner, struct_type),
+            &arguments,
+            explicit,
+            (items, &children),
+            context,
+        );
+    }
     if spread_count == 0 {
         for field in fields.keys() {
             if !seen.contains(field) {

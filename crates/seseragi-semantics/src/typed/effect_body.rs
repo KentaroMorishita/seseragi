@@ -68,6 +68,20 @@ impl ActionTypes {
         checked_or_named(service, type_ref, resolution)
     }
 
+    /// The service `field` that `action` needs, or the type that the field
+    /// names when no action is given.
+    pub(crate) fn service_field(
+        &self,
+        action: Option<ByteSpan>,
+        field: &crate::TypedRecordField,
+        resolution: &TypedResolution<'_>,
+    ) -> SemanticValueType {
+        match action {
+            Some(action) => self.service(action, &field.name, &field.type_ref, resolution),
+            None => resolution.semantic_value_from_typed_type(&field.type_ref),
+        }
+    }
+
     /// The failure of `action`, whose typed expression names it `type_ref`.
     pub(crate) fn failure(
         &self,
@@ -570,6 +584,7 @@ fn type_effect_expression_inner(
                 &analysis.value,
                 result.is_some(),
                 context,
+                resolution,
                 &issues.action_types,
             ) {
                 issues.monad_dos.push(issue);
@@ -765,6 +780,7 @@ fn effect_application(
                 Ok((trait_identity, evidence)) => (trait_identity, Some(evidence)),
                 Err(constraint) => {
                     issues.calls.push(PureCallIssue::MissingInstance {
+                        scoped: context.scoped_evidence(),
                         callee: *span,
                         constraint,
                         unfixed_arguments: false,
@@ -922,9 +938,15 @@ fn type_do_block(
                         &analysis.value,
                     ))
                 });
+                let bound = value.span();
                 let value = analysis.value;
-                let pattern_analysis =
+                let mut pattern_analysis =
                     super::surface_expr::pattern::type_pattern(pattern, &input, &context);
+                super::record_pattern_source(
+                    &mut pattern_analysis.issues,
+                    pattern.span(),
+                    super::TypeSource::Value(bound),
+                );
                 if pattern_analysis.is_refutable() {
                     issues.calls.push(PureCallIssue::RefutableBindingPattern {
                         pattern: pattern.span(),
@@ -961,7 +983,7 @@ fn type_do_block(
                     issues.calls.push(issue);
                 }
                 if let Some(issue) = binding.expression.conditional_issue.clone() {
-                    issues.conditionals.push(issue);
+                    issues.conditionals.push(*issue);
                 }
                 if let Some(issue) = binding.expression.pure_call_issue.clone() {
                     issues.calls.push(issue);
@@ -976,7 +998,7 @@ fn type_do_block(
                     issues.records.push(issue);
                 }
                 if let Some(issue) = binding.expression.range_issue.clone() {
-                    issues.ranges.push(issue);
+                    issues.ranges.push(*issue);
                 }
                 if binding.pattern.is_refutable() {
                     issues.calls.push(PureCallIssue::RefutableBindingPattern {
@@ -1088,11 +1110,13 @@ fn block_actions(block: &TypedExpr) -> impl Iterator<Item = &TypedExpr> {
 }
 
 /// The first action of a do block inside an Effect body that is no Effect, or
-/// that fails with another type than the actions before it (spec 5.6).
+/// that fails (spec 5.6) or needs a service (spec 5.4) with another type than
+/// the actions before it.
 fn nested_block_issue(
     block: &TypedExpr,
     has_result: bool,
     context: &PureExpressionContext<'_>,
+    resolution: &TypedResolution<'_>,
     action_types: &ActionTypes,
 ) -> Option<MonadDoIssue> {
     let TypedExpr::DoBlock { origin, .. } = block else {
@@ -1102,7 +1126,8 @@ fn nested_block_issue(
         return Some(MonadDoIssue::MissingFinalExpression { do_block: *origin });
     }
     let Some(action) = block_actions(block).find(|action| !is_effect_expression(action)) else {
-        return mixed_failure_issue(block, context, action_types);
+        return mixed_failure_issue(block, context, action_types)
+            .or_else(|| mixed_service_issue(block, resolution, action_types));
     };
     let actual = inferred_type_from_expr(action);
     // An action without a type has its own error.
@@ -1114,6 +1139,21 @@ fn nested_block_issue(
         expected: with_open_success(&application_argument_type_from_expr(block))?,
         actual,
     })
+}
+
+fn mixed_service_issue(
+    block: &TypedExpr,
+    resolution: &TypedResolution<'_>,
+    action_types: &ActionTypes,
+) -> Option<MonadDoIssue> {
+    let environments = block_actions(block).filter_map(|action| {
+        let effect = effect_from_value_type(&application_argument_type_from_expr(action))?;
+        Some((expression_origin(action), effect.environment))
+    });
+    super::service_conflict::service_type_conflict(environments, |origin, service| {
+        action_types.service_field(origin, service, resolution)
+    })
+    .map(MonadDoIssue::ServiceTypeConflict)
 }
 
 fn mixed_failure_issue(
@@ -1199,7 +1239,7 @@ fn finish_expression_analysis(
     issues: &mut EffectBodyIssues,
 ) -> TypedExpr {
     if let Some(issue) = analysis.conditional_issue {
-        issues.conditionals.push(issue);
+        issues.conditionals.push(*issue);
     }
     if let Some(issue) = analysis.array_issue {
         issues.arrays.push(issue);
@@ -1208,7 +1248,7 @@ fn finish_expression_analysis(
         issues.records.push(issue);
     }
     if let Some(issue) = analysis.range_issue {
-        issues.ranges.push(issue);
+        issues.ranges.push(*issue);
     }
     if let Some(issue) = analysis.pure_call_issue {
         issues.calls.push(issue);

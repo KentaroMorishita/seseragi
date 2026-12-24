@@ -168,7 +168,7 @@ fn prefix_not_rejects_wrong_input_result_owner_and_kind_before_emission() {
 #[test]
 fn user_owned_scalar_names_and_float_do_not_acquire_primitive_operations() {
     for source in [
-        "struct Bool {value: Int}\npub fn probe -> Bool = !(Bool {value: 1})\n",
+        "pub struct Bool {value: Int}\npub fn probe -> Bool = !(Bool {value: 1})\n",
         "struct Unit {value: Int}\npub fn probe -> Bool = eq () (Unit {value: 1})\n",
         "pub fn probe -> Bool = eq 1.0 1.0\n",
     ] {

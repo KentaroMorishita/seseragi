@@ -16,7 +16,9 @@ mod impl_blocks;
 mod inference;
 #[cfg(test)]
 mod instance_method_tests;
+mod instance_search;
 mod let_binding;
+mod match_arms;
 mod match_expression;
 mod monad_do;
 mod pure_call;
@@ -30,7 +32,7 @@ mod type_difference;
 pub(crate) mod type_labels;
 mod web_html;
 
-pub(crate) use aliases::TypeArityMismatches;
+pub(crate) use aliases::{private_type_origins, TypeArityMismatches};
 
 pub fn semantic_diagnostics(source_name: impl Into<String>, source: &str) -> DiagnosticArtifact {
     let source_name = source_name.into();
@@ -126,6 +128,8 @@ pub(crate) fn semantic_diagnostics_from_resolved(
         .undetermined
         .remove_derived(resolved, &mut diagnostics);
     field_separator::guide_field_separators(&mut diagnostics, source);
+    match_arms::lay_out_arms(&mut diagnostics, source);
+    instance_search::explain_missing_instances(&mut diagnostics, &scope, &resolution);
 
     seseragi_syntax::order_by_source_position(&mut diagnostics);
     artifact.diagnostics = diagnostics;
@@ -302,7 +306,7 @@ fn collect_pure_body_diagnostics(
         analyze_pure_function(body, parameters, return_type, resolution, scoped_evidence);
     array::collect_array_diagnostic(analysis.array_issue.as_ref(), span, scope, diagnostics);
     record::collect_record_diagnostic(analysis.record_issue.as_ref(), span, scope, diagnostics);
-    range::collect_range_diagnostic(analysis.range_issue.as_ref(), span, diagnostics);
+    range::collect_range_diagnostic(analysis.range_issue.as_ref(), span, scope, diagnostics);
     conditional::collect_conditional_diagnostics(
         analysis.conditional_issue.as_ref(),
         span,

@@ -188,7 +188,7 @@ test("a shared program cannot read another workspace's application storage", asy
   page,
 }) => {
   const head = `import * as storage from "std/web/storage"
-type AppError deriving Show =
+pub type AppError deriving Show =
   | StorageFailure storage.StorageError
   | ConsoleFailure ConsoleError
 pub effect fn main -> Unit

@@ -1,5 +1,5 @@
 import type { Effect, Unit } from "./effect"
-import { type ServiceOperation, serviceEffect } from "./service"
+import { type ServiceOperation, serviceEffect, serviceRead } from "./service"
 import { renderShow, type Show } from "./show"
 
 export type Console = {
@@ -61,7 +61,7 @@ export function errorLine(
 export function flush(
   _unit?: Unit
 ): Effect<ConsoleEnvironment, ConsoleError, Unit> {
-  return serviceEffect((environment: ConsoleEnvironment) =>
+  return serviceRead((environment: ConsoleEnvironment) =>
     environment.console.flush()
   )
 }

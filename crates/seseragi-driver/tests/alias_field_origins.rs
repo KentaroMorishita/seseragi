@@ -30,7 +30,7 @@ fn alias_fields_retain_transitive_source_structs_without_import_edges() {
                 ("owner", "pub struct Box<A> { value: A }\n"),
                 ("model", "import { Box } from \"./owner\"\npub alias Row = { box: Box<Int> }\n"),
                 ("facade", "pub import { Row as PublicRow } from \"./model\"\n"),
-                ("main", "import { PublicRow } from \"./facade\"\nstruct Box { value: Bool }\npub fn read row:PublicRow -> Int = row.box.value\npub fn local box:Box -> Bool = box.value\n"),
+                ("main", "import { PublicRow } from \"./facade\"\npub struct Box { value: Bool }\npub fn read row:PublicRow -> Int = row.box.value\npub fn local box:Box -> Bool = box.value\n"),
             ]
             .map(|(name, source)| {
                 ProjectModuleInput::new(

@@ -20,6 +20,7 @@ const productRunners = new Set([
   "cli-build",
   "cli-dts",
   "cli-doc",
+  "cli-lint",
   "cli-run",
   "cli-target",
   "cli-test",

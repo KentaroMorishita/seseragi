@@ -188,7 +188,10 @@ record itemはsource順に一度ずつ評価します。`{ x: value }` は明示
 なりません。
 
 optional fieldのpresenceはrecord valueの一部です。spreadはpresenceも左から右へ引き継ぎ、後続の明示fieldは
-必ずpresentなrequired fieldとして上書きします。optional fieldを持つ期待型に対してfieldを省略しても式を評価せず、
+必ずpresentなrequired fieldとして上書きします。spreadがコピーするのは、operandの型に現れるfieldだけです。
+optional fieldをspreadし、同じ名前のfieldが前にあるときは、不在なら前の値を残します。結果のfieldは、前が
+requiredならrequired、optionalならoptionalです。2つの型が違い、後続のrequired fieldも上書きしなければ、
+結果の型が決まらないのでSES-T0101です。optional fieldを持つ期待型に対してfieldを省略しても式を評価せず、
 runtime fieldを追加しません。optional accessはpresentなら `Just value`、absentならNothingです。
 
 ```seseragi

@@ -51,14 +51,20 @@ impl SurfaceParser<'_> {
 
     pub(super) fn operator_spelling(&self, start: usize) -> Option<(String, usize)> {
         let first = self.tokens.get(start)?;
-        if first.kind != TokenKind::PunctuationColon && !is_operator_spelling_token(first.kind) {
+        // An operator cannot start with `...`, but reading it here lets the
+        // declaration say so.
+        if !matches!(
+            first.kind,
+            TokenKind::PunctuationColon | TokenKind::PunctuationEllipsis
+        ) && !is_operator_spelling_token(first.kind)
+        {
             return None;
         }
         let mut spelling = first.raw.clone();
         let mut cursor = start + 1;
         let mut previous_end = first.end;
         while let Some(token) = self.tokens.get(cursor) {
-            if token.start != previous_end || !is_operator_spelling_token(token.kind) {
+            if token.start != previous_end || !continues_operator_spelling(token.kind) {
                 break;
             }
             spelling.push_str(&token.raw);
@@ -67,6 +73,14 @@ impl SurfaceParser<'_> {
         }
         Some((spelling, cursor))
     }
+}
+
+/// Whether a token right after an operator belongs to its symbol. The lexer
+/// splits a symbol after a leading `<`, `>` or `.`, so the rest can be a token
+/// that means something else on its own, as in `>:` and `>->`.
+pub(super) fn continues_operator_spelling(kind: TokenKind) -> bool {
+    is_operator_spelling_token(kind)
+        || matches!(kind, TokenKind::PunctuationColon | TokenKind::OperatorArrow)
 }
 
 pub(super) fn is_operator_spelling_token(kind: TokenKind) -> bool {

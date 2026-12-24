@@ -2,6 +2,7 @@ import { arrayIterable } from "./array"
 import type { RuntimeDictionary } from "./collection"
 import {
   type Decimal,
+  decimalEq,
   format as decimalFormat,
   fromInt as decimalFromInt,
   parse as decimalParse,
@@ -562,6 +563,55 @@ function escapeString(value: string): string {
   if (result === undefined) return `"${value}"`
   return `${result}${value.slice(chunkStart)}"`
 }
+
+/**
+ * Standard `Eq<Json>` dictionary. Object fields compare by name, so their
+ * order does not matter. A worklist keeps a deeply nested value from using the
+ * call stack.
+ */
+export const jsonEq: Eq<Json> = /* @__PURE__ */ Object.freeze({
+  eq:
+    (left: Json) =>
+    (right: Json): boolean => {
+      const pending: Array<readonly [Json, Json]> = [[left, right]]
+      for (let pair = pending.pop(); pair; pair = pending.pop()) {
+        const [x, y] = pair
+        switch (x.tag) {
+          case "JsonNull":
+            if (y.tag !== "JsonNull") return false
+            break
+          case "JsonBool":
+          case "JsonString":
+            if (y.tag !== x.tag || x.value !== y.value) return false
+            break
+          case "JsonNumber":
+            if (y.tag !== "JsonNumber" || !decimalEq.eq(x.value)(y.value)) {
+              return false
+            }
+            break
+          case "JsonArray": {
+            if (y.tag !== "JsonArray") return false
+            const items = y.value
+            if (x.value.length !== items.length) return false
+            for (let index = items.length - 1; index >= 0; index -= 1) {
+              pending.push([x.value[index]!, items[index]!])
+            }
+            break
+          }
+          case "JsonObject":
+            if (y.tag !== "JsonObject") return false
+            if (maps.size(x.value) !== maps.size(y.value)) return false
+            for (const [name, value] of maps.entries(x.value)) {
+              const other = maps.get(stringEq, stringHash, name, y.value)
+              if (other.tag === "Nothing") return false
+              pending.push([value, other.value])
+            }
+            break
+        }
+      }
+      return true
+    },
+})
 
 export function stringify(value: Json): string {
   switch (value.tag) {

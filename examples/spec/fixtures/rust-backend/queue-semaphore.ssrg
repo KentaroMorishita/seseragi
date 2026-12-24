@@ -4,7 +4,7 @@ import * as queues from "std/queue"
 import * as refs from "std/ref"
 import * as semaphores from "std/semaphore"
 
-type AppError deriving Show =
+pub type AppError deriving Show =
   | QueueCreateFailure queues.QueueCreateError
   | QueueFailure queues.QueueClosed
   | SemaphoreFailure semaphores.SemaphoreCreateError

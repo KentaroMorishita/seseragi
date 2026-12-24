@@ -3,6 +3,7 @@ import {
   type Effect,
   EffectCancellation,
   fromEither,
+  passCheckpoint,
 } from "./effect"
 import { type Either, Just, Left, type Maybe, Nothing, Right } from "./sum"
 
@@ -80,6 +81,7 @@ export function awaitDeferred<Failure, Success>(
         state.waiters.push(waiter)
       }
     )
+    passCheckpoint(activeContext)
     return (fromEither(result) as Effect<unknown, Failure, Success>)(
       environment,
       activeContext

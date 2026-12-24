@@ -72,7 +72,8 @@ fn local_wrapper_payloads_keep_nested_prelude_sum_identity_when_forwarded() {
 
 #[test]
 fn prelude_sum_payloads_do_not_erase_same_display_nominal_leaf_identity() {
-    let declaration = "struct Bool {value: Int}\ntype Wrapped = | Wrap (Either<Bool, Int>)\n";
+    let declaration =
+        "pub struct Bool {value: Int}\npub type Wrapped = | Wrap (Either<Bool, Int>)\n";
     reject(&format!(
         "{declaration}pub fn main -> Wrapped = Wrap (Left True)\n"
     ));

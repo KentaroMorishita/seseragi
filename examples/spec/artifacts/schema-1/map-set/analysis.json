@@ -2000,8 +2000,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 1183,
-        "end": 1340
+        "start": 1196,
+        "end": 1197
       }
     },
     {
@@ -2012,8 +2012,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 1183,
-        "end": 1340
+        "start": 1199,
+        "end": 1200
       }
     },
     {
@@ -2049,8 +2049,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 1342,
-        "end": 1457
+        "start": 1355,
+        "end": 1356
       }
     },
     {
@@ -2061,8 +2061,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 1342,
-        "end": 1457
+        "start": 1358,
+        "end": 1359
       }
     },
     {
@@ -2098,8 +2098,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 1459,
-        "end": 1564
+        "start": 1469,
+        "end": 1470
       }
     },
     {
@@ -2110,8 +2110,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 1459,
-        "end": 1564
+        "start": 1472,
+        "end": 1473
       }
     },
     {
@@ -2281,8 +2281,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 1839,
-        "end": 1946
+        "start": 1850,
+        "end": 1851
       }
     },
     {
@@ -2293,8 +2293,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 1839,
-        "end": 1946
+        "start": 1853,
+        "end": 1854
       }
     },
     {
@@ -4043,15 +4043,15 @@
     },
     {
       "range": {
-        "start": 1183,
-        "end": 1340
+        "start": 1196,
+        "end": 1197
       },
       "symbol": 91
     },
     {
       "range": {
-        "start": 1183,
-        "end": 1340
+        "start": 1199,
+        "end": 1200
       },
       "symbol": 92
     },
@@ -4064,15 +4064,15 @@
     },
     {
       "range": {
-        "start": 1342,
-        "end": 1457
+        "start": 1355,
+        "end": 1356
       },
       "symbol": 95
     },
     {
       "range": {
-        "start": 1342,
-        "end": 1457
+        "start": 1358,
+        "end": 1359
       },
       "symbol": 96
     },
@@ -4085,15 +4085,15 @@
     },
     {
       "range": {
-        "start": 1459,
-        "end": 1564
+        "start": 1469,
+        "end": 1470
       },
       "symbol": 99
     },
     {
       "range": {
-        "start": 1459,
-        "end": 1564
+        "start": 1472,
+        "end": 1473
       },
       "symbol": 100
     },
@@ -4141,15 +4141,15 @@
     },
     {
       "range": {
-        "start": 1839,
-        "end": 1946
+        "start": 1850,
+        "end": 1851
       },
       "symbol": 112
     },
     {
       "range": {
-        "start": 1839,
-        "end": 1946
+        "start": 1853,
+        "end": 1854
       },
       "symbol": 113
     },
@@ -4611,7 +4611,7 @@
     {
       "range": {
         "start": 772,
-        "end": 813
+        "end": 778
       },
       "symbol": 79
     },
@@ -4625,7 +4625,7 @@
     {
       "range": {
         "start": 799,
-        "end": 812
+        "end": 807
       },
       "symbol": 26
     },
@@ -4716,7 +4716,7 @@
     {
       "range": {
         "start": 1005,
-        "end": 1026
+        "end": 1013
       },
       "symbol": 23
     },
@@ -4751,7 +4751,7 @@
     {
       "range": {
         "start": 1113,
-        "end": 1162
+        "end": 1119
       },
       "symbol": 79
     },
@@ -4765,7 +4765,7 @@
     {
       "range": {
         "start": 1140,
-        "end": 1161
+        "end": 1148
       },
       "symbol": 23
     },
@@ -4807,7 +4807,7 @@
     {
       "range": {
         "start": 1220,
-        "end": 1262
+        "end": 1226
       },
       "symbol": 79
     },
@@ -4821,7 +4821,7 @@
     {
       "range": {
         "start": 1247,
-        "end": 1261
+        "end": 1255
       },
       "symbol": 23
     },
@@ -4912,7 +4912,7 @@
     {
       "range": {
         "start": 1369,
-        "end": 1383
+        "end": 1377
       },
       "symbol": 23
     },
@@ -4989,7 +4989,7 @@
     {
       "range": {
         "start": 1493,
-        "end": 1507
+        "end": 1501
       },
       "symbol": 23
     },
@@ -5010,7 +5010,7 @@
     {
       "range": {
         "start": 1511,
-        "end": 1519
+        "end": 1516
       },
       "symbol": 103
     },
@@ -5199,7 +5199,7 @@
     {
       "range": {
         "start": 1869,
-        "end": 1880
+        "end": 1877
       },
       "symbol": 26
     },
@@ -5276,7 +5276,7 @@
     {
       "range": {
         "start": 1970,
-        "end": 1980
+        "end": 1975
       },
       "symbol": 103
     },
@@ -5374,7 +5374,7 @@
     {
       "range": {
         "start": 2127,
-        "end": 2148
+        "end": 2135
       },
       "symbol": 23
     },
@@ -5465,7 +5465,7 @@
     {
       "range": {
         "start": 2281,
-        "end": 2302
+        "end": 2289
       },
       "symbol": 23
     },
@@ -5486,7 +5486,7 @@
     {
       "range": {
         "start": 2306,
-        "end": 2316
+        "end": 2311
       },
       "symbol": 103
     },
@@ -5500,7 +5500,7 @@
     {
       "range": {
         "start": 2333,
-        "end": 2354
+        "end": 2341
       },
       "symbol": 23
     },
@@ -5521,7 +5521,7 @@
     {
       "range": {
         "start": 2358,
-        "end": 2368
+        "end": 2363
       },
       "symbol": 103
     },
@@ -5563,7 +5563,7 @@
     {
       "range": {
         "start": 2430,
-        "end": 2451
+        "end": 2438
       },
       "symbol": 23
     },
@@ -5598,7 +5598,7 @@
     {
       "range": {
         "start": 2485,
-        "end": 2506
+        "end": 2493
       },
       "symbol": 23
     },

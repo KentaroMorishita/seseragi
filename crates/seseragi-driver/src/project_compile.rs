@@ -181,6 +181,84 @@ pub enum ProjectCompileError {
     },
 }
 
+impl std::fmt::Display for ProjectCompileError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::MixedProfiles { module } => write!(
+                formatter,
+                "module `{module}` was given another build profile than the other modules"
+            ),
+            Self::Graph(error) => match error {
+                ModuleGraphError::DuplicateModule { module } => {
+                    write!(formatter, "module `{module}` is in the package twice")
+                }
+                ModuleGraphError::DuplicateSpecifier { module, specifier } => {
+                    write!(formatter, "module `{module}` lists `{specifier}` twice")
+                }
+                ModuleGraphError::MissingModule { module, dependency } => write!(
+                    formatter,
+                    "module `{module}` imports `{dependency}`, which is not loaded"
+                ),
+                ModuleGraphError::Cycle { modules } => {
+                    write!(
+                        formatter,
+                        "modules import each other: {}",
+                        modules.join(" -> ")
+                    )
+                }
+            },
+            Self::DuplicateInput { module } => {
+                write!(formatter, "module `{module}` was given twice")
+            }
+            Self::UnexpectedInput { module } => {
+                write!(formatter, "module `{module}` is not part of the package")
+            }
+            Self::MissingInput { module } => {
+                write!(formatter, "the source of module `{module}` is missing")
+            }
+            Self::DuplicateOutputPath {
+                path,
+                first_module,
+                second_module,
+            } => write!(
+                formatter,
+                "modules `{first_module}` and `{second_module}` have the same output path {path}"
+            ),
+            Self::GraphImportMismatch { module, .. } => write!(
+                formatter,
+                "the imports of module `{module}` changed while the package was loading"
+            ),
+            Self::Diagnostics { modules } => {
+                let modules = modules
+                    .iter()
+                    .map(|entry| format!("`{}`", entry.module))
+                    .collect::<Vec<_>>();
+                write!(formatter, "errors in {}", modules.join(", "))
+            }
+            Self::LinkTarget { module, .. } => write!(
+                formatter,
+                "internal compiler error: the exports of module `{module}` are inconsistent"
+            ),
+            Self::OutputPlan { module, .. } => write!(
+                formatter,
+                "internal compiler error: module `{module}` has no valid output path"
+            ),
+            Self::Compile { module, error } => match error {
+                LinkedCompileError::Diagnostics(_) => write!(formatter, "errors in `{module}`"),
+                LinkedCompileError::TypeScriptPlan(_) => write!(
+                    formatter,
+                    "internal compiler error: module `{module}` cannot be written as TypeScript"
+                ),
+            },
+            Self::Provider { diagnostic } => write!(
+                formatter,
+                "{} {}: {}",
+                diagnostic.code, diagnostic.label, diagnostic.message
+            ),
+        }
+    }
+}
+
 /// Compiles a closed project graph in dependency order.
 ///
 /// The caller owns filesystem discovery and supplies one source plus one

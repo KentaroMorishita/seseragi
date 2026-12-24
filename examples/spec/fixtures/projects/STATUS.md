@@ -3,7 +3,7 @@
 このfileは `inventory.json` から生成します。directoryの存在だけを実装済みの根拠にせず、
 `current` は通常product routeのtest evidenceを持つfixtureだけを表します。
 
-## Current product-route fixtures (85)
+## Current product-route fixtures (92)
 
 | Fixture | Phase | Runner | Evidence |
 | --- | --- | --- | --- |
@@ -48,6 +48,7 @@
 | `http-non-success-response` | `run` | `cli-run` | `crates/seseragi-cli/tests/http_fixtures.rs` |
 | `http-stream-events` | `run` | `cli-run` | `crates/seseragi-cli/tests/http_fixtures.rs` |
 | `imported-derived-json-codecs` | `run` | `cli-run` | `crates/seseragi-cli/tests/run.rs` |
+| `imported-derived-show-debug` | `run` | `cli-run` | `crates/seseragi-cli/tests/project_fixtures.rs` |
 | `imported-derived-structural` | `run` | `cli-run` | `crates/seseragi-cli/tests/run.rs` |
 | `inline-polymorphic-inference` | `run` | `cli-run`, `wasm-project` | `crates/seseragi-cli/tests/run.rs`<br>`apps/playground/tests/playground.integration.test.ts` |
 | `list-cons` | `run` | `cli-run` | `crates/seseragi-cli/tests/run.rs` |
@@ -57,12 +58,17 @@
 | `logical-short-circuit` | `run` | `cli-run`, `wasm-project` | `crates/seseragi-cli/tests/run.rs`<br>`apps/playground/tests/playground.integration.test.ts` |
 | `maybe-fallback` | `run` | `cli-run` | `crates/seseragi-cli/tests/run.rs` |
 | `module-generic-nominal-identity` | `run` | `wasm-project` | `apps/playground/tests/playground.integration.test.ts` |
+| `modules-cycle` | `diagnostic` | `cli-lint` | `crates/seseragi-cli/tests/project_fixtures.rs` |
+| `modules-private-access` | `diagnostic` | `cli-lint` | `crates/seseragi-cli/tests/project_fixtures.rs` |
+| `modules-reexport-run` | `run` | `cli-run` | `crates/seseragi-cli/tests/project_fixtures.rs` |
 | `monoid-wrappers` | `run` | `cli-run`, `wasm-project` | `crates/seseragi-cli/tests/run.rs`<br>`apps/playground/tests/playground.integration.test.ts` |
 | `namespaced-reduce-rejection` | `diagnostic` | `cli-build`, `wasm-project` | `crates/seseragi-cli/tests/build.rs`<br>`apps/playground/tests/playground.integration.test.ts` |
 | `opaque-struct` | `run` | `cli-run` | `crates/seseragi-cli/tests/run.rs` |
+| `package-invalid-manifest` | `diagnostic` | `cli-lint` | `crates/seseragi-cli/tests/project_fixtures.rs` |
 | `package-path-dependency` | `run` | `project-loader` | `crates/seseragi-project/src/local_project/tests.rs`<br>`crates/seseragi-driver/src/local_project.rs` |
 | `package-path-dependency-basic` | `run` | `cli-run`, `project-loader` | `crates/seseragi-cli/tests/run.rs`<br>`crates/seseragi-driver/src/local_project.rs` |
 | `package-stale-lock` | `diagnostic` | `project-loader` | `crates/seseragi-project/src/lockfile/tests.rs` |
+| `package-undeclared-dependency` | `diagnostic` | `cli-lint` | `crates/seseragi-cli/tests/project_fixtures.rs` |
 | `performance-profile-equivalence` | `run` | `cli-build`, `cli-run` | `crates/seseragi-cli/tests/profiles.rs` |
 | `performance-release-shapes` | `compile` | `cli-build`, `cli-run` | `crates/seseragi-cli/tests/profiles.rs` |
 | `performance-stack-safety` | `run` | `cli-build`, `cli-run` | `crates/seseragi-cli/tests/profiles.rs` |
@@ -76,6 +82,7 @@
 | `provider-websocket-e2e` | `run` | `cli-run` | `crates/seseragi-cli/tests/run.rs` |
 | `random-seed` | `run` | `cli-run` | `crates/seseragi-cli/tests/run.rs` |
 | `random-shuffle` | `run` | `cli-run`, `wasm-project` | `crates/seseragi-cli/tests/run.rs`<br>`apps/playground/tests/playground.integration.test.ts` |
+| `signal-transaction-lifetime` | `run` | `cli-run` | `crates/seseragi-cli/tests/project_fixtures.rs` |
 | `source-map-rejection` | `run` | `cli-run` | `crates/seseragi-cli/tests/run.rs` |
 | `sqlite-application` | `run` | `cli-build`, `cli-run` | `crates/seseragi-cli/tests/build.rs`<br>`crates/seseragi-cli/tests/run.rs` |
 | `sse-server-client-e2e` | `run` | `cli-run` | `crates/seseragi-cli/tests/run.rs` |
@@ -93,17 +100,10 @@
 | `web-assets` | `run` | `cli-build` | `crates/seseragi-cli/tests/build.rs`<br>`crates/seseragi-cli/tests/dev.rs` |
 | `web-scene-interaction` | `compile` | `cli-build` | `apps/playground/tests/web-scene-interaction-browser.test.ts` |
 
-## Contract-only fixtures (9)
+## Contract-only fixtures (2)
 
 | Fixture | Phase | Runner | Evidence |
 | --- | --- | --- | --- |
-| `imported-derived-show-debug` | `run` | `planned-conformance` | - |
-| `modules-cycle` | `diagnostic` | `planned-conformance` | - |
-| `modules-private-access` | `diagnostic` | `planned-conformance` | - |
-| `modules-reexport-run` | `run` | `planned-conformance` | - |
-| `package-invalid-manifest` | `diagnostic` | `planned-conformance` | - |
-| `package-undeclared-dependency` | `diagnostic` | `planned-conformance` | - |
-| `signal-transaction-lifetime` | `run` | `planned-conformance` | - |
 | `typescript-abi-constrained` | `diagnostic` | `planned-tooling` | - |
 | `typescript-abi-generic` | `tooling` | `planned-tooling` | - |
 

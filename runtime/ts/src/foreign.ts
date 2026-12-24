@@ -11,6 +11,7 @@ import {
   fail,
   isEffectCancellation,
   mapError,
+  passCheckpoint,
   registerResourceFinalizer,
 } from "./effect"
 import { runtimeDefectMessage, runtimeDefectSource } from "./runtime-diagnostic"
@@ -704,11 +705,16 @@ function hostReleaser(
   }
 }
 
-function awaitTask<Value>(
+async function awaitTask<Value>(
   value: Promise<Value>,
   context: EffectContext | undefined
 ): Promise<Value> {
-  return context === undefined ? value : awaitEffectValue(value, context)
+  if (context === undefined) return await value
+  try {
+    return await awaitEffectValue(value, context)
+  } finally {
+    passCheckpoint(context)
+  }
 }
 
 function jsError(

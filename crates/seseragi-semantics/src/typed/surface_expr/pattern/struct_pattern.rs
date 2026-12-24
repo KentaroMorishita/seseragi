@@ -1,10 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::typed::semantic_types::{SemanticTypeKey, SemanticValueType};
-use crate::{SymbolId, TypedPattern, TypedRecordPatternField};
+use crate::{SymbolId, TypedPattern, TypedRecordPatternField, TypedType};
 use seseragi_syntax::{ByteSpan, SurfaceRecordPatternField};
 
-use super::{invalid, type_pattern, CoveragePattern, PatternAnalysis};
+use super::{invalid, mismatch, type_pattern, unknown_parts, CoveragePattern, PatternAnalysis};
 use crate::typed::surface_expr::PureExpressionContext;
 
 /// Why `Name { field }` does not match a value that is not a struct.
@@ -47,18 +47,27 @@ pub(super) fn type_struct_pattern(
             format!("struct representation `{name}` is private to its defining module"),
         );
     }
+    let struct_mismatch = |message: String| match context.semantic_types().struct_type(owner) {
+        Some(structure) => {
+            let pattern = unknown_parts(TypedType::Named {
+                name: structure.name.clone(),
+                arguments: vec![TypedType::Hole; structure.type_parameters.len()],
+            });
+            mismatch(span, message, &pattern, expected)
+        }
+        None => invalid(span, message),
+    };
     let SemanticTypeKey::Struct {
         owner: expected_owner,
         arguments,
     } = &expected.key
     else {
-        return invalid(span, not_a_struct(name, owner, context));
+        return struct_mismatch(not_a_struct(name, owner, context));
     };
     if owner != *expected_owner {
-        return invalid(
-            span,
-            format!("struct pattern `{name}` does not match the scrutinee type"),
-        );
+        return struct_mismatch(format!(
+            "struct pattern `{name}` does not match the scrutinee type"
+        ));
     }
     let available = context
         .semantic_types()

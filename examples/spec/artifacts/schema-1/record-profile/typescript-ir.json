@@ -741,8 +741,35 @@
                               "callee": "renderProfile",
                               "arguments": [
                                 {
-                                  "kind": "identifier",
-                                  "name": "base"
+                                  "kind": "record",
+                                  "items": [
+                                    {
+                                      "kind": "spread",
+                                      "value": {
+                                        "kind": "identifier",
+                                        "name": "base"
+                                      },
+                                      "visible": {
+                                        "kind": "record",
+                                        "fields": [
+                                          {
+                                            "name": "name",
+                                            "optional": false,
+                                            "type": {
+                                              "kind": "string"
+                                            }
+                                          },
+                                          {
+                                            "name": "score",
+                                            "optional": false,
+                                            "type": {
+                                              "kind": "number"
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  ]
                                 }
                               ]
                             }
@@ -802,6 +829,25 @@
                                   "value": {
                                     "kind": "identifier",
                                     "name": "base"
+                                  },
+                                  "visible": {
+                                    "kind": "record",
+                                    "fields": [
+                                      {
+                                        "name": "name",
+                                        "optional": false,
+                                        "type": {
+                                          "kind": "string"
+                                        }
+                                      },
+                                      {
+                                        "name": "score",
+                                        "optional": false,
+                                        "type": {
+                                          "kind": "number"
+                                        }
+                                      }
+                                    ]
                                   }
                                 },
                                 {

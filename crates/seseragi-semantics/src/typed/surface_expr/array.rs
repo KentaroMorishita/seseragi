@@ -1,6 +1,7 @@
-use crate::typed::pure_issues::ArrayIssue;
+use crate::typed::pure_issues::{record_expected_source, ArrayIssue, SavedConflict, TypeSource};
 use crate::typed::semantic_types::{
-    is_standard_never_value, semantic_values_are_compatible, SemanticTypeKey, SemanticValueType,
+    is_standard_never_value, semantic_values_are_compatible, semantic_values_have_same_identity,
+    SemanticTypeKey, SemanticValueType,
 };
 use crate::typed::type_ref::{inferred_type_from_expr, typed_type_contains_hole};
 use crate::{TypedExpr, TypedType};
@@ -69,6 +70,9 @@ fn type_collection(
     kind: CollectionKind,
 ) -> SurfaceExpressionAnalysis {
     let expected_element = expected_element(context, kind);
+    let required_from_outside = expected_element
+        .as_ref()
+        .is_some_and(|expected| !typed_type_contains_hole(&expected.type_ref));
     if elements.is_empty() {
         return empty_collection(span, expected_element, kind);
     }
@@ -125,6 +129,12 @@ fn type_collection(
         }));
     }
 
+    let first_fixes_type = semantic_values_have_same_identity(&element_type, &inferred_element);
+    if first_fixes_type && !required_from_outside {
+        for (child, element) in children.iter_mut().zip(elements).skip(1) {
+            record_expected_source(child, element, TypeSource::FirstElement(elements[0].span()));
+        }
+    }
     let issue = children.iter().enumerate().find_map(|(index, child)| {
         let actual = SemanticValueType {
             type_ref: inferred_type_from_expr(&child.value),
@@ -140,6 +150,22 @@ fn type_collection(
                 element: elements[index].span(),
                 index,
                 expected: element_type.type_ref.clone(),
+                conflict: if required_from_outside {
+                    Some(SavedConflict::element(
+                        elements[index].span(),
+                        &element_type,
+                        &actual,
+                    ))
+                } else {
+                    first_fixes_type.then(|| {
+                        SavedConflict::new(
+                            ("element 1", elements[0].span()),
+                            ("element", elements[index].span()),
+                            &element_type,
+                            &actual,
+                        )
+                    })
+                },
                 actual: actual.type_ref,
             }
         })
@@ -329,6 +355,13 @@ pub(super) fn type_index(
     {
         Some(ArrayIssue::InvalidIndexType {
             index: index.span(),
+            conflict: SavedConflict::primitive(
+                "Int",
+                ("array index", span),
+                ("index", index.span()),
+                &index_type,
+                context.resolution,
+            ),
             actual: index_type,
         })
     } else {

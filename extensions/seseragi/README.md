@@ -10,6 +10,7 @@ untitled documentへ次を提供します。
 - TextMateによる起動直後のsyntax highlighting
 - 現行Rust compilerと同じAnalysis APIを使うnative language server
 - hover、completion、signature help、definition、diagnostic、quick fix
+- 型の不一致のquick fixから開ける、食い違った2つの制約の説明（`lint --explain` と同じ内容）
 - CLIと同じformatterを使うFormat Document
 - CLIを直接使うproject Run / Web Build / Dev / Stop / Open Browser
 - semantic tokensによる型・symbol情報を使ったhighlightの補完

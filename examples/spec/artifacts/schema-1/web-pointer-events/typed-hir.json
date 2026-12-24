@@ -202,7 +202,7 @@
       "kind": "adt",
       "symbol": "artifact/web-pointer-events::Action",
       "name": "Action",
-      "visibility": "private",
+      "visibility": "public",
       "opaque": false,
       "typeParameters": [],
       "variants": [
@@ -219,8 +219,8 @@
             }
           },
           "origin": {
-            "start": 56,
-            "end": 63
+            "start": 60,
+            "end": 67
           }
         },
         {
@@ -249,8 +249,8 @@
             }
           },
           "origin": {
-            "start": 68,
-            "end": 79
+            "start": 72,
+            "end": 83
           }
         },
         {
@@ -279,8 +279,8 @@
             }
           },
           "origin": {
-            "start": 88,
-            "end": 99
+            "start": 92,
+            "end": 103
           }
         },
         {
@@ -296,14 +296,14 @@
             }
           },
           "origin": {
-            "start": 111,
-            "end": 119
+            "start": 115,
+            "end": 123
           }
         }
       ],
       "origin": {
         "start": 38,
-        "end": 119
+        "end": 123
       }
     },
     {
@@ -311,8 +311,8 @@
       "symbol": "artifact/web-pointer-events::mouseAction",
       "visibility": "private",
       "origin": {
-        "start": 121,
-        "end": 245
+        "start": 125,
+        "end": 249
       },
       "scheme": {
         "typeParameters": [],
@@ -341,8 +341,8 @@
             "arguments": []
           },
           "origin": {
-            "start": 136,
-            "end": 141
+            "start": 140,
+            "end": 145
           }
         }
       ],
@@ -366,8 +366,8 @@
                     "arguments": []
                   },
                   "origin": {
-                    "start": 232,
-                    "end": 237
+                    "start": 236,
+                    "end": 241
                   }
                 },
                 "field": "button",
@@ -377,8 +377,8 @@
                   "arguments": []
                 },
                 "origin": {
-                  "start": 232,
-                  "end": 244
+                  "start": 236,
+                  "end": 248
                 }
               }
             ],
@@ -388,8 +388,8 @@
               "arguments": []
             },
             "origin": {
-              "start": 220,
-              "end": 244
+              "start": 224,
+              "end": 248
             }
           }
         ],
@@ -444,8 +444,8 @@
           ]
         },
         "origin": {
-          "start": 191,
-          "end": 245
+          "start": 195,
+          "end": 249
         }
       }
     },
@@ -454,8 +454,8 @@
       "symbol": "artifact/web-pointer-events::pointerAction",
       "visibility": "private",
       "origin": {
-        "start": 247,
-        "end": 381
+        "start": 251,
+        "end": 385
       },
       "scheme": {
         "typeParameters": [],
@@ -484,8 +484,8 @@
             "arguments": []
           },
           "origin": {
-            "start": 264,
-            "end": 269
+            "start": 268,
+            "end": 273
           }
         }
       ],
@@ -509,8 +509,8 @@
                     "arguments": []
                   },
                   "origin": {
-                    "start": 363,
-                    "end": 368
+                    "start": 367,
+                    "end": 372
                   }
                 },
                 "field": "pointerType",
@@ -520,8 +520,8 @@
                   "arguments": []
                 },
                 "origin": {
-                  "start": 363,
-                  "end": 380
+                  "start": 367,
+                  "end": 384
                 }
               }
             ],
@@ -531,8 +531,8 @@
               "arguments": []
             },
             "origin": {
-              "start": 351,
-              "end": 380
+              "start": 355,
+              "end": 384
             }
           }
         ],
@@ -587,8 +587,8 @@
           ]
         },
         "origin": {
-          "start": 321,
-          "end": 381
+          "start": 325,
+          "end": 385
         }
       }
     },
@@ -597,8 +597,8 @@
       "symbol": "artifact/web-pointer-events::scrollAction",
       "visibility": "private",
       "origin": {
-        "start": 383,
-        "end": 498
+        "start": 387,
+        "end": 502
       },
       "scheme": {
         "typeParameters": [],
@@ -627,8 +627,8 @@
             "arguments": []
           },
           "origin": {
-            "start": 399,
-            "end": 404
+            "start": 403,
+            "end": 408
           }
         }
       ],
@@ -645,8 +645,8 @@
               "arguments": []
             },
             "origin": {
-              "start": 490,
-              "end": 498
+              "start": 494,
+              "end": 502
             }
           }
         ],
@@ -701,8 +701,8 @@
           ]
         },
         "origin": {
-          "start": 455,
-          "end": 498
+          "start": 459,
+          "end": 502
         }
       }
     },
@@ -711,8 +711,8 @@
       "symbol": "artifact/web-pointer-events::view",
       "visibility": "public",
       "origin": {
-        "start": 500,
-        "end": 883
+        "start": 504,
+        "end": 887
       },
       "scheme": {
         "typeParameters": [],
@@ -760,13 +760,13 @@
                     "arguments": []
                   },
                   "origin": {
-                    "start": 561,
-                    "end": 568
+                    "start": 565,
+                    "end": 572
                   }
                 },
                 "origin": {
-                  "start": 552,
-                  "end": 568
+                  "start": 556,
+                  "end": 572
                 }
               },
               {
@@ -781,13 +781,13 @@
                     "arguments": []
                   },
                   "origin": {
-                    "start": 595,
-                    "end": 599
+                    "start": 599,
+                    "end": 603
                   }
                 },
                 "origin": {
-                  "start": 574,
-                  "end": 599
+                  "start": 578,
+                  "end": 603
                 }
               },
               {
@@ -802,13 +802,13 @@
                     "arguments": []
                   },
                   "origin": {
-                    "start": 627,
-                    "end": 631
+                    "start": 631,
+                    "end": 635
                   }
                 },
                 "origin": {
-                  "start": 605,
-                  "end": 631
+                  "start": 609,
+                  "end": 635
                 }
               },
               {
@@ -839,13 +839,13 @@
                     }
                   },
                   "origin": {
-                    "start": 650,
-                    "end": 661
+                    "start": 654,
+                    "end": 665
                   }
                 },
                 "origin": {
-                  "start": 637,
-                  "end": 661
+                  "start": 641,
+                  "end": 665
                 }
               },
               {
@@ -876,13 +876,13 @@
                     }
                   },
                   "origin": {
-                    "start": 678,
-                    "end": 689
+                    "start": 682,
+                    "end": 693
                   }
                 },
                 "origin": {
-                  "start": 667,
-                  "end": 689
+                  "start": 671,
+                  "end": 693
                 }
               },
               {
@@ -913,13 +913,13 @@
                     }
                   },
                   "origin": {
-                    "start": 710,
-                    "end": 723
+                    "start": 714,
+                    "end": 727
                   }
                 },
                 "origin": {
-                  "start": 695,
-                  "end": 723
+                  "start": 699,
+                  "end": 727
                 }
               },
               {
@@ -950,13 +950,13 @@
                     }
                   },
                   "origin": {
-                    "start": 742,
-                    "end": 755
+                    "start": 746,
+                    "end": 759
                   }
                 },
                 "origin": {
-                  "start": 729,
-                  "end": 755
+                  "start": 733,
+                  "end": 759
                 }
               },
               {
@@ -987,13 +987,13 @@
                     }
                   },
                   "origin": {
-                    "start": 776,
-                    "end": 787
+                    "start": 780,
+                    "end": 791
                   }
                 },
                 "origin": {
-                  "start": 761,
-                  "end": 787
+                  "start": 765,
+                  "end": 791
                 }
               },
               {
@@ -1024,13 +1024,13 @@
                     }
                   },
                   "origin": {
-                    "start": 808,
-                    "end": 819
+                    "start": 812,
+                    "end": 823
                   }
                 },
                 "origin": {
-                  "start": 793,
-                  "end": 819
+                  "start": 797,
+                  "end": 823
                 }
               },
               {
@@ -1061,13 +1061,13 @@
                     }
                   },
                   "origin": {
-                    "start": 835,
-                    "end": 847
+                    "start": 839,
+                    "end": 851
                   }
                 },
                 "origin": {
-                  "start": 825,
-                  "end": 847
+                  "start": 829,
+                  "end": 851
                 }
               },
               {
@@ -1082,13 +1082,13 @@
                     "arguments": []
                   },
                   "origin": {
-                    "start": 863,
-                    "end": 879
+                    "start": 867,
+                    "end": 883
                   }
                 },
                 "origin": {
-                  "start": 853,
-                  "end": 879
+                  "start": 857,
+                  "end": 883
                 }
               }
             ],
@@ -1299,8 +1299,8 @@
               ]
             },
             "origin": {
-              "start": 546,
-              "end": 883
+              "start": 550,
+              "end": 887
             }
           }
         ],
@@ -2129,8 +2129,8 @@
           ]
         },
         "origin": {
-          "start": 537,
-          "end": 883
+          "start": 541,
+          "end": 887
         }
       }
     }

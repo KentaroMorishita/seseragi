@@ -1,0 +1,7 @@
+LogString a b
+LogString "a b"
+[LogInt 1, LogInt (-1), LogFloat 1.0, LogFloat (-0.5), LogBool True]
+[LogInt (-1), LogFloat 2.5, LogBool False]
+LogEvent { level: LogInfo, message: say "hi", fields: `[(user, LogString mio), (left, LogInt (-2))] }
+LogEvent { level: LogInfo, message: "say \"hi\"", fields: `[("user", LogString "mio")] }
+Just LogEvent { level: LogInfo, message: say "hi", fields: `[] }

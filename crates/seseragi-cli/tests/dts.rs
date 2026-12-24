@@ -602,7 +602,7 @@ import {touch} from "gen/fixture-api"
 import {decodeUser} from "gen/fixture-api/semantic"
 fn input text: String -> json.Json = match json.parse text { Left _ -> json.JsonNull; Right value -> value }
 fn decoded text: String -> String = match decodeUser (input text) { Left _ -> "rejected"; Right user -> user.name }
-type AppError deriving Show = | ConsoleFailure ConsoleError | ForeignFailure Js.Error
+pub type AppError deriving Show = | ConsoleFailure ConsoleError | ForeignFailure Js.Error
 pub effect fn main -> Unit with Console fails AppError = do {
   touch () |> effects.mapError ForeignFailure
   println (decoded "{\"name\":\"Ada\",\"active\":true}") |> effects.mapError ConsoleFailure
@@ -791,7 +791,7 @@ fn a_converted_retained_callback_registers_and_releases() {
         r#"import * as effects from "std/effect"
 import { emit, releaseSubscribe, subscribe } from "gen/callback-api"
 
-type AppError deriving Show =
+pub type AppError deriving Show =
   | ConsoleFailure ConsoleError
   | HostFailure Js.Error
 

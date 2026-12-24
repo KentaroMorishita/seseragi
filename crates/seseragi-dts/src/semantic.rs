@@ -644,12 +644,15 @@ impl Builder {
                     mutable: matches!(value.kind, TypeKind::MutableArray(_)),
                 }
             }
-            TypeKind::Tuple(elements) => SemanticType::Tuple {
-                elements: elements
-                    .iter()
-                    .map(|ty| self.ty(ty, namespace, parameters))
-                    .collect(),
-            },
+            TypeKind::ReadonlyTuple(elements) | TypeKind::MutableTuple(elements) => {
+                SemanticType::Tuple {
+                    elements: elements
+                        .iter()
+                        .map(|ty| self.ty(ty, namespace, parameters))
+                        .collect(),
+                    mutable: matches!(value.kind, TypeKind::MutableTuple(_)),
+                }
+            }
             TypeKind::Union(members) => SemanticType::Union {
                 members: members
                     .iter()
@@ -1178,7 +1181,8 @@ fn collect_inferred(value: &TypeRef, output: &mut Vec<(String, Option<TypeRef>)>
             output.push((name.clone(), constraint.as_deref().cloned()))
         }
         TypeKind::Generic { arguments, .. }
-        | TypeKind::Tuple(arguments)
+        | TypeKind::ReadonlyTuple(arguments)
+        | TypeKind::MutableTuple(arguments)
         | TypeKind::Union(arguments)
         | TypeKind::Intersection(arguments) => {
             for argument in arguments {
@@ -1204,8 +1208,11 @@ fn replace_inferred(value: &TypeRef) -> TypeRef {
         TypeKind::MutableArray(element) => {
             TypeKind::MutableArray(Box::new(replace_inferred(element)))
         }
-        TypeKind::Tuple(elements) => {
-            TypeKind::Tuple(elements.iter().map(replace_inferred).collect())
+        TypeKind::ReadonlyTuple(elements) => {
+            TypeKind::ReadonlyTuple(elements.iter().map(replace_inferred).collect())
+        }
+        TypeKind::MutableTuple(elements) => {
+            TypeKind::MutableTuple(elements.iter().map(replace_inferred).collect())
         }
         _ => value.kind.clone(),
     };

@@ -24,7 +24,7 @@ fn conditional_callback_branches_infer_the_same_checked_maybe_payload_in_both_or
 
 #[test]
 fn conditional_inference_preserves_lexical_generic_payload_and_nominal_owners() {
-    let source="type Item = | Item Int\npub fn generic<A> value:A -> Maybe<A> = if True then Nothing else Just value\npub fn first value:Int -> Maybe<Item> = if value == 0 then Just (Item value) else Nothing\npub fn second value:Int -> Maybe<Item> = if value == 0 then Nothing else Just (Item value)\n";
+    let source="pub type Item = | Item Int\npub fn generic<A> value:A -> Maybe<A> = if True then Nothing else Just value\npub fn first value:Int -> Maybe<Item> = if value == 0 then Just (Item value) else Nothing\npub fn second value:Int -> Maybe<Item> = if value == 0 then Nothing else Just (Item value)\n";
     compile_module(CompileInput::new(
         "branch-owner.ssrg",
         "fixture/branch-owner",
