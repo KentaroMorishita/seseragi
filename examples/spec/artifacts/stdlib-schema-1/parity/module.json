@@ -425,7 +425,7 @@
       "capabilityServices": [
         "std/time::TimeZones"
       ],
-      "interfaceFingerprint": "fnv1a64:20882f06003b70c7",
+      "interfaceFingerprint": "fnv1a64:7f7039b3f4f25233",
       "implementation": "lowering-runtime",
       "route": "browser-provider-project"
     },

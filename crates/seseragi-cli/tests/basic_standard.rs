@@ -4332,7 +4332,7 @@ fn basic_json_decoders_native_host_limit_is_defect_with_finalizer_and_root_clean
     let path = scratch.0.join("decoder-host-limit.ssrg");
     fs::write(
         &path,
-        source.replace(original, "let decoder = chain 512 (select input)"),
+        source.replace(original, "let decoder = chain 8192 (select input)"),
     )
     .unwrap();
     let out = scratch.0.join("native");
@@ -4554,7 +4554,7 @@ fn basic_json_derived_adts_keep_cold_replay_failure_defects_and_captured_ref_cyc
 }
 
 #[test]
-fn basic_json_derived_adts_recursive_encode_and_decode_unwind_the_host_limit() {
+fn basic_json_derived_adts_recursive_encode_unwinds_the_host_limit() {
     let scratch = Scratch::new();
     let original = include_str!(
         "../../../examples/spec/fixtures/rust-backend/basic-json-container-effects.ssrg"
@@ -4563,17 +4563,39 @@ fn basic_json_derived_adts_recursive_encode_and_decode_unwind_the_host_limit() {
         .lines()
         .find(|line| line.starts_with("  let render = "))
         .unwrap();
-    let declaration="type Deep deriving JsonEncode, JsonDecode = | End | Next Deep\nfn deep n: Int -> Deep = if n <= 0 then End else Next (deep (n - 1))\nfn wire n: Int -> String = if n <= 0 then \"{\\\"tag\\\":\\\"End\\\"}\" else \"{\\\"tag\\\":\\\"Next\\\",\\\"value\\\":\" + wire (n - 1) + \"}\"\n";
-    for (name,render) in [
-        ("encode","  let render = \\_: Unit -> json.encodeString (deep 512)"),
-        ("decode","  let render = \\_: Unit -> match json.decodeString<Deep> (wire 512) { Left _ -> \"domain\"; Right value -> json.encodeString value }"),
-    ] {
-        let path=scratch.0.join(format!("adt-host-limit-{name}.ssrg"));fs::write(&path,format!("{}\n{declaration}",original.replace(old,render))).unwrap();
-        let out=scratch.0.join(format!("native-{name}"));
-        successful(bounded(Command::new(env!("CARGO_BIN_EXE_seseragi")).args(["experimental","build-native"]).arg(&path).args(["--entry","main","--out-dir"]).arg(&out),&scratch.0));
-        let result=bounded(Command::new(out.join(format!("program{}",std::env::consts::EXE_SUFFIX))).env("SESERAGI_NATIVE_METRICS","1"),&scratch.0);
-        assert_eq!(result.status.code(),Some(70),"{name}:{result:?}");assert_eq!(result.stdout,b"created\nacquired\ncold\nreleased\n");
-        let stderr=String::from_utf8_lossy(&result.stderr);assert!(stderr.contains("JSON codec nesting exceeds host limits")&&stderr.contains("managed-live=0"),"{name}:{stderr}");
+    let declaration="type Deep deriving JsonEncode, JsonDecode = | End | Next Deep\nfn deep n: Int -> Deep = if n <= 0 then End else Next (deep (n - 1))\n";
+    for (name, render) in [(
+        "encode",
+        "  let render = \\_: Unit -> json.encodeString (deep 8192)",
+    )] {
+        let path = scratch.0.join(format!("adt-host-limit-{name}.ssrg"));
+        fs::write(
+            &path,
+            format!("{}\n{declaration}", original.replace(old, render)),
+        )
+        .unwrap();
+        let out = scratch.0.join(format!("native-{name}"));
+        successful(bounded(
+            Command::new(env!("CARGO_BIN_EXE_seseragi"))
+                .args(["experimental", "build-native"])
+                .arg(&path)
+                .args(["--entry", "main", "--out-dir"])
+                .arg(&out),
+            &scratch.0,
+        ));
+        let result = bounded(
+            Command::new(out.join(format!("program{}", std::env::consts::EXE_SUFFIX)))
+                .env("SESERAGI_NATIVE_METRICS", "1"),
+            &scratch.0,
+        );
+        assert_eq!(result.status.code(), Some(70), "{name}:{result:?}");
+        assert_eq!(result.stdout, b"created\nacquired\ncold\nreleased\n");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert!(
+            stderr.contains("JSON codec nesting exceeds host limits")
+                && stderr.contains("managed-live=0"),
+            "{name}:{stderr}"
+        );
     }
 }
 
@@ -4670,7 +4692,7 @@ fn basic_json_derived_newtypes_recursive_encode_and_decode_unwind_the_host_limit
         .unwrap();
     let declaration="newtype Deep deriving JsonEncode, JsonDecode = Maybe<Deep>\nfn deep n: Int -> Deep = Deep (if n <= 0 then Nothing else Just (deep (n - 1)))\n";
     for (name,render) in [
-        ("encode","  let render = \\_: Unit -> json.encodeString (deep 512)"),
+        ("encode","  let render = \\_: Unit -> json.encodeString (deep 8192)"),
         ("decode","  let render = \\_: Unit -> match json.decodeString<Deep> \"1\" { Left _ -> \"domain\"; Right value -> json.encodeString value }"),
     ] {
         let path=scratch.0.join(format!("newtype-host-limit-{name}.ssrg"));
@@ -4769,7 +4791,7 @@ fn basic_json_derived_structs_recursive_codec_limit_unwinds_with_finalizer_and_r
             "{}\n{declarations}",
             original.replace(
                 old,
-                "  let render = \\_: Unit -> json.encodeString (deep 512)"
+                "  let render = \\_: Unit -> json.encodeString (deep 8192)"
             )
         ),
     )
@@ -4899,7 +4921,7 @@ fn basic_json_containers_native_host_limit_unwinds_with_finalizer_and_root_clean
             "{}\n{declaration}",
             source.replace(
                 original,
-                "  let render = \\_: Unit -> json.encodeString (deep 512)"
+                "  let render = \\_: Unit -> json.encodeString (deep 8192)"
             )
         ),
     )

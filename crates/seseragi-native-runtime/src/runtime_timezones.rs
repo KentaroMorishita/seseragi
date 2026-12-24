@@ -386,8 +386,8 @@ mod timezone_tests {
         assert_eq!(native_time_zone_database_version(), Ok("2025b"));
         for (alias, canonical) in [
             ("US/Eastern", "America/New_York"),
-            ("UTC", "Etc/UCT"),
-            ("Europe/Kyiv", "Europe/Kiev"),
+            ("UTC", "Etc/UTC"),
+            ("Europe/Kiev", "Europe/Kyiv"),
             ("Asia/Kathmandu", "Asia/Kathmandu"),
         ] {
             let zone = loaded(alias);
