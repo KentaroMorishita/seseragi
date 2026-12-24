@@ -257,14 +257,18 @@ const WEB_HOST: &str = r#"use std::{io::{Read, Write}, net::TcpListener, thread}
 fn main() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
-    // The last two peers do not speak TLS.
+    // The peers that https and wss reach do not speak TLS.
     let server = thread::spawn(move || {
-        for _ in 0..4 {
+        for _ in 0..5 {
             let (mut peer, _) = listener.accept().unwrap();
             let _ = peer.read(&mut [0; 4096]).unwrap();
             let _ = peer.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello");
         }
     });
+    // A provider that does not start fails `create`, and the next one can work.
+    std::env::set_var("REFUSE_SQLITE", "1");
+    println!("{:?}", seseragi_fixture_web::create().err());
+    std::env::remove_var("REFUSE_SQLITE");
     let web = seseragi_fixture_web::create().unwrap();
     let second = seseragi_fixture_second::create().unwrap();
     println!("{:?}", web.invoke().fetch(format!("http://{address}/")).wait());
@@ -272,9 +276,19 @@ fn main() {
     println!("{:?}", web.invoke().fetch(format!("https://{address}/")).wait());
     println!("{:?}", web.invoke().connect(format!("wss://{address}/")).wait());
     println!("{:?}", web.invoke().count("Ada".into()).wait());
-    server.join().unwrap();
+    // The provider of the package serves one runtime at a time.
+    println!("{:?}", seseragi_fixture_web::create().err());
+    println!("{:?}", web.invoke().count("Bo".into()).wait());
     web.close().wait().unwrap();
+    let again = seseragi_fixture_web::create().unwrap();
+    println!("{:?}", again.invoke().count("Cy".into()).wait());
+    again.close().wait().unwrap();
+    // The toolchain's client serves several.
+    let third = seseragi_fixture_second::create().unwrap();
     second.close().wait().unwrap();
+    println!("{:?}", third.invoke().status(format!("http://{address}/")).wait());
+    third.close().wait().unwrap();
+    server.join().unwrap();
 }
 "#;
 
@@ -319,6 +333,18 @@ fn a_rust_host_runs_programs_with_provider_crates() {
     )
     .unwrap();
     fs::write(manifest.with_file_name("build.rs"), "fn main() {}\n").unwrap();
+    let library = manifest.with_file_name("src/lib.rs");
+    let source = fs::read_to_string(&library).unwrap();
+    let start = "pub fn sqlite_provider() -> Provider {\n";
+    assert!(source.contains(start));
+    fs::write(
+        &library,
+        source.replace(
+            start,
+            &format!("{start}    assert!(std::env::var_os(\"REFUSE_SQLITE\").is_none());\n"),
+        ),
+    )
+    .unwrap();
     package_with(
         &directory.path().join("web"),
         "fixture/web",
@@ -378,12 +404,22 @@ fn a_rust_host_runs_programs_with_provider_crates() {
     assert!(run.status.success(), "{text}");
     let output = String::from_utf8_lossy(&run.stdout);
     let lines = output.lines().collect::<Vec<_>>();
-    assert_eq!(lines.len(), 5, "{output}");
+    assert_eq!(lines.len(), 10, "{output}");
+    assert!(lines[0].contains("panicked while registering"), "{output}");
+    let lines = &lines[1..];
     assert_eq!(lines[0], "Ok(Success(\"hello\"))");
     assert_eq!(lines[1], "Ok(Success(200))");
     assert!(lines[2].contains("HttpTlsFailure"), "{output}");
     assert!(lines[3].starts_with("Ok(Failure("), "{output}");
     assert_eq!(lines[4], "Ok(Success(1))");
+    assert!(
+        lines[5].contains("serves one runtime at a time"),
+        "{output}"
+    );
+    assert_eq!(
+        lines[6..],
+        ["Ok(Success(1))", "Ok(Success(1))", "Ok(Success(200))"]
+    );
     // The provider of the package served the database, not the built-in one.
     assert!(text.contains("sqlite-provider: close"), "{text}");
 }

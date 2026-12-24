@@ -338,7 +338,7 @@ fn emit_body(
     // external providers (spec 7.16).
     let (foreign_glue, foreign_startup) = backend.foreign_glue();
     if !foreign_glue.is_empty() {
-        output.push_str(crate::clock_provider::BRIDGE_GLUE);
+        output.push_str(&crate::clock_provider::bridge_glue(host.is_some()));
         output.push_str(&foreign_glue);
     }
     if let Some((tests, benchmark)) = tests {
@@ -441,7 +441,7 @@ fn emit_body(
         provider_startup.push_str(&foreign_startup);
         if !glue.is_empty() {
             if foreign_glue.is_empty() {
-                output.push_str(crate::clock_provider::BRIDGE_GLUE);
+                output.push_str(&crate::clock_provider::bridge_glue(host.is_some()));
             }
             for glue in glue {
                 output.push_str(&glue);

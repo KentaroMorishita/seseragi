@@ -502,6 +502,31 @@ fn host_panic_defect(payload: Box<dyn std::any::Any + Send>) -> HostDefect {
     }
 }
 
+thread_local! {
+    static HOST_ENDS: RefCell<Vec<Box<dyn FnOnce()>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Runs `end` on this runtime's thread once its invocations have ended, or
+/// when it fails to start.
+pub fn native_host_on_end(end: impl FnOnce() + 'static) {
+    HOST_ENDS.with(|ends| ends.borrow_mut().push(Box::new(end)));
+}
+
+// The last one registered ends first. Every one runs, and the first failure is
+// the primary cause (spec 15.63).
+fn host_run_ends(mut result: Result<(), HostDefect>) -> Result<(), HostDefect> {
+    while let Some(end) = HOST_ENDS.with(|ends| ends.borrow_mut().pop()) {
+        let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(end));
+        if let Err(defect) = ended.map_err(host_panic_defect) {
+            match &mut result {
+                Ok(()) => result = Err(defect),
+                Err(first) => first.messages.extend(defect.messages),
+            }
+        }
+    }
+    result
+}
+
 // Closes the runtime even when its thread unwinds, so nobody waits forever.
 struct HostEnd<'a>(&'a HostShared, Option<Result<(), HostDefect>>);
 
@@ -547,7 +572,7 @@ fn native_host_run(
         collect_cycles().expect("native root released its Ref borrows");
     })
     .map_err(host_panic_defect);
-    end.1 = Some(released);
+    end.1 = Some(host_run_ends(released));
     drop(end);
     if failed {
         started.put(initialized);

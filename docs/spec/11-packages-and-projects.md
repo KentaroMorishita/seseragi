@@ -808,7 +808,7 @@ runtime.close().await?;
 
 Runtime とホストの境目は、次のとおりです。
 
-- `create` は top-level の値を評価し終えてから返ります。評価の途中で defect が起きると失敗します。Runtime は、同時にいくつでも、閉じた後にも作れます。
+- `create` は top-level の値を評価し終えてから返ります。評価の途中で defect が起きると失敗します。Runtime は、同時にいくつでも、閉じた後にも作れます。ただし、package の provider を使う組み込みでは、同時に一つです（下を参照）。
 - `close` は 15.63 の順で終わらせます。後始末を最後まで行うには、ホストの `main` が終わる前に `close()` の結果を待ちます。Runtime を捨てたときも同じ順で終わらせますが、待ちません。
 - ホストのプロセスを終わらせず、signal handler を登録しません。
 - defect は Rust の panic hook に表示しません。最初の `create` は、いまの hook を包んだものに一度だけ替えます。Runtime の thread 以外の panic は、元の hook へそのまま渡します。
@@ -821,6 +821,8 @@ HTTP と WebSocket の client、package が持つ native の provider（15.60）
 - crate の package 名は、組み込みの crate の名前で始めます（例 `seseragi-acme_reports-seseragi-native-clients`）。一つのホストが、同じ provider を使う組み込みをいくつも持てるようにするためです。ソースは変えません。
 - provider が使う crates.io の crate は、ホストの Cargo が解決します。最初のビルドには、ネットワークか、取得済みの crate が要ります。
 - 版を決めるのはホストの `Cargo.lock` です。provider の `vendor/` と `Cargo.lock` は、書き出すときに 15.61 の検査をしますが、出力には入れません。
+- provider の登録に失敗すると（15.58）、ホストのプロセスを終わらせず、`create` が失敗します。
+- package の provider は、組み込みごとに、同時に一つの Runtime だけが使えます（15.63）。二つ目の `create` は失敗します。`close` が終わった後と、`create` が失敗した後は、新しい instance で作れます。Seseragi の HTTP と WebSocket の client にはこの制限がありません。
 - 同じ provider でも、写しは組み込みごとに別の crate です。provider が `static` に持つ状態は共有されません。
 - provider の `Cargo.toml` に `links` があると、同じ値を持つ crate を一つのホストに二つ入れられません。書き出すときに警告します。`#[no_mangle]` などで固定した記号名も重なりますが、こちらは警告しません。
 - provider のテスト、benchmark、実行ファイル、開発用の依存は、ホストのビルドの対象にしません。`edition.workspace = true` のように workspace から値を受け継ぐ crate は、書き出すときにエラーになります。
