@@ -300,6 +300,7 @@ type PointerLifecycle = Readonly<{
     resolution: DomEventResolution<unknown>
   ) => void
   readonly finish: (event: Event) => void
+  readonly endOutside: (event: Event) => void
   readonly loseCapture: (event: Event) => void
   readonly consumeCompatibilityClick: (event: Event) => boolean
   readonly capturedWithin: (root: Element) => boolean
@@ -387,6 +388,14 @@ function createPointerLifecycle(
         pendingClicks.set(pointerId, timer)
       }
       release(pointerId)
+    },
+    endOutside(event) {
+      const pointerId = pointerIdOf(event)
+      if (pointerId === undefined) return
+      if (event.target instanceof document.defaultView!.Node) {
+        if (mount.contains(event.target)) return
+      }
+      forget(pointerId)
     },
     loseCapture(event) {
       const pointerId = pointerIdOf(event)
@@ -741,8 +750,8 @@ export function createBrowserDom(
             deferredLeafWrites.clear()
             ime.reset()
             pointerLifecycle.clear()
-            for (const [kind, listener, capture] of listeners) {
-              element.removeEventListener(kind, listener, capture)
+            for (const [target, kind, listener, capture] of listeners) {
+              target.removeEventListener(kind, listener, capture)
             }
             listeners.length = 0
             activeListeners = 0
@@ -808,14 +817,17 @@ export function createBrowserDom(
               })
           }
 
-          const listeners: Array<readonly [string, EventListener, boolean]> = []
+          const listeners: Array<
+            readonly [EventTarget, string, EventListener, boolean]
+          > = []
           const listen = (
             kind: string,
             listener: EventListener,
-            capture = false
+            capture = false,
+            target: EventTarget = element
           ): void => {
-            element.addEventListener(kind, listener, capture)
-            listeners.push([kind, listener, capture])
+            target.addEventListener(kind, listener, capture)
+            listeners.push([target, kind, listener, capture])
             activeListeners += 1
           }
 
@@ -823,6 +835,10 @@ export function createBrowserDom(
           listen("pointerup", pointerLifecycle.end, true)
           listen("pointercancel", pointerLifecycle.end, true)
           listen("lostpointercapture", pointerLifecycle.loseCapture, true)
+          // A pointer pressed here can be released anywhere on the page.
+          for (const kind of ["pointerup", "pointercancel"]) {
+            listen(kind, pointerLifecycle.endOutside, true, document)
+          }
           listen(
             "click",
             (event) => {

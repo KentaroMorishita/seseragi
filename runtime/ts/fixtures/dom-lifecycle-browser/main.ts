@@ -42,8 +42,10 @@ import {
   div,
   elementRef,
   fragment,
+  IgnoreEvent,
   input,
   option,
+  type PointerEvent,
   p,
   select,
   span,
@@ -72,6 +74,8 @@ declare global {
       readonly swap: () => Promise<unknown>
       readonly log: readonly string[]
     }>
+    /** What the pointer handlers read; see the end of this file. */
+    domLifecyclePointers?: readonly string[]
     domLifecycleResult?: Readonly<{
       readonly changeSnapshots: readonly ChangeEvent[]
       readonly strictMismatchPath: readonly number[]
@@ -1321,5 +1325,34 @@ window.domLifecycleDrag = {
   swap: () => effectValue(update(() => dragRows("ba"), dragSource)),
   log: dragLog,
 }
+// The test presses a real pointer here and releases it outside.
+const pointerRoot = document.createElement("div")
+pointerRoot.style.cssText = "position: fixed; left: 0; top: 100px"
+host.append(pointerRoot)
+const pointerLog: string[] = []
+const pointerNote = (name: string) => (event: PointerEvent) => {
+  const entry = `${name} ${event.activePointerCount}`
+  if (pointerLog.at(-1) !== entry) pointerLog.push(entry)
+  return IgnoreEvent
+}
+const pointerMounted = await createBrowserDom(
+  document,
+  () => undefined
+).service.mount(
+  defaultOptions(unit),
+  createDomTarget(pointerRoot),
+  async () => serviceSuccess(unit),
+  constant(
+    div({
+      id: "press",
+      children: "press",
+      onPointerDown: pointerNote("down"),
+      onPointerMove: pointerNote("move"),
+      onPointerUp: pointerNote("up"),
+    })
+  )
+)
+assert(pointerMounted.kind === "success", "the pointer target must mount")
+window.domLifecyclePointers = pointerLog
 
 document.documentElement.dataset.domLifecycle = "complete"
