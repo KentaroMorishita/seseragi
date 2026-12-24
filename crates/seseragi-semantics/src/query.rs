@@ -214,6 +214,8 @@ pub struct AnalysisDocument {
     import_origins: Vec<(u32, ByteSpan)>,
     #[serde(skip)]
     field_shorthands: Vec<crate::FieldShorthand>,
+    #[serde(skip)]
+    scoped_names: crate::ScopedNames,
 }
 
 impl AnalysisDocument {
@@ -757,6 +759,7 @@ pub fn analysis_document_with_source(
         standard_library: catalog,
         scopes: resolved.scopes,
         field_shorthands: resolved.field_shorthands,
+        scoped_names: resolved.scoped_names,
     }
 }
 
@@ -781,6 +784,7 @@ pub fn diagnostics_only_analysis(
         lint_facts: Vec::new(),
         import_origins: Vec::new(),
         field_shorthands: Vec::new(),
+        scoped_names: crate::ScopedNames::default(),
     }
 }
 

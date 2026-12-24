@@ -178,6 +178,7 @@ fn finish_resolved_module(
         })
         .collect::<Vec<_>>();
     namespaces.append(&mut resolver.namespace_deprecations);
+    let scoped_names = resolver.take_scoped_names();
     ResolvedModule {
         schema: 2,
         stage: "resolved-ast".to_owned(),
@@ -196,6 +197,7 @@ fn finish_resolved_module(
         references: resolver.references,
         issues: resolver.issues,
         field_shorthands: resolver.field_shorthands,
+        scoped_names,
     }
 }
 
@@ -264,6 +266,7 @@ pub(super) struct Resolver {
     namespace_deprecations: Vec<crate::ResolvedNamespaceDeprecation>,
     operator_deprecations: Vec<seseragi_syntax::InterfaceOperatorDeprecation>,
     field_shorthands: Vec<crate::FieldShorthand>,
+    scoped_names: crate::ScopedNames,
 }
 
 impl Resolver {
@@ -292,7 +295,58 @@ impl Resolver {
             namespace_deprecations: Vec::new(),
             operator_deprecations: Vec::new(),
             field_shorthands: Vec::new(),
+            scoped_names: crate::ScopedNames::default(),
         }
+    }
+
+    fn note_binding(&mut self, scope: ScopeId, name: &str, symbol: SymbolId) {
+        self.scoped_names.bindings.push(crate::NameBinding {
+            scope: Some(scope),
+            name: name.to_owned(),
+            symbol,
+            first_use: self.scoped_names.uses.len(),
+        });
+    }
+
+    fn note_use(&mut self, scope: ScopeId, name: &str, symbols: Vec<SymbolId>) {
+        self.scoped_names.uses.push(crate::NameUse {
+            scope,
+            name: name.to_owned(),
+            symbols,
+        });
+    }
+
+    /// Adds the names that are bound without a scope of the module: those of the
+    /// prelude, and the methods that a trait brings into scope.
+    fn take_scoped_names(&mut self) -> crate::ScopedNames {
+        let mut scoped_names = std::mem::take(&mut self.scoped_names);
+        let prelude = self
+            .prelude_names
+            .iter()
+            .map(|((_, name), symbol)| (None, name, *symbol));
+        let symbols = &self.symbols;
+        let methods = self.trait_methods.iter().flat_map(|((scope, name), ids)| {
+            ids.iter().map(move |id| {
+                let provided = symbols[id.0 as usize]
+                    .canonical
+                    .as_deref()
+                    .is_some_and(|canonical| canonical.starts_with("std/prelude::"));
+                ((!provided).then_some(*scope), name, *id)
+            })
+        });
+        scoped_names
+            .bindings
+            .extend(
+                prelude
+                    .chain(methods)
+                    .map(|(scope, name, symbol)| crate::NameBinding {
+                        scope,
+                        name: name.clone(),
+                        symbol,
+                        first_use: 0,
+                    }),
+            );
+        scoped_names
     }
 
     /// Records a field whose value or pattern is its own name.
@@ -351,6 +405,7 @@ impl Resolver {
 
         let id = self.push_symbol(scope, namespace, kind, spelling, canonical, origin);
         self.names.insert(name, id);
+        self.note_binding(scope, spelling, id);
         id
     }
 
@@ -419,6 +474,7 @@ impl Resolver {
             return existing;
         }
         self.names.insert(name, target);
+        self.note_binding(scope, spelling, target);
         target
     }
 
@@ -551,6 +607,8 @@ impl Resolver {
         span: ByteSpan,
     ) {
         if record_receiver_ref {
+            // Traits are declared and imported in the module scope only.
+            self.note_use(self.module_scope(), trait_spelling, vec![trait_id]);
             self.references.push(ResolvedReference {
                 spelling: trait_spelling.to_owned(),
                 namespace: SymbolNamespace::Trait,
@@ -660,6 +718,7 @@ impl Resolver {
             return None;
         }
         let type_id = self.lookup(scope, SymbolNamespace::Type, name)?;
+        self.note_use(scope, name, vec![type_id]);
         self.references.push(ResolvedReference {
             spelling: name.to_owned(),
             namespace: SymbolNamespace::Type,
@@ -711,6 +770,9 @@ impl Resolver {
         if target.is_none() {
             target = self.ensure_prelude(namespace, spelling);
         }
+        let used = target.into_iter().chain(candidates.iter().copied());
+        let used = used.collect::<std::collections::BTreeSet<_>>();
+        self.note_use(scope, spelling, used.into_iter().collect());
         self.references.push(ResolvedReference {
             spelling: spelling.to_owned(),
             namespace,

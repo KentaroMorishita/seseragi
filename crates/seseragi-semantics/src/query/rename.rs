@@ -1,7 +1,6 @@
 use super::{AnalysisDocument, AnalysisSymbol};
-use crate::{FieldShorthand, ScopeId};
+use crate::{FieldShorthand, NameBinding, ScopeId};
 use seseragi_syntax::ByteSpan;
-use std::collections::BTreeSet;
 
 impl AnalysisDocument {
     /// The symbol that prevents a rename to `new_name`.
@@ -16,18 +15,45 @@ impl AnalysisDocument {
         namespace: &str,
         new_name: &str,
     ) -> Option<&AnalysisSymbol> {
-        let targets = self
-            .symbols
+        let is_target =
+            |symbol: &AnalysisSymbol| symbol.identity == identity && symbol.namespace == namespace;
+        let taken_member = || {
+            self.symbols
+                .iter()
+                .filter(|symbol| is_target(symbol) && symbol.member_owner.is_some())
+                .find_map(|target| {
+                    self.symbols.iter().find(|other| {
+                        !is_target(other)
+                            && other.name == new_name
+                            && other.namespace == target.namespace
+                            && other.member_owner == target.member_owner
+                    })
+                })
+        };
+        self.bindings()
+            .filter(|(_, target)| is_target(target))
+            .find_map(|(target_name, target)| {
+                self.bindings()
+                    .filter(|(name, other)| {
+                        name.name == new_name
+                            && other.namespace == target.namespace
+                            && !is_target(other)
+                    })
+                    .find(|(name, other)| {
+                        self.bindings_conflict((target_name, target), (name, other))
+                    })
+                    .map(|(_, other)| other)
+            })
+            .or_else(taken_member)
+    }
+
+    /// The names in scope, without those reached through `module.name`.
+    fn bindings(&self) -> impl Iterator<Item = (&NameBinding, &AnalysisSymbol)> {
+        self.scoped_names
+            .bindings
             .iter()
-            .filter(|symbol| symbol.identity == identity && symbol.namespace == namespace)
-            .collect::<Vec<_>>();
-        self.symbols.iter().find(|other| {
-            (other.identity != identity || other.namespace != namespace)
-                && other.name == new_name
-                && targets
-                    .iter()
-                    .any(|target| self.renaming_conflicts(target, other))
-        })
+            .filter_map(|name| Some((name, self.symbols.get(name.symbol.0 as usize)?)))
+            .filter(|(name, symbol)| symbol.namespace == "operator" || !name.name.contains('.'))
     }
 
     /// The record field written as this name alone. Renaming the variable must
@@ -39,55 +65,50 @@ impl AnalysisDocument {
             .copied()
     }
 
-    fn renaming_conflicts(&self, target: &AnalysisSymbol, other: &AnalysisSymbol) -> bool {
-        if target.namespace != other.namespace || target.member_owner != other.member_owner {
-            return false;
+    fn bindings_conflict(
+        &self,
+        target: (&NameBinding, &AnalysisSymbol),
+        other: (&NameBinding, &AnalysisSymbol),
+    ) -> bool {
+        if target.0.scope == other.0.scope {
+            // The methods of two traits can share a name.
+            return target.1.member_owner.is_none()
+                || other.1.member_owner.is_none()
+                || target.1.member_owner == other.1.member_owner;
         }
-        if target.scope == other.scope {
-            return true;
-        }
-        // Members are selected through their owner, not through scopes.
-        if target.member_owner.is_some() {
-            return false;
-        }
-        let (outer, inner) = if self.encloses(target.scope, other.scope) {
+        let (outer, inner) = if self.encloses(target.0.scope, other.0.scope) {
             (target, other)
-        } else if self.encloses(other.scope, target.scope) {
+        } else if self.encloses(other.0.scope, target.0.scope) {
             (other, target)
         } else {
             return false;
         };
         // A nested type parameter cannot reuse an enclosing one's name.
-        (outer.kind == "type-parameter" && inner.kind == "type-parameter")
-            || self.is_used_where_visible(outer, inner)
+        (outer.1.kind == "type-parameter" && inner.1.kind == "type-parameter")
+            || self.is_used_where_visible(outer.0, inner.0)
     }
 
-    /// Whether `used` is written by its bare name where `inner` is in scope.
-    fn is_used_where_visible(&self, used: &AnalysisSymbol, inner: &AnalysisSymbol) -> bool {
-        self.symbol_occurrences
+    /// Whether `outer` is written by its bare name where `inner` is visible.
+    fn is_used_where_visible(&self, outer: &NameBinding, inner: &NameBinding) -> bool {
+        self.scoped_names
+            .uses
             .iter()
-            .filter(|occurrence| occurrence.symbol == used.id)
-            .map(|occurrence| occurrence.range)
-            .filter(|range| *range != used.definition)
-            // `module.name` is not looked up through scopes.
-            .filter(|range| range.end - range.start == used.name.len())
-            .any(|range| {
-                // Members of a `rec` group see each other before their
-                // definitions, so a function counts in its whole scope.
-                (inner.kind == "function" || inner.definition.start <= range.start)
-                    && self.innermost_scope(range.start).is_some_and(|scope| {
-                        scope == inner.scope || self.encloses(inner.scope, scope)
-                    })
+            .skip(inner.first_use)
+            .filter(|used| used.name == outer.name && used.symbols.contains(&outer.symbol))
+            .any(|used| {
+                inner.scope == Some(used.scope) || self.encloses(inner.scope, Some(used.scope))
             })
     }
 
-    /// Whether `outer` is a strict ancestor of `inner`.
-    fn encloses(&self, outer: ScopeId, inner: ScopeId) -> bool {
-        self.ancestors(inner).contains(&outer)
-    }
-
-    fn ancestors(&self, scope: ScopeId) -> BTreeSet<ScopeId> {
+    /// Whether `outer` is a strict ancestor of `inner`. The prelude, `None`,
+    /// encloses the module.
+    fn encloses(&self, outer: Option<ScopeId>, inner: Option<ScopeId>) -> bool {
+        let Some(inner) = inner else {
+            return false;
+        };
         let parent = |scope: ScopeId| self.scopes.get(scope.0 as usize)?.parent;
-        std::iter::successors(parent(scope), |scope| parent(*scope)).collect()
+        outer.is_none()
+            || std::iter::successors(parent(inner), |scope| parent(*scope))
+                .any(|scope| Some(scope) == outer)
     }
 }

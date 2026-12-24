@@ -4312,6 +4312,44 @@ fn renaming_a_generic_type_keeps_the_arguments_of_its_uses() {
 }
 
 #[test]
+fn rename_follows_the_scopes_of_names_rather_than_their_positions() {
+    // The element of a comprehension is written before the names it uses.
+    let comprehension = "fn f a: Int -> Array<Int> = [a + b | b <- [1, 2]]\n";
+    assert!(renamed(comprehension, "a: Int", "b").is_err());
+    assert!(renamed(comprehension, "b <- ", "a").is_err());
+    // The source of a generator does not see the name that it binds.
+    let source = "fn f a: Int -> Array<Int> = [b | b <- [a]]\n";
+    assert_eq!(
+        renamed(source, "a: Int", "b").as_deref(),
+        Ok("fn f b: Int -> Array<Int> = [b | b <- [b]]\n")
+    );
+
+    // A `let` does not see its own name either.
+    let binding = "fn outer a: Int -> Int = {\n  fn helper x: Int -> Int = x + 1\n  let k = {\n    let b = helper a\n    b\n  }\n  k\n}\n";
+    assert!(renamed(binding, "b = helper", "helper").is_ok());
+
+    // An import is in scope under its alias only.
+    let import = "import { length as len } from \"std/array\"\nfn f n: Int -> Int = n + len [1]\n";
+    assert!(renamed(import, "n: Int", "len").is_err());
+    assert_eq!(
+        renamed(import, "n: Int", "length").as_deref(),
+        Ok("import { length as len } from \"std/array\"\nfn f length: Int -> Int = length + len [1]\n")
+    );
+    let namespace =
+        "import * as arrays from \"std/array\"\nfn f n: Int -> Int = n + arrays.length [1]\n";
+    assert!(renamed(namespace, "n: Int", "length").is_ok());
+
+    // A trait method is used by its bare name.
+    let method = "trait Named<A> {\n  fn name self: A -> String\n}\nfn label<A> x: A -> String\nwhere Named<A> = name x\n";
+    assert!(renamed(method, "x: A", "name").is_err());
+    // So is a name of the prelude.
+    let prelude = "fn label x: Int -> String = show x\nfn other y: Int -> Int = y\n";
+    assert!(renamed(prelude, "x: Int", "show").is_err());
+    assert!(renamed(prelude, "label", "show").is_err());
+    assert!(renamed(prelude, "y: Int", "show").is_ok());
+}
+
+#[test]
 fn rename_stops_when_a_name_would_bind_to_another_symbol() {
     let nested = "fn outer n: Int -> Int = {\n  let size = 3\n  fn inner k: Int -> Int = size + n\n  inner size\n}\n";
     // A nearer symbol would capture a use of the renamed one.
