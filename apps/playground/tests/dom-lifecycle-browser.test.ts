@@ -151,8 +151,10 @@ test("owns mount, hydration, coarse updates, cancellation, and cleanup in a brow
       targetRemoval: "DomTargetRemoved",
       scopeEndReleasedTarget: [true, true, true],
       unmountDuringDispatch: {
-        outside: ["start go", "released", "success"],
-        dispatch: ["start go", "released", "success"],
+        outside: ["start go", "success", "released", "scope ended"],
+        dispatch: ["start go", "success", "released", "scope ended"],
+        release: ["start go", "finished", "success", "released", "scope ended"],
+        acquire: ["start go", "success", "released", "scope ended"],
       },
     })
   } finally {

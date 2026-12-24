@@ -680,7 +680,7 @@ export function createBrowserDom(
           let reactiveCleanup: (() => Promise<void>) | undefined
           let settled = false
           let interactive = false
-          let release: (() => Promise<void> | undefined) | undefined
+          let release: (() => void) | undefined
           let queuedEvents = 0
           let eventQueue = Promise.resolve()
           let deferredTree: Html<Action> | undefined
@@ -715,8 +715,7 @@ export function createBrowserDom(
             if (settled) return false
             settled = true
             interactive = false
-            // Aborts the running dispatch now. Its cleanup is awaited below.
-            const released = release?.()
+            release?.()
             release = undefined
             activeTargets.delete(element)
             disposers.delete(dispose)
@@ -752,7 +751,6 @@ export function createBrowserDom(
             if (applyCleanup && options.cleanup.tag === "ClearRenderedDom") {
               element.replaceChildren()
             }
-            await released
             return true
           }
 
@@ -760,19 +758,11 @@ export function createBrowserDom(
             result: ServiceResult<DomRuntimeError<Failure>, Unit>,
             applyCleanup = true
           ): Promise<void> => {
-            try {
-              if (await cleanup(applyCleanup)) resolveCompletion(result)
-            } catch (error) {
-              rejectCompletion(error)
-            }
+            if (await cleanup(applyCleanup)) resolveCompletion(result)
           }
 
           const finishDefect = async (error: unknown): Promise<void> => {
-            try {
-              if (await cleanup()) rejectCompletion(error)
-            } catch {
-              rejectCompletion(error)
-            }
+            if (await cleanup()) rejectCompletion(error)
           }
 
           const enqueue = (action: Action, after?: () => void): void => {
@@ -1424,7 +1414,7 @@ export function createBrowserDom(
                         await finish(serviceSuccess(unit))
                       },
                       bindRelease(next) {
-                        if (settled) void next()
+                        if (settled) next()
                         else release = next
                       },
                       async attachContent(value) {

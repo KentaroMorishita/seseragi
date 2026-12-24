@@ -1059,9 +1059,10 @@ for (const end of ["success", "failure", "cancellation"] as const) {
   root.remove()
 }
 
-// Ending a mount cancels the running dispatch and waits for its cleanup.
+// Ending a mount cancels the running dispatch. The scope of the mount waits
+// for its cleanup, and the dispatch can end the mount from anywhere.
 const unmountDuringDispatch: Record<string, readonly string[]> = {}
-for (const from of ["outside", "dispatch"] as const) {
+for (const from of ["outside", "dispatch", "release", "acquire"] as const) {
   const root = document.createElement("div")
   host.append(root)
   const log: string[] = []
@@ -1072,20 +1073,23 @@ for (const from of ["outside", "dispatch"] as const) {
       createDomTarget(root),
       (action) =>
         scoped(async (environment, context) => {
+          const end = async (place: typeof from) => {
+            if (from === place) await unmount(mounted)({}, context)
+          }
           await acquireRelease(
-            () => {
+            async () => {
               log.push(`start ${action}`)
+              await end("acquire")
               return unit
             },
             () => async () => {
-              await pause(5)
+              await end("release")
+              await pause(30)
               log.push("released")
               return unit
             }
           )(environment, context)
-          if (from === "dispatch") {
-            await unmount(mounted)({}, context)
-          }
+          await end("dispatch")
           await new Promise<void>((resolve) => {
             const timer = setTimeout(() => {
               log.push("finished")
@@ -1111,9 +1115,11 @@ for (const from of ["outside", "dispatch"] as const) {
     pause(2000).then(() => "stuck"),
   ])
   log.push(awaited)
-  await pause(100)
+  await Promise.race([
+    execution.close().then(() => log.push("scope ended")),
+    pause(2000),
+  ])
   unmountDuringDispatch[from] = log
-  await execution.close()
   root.remove()
 }
 

@@ -8,6 +8,7 @@ import {
   mapError,
   registerResourceFinalizer,
   run as runEffect,
+  scoped,
   throwIfCancelled,
   type Unit,
   unit,
@@ -250,8 +251,8 @@ type DomMountControl<Failure> = Readonly<{
     ServiceResult<DomRuntimeError<Failure>, Unit>
   >
   readonly unmount: () => Promise<void>
-  // Runs once, when the mount ends. The mount waits for it.
-  readonly bindRelease: (release: () => Promise<void> | undefined) => void
+  // Runs once, as soon as the mount starts to end.
+  readonly bindRelease: (release: () => void) => void
   readonly attachContent?: (
     content: DomContent<unknown>
   ) => Promise<ServiceResult<DomError, Unit>>
@@ -420,14 +421,21 @@ export function mount<Environment, Failure, Action>(
       )
       if (result.kind === "failure") return result
       const control = domMountControl(result.value)
-      const registration = registerResourceFinalizer(activeContext, () =>
-        control.unmount()
+      // The scope waits until the cancelled dispatch has released what it
+      // held. Unmounting does not: a dispatch can unmount from a release.
+      const registration = registerResourceFinalizer(
+        activeContext,
+        async () => {
+          await control.unmount()
+          await dispatching?.cancel()
+        }
       )
       const detach = activeContext.onCancel(() => control.unmount())
       control.bindRelease(() => {
-        registration.unregister()
         detach()
-        return dispatching?.cancel()
+        const cancelled = dispatching?.cancel() ?? Promise.resolve()
+        // A defect of a release stays for the scope to report.
+        cancelled.then(registration.unregister, () => undefined)
       })
       return result
     })
@@ -781,29 +789,29 @@ export function mountContent<Environment, Failure, Action>(
   }
 }
 
+// The scope ends the mount and waits for what its dispatch releases.
+function awaitScopedMount<Environment, Failure>(
+  mounting: Effect<Environment, DomError, DomMount<Failure>>
+): Effect<Environment, DomRuntimeError<Failure>, Unit> {
+  return scoped(async (environment, context) => {
+    const mounted = await mapError(
+      (error): DomRuntimeError<Failure> => ({
+        tag: "DomFailure",
+        value: error,
+      }),
+      mounting
+    )(environment, context)
+    return await awaitMount(mounted)({}, context)
+  })
+}
+
 export function runContent<Environment, Failure, Action>(
   options: DomOptions,
   target: DomTarget,
   dispatch: (action: Action) => Effect<Environment, Failure, Unit>,
   value: DomContent<Action>
 ): Effect<DomRequirements<Environment>, DomRuntimeError<Failure>, Unit> {
-  return async (environment, context) => {
-    let mounted: DomMount<Failure> | undefined
-    try {
-      mounted = await mapError(
-        (error): DomRuntimeError<Failure> => ({
-          tag: "DomFailure",
-          value: error,
-        }),
-        mountContent(options, target, dispatch, value)
-      )(environment, context)
-      return await awaitMount(mounted)(environment, context)
-    } finally {
-      if (mounted !== undefined) {
-        await domMountControl(mounted).unmount()
-      }
-    }
-  }
+  return awaitScopedMount(mountContent(options, target, dispatch, value))
 }
 
 export function run<Environment, Failure, Action>(
@@ -812,23 +820,7 @@ export function run<Environment, Failure, Action>(
   dispatch: (action: Action) => Effect<Environment, Failure, Unit>,
   content: Signal<Html<Action>>
 ): Effect<DomRequirements<Environment>, DomRuntimeError<Failure>, Unit> {
-  return async (environment, context) => {
-    let mounted: DomMount<Failure> | undefined
-    try {
-      mounted = await mapError(
-        (error): DomRuntimeError<Failure> => ({
-          tag: "DomFailure",
-          value: error,
-        }),
-        mount(options, target, dispatch, content)
-      )(environment, context)
-      return await awaitMount(mounted)(environment, context)
-    } finally {
-      if (mounted !== undefined) {
-        await domMountControl(mounted).unmount()
-      }
-    }
-  }
+  return awaitScopedMount(mount(options, target, dispatch, content))
 }
 
 /**
