@@ -1799,12 +1799,13 @@
         "start": 47,
         "end": 54
       },
-      "typeName": "Either<E, A> -> Effect<{}, E, A>",
+      "typeName": "Either<E, A> -> Effect<R, E, A>",
       "callable": {
         "identity": "std/effect::fromEither",
         "name": "fromEither",
         "module": "std/effect",
         "typeParameters": [
+          "R",
           "E",
           "A"
         ],
@@ -1814,9 +1815,9 @@
             "type": "Either<E, A>"
           }
         ],
-        "result": "Effect<{}, E, A>",
+        "result": "Effect<R, E, A>",
         "constraints": [],
-        "signature": "fromEither<E, A> arg1: Either<E, A> -> Effect<{}, E, A>",
+        "signature": "fromEither<R, E, A> arg1: Either<E, A> -> Effect<R, E, A>",
         "remainingParameters": []
       },
       "description": "Lifts Either into Effect without performing an external operation."
@@ -2608,7 +2609,7 @@
         "start": 449,
         "end": 467
       },
-      "type": "Either<E, A> -> Effect<{}, E, A>"
+      "type": "Either<E, A> -> Effect<R, E, A>"
     },
     {
       "range": {
@@ -2706,7 +2707,7 @@
         "start": 644,
         "end": 662
       },
-      "type": "Either<E, A> -> Effect<{}, E, A>"
+      "type": "Either<E, A> -> Effect<R, E, A>"
     },
     {
       "range": {
@@ -2825,7 +2826,7 @@
         "start": 788,
         "end": 806
       },
-      "type": "Either<E, A> -> Effect<{}, E, A>"
+      "type": "Either<E, A> -> Effect<R, E, A>"
     },
     {
       "range": {
@@ -2972,7 +2973,7 @@
         "start": 1030,
         "end": 1048
       },
-      "type": "Either<E, A> -> Effect<{}, E, A>"
+      "type": "Either<E, A> -> Effect<R, E, A>"
     },
     {
       "range": {
@@ -3163,6 +3164,7 @@
         "name": "fromEither",
         "module": "std/effect",
         "typeParameters": [
+          "R",
           "E",
           "A"
         ],
@@ -3172,9 +3174,9 @@
             "type": "Either<E, A>"
           }
         ],
-        "result": "Effect<{}, E, A>",
+        "result": "Effect<R, E, A>",
         "constraints": [],
-        "signature": "fromEither<E, A> arg1: Either<E, A> -> Effect<{}, E, A>",
+        "signature": "fromEither<R, E, A> arg1: Either<E, A> -> Effect<R, E, A>",
         "remainingParameters": []
       }
     },
@@ -3263,6 +3265,7 @@
         "name": "fromEither",
         "module": "std/effect",
         "typeParameters": [
+          "R",
           "E",
           "A"
         ],
@@ -3272,9 +3275,9 @@
             "type": "Either<E, A>"
           }
         ],
-        "result": "Effect<{}, E, A>",
+        "result": "Effect<R, E, A>",
         "constraints": [],
-        "signature": "fromEither<E, A> arg1: Either<E, A> -> Effect<{}, E, A>",
+        "signature": "fromEither<R, E, A> arg1: Either<E, A> -> Effect<R, E, A>",
         "remainingParameters": []
       }
     },
@@ -3397,6 +3400,7 @@
         "name": "fromEither",
         "module": "std/effect",
         "typeParameters": [
+          "R",
           "E",
           "A"
         ],
@@ -3406,9 +3410,9 @@
             "type": "Either<E, A>"
           }
         ],
-        "result": "Effect<{}, E, A>",
+        "result": "Effect<R, E, A>",
         "constraints": [],
-        "signature": "fromEither<E, A> arg1: Either<E, A> -> Effect<{}, E, A>",
+        "signature": "fromEither<R, E, A> arg1: Either<E, A> -> Effect<R, E, A>",
         "remainingParameters": []
       }
     },
@@ -3602,6 +3606,7 @@
         "name": "fromEither",
         "module": "std/effect",
         "typeParameters": [
+          "R",
           "E",
           "A"
         ],
@@ -3611,9 +3616,9 @@
             "type": "Either<E, A>"
           }
         ],
-        "result": "Effect<{}, E, A>",
+        "result": "Effect<R, E, A>",
         "constraints": [],
-        "signature": "fromEither<E, A> arg1: Either<E, A> -> Effect<{}, E, A>",
+        "signature": "fromEither<R, E, A> arg1: Either<E, A> -> Effect<R, E, A>",
         "remainingParameters": []
       }
     },
@@ -3702,6 +3707,7 @@
         "name": "fromEither",
         "module": "std/effect",
         "typeParameters": [
+          "R",
           "E",
           "A"
         ],
@@ -3711,9 +3717,9 @@
             "type": "Either<E, A>"
           }
         ],
-        "result": "Effect<{}, E, A>",
+        "result": "Effect<R, E, A>",
         "constraints": [],
-        "signature": "fromEither<E, A> arg1: Either<E, A> -> Effect<{}, E, A>",
+        "signature": "fromEither<R, E, A> arg1: Either<E, A> -> Effect<R, E, A>",
         "remainingParameters": []
       }
     },
@@ -3780,6 +3786,7 @@
         "name": "fromEither",
         "module": "std/effect",
         "typeParameters": [
+          "R",
           "E",
           "A"
         ],
@@ -3789,9 +3796,9 @@
             "type": "Either<E, A>"
           }
         ],
-        "result": "Effect<{}, E, A>",
+        "result": "Effect<R, E, A>",
         "constraints": [],
-        "signature": "fromEither<E, A> arg1: Either<E, A> -> Effect<{}, E, A>",
+        "signature": "fromEither<R, E, A> arg1: Either<E, A> -> Effect<R, E, A>",
         "remainingParameters": []
       }
     },
@@ -3892,6 +3899,7 @@
         "name": "fromEither",
         "module": "std/effect",
         "typeParameters": [
+          "R",
           "E",
           "A"
         ],
@@ -3901,9 +3909,9 @@
             "type": "Either<E, A>"
           }
         ],
-        "result": "Effect<{}, E, A>",
+        "result": "Effect<R, E, A>",
         "constraints": [],
-        "signature": "fromEither<E, A> arg1: Either<E, A> -> Effect<{}, E, A>",
+        "signature": "fromEither<R, E, A> arg1: Either<E, A> -> Effect<R, E, A>",
         "remainingParameters": []
       }
     },
@@ -4053,6 +4061,7 @@
         "name": "fromEither",
         "module": "std/effect",
         "typeParameters": [
+          "R",
           "E",
           "A"
         ],
@@ -4062,9 +4071,9 @@
             "type": "Either<E, A>"
           }
         ],
-        "result": "Effect<{}, E, A>",
+        "result": "Effect<R, E, A>",
         "constraints": [],
-        "signature": "fromEither<E, A> arg1: Either<E, A> -> Effect<{}, E, A>",
+        "signature": "fromEither<R, E, A> arg1: Either<E, A> -> Effect<R, E, A>",
         "remainingParameters": []
       }
     },
@@ -7157,9 +7166,10 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "fromEither<E, A> arg1: Either<E, A> -> Effect<{}, E, A>",
+      "signature": "fromEither<R, E, A> arg1: Either<E, A> -> Effect<R, E, A>",
       "description": "Lifts Either into Effect without performing an external operation.",
       "typeParameters": [
+        "R",
         "E",
         "A"
       ],
@@ -7185,9 +7195,10 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "fromMaybe<E, A> arg1: E -> arg2: Maybe<A> -> Effect<{}, E, A>",
+      "signature": "fromMaybe<R, E, A> arg1: E -> arg2: Maybe<A> -> Effect<R, E, A>",
       "description": "Lifts Maybe into Effect with an explicit missing-value error.",
       "typeParameters": [
+        "R",
         "E",
         "A"
       ],

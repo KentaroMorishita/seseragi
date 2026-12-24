@@ -755,6 +755,7 @@
                   "callee": "std/effect::fromEither",
                   "calleeSignature": {
                     "typeParameters": [
+                      "R",
                       "E",
                       "A"
                     ],
@@ -781,9 +782,9 @@
                       "name": "Effect",
                       "arguments": [
                         {
-                          "kind": "record",
-                          "closed": true,
-                          "fields": []
+                          "kind": "named",
+                          "name": "R",
+                          "arguments": []
                         },
                         {
                           "kind": "named",
@@ -818,6 +819,11 @@
                       }
                     ],
                     "instantiatedTypeArguments": [
+                      {
+                        "kind": "record",
+                        "closed": true,
+                        "fields": []
+                      },
                       {
                         "kind": "external-named",
                         "name": "http.HttpBuildError",
@@ -1104,6 +1110,7 @@
                   "callee": "std/effect::fromEither",
                   "calleeSignature": {
                     "typeParameters": [
+                      "R",
                       "E",
                       "A"
                     ],
@@ -1130,9 +1137,9 @@
                       "name": "Effect",
                       "arguments": [
                         {
-                          "kind": "record",
-                          "closed": true,
-                          "fields": []
+                          "kind": "named",
+                          "name": "R",
+                          "arguments": []
                         },
                         {
                           "kind": "named",
@@ -1167,6 +1174,11 @@
                       }
                     ],
                     "instantiatedTypeArguments": [
+                      {
+                        "kind": "record",
+                        "closed": true,
+                        "fields": []
+                      },
                       {
                         "kind": "external-named",
                         "name": "http.HttpBuildError",
@@ -1510,6 +1522,7 @@
                   "callee": "std/effect::fromEither",
                   "calleeSignature": {
                     "typeParameters": [
+                      "R",
                       "E",
                       "A"
                     ],
@@ -1536,9 +1549,9 @@
                       "name": "Effect",
                       "arguments": [
                         {
-                          "kind": "record",
-                          "closed": true,
-                          "fields": []
+                          "kind": "named",
+                          "name": "R",
+                          "arguments": []
                         },
                         {
                           "kind": "named",
@@ -1573,6 +1586,11 @@
                       }
                     ],
                     "instantiatedTypeArguments": [
+                      {
+                        "kind": "record",
+                        "closed": true,
+                        "fields": []
+                      },
                       {
                         "kind": "external-named",
                         "name": "bytes.ByteError",
@@ -2276,6 +2294,7 @@
               "callee": "std/effect::fromEither",
               "calleeSignature": {
                 "typeParameters": [
+                  "R",
                   "E",
                   "A"
                 ],
@@ -2302,9 +2321,9 @@
                   "name": "Effect",
                   "arguments": [
                     {
-                      "kind": "record",
-                      "closed": true,
-                      "fields": []
+                      "kind": "named",
+                      "name": "R",
+                      "arguments": []
                     },
                     {
                       "kind": "named",
@@ -2338,6 +2357,11 @@
                   }
                 ],
                 "instantiatedTypeArguments": [
+                  {
+                    "kind": "record",
+                    "closed": true,
+                    "fields": []
+                  },
                   {
                     "kind": "external-named",
                     "name": "text.Utf8DecodeError",
