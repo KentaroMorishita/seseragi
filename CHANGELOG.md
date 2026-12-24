@@ -1,5 +1,39 @@
 # Change Log
 
+## [0.84.2] - 2026-12-25
+
+### Changed
+
+- Source maps and diagnostics name a module as `seseragi://<package>/<module>`, as section 7.15 of the specification says. Before, they used the internal module name, as in `seseragi://fixture/diag@0.0.0::main`, and `--show-internals` printed `-` for the place. Update tools that read these URIs (#2126).
+- A foreign block that finds no host function under its name now fails with the phase `BindingLookup`. The errors that the bridge itself raises are generated `interop` frames without a place, instead of internal function names of the runtime (#2126).
+- `seseragi doc` reports a mistyped word in the first line of a code block, such as `seseragi rnu`, and tests the blocks in lists and quotations, with `~~~`, and with four or more backquotes (#2151).
+- On the TypeScript target, a defect while `tests` is built ends `seseragi test` with exit code 2, as on the native target (#2164).
+
+### Fixed
+
+- A foreign failure lists every host call from the outermost to the innermost, and names the class whose constructor threw (#2126).
+- A foreign task that fails shows both the place that made it and the place that received the failure (#2126).
+- `<$>`, `map` and `<*>` on a `MutableSignal` no longer need the type of the result to be written, and `pure f <*> x` takes the type of `pure` from `x` (#2134).
+- `onScroll` is called only for the element that scrolled, not for its parents (#2136).
+- `seseragi doc` shows the comments of `impl` and `instance`. They were dropped without a warning (#2151).
+- `seseragi run`, `seseragi test` and benchmarks stopped with Ctrl-C now run their finalizers and remove their temporary directory before they end with exit code 130. A second Ctrl-C waits for at most one second (#2164).
+- On the native target, the result of a `std/effect` function such as `effects.race` or `effects.attempt` can be passed where an `Effect` with more services is expected. It did not compile before (#2110).
+
+## [0.84.1] - 2026-12-25
+
+### Changed
+
+- Spec 13.12 says that the HTML of a DOM scenario leaves out the `data-ssrg-` attributes and the script of the program (#2157).
+
+### Fixed
+
+- On the TypeScript target, cancelling while `zip` or `merge` was stopping one side could release a resource before its stream had closed, or never finish (#2141).
+- An update made while `signals.subscribe` was calling its observer for the first time never reached that observer (#2133).
+- A newline at the start of a `textarea` or `pre`, and a carriage return in text or an attribute, changed when a browser read the rendered HTML (#2135).
+- Updating a region with a `key` took the focus and the pointer capture away from inputs that stayed, and did not show a new `value`, `checked` or `selected` after the user had typed (#2147).
+- Releasing a button outside the mounted element left `activePointerCount` of `PointerEvent` too high (#2152).
+- `dom.disconnect` inside the callback of `dom.observeResize` never finished, and a defect in that callback left `dom.awaitObservation` waiting (#2155).
+
 ## [0.84.0] - 2026-12-24
 
 ### Changed
