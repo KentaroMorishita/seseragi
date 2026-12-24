@@ -143,7 +143,7 @@ pub(super) fn generate(
                         start: offset,
                         end: comment.comment_range.end,
                     },
-                    "this code block is not tested; write `seseragi`, `seseragi run`, `seseragi compile_fail SES-T####` with a code, or `seseragi no_test`",
+                    super::blocks::UNKNOWN_KIND,
                 ));
             }
         }

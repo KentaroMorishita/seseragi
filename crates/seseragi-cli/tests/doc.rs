@@ -674,4 +674,8 @@ fn reports_comments_and_failures_at_their_line_and_column() {
         "{failure}"
     );
     assert!(failure.contains("  = help: "), "{failure}");
+    assert!(
+        failure.contains("math.ssrg:9:5: warning: this code block is not tested"),
+        "{failure}"
+    );
 }

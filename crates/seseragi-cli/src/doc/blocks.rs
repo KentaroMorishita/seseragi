@@ -40,6 +40,9 @@ impl Block {
     }
 }
 
+pub(super) const UNKNOWN_KIND: &str = "this code block is not tested; \
+     write `seseragi`, `seseragi run`, `seseragi compile_fail SES-T####` with a code, or `seseragi no_test`";
+
 pub(super) fn options() -> Options {
     Options::ENABLE_TABLES
 }

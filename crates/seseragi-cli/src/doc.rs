@@ -5,7 +5,9 @@ use seseragi_project::{
     logical_module_id, logical_package_scope, LoadedLocalDocuments, ModuleGraph, ModuleIdentity,
 };
 use seseragi_runtime::DiagnosticFormat;
-use seseragi_syntax::{ByteRange, DiagnosticArtifact, DiagnosticSeverity};
+use seseragi_syntax::{
+    extract_document_comments, ByteRange, DiagnosticArtifact, DiagnosticSeverity,
+};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -110,12 +112,30 @@ pub(crate) fn doc(arguments: &[String]) -> Result<i32, String> {
         }
         println!("{passed} passed; {failed} failed");
         if failed != 0 {
+            // The documents are not generated, and neither are their warnings.
+            // What was not tested still belongs to the result of the tests.
+            for identity in project.roots() {
+                report_untested_blocks(project.module(identity).expect("document root is loaded"));
+            }
             return Ok(1);
         }
     }
     let artifacts = render::generate(&project, &base, invocation.include_private)?;
     publish::publish(&root, &invocation.output, artifacts)?;
     Ok(0)
+}
+
+fn report_untested_blocks(module: &seseragi_project::LoadedModule) {
+    let path = module.source_path().to_string_lossy();
+    for comment in extract_document_comments(path.as_ref(), module.source()).comments {
+        for offset in blocks::unknown_kinds(&comment) {
+            eprintln!(
+                "{}: warning: {}",
+                source_location(&path, module.source(), offset),
+                blocks::UNKNOWN_KIND
+            );
+        }
+    }
 }
 
 fn run_block(
