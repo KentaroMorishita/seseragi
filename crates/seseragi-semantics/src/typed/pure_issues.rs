@@ -1,5 +1,6 @@
 use super::explained::ExplainedTypes;
 use super::semantic_types::SemanticValueType;
+use super::service_conflict::ServiceUse;
 use crate::TypedType;
 use seseragi_syntax::ByteSpan;
 
@@ -191,6 +192,11 @@ pub(crate) enum MonadDoIssue {
     },
     MissingFinalExpression {
         do_block: ByteSpan,
+    },
+    ServiceTypeConflict {
+        service: String,
+        earlier: ServiceUse,
+        later: ServiceUse,
     },
 }
 

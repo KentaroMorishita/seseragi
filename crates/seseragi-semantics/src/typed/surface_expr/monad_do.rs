@@ -134,7 +134,18 @@ fn type_monad_do_with(
         // `MaybeT<Effect<R, E, _>, A>` names the monad `MaybeT<Effect<R, E>>`;
         // later stages see the one partly applied spelling.
         match DoMonad::select(partial(&written), origin, base_context) {
-            Ok(selected) => monad = Some(selected),
+            Ok(mut selected) => {
+                // The type that inference gave this block, as for the body of
+                // a lambda, keeps the conflict of its actions.
+                let actions = joined::Actions {
+                    items,
+                    result,
+                    origin,
+                };
+                selected.service_conflict =
+                    actions.known_conflict(&selected.constructor, base_context);
+                monad = Some(selected);
+            }
             Err(invalid) => return invalid,
         }
     }
@@ -355,6 +366,7 @@ fn type_monad_do_with(
     let DoMonad {
         constructor,
         evidence,
+        service_conflict,
         ..
     } = monad.expect("the do monad was selected");
     if let Some(issue) = monad_type_issue(
@@ -365,6 +377,9 @@ fn type_monad_do_with(
     ) {
         merged.monad_do_issue = merged.monad_do_issue.take().or(Some(issue));
     }
+    // An action that does not match the joined services follows from the
+    // conflict.
+    merged.monad_do_issue = service_conflict.or(merged.monad_do_issue.take());
     let (type_ref, key) = match expected {
         // `wt.listen (do { ...; pure 1 })` expects `WriterT<W, Maybe, _>`:
         // the call fixes the monad, and the final expression the payload.
@@ -413,6 +428,9 @@ struct DoMonad {
     constructor: TypedType,
     evidence: crate::TypedCallEvidence,
     intermediate: super::SemanticValueType,
+    /// A service that the actions need with different types. An annotation
+    /// fixes each service, so there an action does not match it instead.
+    service_conflict: Option<MonadDoIssue>,
 }
 
 impl DoMonad {
@@ -436,10 +454,13 @@ impl DoMonad {
         let mut constructor = partial(&constructor);
         // An Effect or Stream do block joins the services and failures of
         // all its actions, which one action cannot fix.
+        let mut service_conflict = None;
         if widens(&constructor) {
-            constructor = actions.joined_constructor(constructor, context);
+            (constructor, service_conflict) = actions.joined_constructor(constructor, context);
         }
-        Self::select(constructor, origin, context)
+        let mut selected = Self::select(constructor, origin, context)?;
+        selected.service_conflict = service_conflict;
+        Ok(selected)
     }
 
     fn select(
@@ -476,6 +497,7 @@ impl DoMonad {
             constructor,
             evidence,
             intermediate,
+            service_conflict: None,
         })
     }
 }

@@ -10,6 +10,7 @@ use crate::typed::resolution::implicit_service;
 use crate::typed::semantic_types::{
     semantic_values_have_same_identity, SemanticTypeKey, SemanticValueType,
 };
+use crate::typed::service_conflict::service_type_conflict;
 use crate::typed::type_ref::{application_argument_type_from_expr, effect_from_value_type};
 use crate::typed::TypedResolution;
 
@@ -321,6 +322,23 @@ pub(super) fn compact_failure_conflict(
         primary,
         failures: distinct.into_iter().map(|(_, failure)| failure).collect(),
     })
+}
+
+/// Without `with`, the services of every action join into one environment.
+pub(super) fn compact_service_conflict(
+    body: &TypedExpr,
+    actions: &ActionTypes,
+    resolution: &TypedResolution<'_>,
+) -> Option<EffectFunctionIssue> {
+    let mut operations = Vec::new();
+    collect_explicit_environments(body, &mut operations);
+    service_type_conflict(
+        operations
+            .into_iter()
+            .map(|operation| (operation.origin, operation.environment)),
+        |origin, service| actions.service_field(origin, service, resolution),
+    )
+    .map(EffectFunctionIssue::MonadDo)
 }
 
 fn collect_failures(expression: &TypedExpr, failures: &mut Vec<EffectFailureOrigin>) {
