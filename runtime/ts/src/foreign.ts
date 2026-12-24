@@ -629,7 +629,9 @@ export function invokeForeignRegistration<Success>(
       scope.releaseAll()
       return failWith(
         "SynchronousThrow",
-        new TypeError(`return value of ${label} must be a disposer function`)
+        new BoundaryError(
+          `return value of ${label} must be a disposer function`
+        )
       )
     }
     return new ForeignRegistration(
@@ -655,7 +657,7 @@ export function releaseForeignRegistration(
     if (!(registration instanceof ForeignRegistration)) {
       return failWith(
         "BindingLookup",
-        new TypeError(`argument 1 of ${label} is not a registration`)
+        new BoundaryError(`argument 1 of ${label} is not a registration`)
       )
     }
     let pending: void | Promise<void>
@@ -867,6 +869,11 @@ function runtimeDefectDiagnostic(
   readSource: (url: string) => string | undefined
 ) {
   const source = runtimeDefectSource(value)
+  // A pure call wraps what it caught, which the host may have thrown.
+  const origin =
+    value instanceof BoundaryError && Object.hasOwn(value, "cause")
+      ? value.cause
+      : value
   const frame: RuntimeDiagnosticFrame | undefined =
     source !== undefined
       ? {
@@ -876,10 +883,10 @@ function runtimeDefectDiagnostic(
           range: { start: source.start, end: source.end },
           generated: false,
         }
-      : value instanceof BoundaryError
+      : origin instanceof BoundaryError
         ? boundaryFrame(null)
-        : value instanceof Error
-          ? stackDiagnosticFrame(value.stack, readSource)
+        : origin instanceof Error
+          ? stackDiagnosticFrame(origin.stack, readSource)
           : undefined
   return {
     schema: 1,
@@ -1074,6 +1081,11 @@ function prepareInvocation(
         `foreign ${callKind} binding ${label} is not callable`
       )
     }
+    if (callKind === "constructor" && !isConstructor(target)) {
+      throw new BoundaryError(
+        `foreign constructor binding ${label} is not a constructor`
+      )
+    }
     return callKind === "constructor"
       ? {
           kind: "construct",
@@ -1116,6 +1128,17 @@ function prepareInvocation(
     throw new BoundaryError(`foreign method binding ${label} is not callable`)
   }
   return { kind: "call", target, receiver, arguments: rest }
+}
+
+// A proxy can be constructed only when its target can. The trap keeps host code
+// from running.
+function isConstructor(target: object): boolean {
+  try {
+    Reflect.construct(new Proxy(target, { construct: () => ({}) }) as never, [])
+    return true
+  } catch {
+    return false
+  }
 }
 
 function runInvocation(invocation: ForeignInvocation): unknown {
