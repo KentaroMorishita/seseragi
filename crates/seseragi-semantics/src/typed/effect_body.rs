@@ -68,6 +68,20 @@ impl ActionTypes {
         checked_or_named(service, type_ref, resolution)
     }
 
+    /// The service `field` that `action` needs, or the type that the field
+    /// names when no action is given.
+    pub(crate) fn service_field(
+        &self,
+        action: Option<ByteSpan>,
+        field: &crate::TypedRecordField,
+        resolution: &TypedResolution<'_>,
+    ) -> SemanticValueType {
+        match action {
+            Some(action) => self.service(action, &field.name, &field.type_ref, resolution),
+            None => resolution.semantic_value_from_typed_type(&field.type_ref),
+        }
+    }
+
     /// The failure of `action`, whose typed expression names it `type_ref`.
     pub(crate) fn failure(
         &self,
@@ -1130,7 +1144,7 @@ fn mixed_service_issue(
         Some((expression_origin(action), effect.environment))
     });
     super::service_conflict::service_type_conflict(environments, |origin, service| {
-        action_types.service(origin, &service.name, &service.type_ref, resolution)
+        action_types.service_field(origin, service, resolution)
     })
 }
 

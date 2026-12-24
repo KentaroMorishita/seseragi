@@ -336,7 +336,7 @@ pub(super) fn compact_service_conflict(
         operations
             .into_iter()
             .map(|operation| (operation.origin, operation.environment)),
-        |origin, service| actions.service(origin, &service.name, &service.type_ref, resolution),
+        |origin, service| actions.service_field(origin, service, resolution),
     )
     .map(EffectFunctionIssue::MonadDo)
 }

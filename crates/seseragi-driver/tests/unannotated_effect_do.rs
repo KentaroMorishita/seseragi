@@ -333,6 +333,45 @@ fn a_service_that_two_actions_need_with_different_types_is_an_error() {
     assert!(missed.is_empty(), "{}", missed.join("\n\n"));
 }
 
+/// A block may need one type twice, spelled in two ways. The services of the
+/// block still take part in the conflict of the block around it.
+#[test]
+fn a_service_with_two_spellings_of_one_type_conflicts_with_another_type() {
+    let first = seed("{ a: Int, b: String }");
+    let second = seed("{ b: String, a: Int }");
+    let inner = format!("do {{\n  x <- {first}\n  {second}\n}}");
+    for outer in ["effect fn b u: Unit", "let b"] {
+        let source = |last: &str| {
+            format!("{SERVICE_IMPORTS}let inner = {inner}\n{outer} = do {{\n  n <- inner\n  t <- {last}\n  succeed n\n}}\n")
+        };
+        assert_eq!(
+            errors(&source(&seed("String"))),
+            [("effect.service-type-conflict".to_owned(), seed("String"))],
+            "{outer}"
+        );
+        assert_eq!(errors(&source(&first)), [], "{outer}");
+        assert_eq!(errors(&source(&second)), [], "{outer}");
+    }
+}
+
+/// The effect function around a block with a conflict does not repeat the
+/// error.
+#[test]
+fn a_service_conflict_inside_a_block_is_reported_once() {
+    let inner = format!("do {{\n  x <- {}\n  {}\n}}", seed("Int"), seed("String"));
+    for last in ["Int", "String", "Bool"] {
+        let source = format!(
+            "{SERVICE_IMPORTS}let inner = {inner}\neffect fn b u: Unit = do {{\n  n <- inner\n  t <- {}\n  succeed t\n}}\n",
+            seed(last)
+        );
+        assert_eq!(
+            errors(&source),
+            [("effect.service-type-conflict".to_owned(), seed("String"))],
+            "{last}"
+        );
+    }
+}
+
 #[test]
 fn a_service_that_two_actions_need_with_one_type_is_joined() {
     for (first, second) in [
