@@ -2515,6 +2515,75 @@ fn a_postgres_provider_runs_pool_queries_transactions_cursors_decoders_and_error
 }
 
 #[test]
+fn postgres_input_that_postgresql_cannot_take_is_a_failure() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = postgres_fixture(scratch.path());
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as bytes from "std/bytes"
+import * as effects from "std/effect"
+import * as postgres from "postgres"
+import { Config, DriverError, Query, QueryResult } from "postgres"
+
+fn told<A> result: Either<postgres.Error, A> -> String = match result {
+  Left (postgres.DriverFailure DriverError { message: message }) -> message
+  Left _ -> "another failure"
+  Right _ -> "success"
+}
+
+effect fn say text: String -> Unit with Console fails postgres.Error =
+  println text |> mapError (\_ -> postgres.DriverFailure DriverError {
+    operation: "println", code: "", message: ""
+  })
+
+fn sql text: String -> Query = Query { text: text, values: [] }
+
+pub effect fn main -> Unit with postgres: postgres.Postgres, Console fails postgres.Error = do {
+  unnamed <- effects.attempt $ postgres.openPool Config { connectionString: "", maxConnections: 1 }
+  say (told unnamed)
+  none <- effects.attempt $ postgres.openPool Config { connectionString: "db", maxConnections: 0 }
+  say (told none)
+  pool <- postgres.openPool Config { connectionString: "db", maxConnections: 1 }
+  empty <- effects.attempt $ postgres.query pool (sql "") (postgres.int "id")
+  say (told empty)
+  nul <- effects.attempt $ postgres.openCursor (sql "select 1\0") pool
+  say (told nul)
+  cursor <- postgres.openCursor (sql "select id, name, active from people order by id") pool
+  zero <- effects.attempt $ postgres.fetch 0 (postgres.int "id") cursor
+  say (told zero)
+  postgres.closeCursor cursor
+  postgres.query pool Query {
+    text: "insert into items (id, score, payload, note) values ($1, $2, $3, $4)",
+    values: [
+      postgres.intValue 1,
+      postgres.floatValue (0.0 / 0.0),
+      postgres.bytesValue (bytes.empty ()),
+      postgres.nullValue ()
+    ]
+  } (postgres.int "id")
+  items <- postgres.query pool (sql "select id, score, payload, note from items") (postgres.float "score")
+  let QueryResult { rows: rows } = items
+  say (show rows)
+  postgres.closePool pool
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "the connection string is empty\n\
+         the maximum number of connections is out of range\n\
+         the SQL is empty\nthe SQL contains NUL\n\
+         the fetch limit is out of range\n[NaN]\n",
+        "{run:?}"
+    );
+    assert_eq!(run.status.code(), Some(0), "{run:?}");
+}
+
+#[test]
 fn a_postgres_provider_closes_cursors_before_pool_on_scope_exit() {
     let scratch = tempfile::tempdir().unwrap();
     let package = postgres_fixture(scratch.path());
