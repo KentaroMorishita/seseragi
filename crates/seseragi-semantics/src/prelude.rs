@@ -2570,6 +2570,13 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
     },
     PreludeStandardInstance {
         trait_name: "Eq",
+        type_name: "Json",
+        type_canonical: Some("std/json::Json"),
+        type_arity: 0,
+        identity: "Eq<std/json::Json>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
         type_name: "HtmlBuildError",
         type_canonical: Some("std/web/html::HtmlBuildError"),
         type_arity: 0,

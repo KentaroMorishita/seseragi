@@ -3837,6 +3837,14 @@
     {
       "trait": "Eq",
       "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "Json",
+      "typeConstructorCanonical": "std/json::Json",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/json::Json>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
       "typeConstructor": "HtmlBuildError",
       "typeConstructorCanonical": "std/web/html::HtmlBuildError",
       "typeConstructorArity": 0,
@@ -7220,6 +7228,14 @@
         "trait": "Eq",
         "head": "IntPowerError",
         "identity": "Eq<std/int::IntPowerError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "Json",
+        "identity": "Eq<std/json::Json>",
         "status": "specified-and-implemented",
         "classification": "dictionary",
         "spec": "9.3 / 9.4"

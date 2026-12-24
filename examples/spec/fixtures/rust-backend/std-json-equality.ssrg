@@ -1,0 +1,32 @@
+// Json compares by content. The order of object fields does not matter, and
+// numbers compare by value, as Decimal does.
+import * as json from "std/json"
+
+fn same left: String -> right: String -> String =
+  match (json.parse left, json.parse right) {
+    (Right a, Right b) -> show (a == b)
+    _ -> "not JSON"
+  }
+
+fn doubled times: Int -> text: String -> String =
+  if times == 0 then text else doubled (times - 1) (text + text)
+
+// 4096 arrays around the value.
+fn nested inner: String -> String = doubled 12 "[" + inner + doubled 12 "]"
+
+pub effect fn main -> Unit with console: Console fails ConsoleError = do {
+  println $ same "null" "null"
+  println $ same "null" "false"
+  println $ same "\"a\"" "\"b\""
+  println $ same "1" "1"
+  println $ same "1" "1.0"
+  println $ same "1" "1.1"
+  println $ same "[1, 2]" "[1, 2]"
+  println $ same "[1, 2]" "[2, 1]"
+  println $ same "[1]" "[1, 2]"
+  println $ same "{\"a\": 1, \"b\": [true]}" "{\"b\": [true], \"a\": 1}"
+  println $ same "{\"a\": 1}" "{\"b\": 1}"
+  println $ same "{\"a\": 1}" "{\"a\": 1, \"b\": 1}"
+  println $ same (nested "1") (nested "1")
+  println $ same (nested "1") (nested "2")
+}

@@ -150,6 +150,7 @@ const DERIVED_TYPES: &[(&str, &[&str], &[&str])] = &[
     ("std/fs::FileMetadata", &["Eq"], &[]),
     ("std/fs::DirectoryEntry", &["Eq"], &[]),
     ("std/child-process::Executable", &["Eq", "Show"], &[]),
+    ("std/json::Json", &["Eq"], &[]),
     ("std/json::JsonPathSegment", &["Eq", "Show"], &[]),
     ("std/json::DecodeErrorKind", &["Eq", "Show"], &[]),
     ("std/json::DecodeError", &["Eq", "Show"], &[]),
@@ -544,6 +545,9 @@ impl Backend<'_> {
         }
         if class == "Ord" {
             return Ok(Some("native_unicode_category_ord_dictionary()".into()));
+        }
+        if class == "Eq" && name == "std/json::Json" {
+            return Ok(Some("native_json_eq_dictionary()".into()));
         }
         if class == "Eq" && name.starts_with("std/json::") {
             return Ok(Some(format!(
