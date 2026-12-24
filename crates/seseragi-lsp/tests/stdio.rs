@@ -4200,7 +4200,26 @@ fn hover_signature_help_and_completion_follow_the_argument_at_the_cursor() {
         "let named = apply part |",
         "let piped = 5 |> add 1 |",
         "let made = use { | }",
-        "let open = \\v -> |v",
+        "let open = \\unsolved -> |unsolved",
+        "fn neg x: Int -> Int = 0 - x",
+        "fn greet name: String -> times: Int -> String = name",
+        "fn both o: Opt -> k: Int -> Int = o.first",
+        "struct V { n: Int }",
+        "impl V { fn plus self: V -> k: Int -> j: Int -> Int = self.n + k + j }",
+        "let v = V { n: 1 }",
+        "let binary = add (1 + |2) 200 3000",
+        "let middle = add (n + n) (n * |n) 1",
+        "let string = greet \"a |b\" 2",
+        "let record = both { first: |1 } 2",
+        "let lambda = apply (\\x -> |x + 1) 5",
+        "let branch = add 1 (if True then |1 else 2) 3",
+        "let closed = add (neg 1)| 200 3000",
+        "let after = add (neg 1) |200 3000",
+        "let inner = add (neg 1 |) 200 3000",
+        "let method = v.plus |1 2",
+        "let method2 = v.plus 1 |2",
+        "let piped2 = 5 |> add |",
+        "let operator = add (n |+ 2) 2 3",
     ];
     let mut text = Vec::new();
     let mut cursors = std::collections::BTreeMap::new();
@@ -4233,6 +4252,19 @@ fn hover_signature_help_and_completion_follow_the_argument_at_the_cursor() {
         ("outer", "signatureHelp"),
         ("named", "signatureHelp"),
         ("piped", "signatureHelp"),
+        ("binary", "signatureHelp"),
+        ("middle", "signatureHelp"),
+        ("string", "signatureHelp"),
+        ("record", "signatureHelp"),
+        ("lambda", "signatureHelp"),
+        ("branch", "signatureHelp"),
+        ("closed", "signatureHelp"),
+        ("after", "signatureHelp"),
+        ("inner", "signatureHelp"),
+        ("method", "signatureHelp"),
+        ("method2", "signatureHelp"),
+        ("piped2", "signatureHelp"),
+        ("operator", "hover"),
         ("made", "completion"),
         ("open", "completion"),
     ];
@@ -4274,6 +4306,12 @@ fn hover_signature_help_and_completion_follow_the_argument_at_the_cursor() {
     assert!(hover("literal").contains("Int"), "{}", hover("literal"));
     assert!(hover("part").contains("Remaining: b: Int → c: Int"));
 
+    assert!(
+        hover("operator").starts_with("+ via Add.add"),
+        "{}",
+        hover("operator")
+    );
+
     for (name, callee, active) in [
         ("first", "add", 0),
         ("second", "add", 1),
@@ -4284,12 +4322,24 @@ fn hover_signature_help_and_completion_follow_the_argument_at_the_cursor() {
         ("outer", "apply", 1),
         ("named", "apply", 1),
         ("piped", "add", 1),
+        ("binary", "add", 0),
+        ("middle", "add", 1),
+        ("string", "greet", 0),
+        ("record", "both", 0),
+        ("lambda", "apply", 0),
+        ("branch", "add", 1),
+        ("closed", "add", 0),
+        ("after", "add", 1),
+        ("inner", "add", 0),
+        ("method", "plus", 1),
+        ("method2", "plus", 2),
+        ("piped2", "add", 0),
     ] {
         let help = result(name);
         let signature = &help["signatures"][0];
         let label = signature["label"].as_str().unwrap_or_default();
         assert!(label.starts_with(&format!("{callee} ")), "{name}: {help}");
-        assert_eq!(help["activeParameter"], active, "{name}");
+        assert_eq!(help["activeParameter"], active, "{name}: {help}");
         for parameter in signature["parameters"].as_array().unwrap() {
             assert!(
                 label.contains(parameter["label"].as_str().unwrap()),
@@ -4311,6 +4361,9 @@ fn hover_signature_help_and_completion_follow_the_argument_at_the_cursor() {
     assert!(fields[0].1.contains("Required field of"), "{fields:?}");
     assert!(fields[1].1.contains("Optional field of"), "{fields:?}");
     let open = items("open");
-    let v = open.iter().find(|item| item["label"] == "v").unwrap();
-    assert_eq!(v["detail"], "unknown");
+    let unsolved = open
+        .iter()
+        .find(|item| item["label"] == "unsolved")
+        .unwrap();
+    assert_eq!(unsolved["detail"], "unknown");
 }

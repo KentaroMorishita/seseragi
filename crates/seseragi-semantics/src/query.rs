@@ -402,12 +402,15 @@ impl AnalysisDocument {
     /// an applied name answers with the parameters that its call leaves open.
     pub fn callable_named_at(&self, position: usize) -> Option<&AnalysisCallable> {
         let call = smallest_containing(&self.callable_occurrences, position, |item| item.range);
+        // Text with a type of its own inside the call is not the callee.
+        let enclosing = call
+            .filter(|call| {
+                self.type_at(position)
+                    .is_none_or(|item| span_length(item.range) >= span_length(call.range))
+            })
+            .map(|call| &call.callable);
         let Some(symbol) = self.symbol_at(position) else {
-            let call = call?;
-            let inside = self
-                .type_at(position)
-                .is_some_and(|item| span_length(item.range) < span_length(call.range));
-            return (!inside).then_some(&call.callable);
+            return enclosing;
         };
         self.callable_occurrences
             .iter()
@@ -416,10 +419,7 @@ impl AnalysisDocument {
             .filter(|item| item.callable.identity == symbol.identity)
             .map(|item| &item.callable)
             .or(symbol.callable.as_ref())
-            .or_else(|| {
-                call.filter(|_| symbol.type_name.is_none())
-                    .map(|item| &item.callable)
-            })
+            .or(enclosing.filter(|_| symbol.type_name.is_none()))
     }
 
     /// The callable whose arguments are being written at `position` of `text`,
@@ -440,24 +440,40 @@ impl AnalysisDocument {
                 (position, false)
             }
         };
+        // Set once a call around the cursor has all of its arguments.
+        let mut complete = false;
         for occurrence in enclosing {
-            // `f g ` passes `g` to `f`; only `(g ` starts a call of `g`.
-            let passed = occurrence.argument_ranges.is_empty()
+            if occurrence.argument_ranges.is_empty()
                 && !text[..occurrence.range.start].trim_end().ends_with('(')
-                && self
-                    .callable_occurrences
-                    .iter()
-                    .any(|call| call.argument_ranges.contains(&occurrence.range));
-            if passed {
+                && self.callable_occurrences.iter().any(|call| {
+                    // `f g ` passes `g` to `f`; only `(g ` starts a call of `g`.
+                    call.argument_ranges.contains(&occurrence.range)
+                        // The call of this name knows its arguments.
+                        || !call.argument_ranges.is_empty()
+                            && contains(call.range, occurrence.range.start)
+                            && call.callable.identity == occurrence.callable.identity
+                })
+            {
                 continue;
             }
-            let index = argument_index(&occurrence.argument_ranges, anchor, separated);
+            let arguments = occurrence
+                .argument_ranges
+                .iter()
+                .map(|range| parenthesized(text, *range))
+                .collect::<Vec<_>>();
+            let index = match arguments.iter().position(|range| contains(*range, anchor)) {
+                // A blank inside an argument does not end it.
+                Some(index) => index + usize::from(separated && arguments[index].end <= position),
+                None if complete => continue,
+                None => written_before(text, &arguments, anchor),
+            };
+            if complete && !arguments.iter().any(|range| contains(*range, position)) {
+                continue;
+            }
             if index < occurrence.callable.parameters.len() {
                 return Some((&occurrence.callable, index));
             }
-            if separated {
-                return None;
-            }
+            complete = true;
         }
         None
     }
@@ -2762,18 +2778,32 @@ fn argument_ranges(arguments: &[TypedExpr]) -> Vec<ByteSpan> {
     arguments.iter().map(expression_origin).collect()
 }
 
-/// The parameter that `anchor`, the last written character, belongs to.
-/// After a blank (`separated`) it is the one that follows.
-fn argument_index(arguments: &[ByteSpan], anchor: usize, separated: bool) -> usize {
-    if let Some(index) = arguments.iter().position(|range| contains(*range, anchor)) {
-        return index + usize::from(separated);
+/// `range` with the parentheses written around it.
+fn parenthesized(text: &str, mut range: ByteSpan) -> ByteSpan {
+    while let (Some(before), Some(after)) = (text.get(..range.start), text.get(range.end..)) {
+        let (before, rest) = (before.trim_end(), after.trim_start());
+        if !before.ends_with('(') || !rest.starts_with(')') {
+            break;
+        }
+        range = ByteSpan {
+            start: before.len() - 1,
+            end: text.len() - rest.len() + 1,
+        };
     }
-    // The last argument of `x |> f a` is written to the left of `f`.
+    range
+}
+
+/// How many arguments are written before `anchor`. The receiver of `x.f` is
+/// one of them; the `x` of `x |> f` is not, since it follows the others.
+fn written_before(text: &str, arguments: &[ByteSpan], anchor: usize) -> usize {
     let mut previous = 0;
     arguments
         .iter()
         .take_while(|range| {
-            let follows = range.end <= anchor && previous <= range.start;
+            let piped = text
+                .get(range.end..)
+                .is_some_and(|rest| rest.trim_start().starts_with("|>"));
+            let follows = !piped && range.end <= anchor && previous <= range.start;
             previous = range.end;
             follows
         })

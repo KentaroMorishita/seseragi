@@ -53,12 +53,10 @@ export function queryAnalysisAt(
     typeOccurrence !== undefined &&
     callableOccurrence !== undefined &&
     rangeLength(typeOccurrence.range) < rangeLength(callableOccurrence.range)
-  const enclosing = callableOccurrence?.callable
+  const enclosing = insideCall ? undefined : callableOccurrence?.callable
   const named =
     symbol === undefined
-      ? insideCall
-        ? undefined
-        : enclosing
+      ? enclosing
       : call?.callable.identity === symbol.identity
         ? call.callable
         : (symbol.callable ??

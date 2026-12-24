@@ -135,7 +135,7 @@ describe("live analysis scheduling", () => {
 
 describe("hover", () => {
   test("shows an argument, not the call around it", () => {
-    const source = "show n 1"
+    const source = "show n 1 + 2"
     const show = {
       identity: "std/prelude::show",
       name: "show",
@@ -158,22 +158,26 @@ describe("hover", () => {
       symbols: [
         { ...symbol, id: 0, identity: show.identity, name: "show" },
         { ...symbol, id: 1, identity: "main::n", name: "n", typeName: "Int" },
+        { ...symbol, id: 2, identity: "std/prelude::+", name: "+" },
       ],
       symbolOccurrences: [
         { range: { start: 0, end: 4 }, symbol: 0 },
         { range: { start: 5, end: 6 }, symbol: 1 },
+        { range: { start: 9, end: 10 }, symbol: 2 },
       ],
       typeOccurrences: [
-        { range: { start: 0, end: 8 }, type: "String" },
+        { range: { start: 0, end: 12 }, type: "String" },
         { range: { start: 5, end: 6 }, type: "Int" },
         { range: { start: 7, end: 8 }, type: "Int" },
+        { range: { start: 7, end: 12 }, type: "Int" },
       ],
-      callableOccurrences: [{ range: { start: 0, end: 8 }, callable: show }],
+      callableOccurrences: [{ range: { start: 0, end: 12 }, callable: show }],
     }
     const title = (position: number) =>
       analysisHoverAt(analysis, source, position)?.title
     expect(title(1)).toBe("show arg1: A -> String")
     expect(title(5)).toBe("n: Int")
     expect(title(7)).toBe("expression: Int")
+    expect(title(9)).toBe("+: Int")
   })
 })
