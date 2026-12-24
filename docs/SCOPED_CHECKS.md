@@ -83,6 +83,7 @@ SESERAGI_TEST_BROWSER_PATH=/path/to/google/chrome bun test tests
 ```
 
 - 起動したブラウザーのパスと版をログに残します。指定したパスで起動できなければ失敗します。
+- DOM のシナリオと `dom-lifecycle-browser` の一部は、WebKit でも動かします。WebKit には、この設定は効きません。入っていなければ、`cd apps/playground && bunx playwright install webkit` で入れます。
 - この設定は Bun のテストだけのものです。`test:e2e` や本番用のブラウザーのチェックには効きません。
 
 ## 各チェックの中身

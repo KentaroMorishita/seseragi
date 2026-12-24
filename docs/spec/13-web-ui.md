@@ -621,6 +621,9 @@ NewContext linkは `target="_blank"` とし、relにnoopenerがなければ自�
 SSRはeventを実行せずDOM serviceを要求しません。render結果を再parseしても同じHTML tree semanticsを持ちますが、
 browserが行うtable補正などHTML parser固有normalizationが必要な構造はhydration時に13.11の規則で検査します。
 
+textとattribute値のCRは `&#13;` と書きます。`textarea` と `pre` の中身が改行で始まるときは、開始tagの直後に
+改行を一つ足します。どちらもHTML parserが元の値を読み取れるようにするためです。
+
 ## 13.8 Dom serviceとtarget
 
 ```seseragi
@@ -957,6 +960,9 @@ eventsは一件のdispatch Effectと、それが起こした全Signal transactio
 selectorが0件または複数件、event fieldの型違い、afterHtml不一致、program終了前の未送信event、expected resource数の
 不一致はfixture failureです。programがevent処理中に終了した場合はそのeventを完了させてcleanupを待ち、後続eventを
 送信しません。real browser、network、wall clockへfallbackせず、scenario外のhost mutationを生成しません。
+
+HTMLを比べるときは、runtimeがelementへ付ける内部用のattribute（名前が`data-ssrg-`で始まるもの）と、programを読み込む
+`script` elementを除きます。
 
 ### Document metadata
 

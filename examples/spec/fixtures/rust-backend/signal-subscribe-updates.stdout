@@ -1,0 +1,19 @@
+doubled 0
+own 0
+doubled 2
+own 0 end
+own 1
+doubled 4
+own 1 end
+own 2
+own 2 end
+now 2
+others 0
+updated
+others 0 end
+others 1
+others 1 end
+others 3
+others 3 end
+others 4
+others 4 end

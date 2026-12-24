@@ -563,7 +563,11 @@ fn unsubscribe subscription: Subscription -> Task<Unit>
 ```
 
 subscribe成功時、observerを現在値で一度呼び、その後の更新を順番に通知します。同じSignalの
-observerは登録順に実行し、一つのobserverの実行中に次の通知を重ねません。
+observerは登録順に実行し、一つのobserverの実行中に次の通知を重ねません。最初の呼び出しの間に
+起きた更新も失わず、その呼び出しが終わってから順番に通知します。
+
+`subscribe` は、最初の呼び出しと、それまでに届いた更新の通知が終わるとSubscriptionを返します。先に登録した
+observerの実行中で、まだ届いていない更新は、`subscribe` が返った後に通知することがあります。
 
 observerがSignalを更新した場合、その更新は現在transaction終了後の新しいtransactionへqueue
 します。同期re-entrancyは発生しません。

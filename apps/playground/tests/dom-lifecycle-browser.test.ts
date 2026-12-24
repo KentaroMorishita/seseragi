@@ -5,12 +5,17 @@ import { tmpdir } from "node:os"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { Browser, Page } from "playwright"
-import { launchTestBrowser } from "./browser-test-support"
+import {
+  closeTestEngines,
+  launchTestEngines,
+  type TestEngine,
+  testEngines,
+} from "./browser-test-support"
 import { ensureSeseragiCli, runCommand } from "./cli-test-support"
 import { startFixtureServer } from "./fixture-server-support"
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..")
-let browser: Browser | undefined
+let browsers: ReadonlyMap<TestEngine, Browser> = new Map()
 let lifecycleJavascript = ""
 
 function probeFixtureListener(port: number): Promise<string> {
@@ -39,14 +44,23 @@ beforeAll(async () => {
   const output = build.outputs[0]
   if (output === undefined) throw new Error("missing lifecycle browser bundle")
   lifecycleJavascript = await output.text()
-  browser = await launchTestBrowser()
-})
+  browsers = await launchTestEngines()
+}, 60_000)
 
 afterAll(async () => {
-  await browser?.close()
-})
+  await closeTestEngines(browsers)
+}, 60_000)
 
-test("owns mount, hydration, coarse updates, cancellation, and cleanup in a browser", async () => {
+for (const engine of testEngines) {
+  test(
+    `owns mount, hydration, coarse updates, cancellation, and cleanup in ${engine}`,
+    () => ownsMounts(engine),
+    30_000
+  )
+}
+
+async function ownsMounts(engine: TestEngine): Promise<void> {
+  const browser = browsers.get(engine)
   if (browser === undefined) {
     throw new Error("browser lifecycle harness did not start")
   }
@@ -156,7 +170,70 @@ test("owns mount, hydration, coarse updates, cancellation, and cleanup in a brow
         release: ["start go", "finished", "success", "released", "scope ended"],
         acquire: ["start go", "success", "released", "scope ended"],
       },
+      keyedFocus: {
+        remove: "bc true typed 1 3",
+        insert: "abc true typed 1 3",
+        swap: "ba true typed 1 3",
+        reverse: "dcba true typed 1 3",
+        replace: "xby true typed 1 3",
+        last: "cab true typed 1 3",
+      },
+      keyedControls: {
+        unchanged: ["typed", "typed", false, "one"],
+        changed: ["next", "next", true, "two"],
+        cleared: ["", "", false, "one"],
+        composition: ["composing", "later"],
+      },
+      observationEnds: ["disconnected", "success", "defect"],
     })
+
+    // A drag goes on while the row that captured the pointer changes place.
+    const row = await page.locator("#drag-b").boundingBox()
+    if (row === null) throw new Error("missing the row to drag")
+    await page.mouse.move(row.x + 5, row.y + 5)
+    await page.mouse.down()
+    await page.evaluate(() =>
+      (
+        window as typeof window & {
+          readonly domLifecycleDrag: { swap: () => Promise<unknown> }
+        }
+      ).domLifecycleDrag.swap()
+    )
+    await page.mouse.move(row.x + 300, row.y + 300)
+    await page.mouse.move(row.x + 310, row.y + 300)
+    await page.mouse.up()
+    expect(
+      await page.evaluate(
+        () =>
+          (
+            window as typeof window & {
+              readonly domLifecycleDrag: { log: readonly string[] }
+            }
+          ).domLifecycleDrag.log
+      )
+    ).toEqual(["move", "down", "move", "up"])
+
+    // A pointer released outside the mount is no longer active.
+    const press = await page.locator("#press").boundingBox()
+    if (press === null) throw new Error("missing the element to press")
+    const inside = [press.x + 5, press.y + 5] as const
+    await page.mouse.move(...inside)
+    await page.mouse.down()
+    await page.mouse.move(press.x + 300, press.y + 300)
+    await page.mouse.up()
+    await page.mouse.move(...inside)
+    await page.mouse.down()
+    await page.mouse.up()
+    expect(
+      await page.evaluate(
+        () =>
+          (
+            window as typeof window & {
+              readonly domLifecyclePointers: readonly string[]
+            }
+          ).domLifecyclePointers
+      )
+    ).toEqual(["move 0", "down 1", "move 0", "down 1", "up 0"])
   } finally {
     try {
       await page.close()
@@ -164,9 +241,10 @@ test("owns mount, hydration, coarse updates, cancellation, and cleanup in a brow
       await server.stop(true)
     }
   }
-}, 30_000)
+}
 
 test("runs promoted DOM lifecycle fixtures through the CLI web product route", async () => {
+  const browser = browsers.get("chromium")
   if (browser === undefined) throw new Error("browser harness did not start")
   let currentStage = "prepare"
   const mark = (stage: string) => {
