@@ -96,6 +96,12 @@ fn field_names_start_with_a_lowercase_letter() {
         "effect fn f -> Int = do {\n  let g: { Foo: Int } = h ()\n  succeed 1\n}\n",
         "let f = \\r: { Foo: Int } -> 1\n",
         "let f = keep<{ Foo: Int }> 1\n",
+        "foreign \"typescript\" from \"./h.mjs\" {\n  pure fn q x: { Foo: Int } -> Int\n}\n",
+        "foreign \"typescript\" from \"./h.mjs\" {\n  task fn q x: Int -> Array<{ Foo: Int }>\n}\n",
+        "foreign \"typescript\" from \"./h.mjs\" {\n  pure fn q ...x: Array<{ Foo: Int }> -> Int\n}\n",
+        "foreign \"typescript\" from \"./h.mjs\" {\n  pure value v: { Foo: Int }\n}\n",
+        "foreign \"typescript\" from \"./h.mjs\" {\n  namespace n {\n    pure value v: { Foo: Int }\n  }\n}\n",
+        "foreign \"typescript\" from \"./h.mjs\" {\n  namespace n {\n    pure fn q x: { Foo: Int } -> Int\n  }\n}\n",
     ] {
         assert_problem(
             source,
