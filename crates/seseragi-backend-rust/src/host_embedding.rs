@@ -11,6 +11,7 @@ use seseragi_lowering::{CoreModule, CoreType};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod native;
+mod native_types;
 pub use native::{emit_native_host_embedding, NativeHostEmbedding};
 
 /// `run.exports` selects something that is not an exportable function.
@@ -137,6 +138,9 @@ enum HostShape {
 #[derive(Clone, Debug, Serialize)]
 struct HostVariant {
     name: String,
+    /// The constructor, which marks a value of the native runtime.
+    #[serde(skip)]
+    symbol: String,
     payload: Option<HostType>,
 }
 
@@ -444,6 +448,7 @@ impl Reader<'_> {
                         .map(|variant| {
                             Some(HostVariant {
                                 name: variant.name.clone(),
+                                symbol: variant.symbol.clone(),
                                 payload: match &variant.payload {
                                     Some(payload) => {
                                         Some(self.declared(owner, payload, &substitutions)?)

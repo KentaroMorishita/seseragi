@@ -648,20 +648,183 @@ fn a_bridge_that_no_function_uses_is_not_written() {
     assert!(!destination.join("crates").exists());
 }
 
+const TYPES: &str = r#"import * as arrays from "std/array"
+
+pub struct User { name: String, age: Int, self: Maybe<String> }
+pub newtype UserId = Int
+pub struct Result { value: String }
+
+pub type Shape =
+  | Dot
+  | Circle Float
+  | Box { width: Int, height: Int, label?: String }
+
+pub type Tree<A> =
+  | Leaf
+  | Node { left: Tree<A>, value: A, right: Maybe<Tree<A>> }
+
+pub struct Pair<A, B> { first: A, second: Array<B> }
+pub struct Folder { name: String, folders: Array<Folder> }
+
+pub type Refusal =
+  | TooYoung User
+  | Unknown UserId
+
+pub fn older user: User -> User = User { ...user, age: user.age + 1 }
+
+pub fn double shape: Shape -> Shape = match shape {
+  Dot -> Dot
+  Circle radius -> Circle (radius * 2.0)
+  Box box -> Box ({ ...box, width: box.width * 2 })
+}
+
+pub fn grow tree: Tree<Int> -> Tree<Int> =
+  Node ({ left: tree, value: 1, right: Just (Node ({ left: Leaf, value: 2, right: Nothing })) })
+
+pub fn sizes pair: Pair<Char, UserId> -> (Char, Int) = (pair.first, arrays.length pair.second)
+
+pub fn inside folder: Folder -> Folder = Folder { name: "outer", folders: [folder] }
+
+pub fn named result: Result -> Either<Result, Maybe<Result>> =
+  if result.value == "" then Left result else Right (Just result)
+
+pub effect fn admit user: User -> UserId fails Refusal =
+  if user.age < 0 then fail (Unknown (UserId 0))
+  else if user.age < 18 then fail (TooYoung user)
+  else succeed (UserId user.age)
+
+fn deep count: Int -> tree: Tree<Int> -> Tree<Int> =
+  if count == 0 then tree
+  else deep (count - 1) (Node ({ left: tree, value: count, right: Nothing }))
+
+pub fn chain count: Int -> Tree<Int> = deep count Leaf
+"#;
+
+const TYPES_HOST: &str = r#"use seseragi_fixture_types::{types::*, HostInvokeError, HostOutcome};
+
+fn main() {
+    let runtime = seseragi_fixture_types::create().unwrap();
+    let invoke = runtime.invoke();
+    let user = |age| User { name: "Ada".into(), age, self_: Some("me".into()) };
+    println!("{:?}", invoke.older(user(36)).wait().unwrap());
+    let boxed = |label| Shape::Box { width: 2, height: 3, label };
+    for shape in [Shape::Dot, Shape::Circle(1.5), boxed(None), boxed(Some("a".into()))] {
+        println!("{:?}", invoke.double(shape).wait().unwrap());
+    }
+    println!("{:?}", invoke.grow(Tree::Leaf).wait().unwrap());
+    let pair = Pair { first: 'x', second: vec![UserId(1), UserId(2)] };
+    println!("{:?}", invoke.sizes(pair).wait().unwrap());
+    let folder = Folder { name: "inner".into(), folders: vec![] };
+    println!("{:?}", invoke.inside(folder).wait().unwrap());
+    for value in ["", "x"] {
+        println!("{:?}", invoke.named(Result { value: value.into() }).wait().unwrap());
+    }
+    for age in [-1, 17, 18] {
+        println!("{:?}", invoke.admit(user(age)).wait().unwrap());
+    }
+    // An argument is checked wherever it holds an Int.
+    let refused = |error| match error {
+        HostInvokeError::InvalidArgument { path, .. } => path,
+        other => panic!("{other}"),
+    };
+    println!("{}", refused(invoke.older(user(i64::MAX)).wait().unwrap_err()));
+    let shape = Shape::Box { width: 1, height: i64::MIN, label: None };
+    println!("{}", refused(invoke.double(shape).wait().unwrap_err()));
+    let pair = Pair { first: 'x', second: vec![UserId(1), UserId(i64::MAX)] };
+    println!("{}", refused(invoke.sizes(pair).wait().unwrap_err()));
+    // A result too deep to convert ends the call, not the process.
+    let deep = invoke.chain(1_000_000).wait().unwrap();
+    println!("{}", matches!(deep, HostOutcome::Defect(_)));
+    println!("{:?}", invoke.chain(1).wait().unwrap());
+    runtime.close().wait().unwrap();
+}
+"#;
+
+#[test]
+fn a_rust_host_uses_the_types_of_the_program() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("package");
+    let host = directory.path().join("host");
+    package(
+        &root,
+        "fixture/types",
+        r#"["older", "double", "grow", "sizes", "inside", "named", "admit", "chain"]"#,
+        TYPES,
+    );
+    let built = embed(&root, &host.join("generated"));
+    assert!(built.status.success(), "{built:?}");
+    let run = run_host(
+        &host,
+        "seseragi-fixture_types = { path = \"generated\" }\n",
+        "",
+        TYPES_HOST,
+    );
+    let text = String::from_utf8_lossy(&run.stderr);
+    assert!(run.status.success(), "{text}");
+    let output = String::from_utf8_lossy(&run.stdout);
+    assert_eq!(
+        output.lines().collect::<Vec<_>>(),
+        [
+            r#"Success(User { name: "Ada", age: 37, self_: Some("me") })"#,
+            "Success(Dot)",
+            "Success(Circle(3.0))",
+            "Success(Box { height: 3, label: None, width: 4 })",
+            r#"Success(Box { height: 3, label: Some("a"), width: 4 })"#,
+            "Success(Node { left: Leaf, right: Some(Node { left: Leaf, right: None, value: 2 }), value: 1 })",
+            "Success(('x', 2))",
+            r#"Success(Folder { name: "outer", folders: [Folder { name: "inner", folders: [] }] })"#,
+            r#"Success(Err(Result { value: "" }))"#,
+            r#"Success(Ok(Some(Result { value: "x" })))"#,
+            "Failure(Unknown(UserId(0)))",
+            r#"Failure(TooYoung(User { name: "Ada", age: 17, self_: Some("me") }))"#,
+            "Success(UserId(18))",
+            "user.age",
+            "shape.height",
+            "pair.second[1]",
+            "true",
+            "Success(Node { left: Leaf, right: None, value: 1 })",
+        ]
+    );
+}
+
 #[test]
 fn what_a_rust_host_cannot_have_is_refused_and_writes_nothing() {
     for (exports, source, code, message) in [
         (
             r#"["first"]"#,
-            "pub fn first pair: (Int, Int) -> Int = 1\n",
+            "pub fn first pair: { x: Int } -> Int = 1\n",
             "SES-F0104",
-            "a Rust host cannot call `first`",
+            "declare it as a struct",
         ),
         (
             r#"["find"]"#,
-            "pub fn find value: Int -> Maybe<Int> = Just value\n",
+            "pub fn find value: Int -> List<Int> = `[value]\n",
             "SES-F0104",
-            "the type `std/prelude::Maybe` cannot cross the boundary",
+            "the type `std/prelude::List` cannot cross the boundary",
+        ),
+        (
+            r#"["find"]"#,
+            "pub struct Rule { check: Int -> Bool }\n\npub fn find rule: Rule -> Int = 1\n",
+            "SES-F0104",
+            "the field `check`: a function cannot cross the boundary",
+        ),
+        (
+            r#"["find"]"#,
+            "pub opaque struct Secret { value: Int }\n\npub fn find secret: Secret -> Int = 1\n",
+            "SES-F0104",
+            "because it is opaque",
+        ),
+        (
+            r#"["find"]"#,
+            "pub struct Tag<A> { value: Int }\n\npub fn find tag: Tag<Int> -> Int = 1\n",
+            "SES-F0104",
+            "no value has the type parameter `A`",
+        ),
+        (
+            r#"["find"]"#,
+            "pub type Nested<A> =\n  | Flat A\n  | Deeper Nested<Array<A>>\n\npub fn find nested: Nested<Int> -> Int = 1\n",
+            "SES-F0104",
+            "contains itself with other type arguments",
         ),
         (
             r#"["keep"]"#,

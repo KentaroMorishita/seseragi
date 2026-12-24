@@ -690,7 +690,8 @@ pub trait HostValue: Send + 'static {
     fn from_value(value: V) -> Self;
 }
 
-fn host_type_mismatch(expected: &str) -> ! {
+#[doc(hidden)]
+pub fn host_type_mismatch(expected: &str) -> ! {
     panic!("host embedding: a result is not {expected}")
 }
 
@@ -762,11 +763,13 @@ impl<T: HostValue> HostValue for Vec<T> {
             .try_for_each(|(index, value)| value.check(&format!("{path}[{index}]")))
     }
     fn into_value(self) -> V {
+        native_stack_guard(None);
         V::Array(Shared::new(
             self.into_iter().map(HostValue::into_value).collect(),
         ))
     }
     fn from_value(value: V) -> Self {
+        native_stack_guard(None);
         match value {
             V::Array(values) => values
                 .get()
@@ -775,5 +778,137 @@ impl<T: HostValue> HostValue for Vec<T> {
                 .collect(),
             _ => host_type_mismatch("an Array"),
         }
+    }
+}
+
+host_value!(char, "Char", V::Char(value) => value, self => V::Char(self));
+
+// A declared type that contains itself does so through a `Box` or a `Vec`, so
+// these two stop a conversion that nests too deeply.
+impl<T: HostValue> HostValue for Box<T> {
+    fn check(&self, path: &str) -> Result<(), HostInvokeError> {
+        T::check(self, path)
+    }
+    fn into_value(self) -> V {
+        native_stack_guard(None);
+        T::into_value(*self)
+    }
+    fn from_value(value: V) -> Self {
+        native_stack_guard(None);
+        Box::new(T::from_value(value))
+    }
+}
+
+/// `Maybe`.
+impl<T: HostValue> HostValue for Option<T> {
+    fn check(&self, path: &str) -> Result<(), HostInvokeError> {
+        self.as_ref().map_or(Ok(()), |value| value.check(path))
+    }
+    fn into_value(self) -> V {
+        match self {
+            Some(value) => V::adt("std/prelude::Just", value.into_value()),
+            None => V::adt("std/prelude::Nothing", V::Unit),
+        }
+    }
+    fn from_value(value: V) -> Self {
+        match host_variant(&value) {
+            ("std/prelude::Just", value) => Some(T::from_value(value.clone())),
+            ("std/prelude::Nothing", _) => None,
+            _ => host_type_mismatch("a Maybe"),
+        }
+    }
+}
+
+/// `Either`, whose `Right` is the success.
+impl<T: HostValue, E: HostValue> HostValue for Result<T, E> {
+    fn check(&self, path: &str) -> Result<(), HostInvokeError> {
+        match self {
+            Ok(value) => value.check(path),
+            Err(value) => value.check(path),
+        }
+    }
+    fn into_value(self) -> V {
+        match self {
+            Ok(value) => V::adt("std/prelude::Right", value.into_value()),
+            Err(value) => V::adt("std/prelude::Left", value.into_value()),
+        }
+    }
+    fn from_value(value: V) -> Self {
+        match host_variant(&value) {
+            ("std/prelude::Right", value) => Ok(T::from_value(value.clone())),
+            ("std/prelude::Left", value) => Err(E::from_value(value.clone())),
+            _ => host_type_mismatch("an Either"),
+        }
+    }
+}
+
+macro_rules! host_tuple {
+    ($count:literal: $($type:ident $index:tt),+) => {
+        impl<$($type: HostValue),+> HostValue for ($($type,)+) {
+            fn check(&self, path: &str) -> Result<(), HostInvokeError> {
+                $(self.$index.check(&format!("{path}.{}", $index))?;)+
+                Ok(())
+            }
+            fn into_value(self) -> V {
+                V::Tuple(Shared::new(vec![$(self.$index.into_value()),+]))
+            }
+            fn from_value(value: V) -> Self {
+                match value {
+                    V::Tuple(values) if values.get().len() == $count => {
+                        ($($type::from_value(values.get()[$index].clone()),)+)
+                    }
+                    _ => host_type_mismatch("a tuple of its length"),
+                }
+            }
+        }
+    };
+}
+host_tuple!(2: A 0, B 1);
+host_tuple!(3: A 0, B 1, C 2);
+host_tuple!(4: A 0, B 1, C 2, D 3);
+host_tuple!(5: A 0, B 1, C 2, D 3, E 4);
+host_tuple!(6: A 0, B 1, C 2, D 3, E 4, F 5);
+host_tuple!(7: A 0, B 1, C 2, D 3, E 4, F 5, G 6);
+host_tuple!(8: A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7);
+host_tuple!(9: A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8);
+host_tuple!(10: A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9);
+host_tuple!(11: A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9, K 10);
+host_tuple!(12: A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9, K 10, L 11);
+
+// The generated conversions of a declared type use the following.
+
+/// A record or struct. An optional field without a value is left out.
+pub fn host_record<const N: usize>(fields: [Option<(&'static str, V)>; N]) -> V {
+    let mut record = Fields::with_capacity(N);
+    for (name, value) in fields.into_iter().flatten() {
+        record.insert(name.into(), value);
+    }
+    V::Record(Shared::new(record))
+}
+
+pub fn host_fields(value: &V) -> &Fields {
+    match value {
+        V::Record(fields) => fields.get(),
+        _ => host_type_mismatch("a record"),
+    }
+}
+
+pub fn host_field<T: HostValue>(fields: &Fields, name: &str) -> T {
+    host_optional_field(fields, name)
+        .unwrap_or_else(|| host_type_mismatch(&format!("a record with the field {name}")))
+}
+
+pub fn host_optional_field<T: HostValue>(fields: &Fields, name: &str) -> Option<T> {
+    fields.get(name).map(|value| T::from_value(value.clone()))
+}
+
+/// The constructor and payload of a value of an ADT or newtype.
+pub fn host_variant(value: &V) -> (&'static str, &V) {
+    match value {
+        V::Adt(value) => {
+            let (tag, payload) = value.get();
+            (tag, payload)
+        }
+        _ => host_type_mismatch("a constructor"),
     }
 }

@@ -2,6 +2,7 @@
 //! `create` makes a runtime that a Rust host calls the exported functions
 //! through.
 
+use super::native_types::NativeTypes;
 use super::*;
 use crate::{emit::HostCall, RustArtifact, RustTargetOptions};
 
@@ -86,7 +87,7 @@ pub struct Invoke<'a> {
 
 impl Invoke<'_> {
 @METHODS@}
-"##;
+@TYPES@"##;
 
 /// Writes the crate, whose name comes from the Seseragi `package`: one host
 /// can depend on several. Each function takes and gives the values of 7.16.
@@ -98,11 +99,12 @@ pub fn emit_native_host_embedding(
     options: &RustTargetOptions,
     package: &str,
 ) -> Result<NativeHostEmbedding, RustBackendError> {
+    let types = NativeTypes::new(interface);
     let mut methods = String::new();
     let mut calls = Vec::new();
     let mut used = BTreeSet::new();
     for (index, (function, export)) in interface.functions.iter().zip(exports).enumerate() {
-        let method = method(index, function, &mut used).map_err(|reason| {
+        let refused = |reason: String| {
             let mut error = project::at(
                 &format!("a Rust host cannot call `{}`: {reason}", function.name),
                 &function.origin,
@@ -110,7 +112,8 @@ pub fn emit_native_host_embedding(
             );
             error.code = DECLARATION_ERROR.to_owned();
             error
-        })?;
+        };
+        let method = method(index, function, &types, &mut used).map_err(refused)?;
         methods.push_str(&method);
         calls.push(HostCall {
             symbol: format!("{entry_module}::{}", export.function),
@@ -121,6 +124,13 @@ pub fn emit_native_host_embedding(
             effect: function.effect,
         });
     }
+    let declared = types.module().map_err(|reason| {
+        let mut error =
+            RustBackendError::from(format!("a Rust host cannot have this type: {reason}"));
+        error.code = DECLARATION_ERROR.to_owned();
+        error.module = Some(interface.module.clone());
+        error
+    })?;
     let artifact = project::emit_host(modules, entry_module, &calls, options)?;
     let version = env!("CARGO_PKG_VERSION");
     Ok(NativeHostEmbedding {
@@ -130,7 +140,8 @@ pub fn emit_native_host_embedding(
                 "src/lib.rs",
                 LIBRARY
                     .replace("@VERSION@", version)
-                    .replace("@METHODS@", &methods),
+                    .replace("@METHODS@", &methods)
+                    .replace("@TYPES@", &declared),
             ),
             ("src/program.rs", artifact.source.clone()),
             ("src/runtime.rs", crate::native_runtime::SOURCE.to_owned()),
@@ -157,6 +168,7 @@ fn manifest(package: &str, version: &str) -> String {
 fn method(
     index: usize,
     function: &HostFunction,
+    types: &NativeTypes,
     used: &mut BTreeSet<String>,
 ) -> Result<String, String> {
     if !function.type_parameters.is_empty() {
@@ -168,7 +180,7 @@ fn method(
     let mut values = Vec::new();
     for parameter in &function.parameters {
         let name = rust_name(&parameter.name, &mut names);
-        parameters.push_str(&format!(", {name}: {}", rust_type(&parameter.ty)?));
+        parameters.push_str(&format!(", {name}: {}", types.signature(&parameter.ty)?));
         checks.push_str(&format!(
             "        if let Err(error) = runtime::HostValue::check(&{name}, {}) {{\n            return HostInvocation::refused(error);\n        }}\n",
             quoted(&parameter.name)
@@ -178,14 +190,14 @@ fn method(
     if values.is_empty() {
         values.push("runtime::V::Unit".into());
     }
-    let success = rust_type(&function.success)?;
+    let success = types.signature(&function.success)?;
     let failure = match &function.failure {
         HostType::Named { name, arguments }
             if name == "std/prelude::Never" && arguments.is_empty() =>
         {
             "std::convert::Infallible".to_owned()
         }
-        failure => rust_type(failure)?,
+        failure => types.signature(failure)?,
     };
     let name = rust_name(&function.name, used);
     Ok(format!(
@@ -193,30 +205,6 @@ fn method(
         function.name,
         values.join(", ")
     ))
-}
-
-/// The Rust type of a value that crosses the boundary (spec 7.16).
-fn rust_type(ty: &HostType) -> Result<String, String> {
-    let HostType::Named { name, arguments } = ty else {
-        return Err(
-            "only Unit, Bool, Int, Float, String, Bytes and Arrays of them can cross the boundary"
-                .into(),
-        );
-    };
-    Ok(match (name.as_str(), arguments.as_slice()) {
-        ("std/prelude::Unit", []) => "()".into(),
-        ("std/prelude::Bool", []) => "bool".into(),
-        ("std/prelude::Int", []) => "i64".into(),
-        ("std/prelude::Float", []) => "f64".into(),
-        ("std/prelude::String", []) => "String".into(),
-        ("std/bytes::Bytes", []) => "Vec<u8>".into(),
-        ("std/prelude::Array", [element]) => format!("Vec<{}>", rust_type(element)?),
-        _ => {
-            return Err(format!(
-                "the type `{name}` cannot cross the boundary; only Unit, Bool, Int, Float, String, Bytes and Arrays of them can"
-            ))
-        }
-    })
 }
 
 const KEYWORDS: &[&str] = &[
@@ -229,7 +217,7 @@ const KEYWORDS: &[&str] = &[
 
 /// A Seseragi name as a Rust one. A keyword becomes a raw identifier, and a
 /// name that Rust cannot write that way gets a trailing `_`.
-fn rust_name(name: &str, used: &mut BTreeSet<String>) -> String {
+pub(super) fn rust_name(name: &str, used: &mut BTreeSet<String>) -> String {
     let name = match name {
         "self" | "Self" | "super" | "crate" | "_" => unique(&format!("{name}_"), used),
         _ => unique(name, used),
