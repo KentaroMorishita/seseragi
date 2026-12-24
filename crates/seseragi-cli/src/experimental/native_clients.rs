@@ -197,6 +197,7 @@ pub(super) fn as_dependency(directory: PathBuf) -> Result<ProviderCrate, String>
         })
         .collect::<Result<_, _>>()?;
     Ok(ProviderCrate {
+        library: LIBRARY.to_owned(),
         package: PACKAGE.to_owned(),
         directory,
         vendor: ProviderVendor {

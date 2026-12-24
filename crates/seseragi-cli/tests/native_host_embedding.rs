@@ -350,7 +350,7 @@ fn a_rust_host_runs_programs_with_provider_crates() {
         "fixture/web",
         r#"["fetch", "connect", "count"]"#,
         WEB,
-        "\n[dependencies]\nsqlite = { package = \"seseragi/sqlite\", path = \"../sqlite\" }\nmemory = { package = \"acceptance/memory-sqlite\", path = \"../memory-sqlite\" }\n\n[providers]\n\"seseragi/sqlite::Sqlite\" = \"acceptance/memory-sqlite#sqlite\"\n",
+        SQLITE,
     );
     package(
         &directory.path().join("second"),
@@ -422,6 +422,230 @@ fn a_rust_host_runs_programs_with_provider_crates() {
     );
     // The provider of the package served the database, not the built-in one.
     assert!(text.contains("sqlite-provider: close"), "{text}");
+}
+
+/// The SQLite package and a provider for it, next to the program.
+const SQLITE: &str = "\n[dependencies]\nsqlite = { package = \"seseragi/sqlite\", path = \"../sqlite\" }\nmemory = { package = \"acceptance/memory-sqlite\", path = \"../memory-sqlite\" }\n\n[providers]\n\"seseragi/sqlite::Sqlite\" = \"acceptance/memory-sqlite#sqlite\"\n";
+
+const BRIDGED: &str = r#"import * as effects from "std/effect"
+
+foreign "typescript" from "./host.mjs" {
+  opaque type Registration
+  pure fn shout text: String -> String
+  task fn on listener: retained (String -> String) -> Registration
+  task fn off registration: Registration -> Unit = release on function "off"
+  task fn emit text: String -> String
+}
+
+let prefix: String = "heard "
+
+pub fn loud text: String -> String = shout text
+pub effect fn listen -> Unit fails String = do {
+  _ <- on (\text -> prefix + text) |> effects.mapError show
+  succeed ()
+}
+pub effect fn say text: String -> String fails String =
+  emit text |> effects.mapError show
+"#;
+
+const BRIDGE: &str = r#"use seseragi_provider_abi::{
+    Call, Callback, Completion, HandleToken, Outcome, Provider, Reply, Value,
+};
+use std::sync::Mutex;
+
+// It outlives the runtime whose program lent it.
+static LISTENER: Mutex<Option<Callback>> = Mutex::new(None);
+
+fn done(value: Value) -> Completion {
+    Completion::Done(Ok(Outcome::Success(value)))
+}
+
+fn text(input: &Value) -> String {
+    match input {
+        Value::Array(arguments) => match &arguments[0] {
+            Value::String(text) => text.clone(),
+            other => panic!("{other:?}"),
+        },
+        other => panic!("{other:?}"),
+    }
+}
+
+pub fn host() -> Provider {
+    Provider::new()
+        .one_shot("shout", |input, _: Call| done(Value::String(text(&input).to_uppercase())))
+        .one_shot("on", |_, call: Call| {
+            *LISTENER.lock().unwrap() = call.callback();
+            done(Value::Handle(HandleToken::new(())))
+        })
+        .one_shot("off", |_, _: Call| done(Value::Unit))
+        .one_shot("emit", |input, _: Call| {
+            let listener = LISTENER.lock().unwrap().clone();
+            let input = Value::Array(vec![
+                Value::Int(0),
+                Value::Array(vec![Value::String(text(&input))]),
+            ]);
+            done(match listener.map(|listener| listener.invoke(input).reply()) {
+                Some(Reply::Value(answer)) => answer,
+                Some(_) => Value::String("closed".into()),
+                None => Value::String("nobody".into()),
+            })
+        })
+}
+"#;
+
+const BRIDGED_HOST: &str = r#"fn main() {
+    let first = seseragi_fixture_bridged::create().unwrap();
+    println!("{:?}", first.invoke().loud("hi".into()).wait());
+    println!("{:?}", first.invoke().say("1".into()).wait());
+    println!("{:?}", first.invoke().listen().wait());
+    // No invocation runs while the bridge calls back into this one's listener.
+    println!("{:?}", first.invoke().say("2".into()).wait());
+    println!("{:?}", seseragi_fixture_bridged::create().err());
+    first.close().wait().unwrap();
+    // The program never released the listener; closing the runtime closed it.
+    let second = seseragi_fixture_bridged::create().unwrap();
+    println!("{:?}", second.invoke().say("3".into()).wait());
+    second.close().wait().unwrap();
+}
+"#;
+
+/// Writes a package with the bridge crate `bridge` for `./host.mjs`.
+fn bridged(root: &Path, exports: &str, source: &str) {
+    fs::create_dir_all(root.join("native/src")).unwrap();
+    fs::create_dir_all(root.join("src")).unwrap();
+    fs::write(
+        root.join("native/Cargo.toml"),
+        "[package]\nname = \"bridge\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[dependencies]\nseseragi-provider-abi = \"1\"\n",
+    )
+    .unwrap();
+    fs::write(root.join("native/src/lib.rs"), BRIDGE).unwrap();
+    fs::write(
+        root.join("src/host.mjs"),
+        "export const shout = (text) => text\nexport const on = () => 0\nexport const off = () => {}\nexport const emit = (text) => text\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("package.json"),
+        "{ \"name\": \"bridged\", \"private\": true, \"type\": \"module\" }\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("bun.lock"),
+        "{\n  \"lockfileVersion\": 1,\n  \"packages\": {}\n}\n",
+    )
+    .unwrap();
+    package_with(
+        root,
+        "fixture/bridged",
+        exports,
+        source,
+        "\n[foreign.typescript]\nresolver = \"node\"\nmanifest = \"package.json\"\nlockfile = \"bun.lock\"\n\n[foreign.native]\ncrate = \"native\"\n\n[foreign.native.modules]\n\"./host.mjs\" = \"host\"\n",
+    );
+}
+
+#[test]
+fn a_rust_host_runs_programs_with_foreign_bridges() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("package");
+    let host = directory.path().join("host");
+    bridged(&root, r#"["loud", "listen", "say"]"#, BRIDGED);
+    let built = embed(&root, &host.join("generated"));
+    assert!(built.status.success(), "{built:?}");
+    let run = run_host(
+        &host,
+        "seseragi-fixture_bridged = { path = \"generated\" }\n",
+        "",
+        BRIDGED_HOST,
+    );
+    let text = String::from_utf8_lossy(&run.stderr);
+    assert!(run.status.success(), "{text}");
+    let output = String::from_utf8_lossy(&run.stdout);
+    let lines = output.lines().collect::<Vec<_>>();
+    assert_eq!(lines.len(), 6, "{output}");
+    assert_eq!(
+        lines[..4],
+        [
+            "Ok(Success(\"HI\"))",
+            "Ok(Success(\"nobody\"))",
+            "Ok(Success(()))",
+            "Ok(Success(\"heard 2\"))",
+        ]
+    );
+    assert!(
+        lines[4].contains("serves one runtime at a time"),
+        "{output}"
+    );
+    assert_eq!(lines[5], "Ok(Success(\"closed\"))");
+}
+
+/// Two packages can name their crates alike; one would replace the other.
+#[test]
+fn two_crates_with_one_name_are_refused() {
+    let directory = tempfile::tempdir().unwrap();
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for (from, to) in [
+        ("examples/spec/packages/sqlite", "sqlite"),
+        (
+            "examples/spec/fixtures/rust-provider-projects/memory-sqlite/vendor/memory-sqlite",
+            "memory-sqlite",
+        ),
+    ] {
+        copy(&repository.join(from), &directory.path().join(to));
+    }
+    let provider = fs::read_to_string(
+        directory
+            .path()
+            .join("memory-sqlite/native/sqlite/Cargo.toml"),
+    )
+    .unwrap();
+    let name = provider
+        .lines()
+        .find_map(|line| line.strip_prefix("name = "))
+        .unwrap()
+        .trim_matches('"')
+        .to_owned();
+    let root = directory.path().join("package");
+    bridged(&root, r#"["one"]"#, "pub fn one -> Int = 1\n");
+    let bridge = root.join("native/Cargo.toml");
+    let source = fs::read_to_string(&bridge).unwrap();
+    fs::write(
+        &bridge,
+        source.replace("\"bridge\"", &format!("\"{name}\"")),
+    )
+    .unwrap();
+    let manifest = fs::read_to_string(root.join("seseragi.toml")).unwrap();
+    let dependencies = manifest.split_once("[\"one\"]\n").unwrap().1;
+    package_with(
+        &root,
+        "fixture/bridged",
+        r#"["loud", "open"]"#,
+        "import * as effects from \"std/effect\"\nimport * as sqlite from \"sqlite\"\n\nforeign \"typescript\" from \"./host.mjs\" {\n  pure fn shout text: String -> String\n}\n\npub fn loud text: String -> String = shout text\npub effect fn open -> Unit with sqlite: sqlite.Sqlite fails String = do {\n  database <- sqlite.openMemory 1000 |> effects.mapError show\n  sqlite.close database |> effects.mapError show\n}\n",
+        &format!("{dependencies}{SQLITE}"),
+    );
+    let destination = directory.path().join("out");
+    let refused = embed(&root, &destination);
+    let error = String::from_utf8_lossy(&refused.stderr);
+    assert!(!refused.status.success(), "{error}");
+    assert!(
+        error.contains("cannot use two Rust crates named"),
+        "{error}"
+    );
+    assert!(!destination.exists());
+}
+
+#[test]
+fn a_bridge_that_no_function_uses_is_not_written() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("package");
+    bridged(
+        &root,
+        r#"["one"]"#,
+        "foreign \"typescript\" from \"./host.mjs\" {\n  pure fn shout text: String -> String\n}\n\npub fn one -> Int = 1\n",
+    );
+    let destination = directory.path().join("out");
+    let built = embed(&root, &destination);
+    assert!(built.status.success(), "{built:?}");
+    assert!(!destination.join("crates").exists());
 }
 
 #[test]

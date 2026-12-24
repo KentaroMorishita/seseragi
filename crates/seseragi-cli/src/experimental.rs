@@ -537,6 +537,8 @@ pub(crate) fn native_host_embedding(
         }
     }
     let mut options = native_providers::target_options(&explicit, None)?;
+    let (foreign_bridges, bridge_crates) = native_provider_crates::foreign_bridges(project)?;
+    options.foreign_bridges = foreign_bridges;
     options.sources = native_sources(project);
     let modules = checked
         .compiled
@@ -560,14 +562,24 @@ pub(crate) fn native_host_embedding(
         &explicit,
         Some(project),
     )?;
-    let external = explicit
-        .linked(&options)
-        .into_iter()
-        .map(|crate_| {
-            let library = explicit.library(&crate_);
-            (crate_, library)
-        })
-        .collect::<Vec<_>>();
+    let mut external = explicit.linked(&options);
+    for bridge in bridge_crates {
+        // The package can have a bridge that no function of the program uses.
+        let used = options.foreign_bridges.values().any(|foreign| {
+            foreign.crate_name == bridge.library
+                && embedding
+                    .artifact
+                    .source
+                    .contains(&format!("({}::{},", foreign.crate_name, foreign.export))
+        });
+        if used
+            && !external
+                .iter()
+                .any(|crate_| crate_.directory == bridge.directory)
+        {
+            external.push(bridge);
+        }
+    }
     let crates = native_embedded_crates::EmbeddedCrates::new(
         &embedding.name,
         native_clients::linked(&embedding.artifact, &options),

@@ -27,7 +27,7 @@ impl EmbeddedCrates {
     pub(crate) fn new(
         name: &str,
         clients: bool,
-        external: &[(ProviderCrate, String)],
+        external: &[ProviderCrate],
     ) -> Result<Self, String> {
         let mut crates = Self::default();
         if !clients && external.is_empty() {
@@ -57,11 +57,17 @@ impl EmbeddedCrates {
                 crates.file(package, path, source.as_bytes());
             }
         }
-        for (provider, library) in external {
+        for provider in external {
             let manifest = provider.directory.join("Cargo.toml");
             let source = std::fs::read_to_string(&manifest)
                 .map_err(|error| format!("{}: {error}", manifest.display()))?;
-            crates.add(&mut dependencies, name, &provider.package, library, &source)?;
+            crates.add(
+                &mut dependencies,
+                name,
+                &provider.package,
+                &provider.library,
+                &source,
+            )?;
             crates.copy(&provider.package, &provider.directory)?;
         }
         crates.dependencies =
@@ -152,6 +158,15 @@ impl EmbeddedCrates {
             ("path".to_owned(), format!("crates/{package}").into()),
             ("package".to_owned(), renamed.into()),
         ]);
+        let same_package = dependencies
+            .values()
+            .any(|other| other.get("path") == dependency.get("path"));
+        if same_package || dependencies.contains_key(library) {
+            return Err(format!(
+                "a native Host Embedding cannot use two Rust crates named {}; rename one of them",
+                if same_package { package } else { library }
+            ));
+        }
         dependencies.insert(library.to_owned(), toml::Value::Table(dependency));
         Ok(())
     }

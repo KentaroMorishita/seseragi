@@ -119,6 +119,7 @@ pub(crate) fn load(
                 },
                 required,
                 linked: ProviderCrate {
+                    library: checked.library.clone(),
                     package: checked.package,
                     directory,
                     vendor: checked.vendor,
@@ -165,6 +166,7 @@ pub(crate) fn foreign_bridges(
             libraries.insert(name.clone(), checked.library);
             crates.push(ProviderCrate {
                 package: checked.package,
+                library: libraries[&name].clone(),
                 directory,
                 vendor: checked.vendor,
             });

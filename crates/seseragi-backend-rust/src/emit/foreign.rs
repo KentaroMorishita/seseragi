@@ -372,7 +372,7 @@ impl Backend<'_> {
 
     /// The glue of the bridged blocks the program uses, and the code that
     /// registers their bridges before the program starts.
-    pub(super) fn foreign_glue(&self) -> (String, String) {
+    pub(super) fn foreign_glue(&self, host: bool) -> (String, String) {
         if self.foreign_uses.is_empty() {
             return (String::new(), String::new());
         }
@@ -401,6 +401,10 @@ impl Backend<'_> {
                 members = use_.used.values().cloned().collect::<String>(),
             ));
             startup.push_str(&format!("{module_name}::register(); "));
+        }
+        if host {
+            // Before the bridges go: what registers last ends first.
+            startup.push_str("seseragi_native_runtime::native_host_on_end(__ssrg_foreign_codec::close_registrations); ");
         }
         (glue, startup)
     }
@@ -1072,6 +1076,16 @@ mod __ssrg_foreign_codec {
             // Only `retained` callbacks are open here, and those report
             // their own defects.
             drop(queue.serve());
+        }
+    }
+
+    /// Closes the callbacks that the program never released, when the runtime
+    /// that a host embeds ends (spec 11.14).
+    #[allow(dead_code)]
+    pub fn close_registrations() {
+        let kept = KEPT.with(|kept| std::mem::take(&mut *kept.borrow_mut()));
+        for kept in kept.into_values() {
+            kept.queue.close();
         }
     }
 
