@@ -30,6 +30,9 @@ type Subscriber = {
   // The epoch of the last commit the subscriber has already seen. A
   // publication still notifying when it subscribes skips it.
   readonly since: number
+  // The values that arrived while the observer received the value current at
+  // the subscription. Absent once it has caught up.
+  missed: unknown[] | undefined
 }
 
 export type Signal<Value> = {
@@ -340,6 +343,10 @@ async function notifySubscribers(
       if (!subscriber.active || subscriber.since >= epoch) {
         continue
       }
+      if (subscriber.missed !== undefined) {
+        subscriber.missed.push(value)
+        continue
+      }
       try {
         await subscriber.observer(value)(
           subscriber.environment,
@@ -596,8 +603,21 @@ export function subscribe<Environment, Value>(
   }
   return async (environment: Environment, context?: EffectContext) => {
     const activeContext = context ?? createEffectExecution().context
-    await observer(source.current())(environment, activeContext)
-    return register(observer, source, environment, activeContext)
+    // Registered first, so an update made while the observer runs is not
+    // lost. The observer receives it after the current value.
+    const missed: Value[] = [source.current()]
+    const subscriber = register(observer, source, environment, activeContext)
+    subscriber.missed = missed
+    try {
+      while (subscriber.active && missed.length > 0) {
+        await observer(missed.shift() as Value)(environment, activeContext)
+      }
+    } catch (error) {
+      cancelSubscriber(subscriber)
+      throw error
+    }
+    subscriber.missed = undefined
+    return subscriptionOf(subscriber)
   }
 }
 
@@ -614,8 +634,8 @@ export function observeChanges<Value>(
   context: EffectContext
 ): { readonly current: Value; readonly subscription: Subscription } {
   const current = source.current()
-  const subscription = register(observer, source, environment, context)
-  return { current, subscription }
+  const subscriber = register(observer, source, environment, context)
+  return { current, subscription: subscriptionOf(subscriber) }
 }
 
 function register<Environment, Value>(
@@ -623,7 +643,7 @@ function register<Environment, Value>(
   source: Signal<Value>,
   environment: Environment,
   context: EffectContext
-): Subscription {
+): Subscriber {
   const state = signalState(source)
   if (state.subscribers.size === 0) {
     publishedRevisions.set(state, state.revision())
@@ -635,9 +655,14 @@ function register<Environment, Value>(
     observer: observer as (value: unknown) => Effect<unknown, never, Unit>,
     source: state,
     since: signalEpoch,
+    missed: undefined,
   }
   state.subscribers.add(subscriber)
   subscribedSignals.add(state)
+  return subscriber
+}
+
+function subscriptionOf(subscriber: Subscriber): Subscription {
   return Object.freeze({
     [subscriptionBrand]: true as const,
     [cancelSubscriptionBrand]: () => cancelSubscriber(subscriber),
