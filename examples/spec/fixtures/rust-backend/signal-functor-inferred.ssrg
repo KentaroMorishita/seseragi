@@ -19,6 +19,11 @@ fn both left: Signal<Int> -> right: MutableSignal<Int> -> Signal<Int> = {
   total
 }
 
+// An operand `pure 3` still decides the parameter of a lambda before it.
+let one: Maybe<Int> = pure (\x -> x + 1) <*> pure 3
+
+let two: Maybe<Int> = pure (\x -> \y -> x + y) <*> pure 3 <*> Just 4
+
 pub effect fn main -> Unit with Console fails ConsoleError = do {
   count <- signals.make 1
   let operator = inc <$> count
@@ -42,4 +47,8 @@ pub effect fn main -> Unit with Console fails ConsoleError = do {
   println (show [a, b, c, d, e, f, g, h])
   println (show (pure add <*> Just 1 <*> Just 2))
   println (show (pure add <*> [1, 2] <*> [10]))
+  println (show (one, two))
+  println (show (pure add <*> pure 1 <*> Just 2))
+  result <- pure (\x -> x + 1) <*> pure 3
+  println (show result)
 }

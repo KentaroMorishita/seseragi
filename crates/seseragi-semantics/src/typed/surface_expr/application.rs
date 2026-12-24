@@ -1260,17 +1260,21 @@ pub(crate) fn type_known_application_with_explicit(
     );
     // Arguments that need a callable context wait for the others. Among them,
     // an unannotated lambda goes last: in `filter (\x -> x > 2) (map f xs)`,
-    // the `map` call also waits, and only its result fixes `x`.
+    // the `map` call also waits, and only its result fixes `x`. A `pure 3`
+    // comes between: `x` fixes its Applicative in `pure f <*> x`, and it fixes
+    // the parameter in `pure (\x -> x + 1) <*> pure 3`.
     let mut argument_order = argument_nodes
         .iter()
         .enumerate()
         .map(|(index, argument)| {
-            let stage = if !requires_callable_context(argument, context) {
-                0
-            } else if is_unannotated_lambda(argument) {
+            let stage = if is_unannotated_lambda(argument) {
+                3
+            } else if requires_callable_context(argument, context) {
                 2
-            } else {
+            } else if leaves_applicative_open(argument, context) {
                 1
+            } else {
+                0
             };
             (stage, index)
         })
@@ -2783,7 +2787,7 @@ fn requires_callable_context(
     {
         return true;
     }
-    if waits_for_other_operands(expression, context) {
+    if wraps_unannotated_lambda(expression, context) {
         return true;
     }
     match expression {
@@ -3074,7 +3078,7 @@ fn fill_open_lambda_expectation(
             value = inner;
         }
         matches!(value, SurfaceExpr::Lambda { parameter, .. } if parameter.type_ref.is_none())
-            || waits_for_other_operands(argument, context)
+            || wraps_unannotated_lambda(argument, context)
     };
     let Some(application) = expected_application else {
         return expected;
@@ -3210,13 +3214,42 @@ fn is_unannotated_lambda(expression: &SurfaceExpr) -> bool {
     }
 }
 
+/// Whether nothing in the expression says which Applicative it is for, as in
+/// `pure 3`, `map f (pure 3)` and `pure f <*> pure 3`.
+fn leaves_applicative_open(expression: &SurfaceExpr, context: &PureExpressionContext<'_>) -> bool {
+    match expression {
+        SurfaceExpr::Grouped { value, .. } => leaves_applicative_open(value, context),
+        SurfaceExpr::Application { .. } => {
+            let (head, arguments) = flatten_application(expression);
+            let method = context
+                .target(head.span())
+                .or_else(|| context.operator_target(head.span()))
+                .and_then(|target| context.callable(target))
+                .filter(|callable| {
+                    matches!(
+                        callable.trait_identity.as_deref(),
+                        Some("std/prelude::Functor" | "std/prelude::Applicative")
+                    )
+                })
+                .and_then(|callable| callable.trait_method.as_deref());
+            let open = |argument: &&SurfaceExpr| leaves_applicative_open(argument, context);
+            match method {
+                Some("pure") => true,
+                Some("map") => arguments.last().is_some_and(open),
+                Some(_) => arguments.iter().all(open),
+                None => false,
+            }
+        }
+        _ => false,
+    }
+}
+
 /// A constructor application or an array that holds a lambda without a
 /// parameter annotation, such as `Just (\x -> x * 2)` on the left of `<*>`,
 /// takes its parameter type from the other arguments, so it is typed after them.
-/// So is `pure f`, whose Applicative the other operand of `<*>` decides.
-fn waits_for_other_operands(expression: &SurfaceExpr, context: &PureExpressionContext<'_>) -> bool {
+fn wraps_unannotated_lambda(expression: &SurfaceExpr, context: &PureExpressionContext<'_>) -> bool {
     match expression {
-        SurfaceExpr::Grouped { value, .. } => waits_for_other_operands(value, context),
+        SurfaceExpr::Grouped { value, .. } => wraps_unannotated_lambda(value, context),
         SurfaceExpr::Array { elements, .. } | SurfaceExpr::List { elements, .. } => {
             elements.iter().any(is_unannotated_lambda)
         }
@@ -3251,19 +3284,9 @@ fn waits_for_other_operands(expression: &SurfaceExpr, context: &PureExpressionCo
                 .is_some_and(|symbol| {
                     symbol.kind == crate::SymbolKind::Prelude && symbol.spelling == "succeed"
                 });
-            // `pure f <*> x` does not say which Applicative it is for; `x` does.
-            let pure = target
-                .and_then(|target| context.callable(target))
-                .is_some_and(|callable| {
-                    callable.trait_identity.as_deref() == Some("std/prelude::Applicative")
-                        && callable.trait_method.as_deref() == Some("pure")
-                });
-            if pure {
-                return true;
-            }
             (applicative || succeed)
                 && arguments.into_iter().any(|argument| {
-                    is_unannotated_lambda(argument) || waits_for_other_operands(argument, context)
+                    is_unannotated_lambda(argument) || wraps_unannotated_lambda(argument, context)
                 })
         }
         _ => false,
