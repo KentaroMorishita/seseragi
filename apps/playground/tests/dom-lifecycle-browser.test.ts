@@ -150,6 +150,28 @@ test("owns mount, hydration, coarse updates, cancellation, and cleanup in a brow
       cancellationReleasedTarget: true,
       targetRemoval: "DomTargetRemoved",
     })
+
+    // A pointer released outside the mount is no longer active.
+    const press = await page.locator("#press").boundingBox()
+    if (press === null) throw new Error("missing the element to press")
+    const inside = [press.x + 5, press.y + 5] as const
+    await page.mouse.move(...inside)
+    await page.mouse.down()
+    await page.mouse.move(press.x + 300, press.y + 300)
+    await page.mouse.up()
+    await page.mouse.move(...inside)
+    await page.mouse.down()
+    await page.mouse.up()
+    expect(
+      await page.evaluate(
+        () =>
+          (
+            window as typeof window & {
+              readonly domLifecyclePointers: readonly string[]
+            }
+          ).domLifecyclePointers
+      )
+    ).toEqual(["move 0", "down 1", "move 0", "down 1", "up 0"])
   } finally {
     try {
       await page.close()
