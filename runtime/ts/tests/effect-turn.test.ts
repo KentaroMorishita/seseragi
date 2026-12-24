@@ -19,6 +19,7 @@ import {
 } from "../src/effect"
 import { milliseconds } from "../src/clock"
 import * as deferreds from "../src/deferred"
+import * as streams from "../src/stream"
 import { serviceEffect, serviceSuccess } from "../src/service"
 import { Just, Left, Nothing, Right } from "../src/sum"
 import { testEnvironment } from "../src/test"
@@ -217,5 +218,86 @@ test("a long cleanup of an interrupted Fiber does not hold back the winner", asy
     await run(observed as Effect<unknown, never, unknown>, { clock })
     expect(settled).toEqual(expected)
     expect(performance.now() - started).toBeLessThan(cleanup / 2)
+  }
+})
+
+// Opens a gate after some turns, so both sides go on in the same turn.
+const gated = (
+  sides: (
+    gate: Effect<unknown, string, number>
+  ) => Effect<unknown, string, unknown>
+) =>
+  flatMap(
+    deferreds.make<string, number>(unit) as Effect<
+      unknown,
+      string,
+      deferreds.Deferred<string, number>
+    >,
+    (gate) =>
+      flatMap(fork(then(turns(3), deferreds.succeed(1, gate) as Step)), () =>
+        sides(deferreds.awaitDeferred(gate))
+      )
+  ) as Effect<unknown, string, unknown>
+
+const turns = (count: number): Step => {
+  let effect = succeed(unit) as Step
+  for (let turn = 0; turn < count; turn += 1) {
+    const rest = effect
+    effect = flatMap(yielding, () => rest) as Step
+  }
+  return effect
+}
+
+for (const [name, both] of [
+  ["merge", streams.merge],
+  ["zip", streams.zip],
+] as const) {
+  for (const count of [0, 1, 2, 4]) {
+    test(`race compares turns, not the time a ${name} takes to close, after ${count}`, async () => {
+      const result = await valueOf(
+        gated((gate) => {
+          const side = streams.fromEffect(gate)
+          const closing = streams.runCollect(
+            (both as typeof streams.merge)(side, side)
+          )
+          return race(
+            flatMap(gate, () => then(turns(count), succeed("direct"))),
+            flatMap(closing, () => succeed("stream"))
+          )
+        })
+      )
+      expect(result).toEqual(Right(count === 0 ? "direct" : "stream"))
+    })
+  }
+}
+
+test("a left side that ends first does not wait for one that never ends", async () => {
+  const never = (() => new Promise<never>(() => undefined)) as Effect<
+    unknown,
+    string,
+    never
+  >
+  const left = then<unknown>(turns(2), succeed(1))
+  expect(await valueOf(race(left, never))).toEqual(Right(1))
+  const stream = streams.runCollect(
+    streams.merge(streams.fromEffect(never), streams.fromArray([1]))
+  )
+  expect(await valueOf(race(left, stream))).toEqual(Right(1))
+})
+
+test("a left stream that ends in the earlier turn wins while it closes", async () => {
+  for (const count of [1, 2]) {
+    const result = await valueOf(
+      gated((gate) => {
+        const side = streams.fromEffect(gate)
+        return race(
+          flatMap(streams.runCollect(streams.merge(side, side)), () =>
+            succeed("stream")
+          ),
+          flatMap(gate, () => then(turns(count), succeed("direct")))
+        )
+      })
+    )
+    expect(result).toEqual(Right("stream"))
   }
 })

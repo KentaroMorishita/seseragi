@@ -1206,15 +1206,14 @@ let effectSteps = 0
 const idleMicrotasks = 256
 const turnBudget = 100_000
 
-// Whether `state` ends no later than the turn in which `ended` ended. It waits
+// Whether `state` ends no later than in the turn `limit`. It waits
 // while the Fiber can still end in that turn. Only microtasks run meanwhile,
 // so no Fiber resumes from a timer or host event. Only the quiet timer turn that
 // ends a cancellation is waited for, as it is no checkpoint.
 async function endsInTurn(
   state: FiberState<unknown, unknown>,
-  ended: FiberState<unknown, unknown>
+  limit: number
 ): Promise<boolean> {
-  const limit = ended.turn.id
   let steps = effectSteps
   let idle = 0
   for (let spent = 0; spent < turnBudget && !state.ended; spent += 1) {
@@ -1463,15 +1462,28 @@ async function raceFibers<Environment, Failure, Left, Right>(
   const isLeft = (): boolean => true
   const isRight = (): boolean => false
   try {
-    const leftWins =
-      (await awaitWithCancellation(
-        Promise.race([
-          leftState.completion.then(isLeft, isLeft),
-          rightState.completion.then(isRight, isRight),
-        ]),
-        context
-      )) ||
-      (await awaitWithCancellation(endsInTurn(leftState, rightState), context))
+    const leftFirst = await awaitWithCancellation(
+      Promise.race([
+        leftState.completion.then(isLeft, isLeft),
+        rightState.completion.then(isRight, isRight),
+      ]),
+      context
+    )
+    // Closing a stream or a scope can take timers, which are no checkpoints.
+    // So the right side may still end in a turn before the one the left side
+    // ended in, and only then does it win.
+    const leftWins = leftFirst
+      ? !(
+          rightState.turn.id < leftState.turn.id &&
+          (await awaitWithCancellation(
+            endsInTurn(rightState, leftState.turn.id - 1),
+            context
+          ))
+        )
+      : await awaitWithCancellation(
+          endsInTurn(leftState, rightState.turn.id),
+          context
+        )
     if (leftWins) {
       await interruptFiberState(rightState, context)
       return { side: "left", exit: await awaitFiberState(leftState, context) }
@@ -1563,7 +1575,9 @@ async function earliestFailure<Failure, Success>(
   // The Fibers start in input order, so the map holds them in it.
   for (const [index, state] of active) {
     if (index >= first) break
-    if (!(await awaitWithCancellation(endsInTurn(state, ended), context))) {
+    if (
+      !(await awaitWithCancellation(endsInTurn(state, ended.turn.id), context))
+    ) {
       continue
     }
     const exit = await awaitFiberState(state, context)
