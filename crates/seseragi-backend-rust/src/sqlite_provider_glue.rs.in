@@ -262,7 +262,7 @@ mod __ssrg_external_sqlite {
                         }
                         SqliteCell::Int(number)
                     }
-                    Value::Float(number) if number.is_finite() => SqliteCell::Float(number),
+                    Value::Float(number) if !number.is_nan() => SqliteCell::Float(number),
                     Value::Bytes(bytes) => SqliteCell::Bytes(bytes),
                     _ => return invalid(operation, "a valid SQLite cell value"),
                 };
@@ -295,12 +295,63 @@ mod __ssrg_external_sqlite {
         }
     }
 
-    fn valid_timeout(value: i64) -> Result<i64, String> {
+    /// The failure for a value that a program may pass but SQLite cannot take.
+    fn refused(tag_id: i64, operation: &str, message: &str) -> NativeExit {
+        NativeExit::failure(native_sqlite_driver_error(
+            tag_id,
+            false,
+            operation,
+            "SQLITE_MISUSE",
+            message,
+        ))
+    }
+
+    fn valid_timeout(value: i64) -> Result<i64, &'static str> {
         if (0..=0x7fff_ffff).contains(&value) {
             Ok(value)
         } else {
-            Err("SQLite busy timeout is invalid".into())
+            Err("the busy timeout is out of range")
         }
+    }
+
+    fn statement_input(
+        tag_id: i64,
+        operation: &'static str,
+        statement: &V,
+    ) -> Result<Value, NativeExit> {
+        if let Some(message) = statement_problem(statement) {
+            return Err(refused(tag_id, operation, message));
+        }
+        encode_statement(statement).map_err(|message| EXTERNAL.defect(operation, "input", message))
+    }
+
+    fn statement_problem(statement: &V) -> Option<&'static str> {
+        let V::Record(fields) = statement else {
+            return None;
+        };
+        let fields = fields.get();
+        let sql = fields.get("sql").map(native_text)?;
+        if sql.is_empty() {
+            return Some("the SQL is empty");
+        }
+        // SQLite would stop reading there and drop the rest.
+        if sql.contains('\0') {
+            return Some("the SQL contains NUL");
+        }
+        let Some(V::Array(values)) = fields.get("values") else {
+            return None;
+        };
+        // SQLite would store it as NULL.
+        values
+            .get()
+            .iter()
+            .any(|value| {
+                matches!(
+                    native_sqlite_value_kind(value),
+                    Some(NativeSqliteValueKind::Float(number)) if number.is_nan()
+                )
+            })
+            .then_some("NaN cannot be bound")
     }
 
     fn encode_statement(statement: &V) -> Result<Value, String> {
@@ -312,9 +363,6 @@ mod __ssrg_external_sqlite {
             return Err("SQLite statement is missing sql".into());
         };
         let sql = native_text(sql);
-        if sql.is_empty() {
-            return Err("SQLite statement sql must not be empty".into());
-        }
         let Some(V::Array(values)) = fields.get("values") else {
             return Err("SQLite statement is missing values".into());
         };
@@ -324,9 +372,7 @@ mod __ssrg_external_sqlite {
                 Some(NativeSqliteValueKind::Text(text)) => Value::String(text.to_owned()),
                 Some(NativeSqliteValueKind::Int(number)) => Value::int(number)
                     .map_err(|_| "SQLite bind Int is outside safe integer range".to_owned())?,
-                Some(NativeSqliteValueKind::Float(number)) if number.is_finite() => {
-                    Value::Float(number)
-                }
+                Some(NativeSqliteValueKind::Float(number)) => Value::Float(number),
                 Some(NativeSqliteValueKind::Bytes(bytes)) => Value::Bytes(bytes),
                 Some(NativeSqliteValueKind::Null) => Value::Unit,
                 _ => return Err("SQLite bind value is invalid".into()),
@@ -680,7 +726,7 @@ mod __ssrg_external_sqlite {
         match (native_text(name), arguments) {
             ("openMemory", [V::Int(timeout)]) => {
                 let timeout = valid_timeout(*timeout)
-                    .map_err(|message| EXTERNAL.defect("openMemory", "input", message))?;
+                    .map_err(|message| refused(tag_id, "openMemory", message))?;
                 spawn_worker(
                     move |flight| match step(
                         "openMemory",
@@ -740,7 +786,7 @@ mod __ssrg_external_sqlite {
                 };
                 let timeout = match fields.get("busyTimeoutMillis") {
                     Some(V::Int(ms)) => valid_timeout(*ms)
-                        .map_err(|message| EXTERNAL.defect("openFile", "input", message))?,
+                        .map_err(|message| refused(tag_id, "openFile", message))?,
                     _ => {
                         return Err(EXTERNAL.defect(
                             "openFile",
@@ -749,12 +795,19 @@ mod __ssrg_external_sqlite {
                         ))
                     }
                 };
-                if filename.is_empty() || filename == ":memory:" || (read_only && create) {
-                    return Err(EXTERNAL.defect(
-                        "openFile",
-                        "input",
-                        "SQLite file configuration is invalid",
-                    ));
+                let problem = if filename.is_empty() {
+                    Some("the filename is empty")
+                } else if filename == ":memory:" {
+                    Some("openMemory opens an in-memory database")
+                } else if filename.contains('\0') {
+                    Some("the filename contains NUL")
+                } else if read_only && create {
+                    Some("a read-only database cannot be created")
+                } else {
+                    None
+                };
+                if let Some(message) = problem {
+                    return Err(refused(tag_id, "openFile", message));
                 }
                 let input = Value::record([
                     ("filename", Value::String(filename)),
@@ -791,8 +844,7 @@ mod __ssrg_external_sqlite {
                 let db_id = native_sqlite_database_id(database).ok_or_else(|| {
                     EXTERNAL.defect("query", "input", "SQLite database is not owned")
                 })?;
-                let stmt = encode_statement(statement)
-                    .map_err(|message| EXTERNAL.defect("query", "input", message))?;
+                let stmt = statement_input(tag_id, "query", statement)?;
                 spawn_worker(
                     move |flight| {
                         let token = match lend_database(db_id) {
@@ -818,8 +870,7 @@ mod __ssrg_external_sqlite {
                 let db_id = native_sqlite_database_id(database).ok_or_else(|| {
                     EXTERNAL.defect("execute", "input", "SQLite database is not owned")
                 })?;
-                let stmt = encode_statement(statement)
-                    .map_err(|message| EXTERNAL.defect("execute", "input", message))?;
+                let stmt = statement_input(tag_id, "execute", statement)?;
                 spawn_worker(
                     move |flight| {
                         let token = match lend_database(db_id) {
@@ -903,8 +954,7 @@ mod __ssrg_external_sqlite {
                         "SQLite transaction is not owned",
                     )
                 })?;
-                let stmt = encode_statement(statement)
-                    .map_err(|message| EXTERNAL.defect("transactionQuery", "input", message))?;
+                let stmt = statement_input(tag_id, "transactionQuery", statement)?;
                 spawn_worker(
                     move |flight| {
                         let token = match lend_transaction(tx_id) {
@@ -938,8 +988,7 @@ mod __ssrg_external_sqlite {
                         "SQLite transaction is not owned",
                     )
                 })?;
-                let stmt = encode_statement(statement)
-                    .map_err(|message| EXTERNAL.defect("transactionExecute", "input", message))?;
+                let stmt = statement_input(tag_id, "transactionExecute", statement)?;
                 spawn_worker(
                     move |flight| {
                         let token = match lend_transaction(tx_id) {
