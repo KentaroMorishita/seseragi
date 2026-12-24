@@ -1,5 +1,22 @@
 # Change Log
 
+## [0.83.13] - 2026-12-24
+
+### Added
+
+- `seseragi lint --explain` also explains type mismatches in bindings, lambda bodies, patterns, conditions and guards, `if` and `match` branches, array and List elements, and struct fields. For a missing instance it lists the candidates and why each one does not fit (#1666).
+- The language server shows the same explanations: the code actions "Explain the type mismatch" and "Explain the missing instance", and the command `seseragi.explainDiagnostic`. VS Code prints them to the "Seseragi Type Explanation" output (#1666).
+- A `match` that misses cases lists every missing pattern. The code action "Add the missing arms" adds an arm for each, and "Add a catch-all arm" adds one `_` arm (#2064).
+
+### Fixed
+
+- An import that does not resolve and an error in `seseragi.toml` are reported at their line and column. A package with a `seseragi.lock` no longer reports a manifest error as an outdated lockfile (#2063).
+- `[build].profile` in `seseragi.toml` also applies to native builds and to the programs listed in `web.programs`. A package that sets `release` now gets a release build there too (#2053).
+- The specification writes the standard library signatures in valid syntax, and states the environment that `streamResponse`, `response` of `std/sse` and `listen` of `std/websocket/server` need.
+- `==` works on `HtmlBuildError` of `std/web/html` and on `DomError`, `HydrationMode`, `CleanupMode` and `DomOptions` of `std/web/dom`, and `show` works on the last three, as the specification declares (#2084).
+- On the TypeScript target, a parameter, `let`, or pattern variable with the same name as an import now keeps its own value. It read the imported value without an error (#2129).
+- An operator that a module republishes with `pub import { operator <+> }` can now be used through that module on the TypeScript target. The program stopped while it loaded (#2129).
+
 ## [0.83.12] - 2026-12-24
 
 ### Added
