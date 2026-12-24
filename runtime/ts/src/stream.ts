@@ -1195,6 +1195,8 @@ type Branch<Value> = {
   settling: Settling | undefined
   // Set by the first settle, which every later one waits for.
   closing: Promise<void> | undefined
+  /** The close that a stronger settling asked for. */
+  closingAgain: Promise<void> | undefined
 }
 
 async function openBranch<Environment, Failure, Value>(
@@ -1224,6 +1226,7 @@ async function openBranch<Environment, Failure, Value>(
       detach,
       settling: undefined,
       closing: undefined,
+      closingAgain: undefined,
     }
     forget = runsPullsIn(context, () => branchPulls(branch))
     cancel = () => settleBranch(branch, "cancel")
@@ -1313,14 +1316,13 @@ function settleBranch(branch: Branch<unknown>, mode: Settling): Promise<void> {
   ) {
     // A branch closing normally that is then stopped, or one stopping that
     // its parent then cancels, asks its cursor to close again and cancels
-    // its execution, since the close may be waiting for that notice. A
-    // cursor that shares its close waits for it and reports its failure.
-    // What opening acquired still waits for the close.
+    // its execution at once, since the close may be waiting for that notice.
+    // A cursor that shares its close waits for it and reports its failure.
+    // This close can be the first to start, and then a later one returns
+    // before the cursor has closed, so what opening acquired waits for both.
     branch.settling = mode
-    branch.closing = runCleanups([
-      () => branch.cursor.close(),
-      () => branch.execution.cancel(),
-    ])
+    branch.closingAgain = branch.cursor.close()
+    branch.closing = settleAll([branch.closingAgain, branch.execution.cancel()])
   }
   return branch.closing
 }
@@ -1345,6 +1347,8 @@ async function runSettleBranch(
     try {
       await branch.cursor.close()
     } finally {
+      // Its failure is reported by the settling that started it.
+      await branch.closingAgain?.catch(() => undefined)
       closed()
     }
   }

@@ -6,6 +6,8 @@ fn native_html_escape_into(output: &mut String, value: &str, attribute: bool) {
             b'&' => "&amp;",
             b'<' => "&lt;",
             b'>' => "&gt;",
+            // A parser turns a bare CR into LF.
+            b'\r' => "&#13;",
             b'"' if attribute => "&quot;",
             b'\'' if attribute => "&#39;",
             _ => continue,
@@ -560,7 +562,8 @@ fn native_html_attributes(output: &mut String, namespace: &str, tag: &str, props
 fn native_html_render(tree: &V, doctype: bool) -> String {
     enum Step<'a> {
         Tree(&'a V),
-        Close(&'a str),
+        // The tag, and where its contents start in the output.
+        Close(&'a str, usize),
     }
     let mut output = String::with_capacity(if doctype { 64 } else { 32 });
     if doctype {
@@ -569,7 +572,12 @@ fn native_html_render(tree: &V, doctype: bool) -> String {
     let mut steps = vec![Step::Tree(tree)];
     while let Some(step) = steps.pop() {
         let tree = match step {
-            Step::Close(tag) => {
+            Step::Close(tag, start) => {
+                // An HTML parser drops one newline right after these start
+                // tags, so contents that begin with one need one more.
+                if matches!(tag, "textarea" | "pre") && output[start..].starts_with('\n') {
+                    output.insert(start, '\n');
+                }
                 output.push_str("</");
                 output.push_str(tag);
                 output.push('>');
@@ -610,7 +618,7 @@ fn native_html_render(tree: &V, doctype: bool) -> String {
                 );
                 output.push('>');
                 if !*void {
-                    steps.push(Step::Close(tag));
+                    steps.push(Step::Close(tag, output.len()));
                     steps.extend(children.get().iter().rev().map(Step::Tree));
                 }
             }

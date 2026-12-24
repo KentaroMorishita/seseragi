@@ -155,12 +155,13 @@ describe("release publish gate", () => {
     expect(workflow).toContain("on:\n  push:\n    branches: [main]\n\n")
     expect(workflow).toContain("runs-on: ubuntu-24.04")
     expect(workflow).toContain(["ref: $", "{{ github.sha }}"].join(""))
-    const installChromium = "bunx playwright install --with-deps chromium"
+    const installBrowsers =
+      "bunx playwright install --with-deps chromium webkit"
     const runSourceChecks =
       "run: ./scripts/check-scoped.sh release-gate-after-wasm"
-    expect(workflow).toContain(installChromium)
+    expect(workflow).toContain(installBrowsers)
     expect(workflow).toContain(runSourceChecks)
-    expect(workflow.indexOf(installChromium)).toBeLessThan(
+    expect(workflow.indexOf(installBrowsers)).toBeLessThan(
       workflow.indexOf(runSourceChecks)
     )
   })

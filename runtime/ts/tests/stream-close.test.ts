@@ -731,15 +731,34 @@ test("a close that a stopped pull's cleanup runs first keeps its failure", async
 })
 
 test("a parent cancellation reaches a stopped branch closing its source", async () => {
+  // Without a wait, the cancellation comes before the source starts to close.
+  for (const wait of [0, 40]) {
+    const log: string[] = []
+    const root = createEffectExecution()
+    const running = run(
+      streams.runCollect(streams.zip(closedOnCancel(log), streams.empty())),
+      {},
+      root.context
+    ).catch(() => undefined)
+    await delay(wait)
+    await root.cancel()
+    await running
+    expect(log).toEqual(["closed", "open-released"])
+  }
+})
+
+test("a parent cancellation ends nested branches that are closing", async () => {
   const log: string[] = []
   const root = createEffectExecution()
+  const inner = streams.zip(closedOnCancel(log), streams.empty())
   const running = run(
-    streams.runCollect(streams.zip(closedOnCancel(log), streams.empty())),
+    streams.runCollect(streams.zip(inner, streams.empty())),
     {},
     root.context
   ).catch(() => undefined)
-  await delay(5)
-  await root.cancel()
+  await delay(40)
+  const ended = root.cancel().then(() => "ended")
+  expect(await Promise.race([ended, delay(2000)])).toBe("ended")
   await running
   expect(log).toEqual(["closed", "open-released"])
 })
