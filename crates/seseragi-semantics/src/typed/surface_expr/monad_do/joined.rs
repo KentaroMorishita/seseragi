@@ -7,13 +7,10 @@ use std::collections::BTreeMap;
 use super::super::pattern::{type_pattern, type_pattern_binding};
 use super::super::{type_surface_expression, PureExpressionContext};
 use super::{apply_constructor, monad_parts, partial, unfixed_as_hole, widens};
+use crate::typed::service_conflict::{repeats_a_service, service_type_conflict, ServiceConflict};
 use crate::typed::type_ref::{
     inferred_type_from_expr, is_prelude_never, normalize_requirement_merge,
     typed_type_contains_hole,
-};
-use crate::typed::{
-    service_conflict::{repeats_a_service, service_type_conflict},
-    MonadDoIssue,
 };
 use crate::TypedType;
 
@@ -31,7 +28,7 @@ impl Actions<'_> {
         &self,
         first: TypedType,
         context: &PureExpressionContext<'_>,
-    ) -> (TypedType, Option<MonadDoIssue>) {
+    ) -> (TypedType, Option<Box<ServiceConflict>>) {
         let context = context.without_expected();
         let actions = self.types(&first, &context);
         let conflict = self.service_conflict(&actions, &context);
@@ -39,11 +36,13 @@ impl Actions<'_> {
     }
 
     /// The conflict in `constructor`, when inference joined it before.
+    /// A do block is typed recursively, so this stays out of its frame.
+    #[inline(never)]
     pub(super) fn known_conflict(
         &self,
         constructor: &TypedType,
         context: &PureExpressionContext<'_>,
-    ) -> Option<MonadDoIssue> {
+    ) -> Option<Box<ServiceConflict>> {
         let (environment, _) = channels(constructor)?;
         if !widens(constructor) || !repeats_a_service(environment) {
             return None;
@@ -71,7 +70,7 @@ impl Actions<'_> {
         &self,
         types: &[TypedType],
         context: &PureExpressionContext<'_>,
-    ) -> Option<MonadDoIssue> {
+    ) -> Option<Box<ServiceConflict>> {
         let origins = self
             .items
             .iter()

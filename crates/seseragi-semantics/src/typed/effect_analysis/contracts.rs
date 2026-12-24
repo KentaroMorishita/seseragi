@@ -6,6 +6,7 @@ use super::{
 };
 use crate::typed::effect::explicit_environment;
 use crate::typed::effect_body::{ActionTypes, EffectBodyAnalysis};
+use crate::typed::pure_issues::MonadDoIssue;
 use crate::typed::resolution::implicit_service;
 use crate::typed::semantic_types::{
     semantic_values_have_same_identity, SemanticTypeKey, SemanticValueType,
@@ -338,7 +339,7 @@ pub(super) fn compact_service_conflict(
             .map(|operation| (operation.origin, operation.environment)),
         |origin, service| actions.service_field(origin, service, resolution),
     )
-    .map(EffectFunctionIssue::MonadDo)
+    .map(|conflict| EffectFunctionIssue::MonadDo(MonadDoIssue::ServiceTypeConflict(conflict)))
 }
 
 fn collect_failures(expression: &TypedExpr, failures: &mut Vec<EffectFailureOrigin>) {

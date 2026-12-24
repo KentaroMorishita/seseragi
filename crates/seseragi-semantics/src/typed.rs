@@ -33,7 +33,7 @@ mod prelude_tests;
 mod pure_issues;
 mod resolution;
 mod semantic_types;
-mod service_conflict;
+pub(crate) mod service_conflict;
 mod surface;
 mod surface_expr;
 #[cfg(test)]

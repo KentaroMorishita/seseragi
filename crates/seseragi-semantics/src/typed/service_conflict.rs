@@ -4,13 +4,19 @@ use seseragi_syntax::ByteSpan;
 
 use super::semantic_types::{semantic_values_have_same_identity, SemanticValueType};
 use super::type_ref::typed_type_contains_hole;
-use super::MonadDoIssue;
 use crate::{TypedRecordField, TypedType};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct ServiceUse {
     pub(crate) type_ref: TypedType,
     pub(crate) origin: ByteSpan,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct ServiceConflict {
+    pub(crate) service: String,
+    pub(crate) earlier: ServiceUse,
+    pub(crate) later: ServiceUse,
 }
 
 /// The first service that a later action needs with another type.
@@ -20,7 +26,7 @@ pub(crate) struct ServiceUse {
 pub(super) fn service_type_conflict(
     actions: impl IntoIterator<Item = (ByteSpan, TypedType)>,
     identify: impl Fn(Option<ByteSpan>, &TypedRecordField) -> SemanticValueType,
-) -> Option<MonadDoIssue> {
+) -> Option<Box<ServiceConflict>> {
     let mut uses: Vec<(String, SemanticValueType, ServiceUse)> = Vec::new();
     for (origin, environment) in actions {
         let services = services(&environment);
@@ -51,11 +57,11 @@ pub(super) fn service_type_conflict(
                     if earlier.type_ref != current.type_ref
                         && !semantic_values_have_same_identity(expected, &semantic) =>
                 {
-                    return Some(MonadDoIssue::ServiceTypeConflict {
+                    return Some(Box::new(ServiceConflict {
                         service: service.name.clone(),
                         earlier: earlier.clone(),
                         later: current,
-                    });
+                    }));
                 }
                 Some(_) => {}
                 None => uses.push((service.name.clone(), semantic, current)),

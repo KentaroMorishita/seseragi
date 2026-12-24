@@ -1146,6 +1146,7 @@ fn mixed_service_issue(
     super::service_conflict::service_type_conflict(environments, |origin, service| {
         action_types.service_field(origin, service, resolution)
     })
+    .map(MonadDoIssue::ServiceTypeConflict)
 }
 
 fn mixed_failure_issue(

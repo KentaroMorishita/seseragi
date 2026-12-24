@@ -1,3 +1,4 @@
+use crate::typed::service_conflict::ServiceConflict;
 use crate::typed::MonadDoIssue;
 use seseragi_syntax::{ByteRange, ByteSpan, Diagnostic, DiagnosticSeverity, RelatedDiagnostic};
 
@@ -20,12 +21,12 @@ pub(super) fn monad_do_diagnostic(
     function_span: ByteSpan,
     scope: &TypeScope,
 ) -> Diagnostic {
-    if let MonadDoIssue::ServiceTypeConflict {
-        service,
-        earlier,
-        later,
-    } = issue
-    {
+    if let MonadDoIssue::ServiceTypeConflict(conflict) = issue {
+        let ServiceConflict {
+            service,
+            earlier,
+            later,
+        } = conflict.as_ref();
         // The first related entry labels the primary span.
         let related = [later, earlier].map(|operation| RelatedDiagnostic {
             source: None,
@@ -83,7 +84,7 @@ pub(super) fn monad_do_diagnostic(
             *do_block,
             "do block requires a final monadic expression".to_owned(),
         ),
-        MonadDoIssue::ServiceTypeConflict { .. } => unreachable!("reported above"),
+        MonadDoIssue::ServiceTypeConflict(_) => unreachable!("reported above"),
     };
     if has_undetermined_type(issue, scope) {
         scope.undetermined.note(primary, message_key);
@@ -127,7 +128,7 @@ fn has_undetermined_type(issue: &MonadDoIssue, scope: &TypeScope) -> bool {
             .only_differ_there(expected, actual, *expression),
         MonadDoIssue::RefutableBindPattern { .. }
         | MonadDoIssue::MissingFinalExpression { .. }
-        | MonadDoIssue::ServiceTypeConflict { .. } => false,
+        | MonadDoIssue::ServiceTypeConflict(_) => false,
     }
 }
 

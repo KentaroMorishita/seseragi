@@ -13,6 +13,7 @@ use super::{
     type_surface_expression, PureExpressionContext, SemanticTypeKey, SurfaceExpressionAnalysis,
 };
 use crate::typed::pure_issues::{MonadDoIssue, PureCallIssue};
+use crate::typed::service_conflict::ServiceConflict;
 use crate::typed::type_ref::{inferred_type_from_expr, typed_type_contains_hole};
 
 pub(super) fn type_monad_do(
@@ -122,31 +123,9 @@ fn type_monad_do_with(
     let expected = fixed_expectation(base_context).cloned();
     let mut monad = None;
     if let Some(expected) = &expected {
-        let Some((written, _)) = monad_parts(&expected.type_ref) else {
-            return invalid_monad_do(
-                origin,
-                MonadDoIssue::ResultTypeNotMonadic {
-                    expression: origin,
-                    actual: expected.type_ref.clone(),
-                },
-            );
-        };
-        // `MaybeT<Effect<R, E, _>, A>` names the monad `MaybeT<Effect<R, E>>`;
-        // later stages see the one partly applied spelling.
-        match DoMonad::select(partial(&written), origin, base_context) {
-            Ok(mut selected) => {
-                // The type that inference gave this block, as for the body of
-                // a lambda, keeps the conflict of its actions.
-                let actions = joined::Actions {
-                    items,
-                    result,
-                    origin,
-                };
-                selected.service_conflict =
-                    actions.known_conflict(&selected.constructor, base_context);
-                monad = Some(selected);
-            }
-            Err(invalid) => return invalid,
+        match DoMonad::expected(&expected.type_ref, items, result, origin, base_context) {
+            Ok(selected) => monad = Some(selected),
+            Err(invalid) => return *invalid,
         }
     }
 
@@ -379,7 +358,9 @@ fn type_monad_do_with(
     }
     // An action that does not match the joined services follows from the
     // conflict.
-    merged.monad_do_issue = service_conflict.or(merged.monad_do_issue.take());
+    if let Some(conflict) = service_conflict {
+        merged.monad_do_issue = Some(MonadDoIssue::ServiceTypeConflict(conflict));
+    }
     let (type_ref, key) = match expected {
         // `wt.listen (do { ...; pure 1 })` expects `WriterT<W, Maybe, _>`:
         // the call fixes the monad, and the final expression the payload.
@@ -428,10 +409,43 @@ struct DoMonad {
     intermediate: super::SemanticValueType,
     /// A service that the actions need with different types. An annotation
     /// fixes each service, so there an action does not match it instead.
-    service_conflict: Option<MonadDoIssue>,
+    service_conflict: Option<Box<ServiceConflict>>,
 }
 
 impl DoMonad {
+    /// The monad that the expected type names. A do block is typed recursively,
+    /// so this and its temporaries stay out of its frame.
+    #[inline(never)]
+    fn expected(
+        expected: &TypedType,
+        items: &[SurfaceDoItem],
+        result: Option<&SurfaceExpr>,
+        origin: ByteSpan,
+        context: &PureExpressionContext<'_>,
+    ) -> Result<Self, Box<SurfaceExpressionAnalysis>> {
+        let Some((written, _)) = monad_parts(expected) else {
+            return Err(Box::new(invalid_monad_do(
+                origin,
+                MonadDoIssue::ResultTypeNotMonadic {
+                    expression: origin,
+                    actual: expected.clone(),
+                },
+            )));
+        };
+        // `MaybeT<Effect<R, E, _>, A>` names the monad `MaybeT<Effect<R, E>>`;
+        // later stages see the one partly applied spelling.
+        let mut selected = Self::select(partial(&written), origin, context).map_err(Box::new)?;
+        // The type that inference gave this block, as for the body of a
+        // lambda, keeps the conflict of its actions.
+        let actions = joined::Actions {
+            items,
+            result,
+            origin,
+        };
+        selected.service_conflict = actions.known_conflict(&selected.constructor, context);
+        Ok(selected)
+    }
+
     /// Selects the monad from the type of the first action or of the final
     /// expression when the do block has no expected type.
     fn infer(
