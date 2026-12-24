@@ -1,5 +1,9 @@
 import { providerRuntimeAbi } from "@seseragi/runtime/provider"
-import { defineProviderPackage } from "@seseragi/runtime/provider-package"
+import {
+  defineProviderPackage,
+  type ProviderPackageEntry,
+  providerFactoryOf,
+} from "@seseragi/runtime/provider-package"
 import {
   connectionOperations,
   listenRequest,
@@ -34,118 +38,126 @@ type ServerToken = Readonly<{
 }>
 
 const host = (globalThis as typeof globalThis & { Bun?: BunHost }).Bun
-const servers = new Set<ServerToken>()
 
-export const provider = defineProviderPackage({
-  abi: providerRuntimeAbi,
-  provider: "seseragi/runtime-bun#websocket-server",
-  service: "std/websocket/server::WebSocketServer",
-  targets: ["bun-process"],
-  operations: {
-    async listen(value) {
-      if (host === undefined) return unavailable("Bun.serve is unavailable")
-      try {
-        const request = listenRequest(value)
-        const connections = new Set<ServerConnectionToken>()
-        const children = new Set<Promise<void>>()
-        const sockets = new WeakMap<
-          object,
-          Readonly<{ token: ServerConnectionToken; driver: BunSocketDriver }>
-        >()
-        const server = host.serve({
-          port: request.port,
-          ...(request.hostname === undefined
-            ? {}
-            : { hostname: request.hostname }),
-          fetch(nativeRequest: Request, hostServer: BunServer) {
-            if (new URL(nativeRequest.url).pathname !== request.path) {
-              return new Response(undefined, { status: 404 })
-            }
-            const protocol = selectProtocol(
-              request.protocols,
-              nativeRequest.headers.get("sec-websocket-protocol")
-            )
-            if (request.protocols.length > 0 && protocol === undefined) {
-              return new Response(undefined, { status: 400 })
-            }
-            const upgraded = hostServer.upgrade(nativeRequest, {
-              data: { protocol: protocol ?? "" },
-              ...(protocol === undefined
-                ? {}
-                : { headers: { "Sec-WebSocket-Protocol": protocol } }),
-            })
-            return upgraded
-              ? undefined
-              : new Response(undefined, { status: 426 })
-          },
-          websocket: {
-            backpressureLimit: 1024 * 1024,
-            closeOnBackpressureLimit: true,
-            open(webSocket: BunSocket) {
-              const driver = new BunSocketDriver(webSocket)
-              const connection = new ServerConnectionToken(
-                driver,
-                request.receiveBuffer.value
+function createBunWebSocketServerProvider(): ProviderPackageEntry {
+  const servers = new Set<ServerToken>()
+  return defineProviderPackage({
+    abi: providerRuntimeAbi,
+    provider: "seseragi/runtime-bun#websocket-server",
+    service: "std/websocket/server::WebSocketServer",
+    targets: ["bun-process"],
+    operations: {
+      async listen(value) {
+        if (host === undefined) return unavailable("Bun.serve is unavailable")
+        try {
+          const request = listenRequest(value)
+          const connections = new Set<ServerConnectionToken>()
+          const children = new Set<Promise<void>>()
+          const sockets = new WeakMap<
+            object,
+            Readonly<{ token: ServerConnectionToken; driver: BunSocketDriver }>
+          >()
+          const server = host.serve({
+            port: request.port,
+            ...(request.hostname === undefined
+              ? {}
+              : { hostname: request.hostname }),
+            fetch(nativeRequest: Request, hostServer: BunServer) {
+              if (new URL(nativeRequest.url).pathname !== request.path) {
+                return new Response(undefined, { status: 404 })
+              }
+              const protocol = selectProtocol(
+                request.protocols,
+                nativeRequest.headers.get("sec-websocket-protocol")
               )
-              sockets.set(webSocket, { token: connection, driver })
-              connections.add(connection)
-              startConnectionHandler(
-                connection,
-                () =>
-                  request.handler({
-                    token: connection,
-                    protocol: webSocket.data.protocol,
-                  }),
-                connections,
-                children
-              )
-            },
-            message(webSocket: BunSocket, message: string | Uint8Array) {
-              const connection = sockets.get(webSocket)?.token
-              if (connection === undefined) return
-              connection.emit(
-                typeof message === "string"
-                  ? { tag: "TextMessage", text: message }
-                  : { tag: "BytesMessage", bytes: new Uint8Array(message) }
-              )
-            },
-            close(webSocket: BunSocket, code: number, reason: string) {
-              const connection = sockets.get(webSocket)
-              connection?.driver.closed()
-              connection?.token.emit({
-                tag: "RemoteClosed",
-                close: { code, reason, wasClean: code !== 1006 },
+              if (request.protocols.length > 0 && protocol === undefined) {
+                return new Response(undefined, { status: 400 })
+              }
+              const upgraded = hostServer.upgrade(nativeRequest, {
+                data: { protocol: protocol ?? "" },
+                ...(protocol === undefined
+                  ? {}
+                  : { headers: { "Sec-WebSocket-Protocol": protocol } }),
               })
+              return upgraded
+                ? undefined
+                : new Response(undefined, { status: 426 })
             },
-            drain(webSocket: BunSocket) {
-              sockets.get(webSocket)?.driver.drain()
+            websocket: {
+              backpressureLimit: 1024 * 1024,
+              closeOnBackpressureLimit: true,
+              open(webSocket: BunSocket) {
+                const driver = new BunSocketDriver(webSocket)
+                const connection = new ServerConnectionToken(
+                  driver,
+                  request.receiveBuffer.value
+                )
+                sockets.set(webSocket, { token: connection, driver })
+                connections.add(connection)
+                startConnectionHandler(
+                  connection,
+                  () =>
+                    request.handler({
+                      token: connection,
+                      protocol: webSocket.data.protocol,
+                    }),
+                  connections,
+                  children
+                )
+              },
+              message(webSocket: BunSocket, message: string | Uint8Array) {
+                const connection = sockets.get(webSocket)?.token
+                if (connection === undefined) return
+                connection.emit(
+                  typeof message === "string"
+                    ? { tag: "TextMessage", text: message }
+                    : { tag: "BytesMessage", bytes: new Uint8Array(message) }
+                )
+              },
+              close(webSocket: BunSocket, code: number, reason: string) {
+                const connection = sockets.get(webSocket)
+                connection?.driver.closed()
+                connection?.token.emit({
+                  tag: "RemoteClosed",
+                  close: { code, reason, wasClean: code !== 1006 },
+                })
+              },
+              drain(webSocket: BunSocket) {
+                sockets.get(webSocket)?.driver.drain()
+              },
             },
-          },
-        })
-        const token: ServerToken = { server, connections, children }
-        servers.add(token)
-        return success(token)
-      } catch (cause) {
-        return unavailable(cause)
-      }
+          })
+          const token: ServerToken = { server, connections, children }
+          servers.add(token)
+          return success(token)
+        } catch (cause) {
+          return unavailable(cause)
+        }
+      },
+      async closeServer(value) {
+        const token = serverToken(value)
+        for (const connection of token.connections) {
+          connection.close(1001, "server shutdown")
+        }
+        await Promise.allSettled([...token.children])
+        await boundedStop(token.server.stop(true))
+        servers.delete(token)
+        return success(undefined)
+      },
+      ...connectionOperations,
     },
-    async closeServer(value) {
-      const token = serverToken(value)
-      for (const connection of token.connections) {
-        connection.close(1001, "server shutdown")
-      }
-      await Promise.allSettled([...token.children])
-      await boundedStop(token.server.stop(true))
-      servers.delete(token)
-      return success(undefined)
+    shutdown: async () => {
+      for (const token of servers) await token.server.stop(true)
+      servers.clear()
     },
-    ...connectionOperations,
-  },
-  shutdown: async () => {
-    for (const token of servers) await token.server.stop(true)
-    servers.clear()
-  },
-})
+  })
+}
+
+export const provider = createBunWebSocketServerProvider()
+export const createProvider = providerFactoryOf(
+  provider,
+  createBunWebSocketServerProvider
+)
 
 class BunSocketDriver {
   readonly protocol: string

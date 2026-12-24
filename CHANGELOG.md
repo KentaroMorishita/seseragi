@@ -1,5 +1,30 @@
 # Change Log
 
+## [0.83.12] - 2026-12-24
+
+### Added
+
+- `seseragi build --emit embedding` writes `host-embedding.js` and `host-embedding.d.ts`, which a JavaScript host imports to call the exported functions of a program. `create` starts a runtime, `invoke` calls a function and `close` ends the runtime. A `main` is not needed, and importing the file starts nothing (#1558).
+- `--host-target` chooses the host at build time: `bun-process` (the default), `node-process` or `workers`. On Cloudflare Workers a program can use `Console`, `Logger`, `Clock`, `TimeZones`, `Random`, `Entropy`, `HttpClient` and `WebSocketClient`, without `nodejs_compat`. A service that the chosen host does not have stops the build with a diagnostic that names the function and the field (#1558).
+- The official providers for Bun and Node export `createProvider`. Each Host Embedding runtime gets its own instances, so a host can run several runtimes at once and close one without affecting the others (#1558).
+
+## [0.83.11] - 2026-12-24
+
+### Fixed
+
+- On the TypeScript target, a host release that fails after its registration was cancelled now stops the program with a defect, as on native, instead of being ignored (#1695).
+- Names such as `package`, `private` and `static`, and string patterns with a digit after NUL, no longer generate JavaScript that fails to load (#2072).
+- `std/regex` keeps matching time close to linear in the input length when repetitions are nested, as in `(a+)+b`, on both TypeScript and native targets. Match results do not change (#2066).
+
+## [0.83.10] - 2026-12-24
+
+### Fixed
+
+- On the TypeScript targets, a defect in the request body of `http.exchange`, or in the input of a child process, ends the program as a defect instead of becoming a typed failure (#2071, #2073).
+- On Bun, a child process that stops reading its input no longer ends the program with an unhandled `EPIPE` error (#2073).
+- Cancelling a child process no longer waits for the processes that the child started (#2075).
+- A child process that ends before it reads all of its input always reports its exit. `runCaptured` returns its result, and `runStreaming` sends the exit event instead of failing with `ChildInputFailed`, on the TypeScript and native targets (#2080, #2081).
+
 ## [0.83.9] - 2026-12-23
 
 ### Added

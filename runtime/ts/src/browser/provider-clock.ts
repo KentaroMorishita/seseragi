@@ -2,6 +2,7 @@ import { providerRuntimeAbi, withProviderCancellation } from "../provider"
 import {
   defineProviderPackage,
   type ProviderPackageEntry,
+  type ProviderRuntimeTarget,
 } from "../provider-package"
 
 const maximumTimerMilliseconds = 2_147_483_647n
@@ -19,13 +20,17 @@ const liveHost: BrowserClockHost = /* @__PURE__ */ Object.freeze({
 })
 
 export function createBrowserClockProvider(
-  host: BrowserClockHost = liveHost
+  host: BrowserClockHost = liveHost,
+  identity: Readonly<{ provider: string; target: ProviderRuntimeTarget }> = {
+    provider: "seseragi/runtime-browser#clock",
+    target: "browser",
+  }
 ): ProviderPackageEntry {
   return defineProviderPackage({
     abi: providerRuntimeAbi,
-    provider: "seseragi/runtime-browser#clock",
+    provider: identity.provider,
     service: "std/clock::Clock",
-    targets: ["browser"],
+    targets: [identity.target],
     operations: {
       async now() {
         return { kind: "success", value: host.monotonicNow() }

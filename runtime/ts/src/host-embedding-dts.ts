@@ -73,10 +73,12 @@ const reservedInterfaceNames = new Set([
   // Generated names and referenced built-in types that must not be shadowed.
   "HostInvokeResult",
   "HostInvokeOptions",
+  "HostInvokeError",
   "Promise",
   "Readonly",
   "Record",
   "AbortSignal",
+  "Error",
 ])
 
 function assertSafeIdentifier(value: string, label: string): void {
@@ -93,7 +95,7 @@ export function renderHostEmbeddingDeclaration(
 ): string {
   const interfaceName = options.interfaceName ?? "HostRuntime"
   assertSafeIdentifier(interfaceName, "interface name")
-  const bindingType = options.bindingType ?? "Record<string, unknown>"
+  const bindingType = options.bindingType ?? "Readonly<Record<string, never>>"
 
   const seen = new Set<string>()
   const lines: Array<string> = [
@@ -109,6 +111,10 @@ export function renderHostEmbeddingDeclaration(
     `export type ${interfaceName}CreateOptions = Readonly<{`,
     `  bindings?: ${bindingType}`,
     "}>",
+    "",
+    "export interface HostInvokeError extends Error {",
+    '  readonly code: "closed" | "unknown-function" | "invalid-input"',
+    "}",
     "",
     `export interface ${interfaceName} {`,
   ]

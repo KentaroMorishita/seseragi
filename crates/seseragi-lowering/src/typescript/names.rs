@@ -1,3 +1,4 @@
+/// Words a module, which is always strict, cannot use as a binding name.
 const RESERVED_TYPESCRIPT_WORDS: &[&str] = &[
     "arguments",
     "await",
@@ -13,6 +14,7 @@ const RESERVED_TYPESCRIPT_WORDS: &[&str] = &[
     "do",
     "else",
     "enum",
+    "eval",
     "export",
     "extends",
     "false",
@@ -20,12 +22,19 @@ const RESERVED_TYPESCRIPT_WORDS: &[&str] = &[
     "for",
     "function",
     "if",
+    "implements",
     "import",
     "in",
     "instanceof",
+    "interface",
     "new",
     "null",
+    "package",
+    "private",
+    "protected",
+    "public",
     "return",
+    "static",
     "super",
     "switch",
     "this",
@@ -39,6 +48,11 @@ const RESERVED_TYPESCRIPT_WORDS: &[&str] = &[
     "with",
     "yield",
 ];
+
+/// The name that a generated module exports a source declaration under.
+pub fn typescript_export_name(name: &str) -> String {
+    safe_identifier(name)
+}
 
 pub(super) fn safe_identifier(name: &str) -> String {
     // `$` cannot occur in a source identifier, so escaped bindings cannot
@@ -237,5 +251,22 @@ mod tests {
             module_value_name("artifact/example", "artifact/example::operator(<*>)"),
             "__ssrg$operator$3c2a3e"
         );
+    }
+
+    #[test]
+    fn strict_mode_words_are_not_binding_names() {
+        for name in [
+            "arguments",
+            "eval",
+            "implements",
+            "interface",
+            "package",
+            "private",
+            "protected",
+            "public",
+            "static",
+        ] {
+            assert_eq!(safe_identifier(name), format!("__ssrg$source${name}"));
+        }
     }
 }

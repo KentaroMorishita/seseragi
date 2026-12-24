@@ -37,7 +37,7 @@ export function createTimeZonesProvider(
     abi: providerRuntimeAbi,
     provider: "seseragi/runtime#timezones",
     service: "std/time::TimeZones",
-    targets: ["bun-process", "browser"],
+    targets: ["bun-process", "browser", "workers"],
     operations: {
       async databaseVersion() {
         return success(version ?? "unavailable")

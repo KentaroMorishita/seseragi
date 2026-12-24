@@ -1,6 +1,6 @@
 {
   "name": "@seseragi/runtime",
-  "version": "0.83.9",
+  "version": "0.83.12",
   "private": true,
   "description": "Minimal TypeScript runtime ABI for the Rust Seseragi compiler",
   "type": "module",
@@ -205,6 +205,10 @@
       "types": "./src/provider.ts",
       "default": "./src/provider.ts"
     },
+    "./host-embedding": {
+      "types": "./src/host-embedding.ts",
+      "default": "./src/host-embedding.ts"
+    },
     "./provider-package": {
       "types": "./src/provider-package.ts",
       "default": "./src/provider-package.ts"
@@ -345,6 +349,10 @@
     "./signal": {
       "types": "./src/signal.ts",
       "default": "./src/signal.ts"
+    },
+    "./workers/console": {
+      "types": "./src/workers/console.ts",
+      "default": "./src/workers/console.ts"
     },
     "./browser/console": {
       "types": "./src/browser/console.ts",

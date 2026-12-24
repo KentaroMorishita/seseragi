@@ -1,6 +1,8 @@
+import { providerFactoryOf } from "@seseragi/runtime/provider-package"
 import { createFileSystemProvider } from "../filesystem"
 
-export const provider = createFileSystemProvider(
-  "seseragi/runtime-bun#filesystem",
-  "bun-process"
-)
+const create = () =>
+  createFileSystemProvider("seseragi/runtime-bun#filesystem", "bun-process")
+
+export const provider = create()
+export const createProvider = providerFactoryOf(provider, create)

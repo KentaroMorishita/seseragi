@@ -1,3 +1,4 @@
+import { providerFactoryOf } from "@seseragi/runtime/provider-package"
 import { createRandomProvider } from "../random"
 
 function seed(): bigint {
@@ -8,4 +9,7 @@ function seed(): bigint {
   return values[0] as bigint
 }
 
-export const provider = createRandomProvider(seed)
+const create = () => createRandomProvider(seed)
+
+export const provider = create()
+export const createProvider = providerFactoryOf(provider, create)
