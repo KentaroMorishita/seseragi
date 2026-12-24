@@ -53,10 +53,6 @@ fn native_offset_text(offset: &V) -> String {
     let seconds = native_time_offset_seconds(offset);
     let mut buf = Vec::with_capacity(9);
     native_time_push_offset(&mut buf, seconds);
-    if seconds % 60 != 0 {
-        buf.push(b':');
-        native_time_push_2(&mut buf, seconds.abs() % 60);
-    }
     String::from_utf8(buf).expect("ASCII offset")
 }
 
