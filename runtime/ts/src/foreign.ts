@@ -5,6 +5,7 @@ import {
 } from "./decimal"
 import {
   awaitEffectValue,
+  awaitHost,
   type Effect,
   EffectCancellation,
   type EffectContext,
@@ -690,7 +691,7 @@ async function awaitTask<Value>(
 ): Promise<Value> {
   if (context === undefined) return await value
   try {
-    return await awaitEffectValue(value, context)
+    return await awaitEffectValue(awaitHost(value, context), context)
   } finally {
     passCheckpoint(context)
   }

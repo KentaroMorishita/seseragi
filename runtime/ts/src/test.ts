@@ -7,14 +7,16 @@ import {
 } from "./clock-value"
 import type { Console } from "./console-service"
 import {
+  awaitIdle,
+  awaitsHost,
   createEffectExecution,
   type Effect,
+  type EffectContext,
   fail as effectFail,
   isEffectCancellation,
   run,
   type Unit,
   unit,
-  passVirtualSleep,
 } from "./effect"
 import type { LogEvent, Logger } from "./logger-service"
 import { renderLogEvent } from "./logger-service"
@@ -459,6 +461,11 @@ export function validateName(kind: string, value: string): void {
   }
 }
 
+// Whether a Fiber sleeps on the clock of a test environment.
+const testClockSleeping = new WeakMap<TestEnvironment, () => boolean>()
+const stoppedClock =
+  "; the test clock stands still while a Fiber waits for the host"
+
 async function runCase(
   entry: FlatCase,
   options: TestRunOptions
@@ -487,12 +494,15 @@ async function runCase(
   if (timer !== undefined) clearTimeout(timer)
 
   if (outcome === "timeout") {
+    const stopped =
+      (testClockSleeping.get(environment)?.() ?? false) &&
+      awaitsHost(execution.context)
     const clean = await within(execution.cancel(), options.cleanupGraceMs)
     return {
       status: "failed",
       name: entry.name,
       detail: clean
-        ? `timed out after ${timeoutMs} ms`
+        ? `timed out after ${timeoutMs} ms${stopped ? stoppedClock : ""}`
         : "resource leak after timeout",
       ...output,
     }
@@ -535,6 +545,30 @@ export function testEnvironment(
   benchmarkNameHash?: string
 ): TestEnvironment {
   let instant = 0n
+  // In the order they began, so the first of the earliest deadline is next.
+  const sleepers = new Set<{ deadline: bigint; wake: () => void }>()
+  let advancing = false
+  // Wakes one Fiber at a time, and the next one only when no Fiber can go on.
+  const advance = async (context: EffectContext): Promise<void> => {
+    if (advancing) return
+    advancing = true
+    while (sleepers.size > 0) {
+      await awaitIdle(context, () => sleepers.size > 0)
+      const next = [...sleepers].reduce<
+        { deadline: bigint; wake: () => void } | undefined
+      >(
+        (first, sleeper) =>
+          first === undefined || sleeper.deadline < first.deadline
+            ? sleeper
+            : first,
+        undefined
+      )
+      if (next === undefined) break
+      instant = next.deadline
+      next.wake()
+    }
+    advancing = false
+  }
   let state =
     (BigInt(seed) ^ (BigInt(benchmarkNameHash ?? 0) + 0x9e3779b97f4a7c15n)) &
     0xffff_ffff_ffff_ffffn
@@ -551,8 +585,20 @@ export function testEnvironment(
     },
     async sleep(duration, context) {
       if (context.cancelled) return unit
-      instant += durationNanoseconds(duration)
-      passVirtualSleep(context)
+      await new Promise<void>((resolve) => {
+        const wake = (): void => {
+          sleepers.delete(sleeper)
+          detach()
+          resolve()
+        }
+        const sleeper = {
+          deadline: instant + durationNanoseconds(duration),
+          wake,
+        }
+        sleepers.add(sleeper)
+        const detach = context.onCancel(async () => wake())
+        void advance(context)
+      })
       return unit
     },
   })
@@ -641,6 +687,7 @@ export function testEnvironment(
   })
   const environment = Object.freeze({ clock, random, console, logger })
   propertySeed.set(environment, seed)
+  testClockSleeping.set(environment, () => sleepers.size > 0)
   return environment
 }
 

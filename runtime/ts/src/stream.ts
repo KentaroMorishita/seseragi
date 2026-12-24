@@ -5,29 +5,27 @@ import {
   awaitEffectValue,
   awaitTurnEnd,
   type ClockRequirement,
+  countStep,
   createEffectExecution,
+  currentTurn,
   type Effect,
   type EffectContext,
   type EffectExecution,
+  enterTurn,
   executionAcquiring,
   fail as failEffect,
+  forkTurn,
   handOverExecution,
   mapError as mapEffectError,
   mapErrorWithoutRace,
+  passCheckpoint,
+  settleTurn,
+  shareTurn,
   throwIfCancelled,
   type Unit,
   unit,
   withResourceAcquisition,
   yieldNow,
-  shareTurn,
-  type Arrival,
-  countStep,
-  currentTurn,
-  enterDemand,
-  enterTurn,
-  forkTurn,
-  passCheckpoint,
-  settleTurn,
 } from "./effect"
 import type { Iterator as SeseragiIterator } from "./iterator"
 import { type Either, Left, type Maybe, Right } from "./sum"
@@ -1393,8 +1391,8 @@ async function closeBranches(
 }
 
 type MergeSettlement<Value> =
-  | Readonly<{ kind: "result"; value: IteratorResult<Value>; turn: Arrival }>
-  | Readonly<{ kind: "failure"; error: unknown; turn: Arrival }>
+  | Readonly<{ kind: "result"; value: IteratorResult<Value>; turn: number }>
+  | Readonly<{ kind: "failure"; error: unknown; turn: number }>
 
 type MergeBranch<Value> = Branch<Value> & {
   pending: Promise<void> | undefined
@@ -1423,16 +1421,16 @@ async function openMergeBranch<Environment, Failure, Value>(
 // Asks a branch for its next outcome, in the consumer's turn `asked`.
 function startMergeDemand<Value>(
   branch: MergeBranch<Value>,
-  asked: Arrival
+  asked: number
 ): void {
   if (branch.done || branch.pending !== undefined) return
   const { context } = branch.execution
-  enterDemand(context, asked)
-  const started = currentTurn(context).order
+  enterTurn(context, asked)
+  const started = currentTurn(context)
   // An outcome that passed no checkpoint arrived in the consumer's turn.
-  const arrived = (): Arrival => {
+  const arrived = (): number => {
     const turn = currentTurn(context)
-    return turn.order === started ? asked : turn
+    return turn === started ? asked : turn
   }
   branch.pending = pullBranch(branch).then(
     (value) => {
@@ -1454,7 +1452,7 @@ function earliestArrival<Value>(
     if (branch.settled?.kind !== kind) continue
     if (
       earliest?.settled === undefined ||
-      branch.settled.turn.order < earliest.settled.turn.order
+      branch.settled.turn < earliest.settled.turn
     ) {
       earliest = branch
     }

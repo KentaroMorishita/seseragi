@@ -7,7 +7,7 @@ import {
 } from "./clock-value"
 import type { Effect, EffectContext, Unit } from "./effect"
 import { assertInt } from "./int"
-import { serviceEffect, serviceRead, serviceSuccess } from "./service"
+import { serviceRead, serviceSleep, serviceSuccess } from "./service"
 import { type Either, Left, Right } from "./sum"
 
 export type { Duration, Instant } from "./clock-value"
@@ -129,7 +129,7 @@ export function now(_unit?: Unit): Effect<ClockEnvironment, never, Instant> {
 export function sleep(
   duration: Duration
 ): Effect<ClockEnvironment, never, Unit> {
-  return serviceEffect(async (environment, context) =>
+  return serviceSleep(async (environment, context) =>
     serviceSuccess(await environment.clock.sleep(duration, context))
   )
 }

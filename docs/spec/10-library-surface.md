@@ -3590,6 +3590,19 @@ clockです。Randomの初期状態はテスト実行時のシードだけで決
 ConsoleとLoggerはcase専用captureです。case間でservice instance、
 Fiber、resource scope、captured outputを共有しません。
 
+テストのClockは、実際の時間では進みません。`sleep` と、`timeout` や `debounce` などの待ち時間は、次の順で終わります。
+
+- `sleep` は、始めた時刻に長さを足した期限まで待ちます。長さが0でも同じです。
+- そのcaseに、待たずに進めるFiberもホストの処理を待つFiberもなくなったら、時計をいちばん早い期限まで進めます。
+  `yieldNow` で譲ったFiberは、待たずに進めるFiberに数えます。
+- 期限が来たFiberは、期限の早い順に1つずつ起こします。期限が同じなら `sleep` を始めた順です。次のFiberを
+  起こすのは、ふたたび上の状態になってからです。
+- 取り消した `sleep` の期限には、時計を進めません。
+
+このため、待たずに届く値は、いつもtimerより先に届きます。ホストの処理は、時計の上では時間がかかりません。
+ホストの処理が終わらなければ時計も止まり、caseのtimeoutで終わります。ホストの処理を待つFiberと、それを終わらせる
+Fiberの順番を合わせるときは、`sleep` ではなく `Deferred` を使います。
+
 ### 性質と法則のテスト
 
 次の関数はツールチェーン 0.83.1 以降で使えます。

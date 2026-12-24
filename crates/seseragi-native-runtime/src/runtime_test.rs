@@ -484,6 +484,8 @@ struct NativeTestExecution {
     deadline: std::time::Instant,
     timeout: u64,
     timed_out: bool,
+    // The timeout came while a wait for the host held the test clock back.
+    clock_stopped: bool,
 }
 
 fn native_test_timer_delay(milliseconds: u64) -> std::time::Duration {
@@ -559,6 +561,7 @@ fn native_test_run(modules: Vec<(String, V)>, options: &NativeTestOptions) -> i3
                     deadline: std::time::Instant::now() + native_test_timer_delay(timeout),
                     timeout,
                     timed_out: false,
+                    clock_stopped: false,
                 },
             );
         }
@@ -568,6 +571,7 @@ fn native_test_run(modules: Vec<(String, V)>, options: &NativeTestOptions) -> i3
         let timers = !scheduler.microtask_pending();
         let mut expired = Vec::new();
         for (root, execution) in &mut active {
+            let stopped = scheduler.test_clock_stopped(&execution.environment);
             let mut environment = execution.environment.borrow_mut();
             // A case that has not had its first turn cannot time out either.
             if timers
@@ -576,6 +580,7 @@ fn native_test_run(modules: Vec<(String, V)>, options: &NativeTestOptions) -> i3
                 && now >= execution.deadline
             {
                 execution.timed_out = true;
+                execution.clock_stopped = stopped;
                 environment.cleanup = Some((
                     now + native_test_cleanup_delay(options.cleanup, true),
                     "after timeout",
@@ -605,7 +610,15 @@ fn native_test_run(modules: Vec<(String, V)>, options: &NativeTestOptions) -> i3
             if let Some(execution) = active.remove(&root) {
                 let mut environment = execution.environment.borrow_mut();
                 let detail = if execution.timed_out {
-                    Some(format!("timed out after {} ms", execution.timeout))
+                    Some(format!(
+                        "timed out after {} ms{}",
+                        execution.timeout,
+                        if execution.clock_stopped {
+                            "; the test clock stands still while a Fiber waits for the host"
+                        } else {
+                            ""
+                        }
+                    ))
                 } else {
                     match outcome {
                         Ok(_) => None,
