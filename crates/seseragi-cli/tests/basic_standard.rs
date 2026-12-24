@@ -862,6 +862,16 @@ fn prelude_combinators_match_strict_ts_and_native() {
 }
 
 #[test]
+fn javascript_reserved_names_and_nul_patterns_match_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/javascript-names.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/javascript-names.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn prelude_stdin_error_constructors_match_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend/prelude-stdin-error.ssrg"),

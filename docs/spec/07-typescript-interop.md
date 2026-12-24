@@ -385,8 +385,8 @@ foreign "typescript" from "./events.mjs" {
 hostを呼ばずに失敗し、`Js.Error` になります。
 
 登録するtaskがhostの応答を待つ間にcancelされた場合は、すぐにcallbackを呼べなくします。hostが登録を
-終えたら解除し、それからcancelを完了します。登録が済んだ後の解除は、`Effect.bracket` などのresource APIで
-保証します。
+終えたら解除し、それからcancelを完了します。この解除が失敗したときは、programに失敗を受け取る場所がないため、
+5.11のfinalizerと同じくdefectになります。登録が済んだ後の解除は、`Effect.bracket` などのresource APIで保証します。
 
 callbackからTaskを実行する場合は、`Js.Callback` とresource APIを使う手書きadapterが必要です。callbackの寿命、
 解除操作、cancellationをhostの型から推測しません。
