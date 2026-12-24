@@ -3,7 +3,7 @@
   "file": "dist/imported-alias-return/facade.ts",
   "sourceRoot": "",
   "sources": [
-    "seseragi://fixture/imported-alias-return::facade"
+    "seseragi://fixture/imported-alias-return/facade"
   ],
   "sourcesContent": [
     "pub import { Box, boxed } from \"./domain\"\n"

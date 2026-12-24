@@ -5,15 +5,15 @@ import { sliceScalars as _ssrg_text_sliceScalars, type TextSliceError as TextSli
 import { slice as _ssrg_grapheme_slice, type GraphemeSliceError as GraphemeSliceError } from "@seseragi/runtime/grapheme"
 import { fromCodePoint as _ssrg_char_fromCodePoint, codePoint as _ssrg_char_codePoint } from "@seseragi/runtime/char"
 import { textSliceErrorDebug as _ssrg_textSliceErrorDebug } from "@seseragi/runtime/show"
-const $ssrg$source195 = { file: "project/imported-unicode/src/operations.ssrg", line: 6, column: 38, uri: "seseragi://fixture/imported-unicode::operations", start: 195, end: 224, function: "canonicalize" };
-const $ssrg$source290 = { file: "project/imported-unicode/src/operations.ssrg", line: 7, column: 66, uri: "seseragi://fixture/imported-unicode::operations", start: 290, end: 311, function: "takeScalars" };
-const $ssrg$source390 = { file: "project/imported-unicode/src/operations.ssrg", line: 9, column: 3, uri: "seseragi://fixture/imported-unicode::operations", start: 390, end: 409, function: "takeGraphemes" };
-const $ssrg$source454 = { file: "project/imported-unicode/src/operations.ssrg", line: 11, column: 44, uri: "seseragi://fixture/imported-unicode::operations", start: 454, end: 472, function: "normalize" };
-const $ssrg$source549 = { file: "project/imported-unicode/src/operations.ssrg", line: 13, column: 3, uri: "seseragi://fixture/imported-unicode::operations", start: 549, end: 566, function: "scalarSlice" };
-const $ssrg$source654 = { file: "project/imported-unicode/src/operations.ssrg", line: 15, column: 3, uri: "seseragi://fixture/imported-unicode::operations", start: 654, end: 673, function: "graphemeSlice" };
-const $ssrg$source719 = { file: "project/imported-unicode/src/operations.ssrg", line: 16, column: 46, uri: "seseragi://fixture/imported-unicode::operations", start: 719, end: 743, function: "character" };
-const $ssrg$source778 = { file: "project/imported-unicode/src/operations.ssrg", line: 17, column: 35, uri: "seseragi://fixture/imported-unicode::operations", start: 778, end: 798, function: "point" };
-const $ssrg$source858 = { file: "project/imported-unicode/src/operations.ssrg", line: 18, column: 60, uri: "seseragi://fixture/imported-unicode::operations", start: 858, end: 869, function: "inspectError" };
+const $ssrg$source195 = { file: "project/imported-unicode/src/operations.ssrg", line: 6, column: 38, uri: "seseragi://fixture/imported-unicode/operations", start: 195, end: 224, function: "canonicalize" };
+const $ssrg$source290 = { file: "project/imported-unicode/src/operations.ssrg", line: 7, column: 66, uri: "seseragi://fixture/imported-unicode/operations", start: 290, end: 311, function: "takeScalars" };
+const $ssrg$source390 = { file: "project/imported-unicode/src/operations.ssrg", line: 9, column: 3, uri: "seseragi://fixture/imported-unicode/operations", start: 390, end: 409, function: "takeGraphemes" };
+const $ssrg$source454 = { file: "project/imported-unicode/src/operations.ssrg", line: 11, column: 44, uri: "seseragi://fixture/imported-unicode/operations", start: 454, end: 472, function: "normalize" };
+const $ssrg$source549 = { file: "project/imported-unicode/src/operations.ssrg", line: 13, column: 3, uri: "seseragi://fixture/imported-unicode/operations", start: 549, end: 566, function: "scalarSlice" };
+const $ssrg$source654 = { file: "project/imported-unicode/src/operations.ssrg", line: 15, column: 3, uri: "seseragi://fixture/imported-unicode/operations", start: 654, end: 673, function: "graphemeSlice" };
+const $ssrg$source719 = { file: "project/imported-unicode/src/operations.ssrg", line: 16, column: 46, uri: "seseragi://fixture/imported-unicode/operations", start: 719, end: 743, function: "character" };
+const $ssrg$source778 = { file: "project/imported-unicode/src/operations.ssrg", line: 17, column: 35, uri: "seseragi://fixture/imported-unicode/operations", start: 778, end: 798, function: "point" };
+const $ssrg$source858 = { file: "project/imported-unicode/src/operations.ssrg", line: 18, column: 60, uri: "seseragi://fixture/imported-unicode/operations", start: 858, end: 869, function: "inspectError" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 export const normalize = (value: string) => $ssrg$atSource($ssrg$source454, () => canonicalize(value), false)

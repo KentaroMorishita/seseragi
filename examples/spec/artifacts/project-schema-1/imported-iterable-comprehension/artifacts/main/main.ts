@@ -5,13 +5,13 @@ import { multiply as _ssrg_int_multiply, remainder as _ssrg_int_remainder, add a
 import { collectMap as _ssrg_iterator_comprehend } from "@seseragi/runtime/iterator"
 import { reduce as _ssrg_array_reduce } from "@seseragi/runtime/array"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source89 = { file: "project/imported-iterable-comprehension/src/main.ssrg", line: 4, column: 4, uri: "seseragi://fixture/imported-iterable-comprehension::main", start: 89, end: 102, function: "oddSquares" };
-const $ssrg$source122 = { file: "project/imported-iterable-comprehension/src/main.ssrg", line: 4, column: 37, uri: "seseragi://fixture/imported-iterable-comprehension::main", start: 122, end: 131, function: "oddSquares" };
-const $ssrg$source184 = { file: "project/imported-iterable-comprehension/src/main.ssrg", line: 7, column: 3, uri: "seseragi://fixture/imported-iterable-comprehension::main", start: 184, end: 196, function: "addInt" };
-const $ssrg$source255 = { file: "project/imported-iterable-comprehension/src/main.ssrg", line: 11, column: 3, uri: "seseragi://fixture/imported-iterable-comprehension::main", start: 255, end: 282, function: "total" };
-const $ssrg$source336 = { file: "project/imported-iterable-comprehension/src/main.ssrg", line: 16, column: 5, uri: "seseragi://fixture/imported-iterable-comprehension::main", start: 336, end: 356, function: "totals" };
-const $ssrg$source378 = { file: "project/imported-iterable-comprehension/src/main.ssrg", line: 17, column: 5, uri: "seseragi://fixture/imported-iterable-comprehension::main", start: 378, end: 393, function: "totals" };
-const $ssrg$source594 = { file: "project/imported-iterable-comprehension/src/main.ssrg", line: 27, column: 3, uri: "seseragi://fixture/imported-iterable-comprehension::main", start: 594, end: 605, function: "main" };
+const $ssrg$source89 = { file: "project/imported-iterable-comprehension/src/main.ssrg", line: 4, column: 4, uri: "seseragi://fixture/imported-iterable-comprehension/main", start: 89, end: 102, function: "oddSquares" };
+const $ssrg$source122 = { file: "project/imported-iterable-comprehension/src/main.ssrg", line: 4, column: 37, uri: "seseragi://fixture/imported-iterable-comprehension/main", start: 122, end: 131, function: "oddSquares" };
+const $ssrg$source184 = { file: "project/imported-iterable-comprehension/src/main.ssrg", line: 7, column: 3, uri: "seseragi://fixture/imported-iterable-comprehension/main", start: 184, end: 196, function: "addInt" };
+const $ssrg$source255 = { file: "project/imported-iterable-comprehension/src/main.ssrg", line: 11, column: 3, uri: "seseragi://fixture/imported-iterable-comprehension/main", start: 255, end: 282, function: "total" };
+const $ssrg$source336 = { file: "project/imported-iterable-comprehension/src/main.ssrg", line: 16, column: 5, uri: "seseragi://fixture/imported-iterable-comprehension/main", start: 336, end: 356, function: "totals" };
+const $ssrg$source378 = { file: "project/imported-iterable-comprehension/src/main.ssrg", line: 17, column: 5, uri: "seseragi://fixture/imported-iterable-comprehension/main", start: 378, end: 393, function: "totals" };
+const $ssrg$source594 = { file: "project/imported-iterable-comprehension/src/main.ssrg", line: 27, column: 3, uri: "seseragi://fixture/imported-iterable-comprehension/main", start: 594, end: 605, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 const oddSquares = (values: Countdown) => _ssrg_iterator_comprehend(__ssrg$instance$Iterable$0["iterate"](values), (value) => ((_ssrg_int_remainder(value, 2, $ssrg$source122)) as number) !== 0, (value) => _ssrg_int_multiply(value, value, $ssrg$source89))

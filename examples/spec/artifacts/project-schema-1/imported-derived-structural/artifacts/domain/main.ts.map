@@ -3,7 +3,7 @@
   "file": "dist/imported-derived-structural/domain.ts",
   "sourceRoot": "",
   "sources": [
-    "seseragi://fixture/imported-derived-structural::domain"
+    "seseragi://fixture/imported-derived-structural/domain"
   ],
   "sourcesContent": [
     "pub newtype UserId deriving Eq, Ord, Hash = Int\npub struct Profile<A> deriving Eq, Ord, Hash { id: UserId, value: A }\npub type Tree<A> deriving Eq, Ord, Hash = | Leaf A | Branch (Tree<A>, Tree<A>)\npub type Phase deriving Eq, Ord, Hash = | Zebra Int | Alpha Int | Empty\npub struct Nested<A> deriving Eq { values: Array<List<Maybe<Either<String, A>>>> }\npub struct Reordered deriving Eq, Ord, Hash { z: Int, a: Int }\npub type Phantom<A> deriving Eq, Ord, Hash = | Phantom\n"

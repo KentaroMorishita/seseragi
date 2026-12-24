@@ -1,10 +1,10 @@
 use crate::failure::{emission_error, Lowered};
 use crate::typescript::types::{render_typescript_kind_body, render_typescript_type};
 use crate::{
-    TypeScriptAdt, TypeScriptAdtVariant, TypeScriptAlias, TypeScriptBinding, TypeScriptExpr,
-    TypeScriptForeignMember, TypeScriptForeignNamespace, TypeScriptForeignOpaqueType,
-    TypeScriptFunction, TypeScriptModule, TypeScriptRecordValueItem, TypeScriptStatement,
-    TypeScriptStruct, TypeScriptType,
+    source_uri, TypeScriptAdt, TypeScriptAdtVariant, TypeScriptAlias, TypeScriptBinding,
+    TypeScriptExpr, TypeScriptForeignMember, TypeScriptForeignNamespace,
+    TypeScriptForeignOpaqueType, TypeScriptFunction, TypeScriptModule, TypeScriptRecordValueItem,
+    TypeScriptStatement, TypeScriptStruct, TypeScriptType,
 };
 use serde::{Deserialize, Serialize};
 
@@ -168,7 +168,7 @@ fn render_typescript_with_sources(module: &TypeScriptModule, source_text: &str) 
         }
         output.push_str(&format!(
             "const $ssrg$source{} = {{ file: {:?}, line: {line}, column: {column}, uri: {:?}, start: {}, end: {}{} }};\n",
-            origin.start, origin.source, format!("seseragi://{}", module.module), origin.start, origin.end,
+            origin.start, origin.source, source_uri(&module.module), origin.start, origin.end,
             origin.function.as_ref().map_or(String::new(), |name| format!(", function: {name:?}")),
         ));
     }
@@ -1699,7 +1699,7 @@ fn render_typescript_expr(expr: &TypeScriptExpr) -> String {
                 function
                     .as_ref()
                     .map_or("null".to_owned(), |name| format!("{name:?}")),
-                format!("seseragi://{module}"),
+                source_uri(module),
                 origin.start,
                 origin.end,
             )

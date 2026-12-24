@@ -3,7 +3,7 @@
   "file": "dist/transitive-constrained-instance-dispatch/main.ts",
   "sourceRoot": "",
   "sources": [
-    "seseragi://fixture/transitive-constrained-instance-dispatch::main"
+    "seseragi://fixture/transitive-constrained-instance-dispatch/main"
   ],
   "sourcesContent": [
     "import { report } from \"./facade\"\n\npub effect fn main =\n  report (Just 42)\n  |> println\n"
