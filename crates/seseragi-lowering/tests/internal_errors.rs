@@ -129,7 +129,7 @@ fn partial_comparison_without_ord_evidence_reports_the_operator_reference() {
 #[test]
 fn derived_show_without_payload_evidence_reports_the_instance() {
     let source =
-        "type Box deriving Show = | Box Int\npub fn label value: Box -> String = show value\n";
+        "pub type Box deriving Show = | Box Int\npub fn label value: Box -> String = show value\n";
     let core = core(source);
     let instance_origin = core
         .instances

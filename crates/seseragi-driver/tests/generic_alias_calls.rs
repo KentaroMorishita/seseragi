@@ -96,7 +96,7 @@ fn imported_renamed_aliases_keep_caller_binders_and_canonical_array_arguments() 
 fn alias_bodies_keep_fixed_types_apart_from_caller_binders() {
     for source in [
         "alias Values<A> = (A, Int)\npub fn keep<Int> value:Int -> Values<Int> = (value, 0)\n",
-        "type Label = | Label Int\nalias Values<A> = (A, Label)\npub fn keep<A> value:A -> Values<A> = (value, Label 0)\n",
+        "pub type Label = | Label Int\nalias Values<A> = (A, Label)\npub fn keep<A> value:A -> Values<A> = (value, Label 0)\n",
         "alias Ignore<A, B> = B\nfn keep<A, B> unused:A -> value:Ignore<A, B> -> B = value\npub fn probe -> Int = keep \"ignored\" 42\n",
     ] {
         for profile in [BuildProfile::Development, BuildProfile::Release] {
@@ -116,7 +116,7 @@ fn alias_argument_mismatches_keep_their_positioned_source_diagnostics() {
         ("alias Same<A> = (A, A)\nfn first<A> value:Same<A> -> A = match value { (a, _) -> a }\npub fn wrong -> Int = first (1, True)\n", "call.argument-type-mismatch"),
         ("import { Validation } from \"std/validation\"\nimport * as validation from \"std/validation\"\nalias Check<E, A> = Validation<E, A>\nfn require value:Check<String, Int> -> Int = 0\npub fn wrong -> Int = require (validation.valid True)\n", "call.argument-type-mismatch"),
         ("alias Values<A> = (A, Int)\npub fn wrong<Int> value:Int -> Values<Int> = (value, value)\n", "function.return-type-mismatch"),
-        ("type Label = | Label Int\nalias Values<A> = (A, Label)\npub fn wrong<Label> value:Label -> Values<Label> = (value, value)\n", "function.return-type-mismatch"),
+        ("pub type Label = | Label Int\nalias Values<A> = (A, Label)\npub fn wrong<Label> value:Label -> Values<Label> = (value, value)\n", "function.return-type-mismatch"),
     ] {
         for profile in [BuildProfile::Development, BuildProfile::Release] {
             let error = compile_module(

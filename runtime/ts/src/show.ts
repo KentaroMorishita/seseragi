@@ -43,6 +43,7 @@ import type {
   HydrationMode,
 } from "./dom"
 import type {
+  LoopControl,
   ParallelismError,
   ScheduleDecision,
   ScheduleError,
@@ -81,8 +82,9 @@ import type {
   JsonReadError,
 } from "./json"
 import type { List, NonEmptyList } from "./list"
-import type { LogError } from "./logger-service"
+import type { LogError, LogEvent, LogLevel, LogValue } from "./logger-service"
 import { entries as mapEntries, type Map as PersistentMap } from "./map"
+import type { MultipartBuildError } from "./multipart"
 import type { NavigationError, UrlBuildError } from "./navigation"
 import type { RoundingMode } from "./number"
 import { type Path, type PathError, render as renderPath } from "./path"
@@ -99,6 +101,7 @@ import type {
 } from "./regex"
 import type { SemaphoreCreateError } from "./semaphore"
 import { type Set as PersistentSet, toArray as setValues } from "./set"
+import type { SseBuildError, SseParseError } from "./sse"
 import type { StdinConfigError, StdinError } from "./stdin-service"
 import type { StorageArea, StorageError } from "./storage"
 import type {
@@ -107,12 +110,13 @@ import type {
   DropStrategy,
   SignalStart,
 } from "./stream"
-import type { Either, Maybe } from "./sum"
+import type { Either, Maybe, Ordering } from "./sum"
 import type { TestFailure } from "./test"
 import type { TextSliceError, Utf8DecodeError } from "./text"
 import type { DateTimeError, TimeZoneError } from "./time"
 import type { NormalizationForm, UnicodeGeneralCategory } from "./unicode"
 import type { Validation } from "./validation"
+import type { BlobBuildError, BlobReadError } from "./web-file"
 
 export type RenderLayout = "compact" | "multiline" | "auto"
 
@@ -283,6 +287,11 @@ export function renderDebug<Value>(
     : renderDocument(document, options)
 }
 
+/** Show gives a String as it is; Debug quotes and escapes it. */
+type StringDisplay = (value: string) => string
+const shown: StringDisplay = (value) => value
+const quoted: StringDisplay = (value) => JSON.stringify(value)
+
 export function defineShow<Value>(
   document: (value: Value) => RenderDocument,
   compact?: (value: Value) => string
@@ -418,11 +427,8 @@ export const httpVersionShow = /* @__PURE__ */ defineShow(
   (version: HttpVersion) => text(version.tag)
 )
 
-/** Strings in a test failure are quoted, as in the other standard errors. */
-function maybeQuotedText(value: Maybe<string>): string {
-  return value.tag === "Just"
-    ? `Just ${JSON.stringify(value.value)}`
-    : "Nothing"
+function maybeText(value: Maybe<string>): string {
+  return value.tag === "Just" ? `Just ${value.value}` : "Nothing"
 }
 
 export const testFailureShow = /* @__PURE__ */ defineShow(
@@ -430,27 +436,24 @@ export const testFailureShow = /* @__PURE__ */ defineShow(
     switch (failure.tag) {
       case "AssertionFailed":
         return recordConstructorDocument(failure.tag, [
-          ["message", JSON.stringify(failure.value.message)],
-          ["expected", maybeQuotedText(failure.value.expected)],
-          ["actual", maybeQuotedText(failure.value.actual)],
+          ["message", failure.value.message],
+          ["expected", maybeText(failure.value.expected)],
+          ["actual", maybeText(failure.value.actual)],
         ])
       case "ExpectedTypedFailure":
         return text(failure.tag)
       case "TypedFailureDidNotMatch":
       case "ExplicitTestFailure":
-        return constructorDocument(
-          failure.tag,
-          text(JSON.stringify(failure.value))
-        )
+        return constructorDocument(failure.tag, text(failure.value))
     }
   }
 )
 
-// JSON errors quote their strings, as the other standard errors do. A path
-// is an Array, so its segments are not parenthesized; a negative index is.
+// A path is an Array, so its segments are not parenthesized; a negative index
+// is.
 const jsonPathSegmentDocument = (segment: JsonPathSegment): RenderDocument =>
   segment.tag === "JsonField"
-    ? constructorDocument(segment.tag, text(JSON.stringify(segment.value)))
+    ? constructorDocument(segment.tag, text(segment.value))
     : constructorDocument(segment.tag, numberDocument(String(segment.value)))
 
 const jsonPathDocument = (
@@ -458,7 +461,7 @@ const jsonPathDocument = (
 ): RenderDocument => delimited("[", path.map(jsonPathSegmentDocument), "]")
 
 const decodeErrorKindDocument = (kind: DecodeErrorKind): RenderDocument =>
-  constructorDocument(kind.tag, text(JSON.stringify(kind.value)))
+  constructorDocument(kind.tag, text(kind.value))
 
 // DecodeError is a struct, so it is not parenthesized as a payload.
 const decodeErrorDocument = (error: DecodeError): RenderDocument =>
@@ -480,7 +483,7 @@ const jsonParseErrorDocument = (error: JsonParseError): RenderDocument =>
           `${error.tag} {`,
           [
             text(`offset: ${error.value.offset}`),
-            text(`message: ${JSON.stringify(error.value.message)}`),
+            text(`message: ${error.value.message}`),
           ],
           "}",
           ",",
@@ -490,7 +493,7 @@ const jsonParseErrorDocument = (error: JsonParseError): RenderDocument =>
           `${error.tag} {`,
           [
             concat([text("path: "), jsonPathDocument(error.value.path)]),
-            text(`field: ${JSON.stringify(error.value.field)}`),
+            text(`field: ${error.value.field}`),
           ],
           "}",
           ",",
@@ -1050,10 +1053,11 @@ export function recordShow<Value extends object>(
           throw new RangeError("record Show descriptor is incomplete")
         }
         const rendered = showDocument(field, record[name])
-        return concat([
-          text(optional ? `${name}?: Just ` : `${name}: `),
-          rendered,
-        ])
+        return concat(
+          optional
+            ? [text(`${name}?: `), constructorDocument("Just", rendered)]
+            : [text(`${name}: `), rendered]
+        )
       }),
       "}",
       ",",
@@ -1082,10 +1086,11 @@ export function recordDebug<Value extends object>(
           throw new RangeError("record Debug descriptor is incomplete")
         }
         const rendered = debugDocument(field, record[name])
-        return concat([
-          text(optional ? `${name}?: Just ` : `${name}: `),
-          rendered,
-        ])
+        return concat(
+          optional
+            ? [text(`${name}?: `), constructorDocument("Just", rendered)]
+            : [text(`${name}: `), rendered]
+        )
       }),
       "}",
       ",",
@@ -1186,22 +1191,24 @@ export const processErrorDebug = /* @__PURE__ */ defineDebug(
 )
 
 export const childProcessConfigErrorShow = /* @__PURE__ */ defineShow(
-  childProcessConfigErrorDocument
+  (value: ChildProcessConfigError) =>
+    childProcessConfigErrorDocument(value, shown)
 )
 export const childProcessConfigErrorDebug = /* @__PURE__ */ defineDebug(
-  childProcessConfigErrorDocument
+  (value: ChildProcessConfigError) =>
+    childProcessConfigErrorDocument(value, quoted)
 )
 export const childProcessErrorShow = /* @__PURE__ */ defineShow(
-  childProcessErrorDocument
+  (value: ChildProcessError) => childProcessErrorDocument(value, shown)
 )
 export const childProcessErrorDebug = /* @__PURE__ */ defineDebug(
-  childProcessErrorDocument
+  (value: ChildProcessError) => childProcessErrorDocument(value, quoted)
 )
 export const childExitStatusShow = /* @__PURE__ */ defineShow(
-  childExitStatusDocument
+  (value: ChildExitStatus) => childExitStatusDocument(value, shown)
 )
 export const childExitStatusDebug = /* @__PURE__ */ defineDebug(
-  childExitStatusDocument
+  (value: ChildExitStatus) => childExitStatusDocument(value, quoted)
 )
 
 const randomRangeErrorDocument = (error: RandomRangeError): RenderDocument =>
@@ -1243,7 +1250,8 @@ export const entropyErrorDebug =
   /* @__PURE__ */ defineDebug(entropyErrorDocument)
 
 function childProcessConfigErrorDocument(
-  error: ChildProcessConfigError
+  error: ChildProcessConfigError,
+  string: StringDisplay
 ): RenderDocument {
   switch (error.tag) {
     case "EmptyExecutableName":
@@ -1257,7 +1265,7 @@ function childProcessConfigErrorDocument(
       return constructorDocument(
         error.tag,
         typeof error.value === "string"
-          ? text(JSON.stringify(error.value))
+          ? text(string(error.value))
           : numberDocument(String(error.value))
       )
   }
@@ -1317,14 +1325,14 @@ export const childEventShow = /* @__PURE__ */ defineShow((value: ChildEvent) =>
   constructorDocument(
     value.tag,
     value.tag === "ChildExitedWith"
-      ? childExitStatusDocument(value.value)
+      ? childExitStatusDocument(value.value, shown)
       : showDocument(bytesShow, value.value)
   )
 )
 export const capturedProcessShow = /* @__PURE__ */ defineShow(
   (value: CapturedProcess) =>
     structDocument("CapturedProcess", [
-      ["status", childExitStatusDocument(value.status)],
+      ["status", childExitStatusDocument(value.status, shown)],
       ["stdout", showDocument(bytesShow, value.stdout)],
       ["stderr", showDocument(bytesShow, value.stderr)],
     ])
@@ -1363,7 +1371,10 @@ export const httpEventShow = /* @__PURE__ */ defineShow((value: HttpEvent) => {
   }
 })
 
-function childProcessErrorDocument(error: ChildProcessError): RenderDocument {
+function childProcessErrorDocument(
+  error: ChildProcessError,
+  string: StringDisplay
+): RenderDocument {
   switch (error.tag) {
     case "ChildInputAfterClose":
       return text(error.tag)
@@ -1372,23 +1383,23 @@ function childProcessErrorDocument(error: ChildProcessError): RenderDocument {
     case "ChildInputFailed":
     case "ChildWaitFailed":
     case "ChildTerminationFailed":
-      return constructorDocument(error.tag, text(JSON.stringify(error.value)))
+      return constructorDocument(error.tag, text(string(error.value)))
     case "ChildSpawnFailed":
       return recordConstructorDocument(error.tag, [
         [
           "executable",
           error.value.executable.tag === "SearchPath"
-            ? `SearchPath ${JSON.stringify(error.value.executable.value)}`
-            : `ExecutablePath ${JSON.stringify(
+            ? `SearchPath ${string(error.value.executable.value)}`
+            : `ExecutablePath ${string(
                 renderPath(error.value.executable.value)
               )}`,
         ],
-        ["detail", JSON.stringify(error.value.detail)],
+        ["detail", string(error.value.detail)],
       ])
     case "ChildOutputReadFailed":
       return recordConstructorDocument(error.tag, [
         ["channel", error.value.channel.tag],
-        ["detail", JSON.stringify(error.value.detail)],
+        ["detail", string(error.value.detail)],
       ])
     case "ChildOutputLimitExceeded":
       return recordConstructorDocument(error.tag, [
@@ -1398,7 +1409,10 @@ function childProcessErrorDocument(error: ChildProcessError): RenderDocument {
   }
 }
 
-function childExitStatusDocument(status: ChildExitStatus): RenderDocument {
+function childExitStatusDocument(
+  status: ChildExitStatus,
+  string: StringDisplay
+): RenderDocument {
   switch (status.tag) {
     case "ChildExited":
       return constructorDocument(
@@ -1408,7 +1422,7 @@ function childExitStatusDocument(status: ChildExitStatus): RenderDocument {
     case "ChildSignaled":
       return constructorDocument(status.tag, text(status.value.tag))
     case "ChildHostTerminated":
-      return constructorDocument(status.tag, text(JSON.stringify(status.value)))
+      return constructorDocument(status.tag, text(string(status.value)))
   }
 }
 
@@ -1595,18 +1609,19 @@ function dateTimeErrorDocument(error: DateTimeError): RenderDocument {
   }
 }
 
-function timeZoneErrorDocument(error: TimeZoneError): RenderDocument {
+function timeZoneErrorDocument(
+  error: TimeZoneError,
+  string: StringDisplay
+): RenderDocument {
   switch (error.tag) {
     case "UnknownTimeZone":
-      return grouped(text(`UnknownTimeZone ${JSON.stringify(error.value)}`))
+      return grouped(text(`UnknownTimeZone ${string(error.value)}`))
     case "TimeZoneDatabaseUnavailable":
-      return grouped(
-        text(`TimeZoneDatabaseUnavailable ${JSON.stringify(error.value)}`)
-      )
+      return grouped(text(`TimeZoneDatabaseUnavailable ${string(error.value)}`))
     case "TimeZoneDatabaseVersionMismatch":
       return grouped(
         text(
-          `TimeZoneDatabaseVersionMismatch { required: ${JSON.stringify(error.value.required)}, actual: ${JSON.stringify(error.value.actual)} }`
+          `TimeZoneDatabaseVersionMismatch { required: ${string(error.value.required)}, actual: ${string(error.value.actual)} }`
         )
       )
   }
@@ -1619,14 +1634,18 @@ export const dateTimeErrorDebug = /* @__PURE__ */ defineDebug(
   dateTimeErrorDocument
 )
 export const timeZoneErrorShow = /* @__PURE__ */ defineShow(
-  timeZoneErrorDocument
+  (value: TimeZoneError) => timeZoneErrorDocument(value, shown)
 )
 export const timeZoneErrorDebug = /* @__PURE__ */ defineDebug(
-  timeZoneErrorDocument
+  (value: TimeZoneError) => timeZoneErrorDocument(value, quoted)
 )
 
-export const pathErrorShow = /* @__PURE__ */ defineShow(pathErrorDocument)
-export const pathErrorDebug = /* @__PURE__ */ defineDebug(pathErrorDocument)
+export const pathErrorShow = /* @__PURE__ */ defineShow((value: PathError) =>
+  pathErrorDocument(value, shown)
+)
+export const pathErrorDebug = /* @__PURE__ */ defineDebug((value: PathError) =>
+  pathErrorDocument(value, quoted)
+)
 export const fileTypeShow = /* @__PURE__ */ defineShow((value: FileType) =>
   text(value.tag)
 )
@@ -1640,25 +1659,25 @@ export const fileSystemOperationDebug = /* @__PURE__ */ defineDebug(
   (value: FileSystemOperation) => text(value.tag)
 )
 export const fileSystemErrorKindShow = /* @__PURE__ */ defineShow(
-  fileSystemErrorKindDocument
+  (value: FileSystemErrorKind) => fileSystemErrorKindDocument(value, shown)
 )
 export const fileSystemErrorKindDebug = /* @__PURE__ */ defineDebug(
-  fileSystemErrorKindDocument
+  (value: FileSystemErrorKind) => fileSystemErrorKindDocument(value, quoted)
 )
 export const fileSystemErrorShow = /* @__PURE__ */ defineShow(
-  fileSystemErrorDocument
+  (value: FileSystemError) => fileSystemErrorDocument(value, shown)
 )
 export const fileSystemErrorDebug = /* @__PURE__ */ defineDebug(
-  fileSystemErrorDocument
+  (value: FileSystemError) => fileSystemErrorDocument(value, quoted)
 )
 export const fileMetadataShow = /* @__PURE__ */ defineShow(fileMetadataDocument)
 export const fileMetadataDebug =
   /* @__PURE__ */ defineDebug(fileMetadataDocument)
 export const directoryEntryShow = /* @__PURE__ */ defineShow(
-  directoryEntryDocument
+  (value: DirectoryEntry) => directoryEntryDocument(value, shown)
 )
 export const directoryEntryDebug = /* @__PURE__ */ defineDebug(
-  directoryEntryDocument
+  (value: DirectoryEntry) => directoryEntryDocument(value, quoted)
 )
 export const writeModeShow = /* @__PURE__ */ defineShow((value: WriteMode) =>
   text(value.tag)
@@ -1667,13 +1686,16 @@ export const writeModeDebug = /* @__PURE__ */ defineDebug((value: WriteMode) =>
   text(value.tag)
 )
 export const fileTextErrorShow = /* @__PURE__ */ defineShow(
-  fileTextErrorDocument
+  (value: FileTextError) => fileTextErrorDocument(value, shown)
 )
 export const fileTextErrorDebug = /* @__PURE__ */ defineDebug(
-  fileTextErrorDocument
+  (value: FileTextError) => fileTextErrorDocument(value, quoted)
 )
 
-function pathErrorDocument(error: PathError): RenderDocument {
+function pathErrorDocument(
+  error: PathError,
+  string: StringDisplay
+): RenderDocument {
   switch (error.tag) {
     case "PathContainsNul":
     case "PathContainsBackslash":
@@ -1681,34 +1703,38 @@ function pathErrorDocument(error: PathError): RenderDocument {
         ["offset", String(error.value.offset)],
       ])
     case "InvalidPathSegment":
-      return constructorDocument(error.tag, text(JSON.stringify(error.value)))
+      return constructorDocument(error.tag, text(string(error.value)))
     default:
       return text(error.tag)
   }
 }
 
 function fileSystemErrorKindDocument(
-  value: FileSystemErrorKind
+  value: FileSystemErrorKind,
+  string: StringDisplay
 ): RenderDocument {
   return value.tag === "OtherFileSystemError"
-    ? constructorDocument(value.tag, text(JSON.stringify(value.value)))
+    ? constructorDocument(value.tag, text(string(value.value)))
     : text(value.tag)
 }
 
-function fileSystemErrorDocument(value: FileSystemError): RenderDocument {
+function fileSystemErrorDocument(
+  value: FileSystemError,
+  string: StringDisplay
+): RenderDocument {
   return structDocument("FileSystemError", [
     ["operation", value.operation.tag],
-    ["path", JSON.stringify(renderPath(value.path))],
+    ["path", string(renderPath(value.path))],
     [
       "otherPath",
       value.otherPath.tag === "Nothing"
         ? "Nothing"
-        : `Just ${JSON.stringify(renderPath(value.otherPath.value))}`,
+        : `Just ${string(renderPath(value.otherPath.value))}`,
     ],
     [
       "kind",
       value.kind.tag === "OtherFileSystemError"
-        ? `${value.kind.tag} ${JSON.stringify(value.kind.value)}`
+        ? `${value.kind.tag} ${string(value.kind.value)}`
         : value.kind.tag,
     ],
   ])
@@ -1723,10 +1749,13 @@ function fileMetadataDocument(value: FileMetadata): RenderDocument {
   ])
 }
 
-function directoryEntryDocument(value: DirectoryEntry): RenderDocument {
+function directoryEntryDocument(
+  value: DirectoryEntry,
+  string: StringDisplay
+): RenderDocument {
   return structDocument("DirectoryEntry", [
-    ["name", JSON.stringify(value.name)],
-    ["path", JSON.stringify(renderPath(value.path))],
+    ["name", string(value.name)],
+    ["path", string(renderPath(value.path))],
     [
       "fileType",
       value.fileType.tag === "Nothing"
@@ -1736,42 +1765,48 @@ function directoryEntryDocument(value: DirectoryEntry): RenderDocument {
   ])
 }
 
-function fileTextErrorDocument(value: FileTextError): RenderDocument {
+function fileTextErrorDocument(
+  value: FileTextError,
+  string: StringDisplay
+): RenderDocument {
   return value.tag === "FileAccessFailure"
-    ? constructorDocument(value.tag, fileSystemErrorDocument(value.value))
+    ? constructorDocument(
+        value.tag,
+        fileSystemErrorDocument(value.value, string)
+      )
     : constructorDocument(value.tag, utf8DecodeErrorDocument(value.value))
 }
 
 export const httpBuildErrorShow = /* @__PURE__ */ defineShow(
-  (error: HttpBuildError) => httpBuildErrorDocument(error)
+  (error: HttpBuildError) => httpBuildErrorDocument(error, shown)
 )
 
 export const httpBuildErrorDebug = /* @__PURE__ */ defineDebug(
-  (error: HttpBuildError) => httpBuildErrorDocument(error)
+  (error: HttpBuildError) => httpBuildErrorDocument(error, quoted)
 )
 
 export const httpErrorShow = /* @__PURE__ */ defineShow((error: HttpError) =>
-  httpErrorDocument(error)
+  httpErrorDocument(error, shown)
 )
 
 export const httpErrorDebug = /* @__PURE__ */ defineDebug((error: HttpError) =>
-  httpErrorDocument(error)
+  httpErrorDocument(error, quoted)
 )
 
 export const urlBuildErrorShow = /* @__PURE__ */ defineShow(
-  (error: UrlBuildError) => urlBuildErrorDocument(error)
+  (error: UrlBuildError) => urlBuildErrorDocument(error, shown)
 )
 
 export const urlBuildErrorDebug = /* @__PURE__ */ defineDebug(
-  (error: UrlBuildError) => urlBuildErrorDocument(error)
+  (error: UrlBuildError) => urlBuildErrorDocument(error, quoted)
 )
 
 export const navigationErrorShow = /* @__PURE__ */ defineShow(
-  (error: NavigationError) => navigationErrorDocument(error)
+  (error: NavigationError) => navigationErrorDocument(error, shown)
 )
 
 export const navigationErrorDebug = /* @__PURE__ */ defineDebug(
-  (error: NavigationError) => navigationErrorDocument(error)
+  (error: NavigationError) => navigationErrorDocument(error, quoted)
 )
 
 export const storageAreaShow = /* @__PURE__ */ defineShow((area: StorageArea) =>
@@ -1783,14 +1818,17 @@ export const storageAreaDebug = /* @__PURE__ */ defineDebug(
 )
 
 export const storageErrorShow = /* @__PURE__ */ defineShow(
-  (error: StorageError) => storageErrorDocument(error)
+  (error: StorageError) => storageErrorDocument(error, shown)
 )
 
 export const storageErrorDebug = /* @__PURE__ */ defineDebug(
-  (error: StorageError) => storageErrorDocument(error)
+  (error: StorageError) => storageErrorDocument(error, quoted)
 )
 
-function urlBuildErrorDocument(error: UrlBuildError): RenderDocument {
+function urlBuildErrorDocument(
+  error: UrlBuildError,
+  string: StringDisplay
+): RenderDocument {
   switch (error.tag) {
     case "UrlContainsUserInfo":
       return text(error.tag)
@@ -1800,42 +1838,51 @@ function urlBuildErrorDocument(error: UrlBuildError): RenderDocument {
         ["offset", String(error.value.offset)],
       ])
     case "UnsupportedUrlScheme":
-      return constructorDocument(error.tag, text(JSON.stringify(error.value)))
+      return constructorDocument(error.tag, text(string(error.value)))
   }
 }
 
-function navigationErrorDocument(error: NavigationError): RenderDocument {
+function navigationErrorDocument(
+  error: NavigationError,
+  string: StringDisplay
+): RenderDocument {
   switch (error.tag) {
     case "CrossOriginNavigation":
       return recordConstructorDocument(error.tag, [
-        ["expected", JSON.stringify(error.value.expected)],
-        ["actual", JSON.stringify(error.value.actual)],
+        ["expected", string(error.value.expected)],
+        ["actual", string(error.value.actual)],
       ])
     case "NavigationUnavailable":
     case "NavigationSecurityFailure":
-      return constructorDocument(error.tag, text(JSON.stringify(error.value)))
+      return constructorDocument(error.tag, text(string(error.value)))
   }
 }
 
-function storageErrorDocument(error: StorageError): RenderDocument {
+function storageErrorDocument(
+  error: StorageError,
+  string: StringDisplay
+): RenderDocument {
   const area = error.value.area.tag
   switch (error.tag) {
     case "StorageQuotaExceeded":
       return recordConstructorDocument(error.tag, [
         ["area", area],
-        ["key", JSON.stringify(error.value.key)],
-        ["message", JSON.stringify(error.value.message)],
+        ["key", string(error.value.key)],
+        ["message", string(error.value.message)],
       ])
     case "StorageSecurityFailure":
     case "StorageUnavailable":
       return recordConstructorDocument(error.tag, [
         ["area", area],
-        ["message", JSON.stringify(error.value.message)],
+        ["message", string(error.value.message)],
       ])
   }
 }
 
-function httpBuildErrorDocument(error: HttpBuildError): RenderDocument {
+function httpBuildErrorDocument(
+  error: HttpBuildError,
+  string: StringDisplay
+): RenderDocument {
   switch (error.tag) {
     case "HttpUrlContainsUserInfo":
     case "HttpUrlContainsFragment":
@@ -1846,7 +1893,7 @@ function httpBuildErrorDocument(error: HttpBuildError): RenderDocument {
       ])
     case "InvalidHeaderValue":
       return recordConstructorDocument(error.tag, [
-        ["name", JSON.stringify(error.value.name)],
+        ["name", string(error.value.name)],
         ["offset", String(error.value.offset)],
       ])
     case "InvalidHttpStatus":
@@ -1856,11 +1903,14 @@ function httpBuildErrorDocument(error: HttpBuildError): RenderDocument {
     case "InvalidHttpMethod":
     case "InvalidHeaderName":
     case "ManagedHttpHeader":
-      return constructorDocument(error.tag, text(JSON.stringify(error.value)))
+      return constructorDocument(error.tag, text(string(error.value)))
   }
 }
 
-function httpErrorDocument(error: HttpError): RenderDocument {
+function httpErrorDocument(
+  error: HttpError,
+  string: StringDisplay
+): RenderDocument {
   switch (error.tag) {
     case "HttpClientUnavailable":
       return text(error.tag)
@@ -1878,7 +1928,7 @@ function httpErrorDocument(error: HttpError): RenderDocument {
     case "HttpTlsFailure":
     case "HttpProtocolFailure":
     case "HttpRequestBodyFailure":
-      return constructorDocument(error.tag, text(JSON.stringify(error.value)))
+      return constructorDocument(error.tag, text(string(error.value)))
   }
 }
 
@@ -2168,6 +2218,181 @@ export function domRuntimeErrorDebug<Failure>(
         )
   )
 }
+
+export const orderingShow = /* @__PURE__ */ defineShow((value: Ordering) =>
+  text(value.tag)
+)
+
+export const orderingDebug = /* @__PURE__ */ defineDebug((value: Ordering) =>
+  text(value.tag)
+)
+
+export const loopControlShow = /* @__PURE__ */ defineShow(
+  (value: LoopControl) => text(value.tag)
+)
+
+export const loopControlDebug = /* @__PURE__ */ defineDebug(
+  (value: LoopControl) => text(value.tag)
+)
+
+export const logLevelShow = /* @__PURE__ */ defineShow((value: LogLevel) =>
+  text(value.tag)
+)
+
+export const logLevelDebug = /* @__PURE__ */ defineDebug((value: LogLevel) =>
+  text(value.tag)
+)
+
+export const logValueShow: Show<LogValue> = /* @__PURE__ */ defineShow(
+  (value: LogValue) => {
+    switch (value.tag) {
+      case "LogString":
+        return constructorDocument(
+          value.tag,
+          showDocument(stringShow, value.value)
+        )
+      case "LogInt":
+        return constructorDocument(
+          value.tag,
+          showDocument(intShow, value.value)
+        )
+      case "LogFloat":
+        return constructorDocument(
+          value.tag,
+          showDocument(floatShow, value.value)
+        )
+      case "LogBool":
+        return constructorDocument(
+          value.tag,
+          showDocument(boolShow, value.value)
+        )
+    }
+  }
+)
+
+export const logValueDebug: Debug<LogValue> = /* @__PURE__ */ defineDebug(
+  (value: LogValue) => {
+    switch (value.tag) {
+      case "LogString":
+        return constructorDocument(
+          value.tag,
+          debugDocument(stringDebug, value.value)
+        )
+      case "LogInt":
+        return constructorDocument(
+          value.tag,
+          debugDocument(intDebug, value.value)
+        )
+      case "LogFloat":
+        return constructorDocument(
+          value.tag,
+          debugDocument(floatDebug, value.value)
+        )
+      case "LogBool":
+        return constructorDocument(
+          value.tag,
+          debugDocument(boolDebug, value.value)
+        )
+    }
+  }
+)
+
+const logFieldsShow = /* @__PURE__ */ listShow(
+  /* @__PURE__ */ tupleShow<readonly [string, LogValue]>(
+    stringShow,
+    logValueShow
+  )
+)
+
+const logFieldsDebug = /* @__PURE__ */ listDebug(
+  /* @__PURE__ */ tupleDebug<readonly [string, LogValue]>(
+    stringDebug,
+    logValueDebug
+  )
+)
+
+/** Shows every field as it is: nothing in a LogEvent is redacted. */
+export const logEventShow = /* @__PURE__ */ defineShow((event: LogEvent) =>
+  structDocument("LogEvent", [
+    ["level", event.level.tag],
+    ["message", showDocument(stringShow, event.message)],
+    ["fields", showDocument(logFieldsShow, event.fields)],
+  ])
+)
+
+export const logEventDebug = /* @__PURE__ */ defineDebug((event: LogEvent) =>
+  structDocument("LogEvent", [
+    ["level", event.level.tag],
+    ["message", debugDocument(stringDebug, event.message)],
+    ["fields", debugDocument(logFieldsDebug, event.fields)],
+  ])
+)
+
+/** A constructor with no payload, or with one String or Int. */
+function scalarErrorDocument(
+  error: Readonly<{ tag: string; value?: string | number }>,
+  string: ShowEvidence<string>
+): RenderDocument {
+  if (error.value === undefined) return text(error.tag)
+  return constructorDocument(
+    error.tag,
+    typeof error.value === "string"
+      ? showDocument(string, error.value)
+      : showDocument(intShow, error.value)
+  )
+}
+
+function blobReadErrorDocument(
+  error: BlobReadError,
+  string: ShowEvidence<string>
+): RenderDocument {
+  return error.tag === "BlobReadLimitExceeded"
+    ? recordConstructorDocument(error.tag, [
+        ["limitBytes", String(error.value.limitBytes)],
+        ["sizeBytes", String(error.value.sizeBytes)],
+      ])
+    : scalarErrorDocument(error, string)
+}
+
+export const sseBuildErrorShow = /* @__PURE__ */ defineShow(
+  (error: SseBuildError) => scalarErrorDocument(error, stringShow)
+)
+
+export const sseBuildErrorDebug = /* @__PURE__ */ defineDebug(
+  (error: SseBuildError) => scalarErrorDocument(error, stringDebug)
+)
+
+export const sseParseErrorShow = /* @__PURE__ */ defineShow(
+  (error: SseParseError) => scalarErrorDocument(error, stringShow)
+)
+
+export const sseParseErrorDebug = /* @__PURE__ */ defineDebug(
+  (error: SseParseError) => scalarErrorDocument(error, stringDebug)
+)
+
+export const multipartBuildErrorShow = /* @__PURE__ */ defineShow(
+  (error: MultipartBuildError) => scalarErrorDocument(error, stringShow)
+)
+
+export const multipartBuildErrorDebug = /* @__PURE__ */ defineDebug(
+  (error: MultipartBuildError) => scalarErrorDocument(error, stringDebug)
+)
+
+export const blobBuildErrorShow = /* @__PURE__ */ defineShow(
+  (error: BlobBuildError) => scalarErrorDocument(error, stringShow)
+)
+
+export const blobBuildErrorDebug = /* @__PURE__ */ defineDebug(
+  (error: BlobBuildError) => scalarErrorDocument(error, stringDebug)
+)
+
+export const blobReadErrorShow = /* @__PURE__ */ defineShow(
+  (error: BlobReadError) => blobReadErrorDocument(error, stringShow)
+)
+
+export const blobReadErrorDebug = /* @__PURE__ */ defineDebug(
+  (error: BlobReadError) => blobReadErrorDocument(error, stringDebug)
+)
 
 export const hydrationModeShow = /* @__PURE__ */ defineShow(
   (mode: HydrationMode) => text(mode.tag)

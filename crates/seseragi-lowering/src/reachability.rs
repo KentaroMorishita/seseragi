@@ -419,9 +419,14 @@ pub(crate) fn expression(value: &TypeScriptExpr) -> Names {
         } => {
             for item in items {
                 match item {
-                    TypeScriptRecordValueItem::Field { value, .. }
-                    | TypeScriptRecordValueItem::Spread { value, .. } => {
+                    TypeScriptRecordValueItem::Field { value, .. } => {
                         refs.extend(expression(value))
+                    }
+                    TypeScriptRecordValueItem::Spread { value, visible } => {
+                        refs.extend(expression(value));
+                        if let Some(visible) = visible {
+                            types(visible, &mut refs);
+                        }
                     }
                 }
             }

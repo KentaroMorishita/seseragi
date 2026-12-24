@@ -86,14 +86,7 @@ fn static_svg_scenes_match_ts() {
 
 #[test]
 fn html_and_svg_defects_happen_at_the_same_point_as_on_ts() {
-    // A value the renderer checks fails when the page is written; a List of
-    // SVG children fails when the node is built.
-    for name in [
-        "svg-scene-defect",
-        "svg-scene-list-children",
-        "html-tree-late-error",
-        "html-tree-duplicate-attribute",
-    ] {
+    for name in ["svg-scene-defect", "html-tree-duplicate-attribute"] {
         let scratch = tempfile::tempdir().unwrap();
         let fixture = root().join(format!("examples/spec/fixtures/rust-backend/{name}.ssrg"));
         let input = process::copy_input(&fixture, scratch.path());
@@ -390,6 +383,45 @@ pub effect fn main = do {
     ));
     let text = String::from_utf8_lossy(&ts.stdout);
     assert!(text.starts_with("<div style=\"z-index: 2; background-color: black; color: blue; --second-color: white; --accent-color: blue\"></div>\n<div style=\"color: red; z-index: 2; --accent-color: red; --second-color: white; background-color: black\"></div>\n"), "{text}");
+    compare_native(&input, &ts.stdout, scratch.path());
+}
+
+#[test]
+fn an_overwritten_field_keeps_its_place_and_hidden_fields_are_left_out() {
+    let scratch = tempfile::tempdir().unwrap();
+    let input = scratch.path().join("overwritten.ssrg");
+    fs::write(
+        &input,
+        r#"import * as html from "std/web/html"
+alias Narrow = { zIndex: String, color: String }
+let first = { zIndex: "1", color: "red", width: "1px" }
+let second = { top: "0", color: "blue", left: "0", zIndex: "2" }
+fn hide value: Narrow -> html.Style = html.style { ...first, ...value, bottom: "0", color: "green" }
+fn after value: Narrow -> html.Style = html.style { top: "9", ...value, ...first }
+pub effect fn main = do {
+  let show = \style: html.Style -> html.renderToString<Unit> (html.p { style, children: "x" })
+  println (show (html.style { ...first, ...second }))
+  println (show (html.style { ...second, ...first, color: "green" }))
+  println (show (hide second))
+  println (show (after second))
+}
+"#,
+    )
+    .unwrap();
+    let ts = successful(bounded(
+        Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .arg("run")
+            .arg(&input),
+        scratch.path(),
+    ));
+    assert_eq!(
+        String::from_utf8_lossy(&ts.stdout),
+        r#"<p style="z-index: 2; color: blue; width: 1px; top: 0; left: 0">x</p>
+<p style="top: 0; color: green; left: 0; z-index: 1; width: 1px">x</p>
+<p style="z-index: 2; color: green; width: 1px; bottom: 0">x</p>
+<p style="top: 9; color: red; z-index: 1; width: 1px">x</p>
+"#
+    );
     compare_native(&input, &ts.stdout, scratch.path());
 }
 

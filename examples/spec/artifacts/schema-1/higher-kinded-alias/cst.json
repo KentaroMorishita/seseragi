@@ -5,7 +5,7 @@
   "root": {
     "kind": "module",
     "startToken": 0,
-    "endToken": 292,
+    "endToken": 294,
     "children": [
       {
         "kind": "top-decl",
@@ -62,22 +62,28 @@
       {
         "kind": "top-decl",
         "startToken": 109,
-        "endToken": 126,
+        "endToken": 128,
         "children": [
           {
-            "kind": "type-decl",
+            "kind": "decl-modifiers",
             "startToken": 109,
-            "endToken": 126,
+            "endToken": 110,
+            "children": []
+          },
+          {
+            "kind": "type-decl",
+            "startToken": 111,
+            "endToken": 128,
             "children": [
               {
                 "kind": "variant-decl",
-                "startToken": 119,
-                "endToken": 126,
+                "startToken": 121,
+                "endToken": 128,
                 "children": [
                   {
                     "kind": "variant-payload",
-                    "startToken": 123,
-                    "endToken": 126,
+                    "startToken": 125,
+                    "endToken": 128,
                     "children": []
                   }
                 ]
@@ -87,68 +93,68 @@
           {
             "kind": "complete-declaration",
             "startToken": 109,
-            "endToken": 124,
+            "endToken": 126,
             "children": []
           }
         ]
       },
       {
         "kind": "top-decl",
-        "startToken": 126,
-        "endToken": 144,
+        "startToken": 128,
+        "endToken": 146,
         "children": [
           {
             "kind": "complete-declaration",
-            "startToken": 126,
-            "endToken": 142,
+            "startToken": 128,
+            "endToken": 144,
             "children": []
           }
         ]
       },
       {
         "kind": "top-decl",
-        "startToken": 144,
-        "endToken": 165,
+        "startToken": 146,
+        "endToken": 167,
         "children": [
           {
             "kind": "decl-modifiers",
-            "startToken": 144,
-            "endToken": 145,
+            "startToken": 146,
+            "endToken": 147,
             "children": []
           },
           {
             "kind": "let-decl",
-            "startToken": 146,
-            "endToken": 165,
+            "startToken": 148,
+            "endToken": 167,
             "children": []
           },
           {
             "kind": "complete-declaration",
-            "startToken": 144,
-            "endToken": 164,
+            "startToken": 146,
+            "endToken": 166,
             "children": [
               {
                 "kind": "complete-signature",
-                "startToken": 144,
-                "endToken": 161,
+                "startToken": 146,
+                "endToken": 163,
                 "children": []
               },
               {
                 "kind": "complete-expression",
-                "startToken": 161,
-                "endToken": 164,
+                "startToken": 163,
+                "endToken": 166,
                 "children": [
-                  {
-                    "kind": "complete-expression",
-                    "startToken": 161,
-                    "endToken": 162,
-                    "children": []
-                  },
                   {
                     "kind": "complete-expression",
                     "startToken": 163,
                     "endToken": 164,
                     "children": []
+                  },
+                  {
+                    "kind": "complete-expression",
+                    "startToken": 165,
+                    "endToken": 166,
+                    "children": []
                   }
                 ]
               }
@@ -158,48 +164,48 @@
       },
       {
         "kind": "top-decl",
-        "startToken": 165,
-        "endToken": 192,
+        "startToken": 167,
+        "endToken": 194,
         "children": [
           {
             "kind": "decl-modifiers",
-            "startToken": 165,
-            "endToken": 166,
+            "startToken": 167,
+            "endToken": 168,
             "children": []
           },
           {
             "kind": "let-decl",
-            "startToken": 167,
-            "endToken": 192,
+            "startToken": 169,
+            "endToken": 194,
             "children": []
           },
           {
             "kind": "complete-declaration",
-            "startToken": 165,
-            "endToken": 191,
+            "startToken": 167,
+            "endToken": 193,
             "children": [
               {
                 "kind": "complete-signature",
-                "startToken": 165,
-                "endToken": 188,
+                "startToken": 167,
+                "endToken": 190,
                 "children": []
               },
               {
                 "kind": "complete-expression",
-                "startToken": 188,
-                "endToken": 191,
+                "startToken": 190,
+                "endToken": 193,
                 "children": [
-                  {
-                    "kind": "complete-expression",
-                    "startToken": 188,
-                    "endToken": 189,
-                    "children": []
-                  },
                   {
                     "kind": "complete-expression",
                     "startToken": 190,
                     "endToken": 191,
                     "children": []
+                  },
+                  {
+                    "kind": "complete-expression",
+                    "startToken": 192,
+                    "endToken": 193,
+                    "children": []
                   }
                 ]
               }
@@ -209,48 +215,48 @@
       },
       {
         "kind": "top-decl",
-        "startToken": 192,
-        "endToken": 211,
+        "startToken": 194,
+        "endToken": 213,
         "children": [
           {
             "kind": "decl-modifiers",
-            "startToken": 192,
-            "endToken": 193,
+            "startToken": 194,
+            "endToken": 195,
             "children": []
           },
           {
             "kind": "let-decl",
-            "startToken": 194,
-            "endToken": 211,
+            "startToken": 196,
+            "endToken": 213,
             "children": []
           },
           {
             "kind": "complete-declaration",
-            "startToken": 192,
-            "endToken": 209,
+            "startToken": 194,
+            "endToken": 211,
             "children": [
               {
                 "kind": "complete-signature",
-                "startToken": 192,
-                "endToken": 206,
+                "startToken": 194,
+                "endToken": 208,
                 "children": []
               },
               {
                 "kind": "complete-expression",
-                "startToken": 206,
-                "endToken": 209,
+                "startToken": 208,
+                "endToken": 211,
                 "children": [
-                  {
-                    "kind": "complete-expression",
-                    "startToken": 206,
-                    "endToken": 207,
-                    "children": []
-                  },
                   {
                     "kind": "complete-expression",
                     "startToken": 208,
                     "endToken": 209,
                     "children": []
+                  },
+                  {
+                    "kind": "complete-expression",
+                    "startToken": 210,
+                    "endToken": 211,
+                    "children": []
                   }
                 ]
               }
@@ -260,48 +266,48 @@
       },
       {
         "kind": "top-decl",
-        "startToken": 211,
-        "endToken": 249,
+        "startToken": 213,
+        "endToken": 251,
         "children": [
           {
             "kind": "decl-modifiers",
-            "startToken": 211,
-            "endToken": 212,
+            "startToken": 213,
+            "endToken": 214,
             "children": []
           },
           {
             "kind": "fn-decl",
-            "startToken": 213,
-            "endToken": 249,
+            "startToken": 215,
+            "endToken": 251,
             "children": []
           },
           {
             "kind": "complete-declaration",
-            "startToken": 211,
-            "endToken": 247,
+            "startToken": 213,
+            "endToken": 249,
             "children": [
               {
                 "kind": "complete-signature",
-                "startToken": 211,
-                "endToken": 244,
+                "startToken": 213,
+                "endToken": 246,
                 "children": []
               },
               {
                 "kind": "complete-expression",
-                "startToken": 244,
-                "endToken": 247,
+                "startToken": 246,
+                "endToken": 249,
                 "children": [
-                  {
-                    "kind": "complete-expression",
-                    "startToken": 244,
-                    "endToken": 245,
-                    "children": []
-                  },
                   {
                     "kind": "complete-expression",
                     "startToken": 246,
                     "endToken": 247,
                     "children": []
+                  },
+                  {
+                    "kind": "complete-expression",
+                    "startToken": 248,
+                    "endToken": 249,
+                    "children": []
                   }
                 ]
               }
@@ -311,47 +317,47 @@
       },
       {
         "kind": "top-decl",
-        "startToken": 249,
-        "endToken": 292,
+        "startToken": 251,
+        "endToken": 294,
         "children": [
           {
             "kind": "decl-modifiers",
-            "startToken": 249,
-            "endToken": 250,
+            "startToken": 251,
+            "endToken": 252,
             "children": []
           },
           {
             "kind": "fn-decl",
-            "startToken": 251,
-            "endToken": 292,
+            "startToken": 253,
+            "endToken": 294,
             "children": []
           },
           {
             "kind": "complete-declaration",
-            "startToken": 249,
-            "endToken": 291,
+            "startToken": 251,
+            "endToken": 293,
             "children": [
               {
                 "kind": "complete-signature",
-                "startToken": 249,
-                "endToken": 288,
+                "startToken": 251,
+                "endToken": 290,
                 "children": []
               },
               {
                 "kind": "complete-expression",
-                "startToken": 288,
-                "endToken": 291,
+                "startToken": 290,
+                "endToken": 293,
                 "children": [
-                  {
-                    "kind": "complete-expression",
-                    "startToken": 288,
-                    "endToken": 289,
-                    "children": []
-                  },
                   {
                     "kind": "complete-expression",
                     "startToken": 290,
                     "endToken": 291,
+                    "children": []
+                  },
+                  {
+                    "kind": "complete-expression",
+                    "startToken": 292,
+                    "endToken": 293,
                     "children": []
                   }
                 ]

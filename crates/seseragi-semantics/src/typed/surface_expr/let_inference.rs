@@ -1899,7 +1899,18 @@ impl Inference<'_, '_> {
                             else {
                                 return None;
                             };
-                            fields.extend(spread);
+                            for mut field in spread {
+                                match fields.iter_mut().find(|earlier: &&mut TypedRecordField| {
+                                    earlier.name == field.name
+                                }) {
+                                    Some(earlier) => {
+                                        // An absent field keeps the earlier one.
+                                        field.optional &= earlier.optional;
+                                        *earlier = field;
+                                    }
+                                    None => fields.push(field),
+                                }
+                            }
                         }
                     }
                 }
@@ -1927,7 +1938,16 @@ impl Inference<'_, '_> {
                     TypedType::Record { fields, .. } => fields
                         .into_iter()
                         .find(|item| item.name == *field)
-                        .map(|item| item.type_ref),
+                        .map(|item| {
+                            if item.optional {
+                                TypedType::Named {
+                                    name: "Maybe".to_owned(),
+                                    arguments: vec![item.type_ref],
+                                }
+                            } else {
+                                item.type_ref
+                            }
+                        }),
                     TypedType::Tuple { elements } => field
                         .parse::<usize>()
                         .ok()

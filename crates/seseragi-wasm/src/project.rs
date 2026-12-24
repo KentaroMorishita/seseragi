@@ -1697,7 +1697,7 @@ mod tests {
             "import * as effects from \"std/effect\"\n",
             "import * as http from \"std/http\"\n\n",
             "import * as text from \"std/text\"\n\n",
-            "type AppError deriving Show =\n",
+            "pub type AppError deriving Show =\n",
             "  | BuildFailure http.HttpBuildError\n",
             "  | HttpFailure String\n",
             "  | TextFailure text.Utf8DecodeError\n",
@@ -1758,7 +1758,7 @@ mod tests {
     fn selects_browser_navigation_and_lowers_location_history_operations() {
         let source = concat!(
             "import * as navigation from \"std/web/navigation\"\n\n",
-            "type AppError deriving Show =\n",
+            "pub type AppError deriving Show =\n",
             "  | NavigationFailure navigation.NavigationError\n\n",
             "pub effect fn main -> Unit\n",
             "with navigation: navigation.Navigation\n",
@@ -1802,7 +1802,7 @@ mod tests {
     fn selects_browser_storage_and_lowers_string_storage_operations() {
         let source = concat!(
             "import * as storage from \"std/web/storage\"\n\n",
-            "type AppError deriving Show =\n",
+            "pub type AppError deriving Show =\n",
             "  | StorageFailure storage.StorageError\n\n",
             "pub effect fn main -> Unit\n",
             "with storage: storage.Storage\n",

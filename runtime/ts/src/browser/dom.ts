@@ -680,7 +680,7 @@ export function createBrowserDom(
           let reactiveCleanup: (() => Promise<void>) | undefined
           let settled = false
           let interactive = false
-          let releaseCancellation: (() => void) | undefined
+          let release: (() => void) | undefined
           let queuedEvents = 0
           let eventQueue = Promise.resolve()
           let deferredTree: Html<Action> | undefined
@@ -715,8 +715,8 @@ export function createBrowserDom(
             if (settled) return false
             settled = true
             interactive = false
-            releaseCancellation?.()
-            releaseCancellation = undefined
+            release?.()
+            release = undefined
             activeTargets.delete(element)
             disposers.delete(dispose)
             targetObserver.disconnect()
@@ -1413,13 +1413,9 @@ export function createBrowserDom(
                       unmount: async () => {
                         await finish(serviceSuccess(unit))
                       },
-                      bindCancellation(release) {
-                        if (settled) {
-                          release()
-                          return
-                        }
-                        releaseCancellation?.()
-                        releaseCancellation = release
+                      bindRelease(next) {
+                        if (settled) next()
+                        else release = next
                       },
                       async attachContent(value) {
                         if (reactiveCleanup !== undefined) {

@@ -5,37 +5,56 @@
   "runtimeSources": [
     {
       "source": "main.ssrg",
-      "start": 284,
-      "end": 291,
+      "start": 288,
+      "end": 295,
       "function": "optional"
     },
     {
       "source": "main.ssrg",
-      "start": 342,
-      "end": 350,
+      "start": 346,
+      "end": 354,
       "function": "either"
     },
     {
       "source": "main.ssrg",
-      "start": 384,
-      "end": 392,
+      "start": 388,
+      "end": 396,
       "function": "boxed"
     },
     {
       "source": "main.ssrg",
-      "start": 477,
-      "end": 484,
+      "start": 481,
+      "end": 488,
       "function": "runOptional"
     },
     {
       "source": "main.ssrg",
-      "start": 582,
-      "end": 589,
+      "start": 586,
+      "end": 593,
       "function": "runEither"
     }
   ],
   "higherKinds": {
-    "constructors": [],
+    "constructors": [
+      {
+        "name": "$ssrg$kind$Box",
+        "identity": "artifact/higher-kinded-alias::Box",
+        "exported": true,
+        "parameters": [
+          "A"
+        ],
+        "target": {
+          "kind": "reference",
+          "name": "Box",
+          "arguments": [
+            {
+              "kind": "kind-argument",
+              "index": 0
+            }
+          ]
+        }
+      }
+    ],
     "partials": [],
     "application": true
   },
@@ -60,14 +79,14 @@
   ],
   "adts": [
     {
-      "exported": false,
+      "exported": true,
       "name": "Box",
       "typeParameters": [
         "A"
       ],
       "variants": [
         {
-          "exported": false,
+          "exported": true,
           "name": "Boxed",
           "tag": "Boxed",
           "payload": {
@@ -77,15 +96,15 @@
           },
           "origin": {
             "source": "main.ssrg",
-            "start": 196,
-            "end": 201
+            "start": 200,
+            "end": 205
           }
         }
       ],
       "origin": {
         "source": "main.ssrg",
         "start": 178,
-        "end": 203
+        "end": 207
       }
     }
   ],
@@ -266,8 +285,8 @@
       },
       "origin": {
         "source": "main.ssrg",
-        "start": 205,
-        "end": 242
+        "start": 209,
+        "end": 246
       }
     }
   ],
@@ -288,7 +307,7 @@
         "arguments": [
           {
             "kind": "identifier",
-            "name": "$ssrg$source284"
+            "name": "$ssrg$source288"
           },
           {
             "kind": "lambda",
@@ -312,8 +331,8 @@
       },
       "origin": {
         "source": "main.ssrg",
-        "start": 244,
-        "end": 291
+        "start": 248,
+        "end": 295
       }
     },
     {
@@ -335,7 +354,7 @@
         "arguments": [
           {
             "kind": "identifier",
-            "name": "$ssrg$source342"
+            "name": "$ssrg$source346"
           },
           {
             "kind": "lambda",
@@ -359,8 +378,8 @@
       },
       "origin": {
         "source": "main.ssrg",
-        "start": 292,
-        "end": 350
+        "start": 296,
+        "end": 354
       }
     },
     {
@@ -382,7 +401,7 @@
         "arguments": [
           {
             "kind": "identifier",
-            "name": "$ssrg$source384"
+            "name": "$ssrg$source388"
           },
           {
             "kind": "lambda",
@@ -411,8 +430,8 @@
       },
       "origin": {
         "source": "main.ssrg",
-        "start": 351,
-        "end": 392
+        "start": 355,
+        "end": 396
       }
     }
   ],
@@ -434,7 +453,7 @@
         "arguments": [
           {
             "kind": "identifier",
-            "name": "$ssrg$source477"
+            "name": "$ssrg$source481"
           },
           {
             "kind": "lambda",
@@ -458,8 +477,8 @@
       },
       "origin": {
         "source": "main.ssrg",
-        "start": 394,
-        "end": 484
+        "start": 398,
+        "end": 488
       }
     },
     {
@@ -479,7 +498,7 @@
         "arguments": [
           {
             "kind": "identifier",
-            "name": "$ssrg$source582"
+            "name": "$ssrg$source586"
           },
           {
             "kind": "lambda",
@@ -503,8 +522,8 @@
       },
       "origin": {
         "source": "main.ssrg",
-        "start": 486,
-        "end": 589
+        "start": 490,
+        "end": 593
       }
     }
   ]

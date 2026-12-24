@@ -1,4 +1,4 @@
-type Token =
+pub type Token =
   | Token
 
 pub fn render values: Array<Maybe<Token>> -> String =

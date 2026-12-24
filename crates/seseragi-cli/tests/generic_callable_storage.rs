@@ -158,7 +158,7 @@ fn infers_an_event_free_child_from_the_surrounding_html_action() {
         &source,
         "import * as html from \"std/web/html\"\n\
          \n\
-         type Msg =\n  \
+         pub type Msg =\n  \
            | Changed String\n  \
            | Submitted\n\
          \n\

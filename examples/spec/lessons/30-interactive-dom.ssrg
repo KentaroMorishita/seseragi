@@ -15,7 +15,7 @@ type Msg =
 type DispatchError =
   | StopRequested
 
-type AppError deriving Show =
+pub type AppError deriving Show =
   | DomFailure dom.DomError
   | ConsoleFailure ConsoleError
 

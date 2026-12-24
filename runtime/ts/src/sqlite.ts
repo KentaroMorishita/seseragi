@@ -15,8 +15,12 @@ import {
   serviceSuccess,
 } from "./service"
 
-export type SqliteValue = string | number | null | Uint8Array
-export type SqliteRow = Readonly<Record<string, SqliteValue>>
+/** A `Float` without a fraction, which a number alone would show as an `Int`. */
+export type SqliteReal = Readonly<{ tag: "Float"; value: number }>
+export type SqliteValue = string | number | null | Uint8Array | SqliteReal
+/** A bigint is an SQLite integer that is outside the range of `Int`. */
+export type SqliteColumnValue = string | number | bigint | null | Uint8Array
+export type SqliteRow = Readonly<Record<string, SqliteColumnValue>>
 export type SqliteFileConfig = Readonly<{
   filename: string
   readOnly: boolean
@@ -126,7 +130,8 @@ export type SqliteTransactionProgram<Value> = (
 
 export const textValue = (value: string): SqliteValue => value
 export const intValue = (value: number): SqliteValue => value
-export const floatValue = (value: number): SqliteValue => value
+export const floatValue = (value: number): SqliteValue =>
+  Number.isInteger(value) ? Object.freeze({ tag: "Float", value }) : value
 export const boolValue = (value: boolean): SqliteValue => (value ? 1 : 0)
 export const bytesValue = (value: Bytes): SqliteValue => new Uint8Array(value)
 export const nullValue = (_unit: Unit): SqliteValue => null
@@ -140,18 +145,20 @@ export const string = (column: string): SqliteDecoder<string> =>
 
 export const int = (column: string): SqliteDecoder<number> =>
   decodeColumn(column, (value) => {
-    if (typeof value !== "number") return unexpected(column)
-    return Number.isSafeInteger(value)
+    if (typeof value !== "number" && typeof value !== "bigint")
+      return unexpected(column)
+    return typeof value === "number" && Number.isSafeInteger(value)
       ? decoded(value)
       : decodeFailure({ tag: "IntOutsideRange", value: column })
   })
 
 export const float = (column: string): SqliteDecoder<number> =>
-  decodeColumn(column, (value) =>
-    typeof value === "number" && Number.isFinite(value)
+  decodeColumn(column, (value) => {
+    if (typeof value === "bigint") return decoded(Number(value))
+    return typeof value === "number" && Number.isFinite(value)
       ? decoded(value)
       : unexpected(column)
-  )
+  })
 
 export const bool = (column: string): SqliteDecoder<boolean> =>
   decodeColumn(column, (value) =>
@@ -378,11 +385,11 @@ function decodeRows<Value>(
 
 function decodeColumn<Value>(
   column: string,
-  decode: (value: SqliteValue) => DecodeResult<Value>
+  decode: (value: SqliteColumnValue) => DecodeResult<Value>
 ): SqliteDecoder<Value> {
   return decoder((row) =>
     Object.hasOwn(row, column)
-      ? decode(row[column] as SqliteValue)
+      ? decode(row[column] as SqliteColumnValue)
       : decodeFailure({ tag: "MissingColumn", value: column })
   )
 }

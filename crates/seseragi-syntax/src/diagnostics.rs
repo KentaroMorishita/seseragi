@@ -11,6 +11,7 @@ use serde::Serialize;
 mod guidance;
 mod mistakes;
 mod surface_errors;
+pub(crate) use surface_errors::written_types;
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -161,6 +162,9 @@ impl Diagnostic {
             "effect.compact-failure-conflict" => {
                 "This effect function can fail with more than one error type".to_owned()
             }
+            "effect.service-type-conflict" => {
+                "Two actions need one service name with different types".to_owned()
+            }
             "expression.type-annotation" => {
                 "An expression cannot carry a type annotation".to_owned()
             }
@@ -179,6 +183,7 @@ impl Diagnostic {
             "literal.invalid-escape" => {
                 "Literal contains an invalid or unsupported escape sequence".to_owned()
             }
+            "literal.unterminated" => "This literal has no closing quote".to_owned(),
             "literal.char-scalar-count" => {
                 "Char literal must contain exactly one Unicode scalar value".to_owned()
             }
@@ -208,6 +213,10 @@ impl Diagnostic {
                 "The instance heads cannot yet be proved disjoint".to_owned()
             }
             "record.field-unresolved" => "This record has no such field".to_owned(),
+            "record.spread-optional-field" => {
+                "This spread leaves the type of a field open".to_owned()
+            }
+            "trait.supertrait-cycle" => "A trait cannot require itself".to_owned(),
             "struct.field-unresolved" => "This struct has no such field".to_owned(),
             "effect.do-statement-not-effect"
             | "effect.bind-value-not-effect"
@@ -219,6 +228,12 @@ impl Diagnostic {
             }
             "effect.explicit-success-mismatch" => {
                 "Effect body success does not match the declared return type".to_owned()
+            }
+            "effect.environment-not-record" => {
+                "The environment of an Effect or a Stream must be a record type".to_owned()
+            }
+            "effect.environment-optional-field" => {
+                "An environment cannot have an optional field".to_owned()
             }
             "effect.requirement-without-field-name" => {
                 "with takes a standard service or a named field".to_owned()
@@ -234,6 +249,9 @@ impl Diagnostic {
             "parser.template-list-open" => {
                 "A template string cannot start with `[`, which is read as a List literal."
                     .to_owned()
+            }
+            "parser.import-after-declaration" => {
+                "An import must come before every declaration".to_owned()
             }
             "parser.expected-pattern" => "Expected a pattern here".to_owned(),
             "parser.match-guard-if" => "A match guard is written with `when`".to_owned(),
@@ -325,11 +343,18 @@ impl Diagnostic {
             "type.hole-in-value-type" => "`_` cannot stand for a value type".to_owned(),
             "alias.cycle" => "Type alias expands recursively into itself".to_owned(),
             "alias.private-type-exposure" => "Public type alias exposes a private type".to_owned(),
+            "visibility.private-type-exposure" => {
+                "Public declaration exposes a private type".to_owned()
+            }
+            "visibility.private-trait-exposure" => {
+                "Public declaration exposes a private trait".to_owned()
+            }
             "module.import-cycle" => "Modules import each other in a cycle".to_owned(),
             "package.dependency-undeclared" => {
                 "Import of a package that is not a dependency".to_owned()
             }
             "package.manifest-invalid" => "Invalid package manifest".to_owned(),
+            "package.fixed-hash-seed" => "Release build uses a fixed hash seed".to_owned(),
             "module.initialization-order" => {
                 "Top-level initializer reads a value before it is initialized".to_owned()
             }
@@ -473,6 +498,9 @@ impl Diagnostic {
             "package.dependency-undeclared" => {
                 "Add the package to `[dependencies]` in `seseragi.toml`, or fix the import."
             }
+            "package.fixed-hash-seed" => {
+                "Remove `hash_seed`, or set it to \"entropy\"."
+            }
             "module.import-cycle" => {
                 "Move what the modules share into another module that imports none of them."
             }
@@ -480,10 +508,19 @@ impl Diagnostic {
                 "Move the required value before this binding, or defer the read inside a function."
             }
             "module.initialization-cycle" => {
-                "Break the eager call cycle, or defer the call until after module initialization."
+                "Break the eager call cycle, or write a function that refers to itself with `fn`."
             }
             "alias.private-type-exposure" => {
                 "Make the exposed type public, or keep the alias private."
+            }
+            "visibility.private-type-exposure" => {
+                "Make the type public, or keep the declaration private."
+            }
+            "visibility.private-trait-exposure" => {
+                "Make the trait public, or keep the declaration private."
+            }
+            "parser.import-after-declaration" => {
+                "Move the import above every declaration of the module."
             }
             "web.html.void-children" => {
                 "Remove `children`, or use a non-void element that can contain content."
@@ -510,6 +547,12 @@ impl Diagnostic {
             "lint.unused-local-binding" => {
                 "Use the binding, or prefix its name with `_` if the non-use is intentional."
             }
+            "record.spread-optional-field" => {
+                "Give both records the same field type, or write the field after this spread."
+            }
+            "trait.supertrait-cycle" => {
+                "Remove one of the `where` conditions that lead back to this trait."
+            }
             "record.field-unresolved" | "struct.field-unresolved" => {
                 "Check the field spelling and the type of the value being accessed."
             }
@@ -525,6 +568,12 @@ impl Diagnostic {
             }
             "effect.explicit-success-mismatch" => {
                 "Return the declared success type, or change the effect function return type."
+            }
+            "effect.environment-not-record" => {
+                "Write the services that the computation needs, as in `{ console: Console }`, or `{}` for none."
+            }
+            "effect.environment-optional-field" => {
+                "Make the field required, or let an operation of the service return a Maybe."
             }
             "effect.requirement-without-field-name" => {
                 "Write a standard service such as `Console`, or name the field, as in `with primary: Database`."
@@ -564,6 +613,9 @@ impl Diagnostic {
             }
             "effect.compact-failure-conflict" => {
                 "Define one error type for this function and convert each failure with mapError or recover."
+            }
+            "effect.service-type-conflict" => {
+                "Give each service its own field name, or write the environment type of the Effect."
             }
             "impl.unused-type-parameter" => {
                 "Remove the parameter, or move it to the method that uses it, as in `fn map<B> self: Box<A> -> ...`."
@@ -684,6 +736,9 @@ impl Diagnostic {
             "parser.body-equals-required" => "Write `=` before the block, as in `= { ... }`.",
             "parser.incomplete-declaration" => {
                 "Complete the declaration, as in `let name = value` or `effect fn name -> Type = body`."
+            }
+            "literal.unterminated" => {
+                "Close the quote on the same line. A template in backquotes can hold line breaks."
             }
             "literal.invalid-escape" => {
                 "Use a supported escape such as \\n, \\r, \\t, \\\\, a delimiter escape, or \\u{...}."
@@ -1282,24 +1337,24 @@ fn template_literal_diagnostics(tokens: &[Token]) -> Vec<Diagnostic> {
 fn string_literal_diagnostics(tokens: &[Token]) -> Vec<Diagnostic> {
     tokens
         .iter()
-        .filter(|token| {
-            token.kind == TokenKind::LiteralString
-                && token.raw.starts_with('"')
-                && token.raw.ends_with('"')
-                && token.raw.len() >= 2
-        })
+        .filter(|token| token.kind == TokenKind::LiteralString && token.raw.starts_with('"'))
         .filter_map(|token| {
-            let error = decode_string_literal(&token.raw).err()?;
+            let (code, key, range) = if is_unterminated(&token.raw, '"') {
+                ("SES-P0001", "literal.unterminated", 0..token.raw.len())
+            } else {
+                let error = decode_string_literal(&token.raw).err()?;
+                ("SES-P0201", "literal.invalid-escape", error.range)
+            };
             Some(Diagnostic {
                 type_difference: None,
                 inference_conflict: None,
                 id: String::new(),
-                code: "SES-P0201".to_owned(),
+                code: code.to_owned(),
                 severity: DiagnosticSeverity::Error,
-                message_key: "literal.invalid-escape".to_owned(),
+                message_key: key.to_owned(),
                 primary: ByteRange {
-                    start: token.start + error.range.start,
-                    end: token.start + error.range.end,
+                    start: token.start + range.start,
+                    end: token.start + range.end,
                 },
                 related: Vec::new(),
                 fixes: Vec::new(),
@@ -1308,22 +1363,23 @@ fn string_literal_diagnostics(tokens: &[Token]) -> Vec<Diagnostic> {
         .collect()
 }
 
+/// Whether a String or Char token stops at the end of the line or the file
+/// instead of at its closing quote.
+fn is_unterminated(raw: &str, quote: char) -> bool {
+    let Some(body) = raw[1..].strip_suffix(quote) else {
+        return true;
+    };
+    let escapes = body.bytes().rev().take_while(|byte| *byte == b'\\');
+    escapes.count() % 2 == 1
+}
+
 fn char_literal_diagnostics(tokens: &[Token]) -> Vec<Diagnostic> {
     tokens
         .iter()
         .filter(|token| token.kind == TokenKind::LiteralChar)
         .filter_map(|token| {
-            let (code, key, range) = if token.raw.len() < 2
-                || !token.raw.ends_with('\'')
-                || token.raw[..token.raw.len() - 1]
-                    .bytes()
-                    .rev()
-                    .take_while(|byte| *byte == b'\\')
-                    .count()
-                    % 2
-                    == 1
-            {
-                ("SES-P0001", "parser.error", 0..token.raw.len())
+            let (code, key, range) = if is_unterminated(&token.raw, '\'') {
+                ("SES-P0001", "literal.unterminated", 0..token.raw.len())
             } else {
                 match crate::decode_char_literal(&token.raw) {
                     Err(error) => ("SES-P0201", "literal.invalid-escape", error.range),

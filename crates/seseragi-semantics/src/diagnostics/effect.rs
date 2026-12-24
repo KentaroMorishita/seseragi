@@ -157,6 +157,19 @@ fn undetermined_type_origins(
 
 fn diagnostic(issue: EffectFunctionIssue, function: ByteSpan, scope: &TypeScope) -> Diagnostic {
     match issue {
+        EffectFunctionIssue::InferredPrivateType {
+            primary,
+            name,
+            declared,
+        } => {
+            let mut diagnostic =
+                super::aliases::error("SES-T0603", "visibility.private-type-exposure", primary);
+            diagnostic.related.push(related(
+                &format!("the inferred type includes `{name}`, declared without `pub` here"),
+                declared,
+            ));
+            diagnostic
+        }
         EffectFunctionIssue::CompactContractClause { primary } => Diagnostic {
             type_difference: None,
             inference_conflict: None,

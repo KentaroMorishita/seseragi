@@ -1865,7 +1865,7 @@ fn render_flat(indices: &[usize], tokens: &[Token], angles: &HashSet<usize>) -> 
 fn needs_space(previous: usize, current: usize, tokens: &[Token], angles: &HashSet<usize>) -> bool {
     let left = &tokens[previous];
     let right = &tokens[current];
-    if starts_index(left, right) {
+    if starts_index(left, right) || marks_optional_field(current, tokens) {
         return false;
     }
     if is_operator(left.kind) && is_operator(right.kind) && left.end == right.start {
@@ -1927,6 +1927,49 @@ fn needs_space(previous: usize, current: usize, tokens: &[Token], angles: &HashS
         return true;
     }
     true
+}
+
+/// Whether the token is the `?` or `?:` after a field name of a record type or
+/// pattern. `?:` can also be a custom operator between two values.
+fn marks_optional_field(index: usize, tokens: &[Token]) -> bool {
+    if !matches!(tokens[index].raw.as_str(), "?" | "?:") {
+        return false;
+    }
+    let mut code = tokens[..index]
+        .iter()
+        .rev()
+        .filter(|token| !is_trivia(token.kind));
+    let field = code
+        .next()
+        .is_some_and(|token| token.kind == TokenKind::IdentifierLower);
+    if !field {
+        return false;
+    }
+    let mut code = code.peekable();
+    if code.peek().is_none_or(|token| {
+        !matches!(
+            token.kind,
+            TokenKind::PunctuationBraceLeft | TokenKind::PunctuationComma
+        )
+    }) {
+        return false;
+    }
+    let mut depth = 0usize;
+    for token in code {
+        match token.kind {
+            TokenKind::PunctuationParenRight
+            | TokenKind::PunctuationSquareRight
+            | TokenKind::PunctuationBraceRight => depth += 1,
+            kind if is_open_delimiter(kind) => {
+                if depth == 0 {
+                    return kind == TokenKind::PunctuationBraceLeft;
+                }
+                depth -= 1;
+            }
+            _ => {}
+        }
+    }
+    false
 }
 
 /// Whether both tokens belong to `during-call` or `until-settled` in front of

@@ -28,77 +28,77 @@
   "declarations": [
     {
       "kind": "type",
-      "visibility": "private",
+      "visibility": "public",
       "name": "Action",
       "nameSpan": {
-        "start": 43,
-        "end": 49
+        "start": 47,
+        "end": 53
       },
       "variants": [
         {
           "name": "Clicked",
           "nameSpan": {
-            "start": 56,
-            "end": 63
+            "start": 60,
+            "end": 67
           },
           "span": {
-            "start": 54,
-            "end": 63
+            "start": 58,
+            "end": 67
           }
         },
         {
           "name": "MouseButton",
           "nameSpan": {
-            "start": 68,
-            "end": 79
+            "start": 72,
+            "end": 83
           },
           "payload": {
             "kind": "named",
             "name": "Int",
             "span": {
-              "start": 80,
-              "end": 83
+              "start": 84,
+              "end": 87
             }
           },
           "span": {
-            "start": 66,
-            "end": 83
+            "start": 70,
+            "end": 87
           }
         },
         {
           "name": "PointerKind",
           "nameSpan": {
-            "start": 88,
-            "end": 99
+            "start": 92,
+            "end": 103
           },
           "payload": {
             "kind": "named",
             "name": "String",
             "span": {
-              "start": 100,
-              "end": 106
+              "start": 104,
+              "end": 110
             }
           },
           "span": {
-            "start": 86,
-            "end": 106
+            "start": 90,
+            "end": 110
           }
         },
         {
           "name": "Scrolled",
           "nameSpan": {
-            "start": 111,
-            "end": 119
+            "start": 115,
+            "end": 123
           },
           "span": {
-            "start": 109,
-            "end": 119
+            "start": 113,
+            "end": 123
           }
         }
       ],
       "span": {
         "start": 38,
-        "end": 119
+        "end": 123
       }
     },
     {
@@ -106,22 +106,22 @@
       "visibility": "private",
       "name": "mouseAction",
       "nameSpan": {
-        "start": 124,
-        "end": 135
+        "start": 128,
+        "end": 139
       },
       "parameters": [
         {
           "name": "event",
           "nameSpan": {
-            "start": 136,
-            "end": 141
+            "start": 140,
+            "end": 145
           },
           "type": {
             "kind": "named",
             "name": "html.MouseEvent",
             "span": {
-              "start": 143,
-              "end": 158
+              "start": 147,
+              "end": 162
             }
           }
         }
@@ -134,14 +134,14 @@
             "kind": "named",
             "name": "Action",
             "span": {
-              "start": 179,
-              "end": 185
+              "start": 183,
+              "end": 189
             }
           }
         ],
         "span": {
-          "start": 162,
-          "end": 186
+          "start": 166,
+          "end": 190
         }
       },
       "body": {
@@ -152,18 +152,18 @@
             "kind": "name",
             "name": "html",
             "span": {
-              "start": 191,
-              "end": 195
+              "start": 195,
+              "end": 199
             }
           },
           "field": "DispatchPreventDefault",
           "fieldSpan": {
-            "start": 196,
-            "end": 218
+            "start": 200,
+            "end": 222
           },
           "span": {
-            "start": 191,
-            "end": 218
+            "start": 195,
+            "end": 222
           }
         },
         "argument": {
@@ -174,8 +174,8 @@
               "kind": "name",
               "name": "MouseButton",
               "span": {
-                "start": 220,
-                "end": 231
+                "start": 224,
+                "end": 235
               }
             },
             "argument": {
@@ -184,38 +184,38 @@
                 "kind": "name",
                 "name": "event",
                 "span": {
-                  "start": 232,
-                  "end": 237
+                  "start": 236,
+                  "end": 241
                 }
               },
               "field": "button",
               "fieldSpan": {
-                "start": 238,
-                "end": 244
+                "start": 242,
+                "end": 248
               },
               "span": {
-                "start": 232,
-                "end": 244
+                "start": 236,
+                "end": 248
               }
             },
             "span": {
-              "start": 220,
-              "end": 244
+              "start": 224,
+              "end": 248
             }
           },
           "span": {
-            "start": 219,
-            "end": 245
+            "start": 223,
+            "end": 249
           }
         },
         "span": {
-          "start": 191,
-          "end": 245
+          "start": 195,
+          "end": 249
         }
       },
       "span": {
-        "start": 121,
-        "end": 245
+        "start": 125,
+        "end": 249
       }
     },
     {
@@ -223,22 +223,22 @@
       "visibility": "private",
       "name": "pointerAction",
       "nameSpan": {
-        "start": 250,
-        "end": 263
+        "start": 254,
+        "end": 267
       },
       "parameters": [
         {
           "name": "event",
           "nameSpan": {
-            "start": 264,
-            "end": 269
+            "start": 268,
+            "end": 273
           },
           "type": {
             "kind": "named",
             "name": "html.PointerEvent",
             "span": {
-              "start": 271,
-              "end": 288
+              "start": 275,
+              "end": 292
             }
           }
         }
@@ -251,14 +251,14 @@
             "kind": "named",
             "name": "Action",
             "span": {
-              "start": 309,
-              "end": 315
+              "start": 313,
+              "end": 319
             }
           }
         ],
         "span": {
-          "start": 292,
-          "end": 316
+          "start": 296,
+          "end": 320
         }
       },
       "body": {
@@ -269,18 +269,18 @@
             "kind": "name",
             "name": "html",
             "span": {
-              "start": 321,
-              "end": 325
+              "start": 325,
+              "end": 329
             }
           },
           "field": "DispatchStopPropagation",
           "fieldSpan": {
-            "start": 326,
-            "end": 349
+            "start": 330,
+            "end": 353
           },
           "span": {
-            "start": 321,
-            "end": 349
+            "start": 325,
+            "end": 353
           }
         },
         "argument": {
@@ -291,8 +291,8 @@
               "kind": "name",
               "name": "PointerKind",
               "span": {
-                "start": 351,
-                "end": 362
+                "start": 355,
+                "end": 366
               }
             },
             "argument": {
@@ -301,38 +301,38 @@
                 "kind": "name",
                 "name": "event",
                 "span": {
-                  "start": 363,
-                  "end": 368
+                  "start": 367,
+                  "end": 372
                 }
               },
               "field": "pointerType",
               "fieldSpan": {
-                "start": 369,
-                "end": 380
+                "start": 373,
+                "end": 384
               },
               "span": {
-                "start": 363,
-                "end": 380
+                "start": 367,
+                "end": 384
               }
             },
             "span": {
-              "start": 351,
-              "end": 380
+              "start": 355,
+              "end": 384
             }
           },
           "span": {
-            "start": 350,
-            "end": 381
+            "start": 354,
+            "end": 385
           }
         },
         "span": {
-          "start": 321,
-          "end": 381
+          "start": 325,
+          "end": 385
         }
       },
       "span": {
-        "start": 247,
-        "end": 381
+        "start": 251,
+        "end": 385
       }
     },
     {
@@ -340,22 +340,22 @@
       "visibility": "private",
       "name": "scrollAction",
       "nameSpan": {
-        "start": 386,
-        "end": 398
+        "start": 390,
+        "end": 402
       },
       "parameters": [
         {
           "name": "event",
           "nameSpan": {
-            "start": 399,
-            "end": 404
+            "start": 403,
+            "end": 408
           },
           "type": {
             "kind": "named",
             "name": "html.ScrollEvent",
             "span": {
-              "start": 406,
-              "end": 422
+              "start": 410,
+              "end": 426
             }
           }
         }
@@ -368,14 +368,14 @@
             "kind": "named",
             "name": "Action",
             "span": {
-              "start": 443,
-              "end": 449
+              "start": 447,
+              "end": 453
             }
           }
         ],
         "span": {
-          "start": 426,
-          "end": 450
+          "start": 430,
+          "end": 454
         }
       },
       "body": {
@@ -386,36 +386,36 @@
             "kind": "name",
             "name": "html",
             "span": {
-              "start": 455,
-              "end": 459
+              "start": 459,
+              "end": 463
             }
           },
           "field": "DispatchPreventDefaultAndStop",
           "fieldSpan": {
-            "start": 460,
-            "end": 489
+            "start": 464,
+            "end": 493
           },
           "span": {
-            "start": 455,
-            "end": 489
+            "start": 459,
+            "end": 493
           }
         },
         "argument": {
           "kind": "name",
           "name": "Scrolled",
           "span": {
-            "start": 490,
-            "end": 498
+            "start": 494,
+            "end": 502
           }
         },
         "span": {
-          "start": 455,
-          "end": 498
+          "start": 459,
+          "end": 502
         }
       },
       "span": {
-        "start": 383,
-        "end": 498
+        "start": 387,
+        "end": 502
       }
     },
     {
@@ -423,8 +423,8 @@
       "visibility": "public",
       "name": "view",
       "nameSpan": {
-        "start": 507,
-        "end": 511
+        "start": 511,
+        "end": 515
       },
       "parameters": [],
       "returnType": {
@@ -435,14 +435,14 @@
             "kind": "named",
             "name": "Action",
             "span": {
-              "start": 525,
-              "end": 531
+              "start": 529,
+              "end": 535
             }
           }
         ],
         "span": {
-          "start": 515,
-          "end": 532
+          "start": 519,
+          "end": 536
         }
       },
       "body": {
@@ -453,18 +453,18 @@
             "kind": "name",
             "name": "html",
             "span": {
-              "start": 537,
-              "end": 541
+              "start": 541,
+              "end": 545
             }
           },
           "field": "div",
           "fieldSpan": {
-            "start": 542,
-            "end": 545
+            "start": 546,
+            "end": 549
           },
           "span": {
-            "start": 537,
-            "end": 545
+            "start": 541,
+            "end": 549
           }
         },
         "argument": {
@@ -474,236 +474,236 @@
               "kind": "field",
               "name": "onClick",
               "nameSpan": {
-                "start": 552,
-                "end": 559
+                "start": 556,
+                "end": 563
               },
               "value": {
                 "kind": "name",
                 "name": "Clicked",
                 "span": {
-                  "start": 561,
-                  "end": 568
+                  "start": 565,
+                  "end": 572
                 }
               },
               "span": {
-                "start": 552,
-                "end": 568
+                "start": 556,
+                "end": 572
               }
             },
             {
               "kind": "field",
               "name": "preventClickDefault",
               "nameSpan": {
-                "start": 574,
-                "end": 593
+                "start": 578,
+                "end": 597
               },
               "value": {
                 "kind": "boolean",
                 "value": true,
                 "span": {
-                  "start": 595,
-                  "end": 599
+                  "start": 599,
+                  "end": 603
                 }
               },
               "span": {
-                "start": 574,
-                "end": 599
+                "start": 578,
+                "end": 603
               }
             },
             {
               "kind": "field",
               "name": "stopClickPropagation",
               "nameSpan": {
-                "start": 605,
-                "end": 625
+                "start": 609,
+                "end": 629
               },
               "value": {
                 "kind": "boolean",
                 "value": true,
                 "span": {
-                  "start": 627,
-                  "end": 631
+                  "start": 631,
+                  "end": 635
                 }
               },
               "span": {
-                "start": 605,
-                "end": 631
+                "start": 609,
+                "end": 635
               }
             },
             {
               "kind": "field",
               "name": "onMouseDown",
               "nameSpan": {
-                "start": 637,
-                "end": 648
+                "start": 641,
+                "end": 652
               },
               "value": {
                 "kind": "name",
                 "name": "mouseAction",
                 "span": {
-                  "start": 650,
-                  "end": 661
+                  "start": 654,
+                  "end": 665
                 }
               },
               "span": {
-                "start": 637,
-                "end": 661
+                "start": 641,
+                "end": 665
               }
             },
             {
               "kind": "field",
               "name": "onMouseUp",
               "nameSpan": {
-                "start": 667,
-                "end": 676
+                "start": 671,
+                "end": 680
               },
               "value": {
                 "kind": "name",
                 "name": "mouseAction",
                 "span": {
-                  "start": 678,
-                  "end": 689
+                  "start": 682,
+                  "end": 693
                 }
               },
               "span": {
-                "start": 667,
-                "end": 689
+                "start": 671,
+                "end": 693
               }
             },
             {
               "kind": "field",
               "name": "onPointerDown",
               "nameSpan": {
-                "start": 695,
-                "end": 708
+                "start": 699,
+                "end": 712
               },
               "value": {
                 "kind": "name",
                 "name": "pointerAction",
                 "span": {
-                  "start": 710,
-                  "end": 723
+                  "start": 714,
+                  "end": 727
                 }
               },
               "span": {
-                "start": 695,
-                "end": 723
+                "start": 699,
+                "end": 727
               }
             },
             {
               "kind": "field",
               "name": "onPointerUp",
               "nameSpan": {
-                "start": 729,
-                "end": 740
+                "start": 733,
+                "end": 744
               },
               "value": {
                 "kind": "name",
                 "name": "pointerAction",
                 "span": {
-                  "start": 742,
-                  "end": 755
+                  "start": 746,
+                  "end": 759
                 }
               },
               "span": {
-                "start": 729,
-                "end": 755
+                "start": 733,
+                "end": 759
               }
             },
             {
               "kind": "field",
               "name": "onDoubleClick",
               "nameSpan": {
-                "start": 761,
-                "end": 774
+                "start": 765,
+                "end": 778
               },
               "value": {
                 "kind": "name",
                 "name": "mouseAction",
                 "span": {
-                  "start": 776,
-                  "end": 787
+                  "start": 780,
+                  "end": 791
                 }
               },
               "span": {
-                "start": 761,
-                "end": 787
+                "start": 765,
+                "end": 791
               }
             },
             {
               "kind": "field",
               "name": "onContextMenu",
               "nameSpan": {
-                "start": 793,
-                "end": 806
+                "start": 797,
+                "end": 810
               },
               "value": {
                 "kind": "name",
                 "name": "mouseAction",
                 "span": {
-                  "start": 808,
-                  "end": 819
+                  "start": 812,
+                  "end": 823
                 }
               },
               "span": {
-                "start": 793,
-                "end": 819
+                "start": 797,
+                "end": 823
               }
             },
             {
               "kind": "field",
               "name": "onScroll",
               "nameSpan": {
-                "start": 825,
-                "end": 833
+                "start": 829,
+                "end": 837
               },
               "value": {
                 "kind": "name",
                 "name": "scrollAction",
                 "span": {
-                  "start": 835,
-                  "end": 847
+                  "start": 839,
+                  "end": 851
                 }
               },
               "span": {
-                "start": 825,
-                "end": 847
+                "start": 829,
+                "end": 851
               }
             },
             {
               "kind": "field",
               "name": "children",
               "nameSpan": {
-                "start": 853,
-                "end": 861
+                "start": 857,
+                "end": 865
               },
               "value": {
                 "kind": "string",
                 "raw": "\"Pointer target\"",
                 "span": {
-                  "start": 863,
-                  "end": 879
+                  "start": 867,
+                  "end": 883
                 }
               },
               "span": {
-                "start": 853,
-                "end": 879
+                "start": 857,
+                "end": 883
               }
             }
           ],
           "span": {
-            "start": 546,
-            "end": 883
+            "start": 550,
+            "end": 887
           }
         },
         "span": {
-          "start": 537,
-          "end": 883
+          "start": 541,
+          "end": 887
         }
       },
       "span": {
-        "start": 500,
-        "end": 883
+        "start": 504,
+        "end": 887
       }
     }
   ]

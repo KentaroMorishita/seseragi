@@ -5,38 +5,38 @@
   "runtimeSources": [
     {
       "source": "main.ssrg",
-      "start": 185,
-      "end": 262,
+      "start": 189,
+      "end": 266,
       "function": "keyAction"
     },
     {
       "source": "main.ssrg",
-      "start": 241,
-      "end": 261,
+      "start": 245,
+      "end": 265,
       "function": "keyAction"
     },
     {
       "source": "main.ssrg",
-      "start": 359,
-      "end": 379,
+      "start": 363,
+      "end": 383,
       "function": "taskKey"
     },
     {
       "source": "main.ssrg",
-      "start": 507,
-      "end": 676,
+      "start": 511,
+      "end": 680,
       "function": "view"
     },
     {
       "source": "main.ssrg",
-      "start": 742,
-      "end": 841,
+      "start": 746,
+      "end": 845,
       "function": "taskView"
     },
     {
       "source": "main.ssrg",
-      "start": 792,
-      "end": 806,
+      "start": 796,
+      "end": 810,
       "function": "taskView"
     }
   ],
@@ -87,32 +87,32 @@
   ],
   "adts": [
     {
-      "exported": false,
+      "exported": true,
       "name": "Action",
       "typeParameters": [],
       "variants": [
         {
-          "exported": false,
+          "exported": true,
           "name": "Focused",
           "tag": "Focused",
           "origin": {
             "source": "main.ssrg",
-            "start": 56,
-            "end": 63
+            "start": 60,
+            "end": 67
           }
         },
         {
-          "exported": false,
+          "exported": true,
           "name": "Blurred",
           "tag": "Blurred",
           "origin": {
             "source": "main.ssrg",
-            "start": 68,
-            "end": 75
+            "start": 72,
+            "end": 79
           }
         },
         {
-          "exported": false,
+          "exported": true,
           "name": "KeyPressed",
           "tag": "KeyPressed",
           "payload": {
@@ -120,25 +120,25 @@
           },
           "origin": {
             "source": "main.ssrg",
-            "start": 80,
-            "end": 90
+            "start": 84,
+            "end": 94
           }
         },
         {
-          "exported": false,
+          "exported": true,
           "name": "ControlKey",
           "tag": "ControlKey",
           "origin": {
             "source": "main.ssrg",
-            "start": 102,
-            "end": 112
+            "start": 106,
+            "end": 116
           }
         }
       ],
       "origin": {
         "source": "main.ssrg",
         "start": 38,
-        "end": 112
+        "end": 116
       }
     }
   ],
@@ -160,7 +160,7 @@
         "arguments": [
           {
             "kind": "identifier",
-            "name": "$ssrg$source185"
+            "name": "$ssrg$source189"
           },
           {
             "kind": "lambda",
@@ -189,7 +189,7 @@
                     "arguments": [
                       {
                         "kind": "identifier",
-                        "name": "$ssrg$source241"
+                        "name": "$ssrg$source245"
                       },
                       {
                         "kind": "lambda",
@@ -227,8 +227,8 @@
       },
       "origin": {
         "source": "main.ssrg",
-        "start": 114,
-        "end": 262
+        "start": 118,
+        "end": 266
       }
     },
     {
@@ -253,7 +253,7 @@
         "arguments": [
           {
             "kind": "identifier",
-            "name": "$ssrg$source359"
+            "name": "$ssrg$source363"
           },
           {
             "kind": "lambda",
@@ -277,8 +277,8 @@
       },
       "origin": {
         "source": "main.ssrg",
-        "start": 264,
-        "end": 379
+        "start": 268,
+        "end": 383
       }
     },
     {
@@ -298,8 +298,8 @@
       },
       "origin": {
         "source": "main.ssrg",
-        "start": 381,
-        "end": 468
+        "start": 385,
+        "end": 472
       }
     },
     {
@@ -319,7 +319,7 @@
         "arguments": [
           {
             "kind": "identifier",
-            "name": "$ssrg$source507"
+            "name": "$ssrg$source511"
           },
           {
             "kind": "lambda",
@@ -392,8 +392,8 @@
       },
       "origin": {
         "source": "main.ssrg",
-        "start": 470,
-        "end": 676
+        "start": 474,
+        "end": 680
       }
     },
     {
@@ -413,7 +413,7 @@
         "arguments": [
           {
             "kind": "identifier",
-            "name": "$ssrg$source742"
+            "name": "$ssrg$source746"
           },
           {
             "kind": "lambda",
@@ -442,7 +442,7 @@
                         "arguments": [
                           {
                             "kind": "identifier",
-                            "name": "$ssrg$source792"
+                            "name": "$ssrg$source796"
                           },
                           {
                             "kind": "lambda",
@@ -486,8 +486,8 @@
       },
       "origin": {
         "source": "main.ssrg",
-        "start": 678,
-        "end": 841
+        "start": 682,
+        "end": 845
       }
     }
   ]

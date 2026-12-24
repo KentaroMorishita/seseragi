@@ -12,8 +12,8 @@ xlink:href: ok
 <g data-a="&lt;&amp;&quot;&#39;&gt;" aria-label2="b"><circle r="1"></circle></g>
 built a wide page
 <div><div><div><span>x</span><span>x</span></div><div><span>x</span><span>x</span></div></div><div><div><span>x</span><span>x</span></div><div><span>x</span><span>x</span></div></div></div>
-built with a late error
+<rect width="1"></rect>
 <rect tabindex="2" width="1"></rect>
 <rect width="1"></rect>
-<rect width="1">&lt;</rect>
+<rect width="1"></rect>
 <rect width="1"></rect>

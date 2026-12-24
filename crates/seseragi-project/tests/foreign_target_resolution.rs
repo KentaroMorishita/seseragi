@@ -100,9 +100,12 @@ fn native_fixture() -> TempProject {
     project.write("seseragi.toml","[package]\nname=\"fixture/host-parity\"\nversion=\"1.0.0\"\nlanguage=\"^0.1.0\"\n[run]\nentry=\"main\"\n[foreign.typescript]\nresolver=\"node\"\nmanifest=\"host/package.json\"\nlockfile=\"host/bun.lock\"\n");
     project.write(
         "host/package.json",
-        "{\"name\":\"host-parity\",\"version\":\"1.0.0\"}",
+        r#"{"name":"host-parity","version":"1.0.0","dependencies":{"api":"1.2.3"}}"#,
     );
-    project.write("host/bun.lock", "{}");
+    project.write(
+        "host/bun.lock",
+        r#"{"workspaces":{"":{"dependencies":{"api":"1.2.3"}}},"packages":{"api":["api@1.2.3"]}}"#,
+    );
     project.write("src/main.ssrg","foreign \"typescript\" from \"api\" {\n pure fn label value: String -> String\n}\npub fn main -> Unit = ()\n");
     project.write(
         "host/node_modules/api/package.json",
@@ -131,9 +134,12 @@ fn nested_package_versions_and_exports_match_node_and_browser_snapshots() {
             ("seseragi.toml".into(), manifest.into()),
             (
                 "host/package.json".into(),
-                r#"{"name":"nested-host","version":"1.0.0"}"#.into(),
+                r#"{"name":"nested-host","version":"1.0.0","dependencies":{"outer":"1.0.0"}}"#.into(),
             ),
-            ("host/bun.lock".into(), "{}".into()),
+            (
+                "host/bun.lock".into(),
+                r#"{"workspaces":{"":{"dependencies":{"outer":"1.0.0"}}},"packages":{"outer":["outer@1.0.0"]}}"#.into(),
+            ),
             (
                 "host/node_modules/outer/package.json".into(),
                 r#"{"name":"outer","version":"1.0.0","type":"module","exports":"./index.js"}"#
@@ -440,4 +446,51 @@ fn type_only_named_imports_and_commented_type_statements_do_not_resolve_host_mod
         runtime_import_specifiers("const name = import.meta.resolve('api');").unwrap(),
         vec!["api"]
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_linked_host_package_imports_its_own_dependencies() {
+    let project = TempProject::new();
+    let manifest = "[package]\nname='fixture/linked-host'\nversion='1.0.0'\nlanguage='^0.1.0'\n[run]\nentry='main'\n[foreign.typescript]\nresolver='node'\nmanifest='package.json'\nlockfile='bun.lock'\n";
+    project.write("seseragi.toml", manifest);
+    project.write(
+        "package.json",
+        r#"{"name":"root","workspaces":["packages/*"],"dependencies":{"api":"workspace:*"}}"#,
+    );
+    project.write(
+        "bun.lock",
+        r#"{"workspaces":{"":{"name":"root","dependencies":{"api":"workspace:*"}},"packages/api":{"name":"api","dependencies":{"inner":"2.0.0"}}},"packages":{"api":["api@workspace:packages/api"],"inner":["inner@2.0.0"]}}"#,
+    );
+    project.write(
+        "packages/api/package.json",
+        r#"{"name":"api","version":"1.0.0","type":"module","exports":"./index.js","dependencies":{"inner":"2.0.0"}}"#,
+    );
+    project.write(
+        "packages/api/index.js",
+        "import {value} from 'inner'; export function label() { return value; }",
+    );
+    project.write(
+        "node_modules/inner/package.json",
+        r#"{"name":"inner","version":"2.0.0","type":"module","exports":"./index.js"}"#,
+    );
+    project.write(
+        "node_modules/inner/index.js",
+        "export const value = 'inner';",
+    );
+    std::os::unix::fs::symlink("../packages/api", project.0.join("node_modules/api")).unwrap();
+    let config = parse_manifest(manifest).unwrap();
+    let importer = project.0.join("src/main.ssrg");
+    let resolve = |specifier| {
+        resolve_foreign_runtime_artifact_for_target(
+            &project.0,
+            config.foreign_typescript.as_ref(),
+            &importer,
+            specifier,
+            RuntimeTarget::Browser,
+        )
+    };
+    resolve("api").unwrap();
+    let error = resolve("inner").unwrap_err();
+    assert!(error.reason.contains("is not a dependency"), "{error}");
 }

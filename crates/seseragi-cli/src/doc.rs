@@ -418,7 +418,7 @@ fn report_documented_package(
     };
     match report_compile_diagnostics(error, source, DiagnosticFormat::Text) {
         Ok(true) => crate::REPORTED.to_owned(),
-        Ok(false) => format!("documentation compiler rejected package: {error:?}"),
+        Ok(false) => format!("documentation compiler rejected package: {error}"),
         Err(message) => message,
     }
 }

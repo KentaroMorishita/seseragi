@@ -114,7 +114,7 @@ mod tests {
         (missing, output)
     }
 
-    const COLOR: &str = "type Color = | Red | Green | Blue Int\n";
+    const COLOR: &str = "pub type Color = | Red | Green | Blue Int\n";
 
     #[test]
     fn adds_every_missing_constructor_in_declaration_order() {
@@ -210,7 +210,7 @@ mod tests {
             ("List<Bool>", "`[] -> 1", "`[_, ..._]"),
         ] {
             let (missing, _) = fixed(&format!(
-                "{COLOR}struct P {{ on: Bool, n: Int }}\npub fn f v: {parameter} -> Int = match v {{ {arms} }}\n"
+                "{COLOR}pub struct P {{ on: Bool, n: Int }}\npub fn f v: {parameter} -> Int = match v {{ {arms} }}\n"
             ));
             assert_eq!(missing, expected, "{parameter}");
         }
@@ -239,7 +239,7 @@ mod tests {
             .map(|index| format!(" | V{index}"))
             .collect::<String>();
         let source =
-            format!("type Many ={variants}\npub fn f v: Many -> Int = match v {{ V0 -> 1 }}\n");
+            format!("pub type Many ={variants}\npub fn f v: Many -> Int = match v {{ V0 -> 1 }}\n");
         let (missing, _) = fixed(&source);
         assert!(missing.starts_with("V1, V2,") && missing.ends_with("V32, and more"));
     }

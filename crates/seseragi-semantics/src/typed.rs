@@ -33,6 +33,7 @@ mod prelude_tests;
 mod pure_issues;
 mod resolution;
 mod semantic_types;
+pub(crate) mod service_conflict;
 mod surface;
 mod surface_expr;
 #[cfg(test)]
@@ -59,9 +60,9 @@ pub(crate) use pure_issues::{
     ConditionalIssue, ExpectedBy, MatchIssue, MissingPattern, MonadDoIssue, PatternConflict,
     PureCallIssue, RangeIssue, RecordIssue, SavedConflict, TypeSource,
 };
-pub(crate) use resolution::{standard_reference_callables, standard_service_name, TypedResolution};
+pub(crate) use resolution::{standard_reference_callables, TypedResolution};
 pub(crate) use semantic_types::constructors::declared_parameter_name;
-pub(crate) use semantic_types::{semantic_values_are_compatible, SemanticTypeKey};
+pub(crate) use semantic_types::semantic_values_are_compatible;
 use surface::typed_decls_from_surface;
 pub(crate) use surface_expr::instantiation::explain_value;
 pub(crate) use surface_expr::pattern::type_pattern;

@@ -12,11 +12,12 @@ pub use model::{LoadedLocalAnalysis, LoadedLocalDocuments, LoadedLocalProject, L
 use crate::loader::audit;
 use crate::loader::filesystem;
 use crate::{
-    discover_local_package_graph, LoadedModule, LocalPackageGraph, ModuleGraph, ModuleGraphError,
-    ModuleIdentity, ModuleRoot, PackageIdentity, PackageLoadError, SourceOverlay,
+    discover_local_package_graph, LoadedModule, LocalPackageGraph, LocalPackageManifest,
+    ModuleGraph, ModuleGraphError, ModuleIdentity, ModuleRoot, PackageIdentity, PackageLoadError,
+    SourceOverlay,
 };
 use import::{resolve_import, ResolvedImport};
-use seseragi_syntax::parse_unlinked_module_interface;
+use seseragi_syntax::{parse_unlinked_module_interface, ByteRange};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -100,6 +101,47 @@ pub fn load_local_documents(
         (graph, state.modules)
     };
     Ok(LoadedLocalDocuments::new(packages, roots, graph, modules))
+}
+
+/// Every `[exports]` target must be a module of the source root, spelled as
+/// the file is.
+fn validate_exports(
+    package: &LocalPackageManifest,
+    source_root: &Path,
+) -> Result<(), LocalProjectLoadError> {
+    for (key, target) in &package.manifest().exports {
+        let Err(error) = filesystem::resolve_module_file(source_root, target) else {
+            continue;
+        };
+        let label = match &error {
+            PackageLoadError::CaseMismatch { actual, .. } => {
+                format!("the file name is spelled `{actual}`")
+            }
+            _ => format!("the source root has no module `{}`", target.as_str()),
+        };
+        let path = package.root().join("seseragi.toml");
+        let diagnostics = fs::read_to_string(&path).ok().and_then(|source| {
+            let range = crate::manifest::export_target_range(&source, key)?;
+            Some(Box::new(SourceDiagnostics::error(
+                &path,
+                &source,
+                ByteRange {
+                    start: range.start,
+                    end: range.end,
+                },
+                "SES-K0101",
+                "package.manifest-invalid",
+                label,
+            )))
+        });
+        return Err(LocalProjectLoadError::Export {
+            package: Box::new(package.identity().clone()),
+            key: key.clone(),
+            error: Box::new(error),
+            diagnostics,
+        });
+    }
+    Ok(())
 }
 
 fn discover_modules(
@@ -354,6 +396,7 @@ impl<'a> SourceDiscovery<'a> {
                     error: Box::new(error),
                 }
             })?;
+            validate_exports(package, &source_root)?;
             source_roots.insert((identity.clone(), ModuleRoot::Source), source_root);
             let generated_candidate = package
                 .root()

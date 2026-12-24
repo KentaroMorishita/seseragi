@@ -37,8 +37,8 @@
       "specifier": "std/array",
       "module": "std/array",
       "origin": {
-        "start": 76,
-        "end": 111
+        "start": 0,
+        "end": 35
       },
       "imports": [
         {
@@ -47,8 +47,8 @@
           "local": "arrays.get",
           "canonical": "std/array::get",
           "origin": {
-            "start": 88,
-            "end": 94
+            "start": 12,
+            "end": 18
           }
         }
       ]
@@ -60,8 +60,8 @@
       "symbol": "artifact/array-index::pick",
       "visibility": "public",
       "origin": {
-        "start": 0,
-        "end": 75
+        "start": 36,
+        "end": 111
       },
       "scheme": {
         "typeParameters": [
@@ -96,8 +96,8 @@
             ]
           },
           "origin": {
-            "start": 15,
-            "end": 21
+            "start": 51,
+            "end": 57
           }
         },
         {
@@ -109,8 +109,8 @@
             "arguments": []
           },
           "origin": {
-            "start": 35,
-            "end": 41
+            "start": 71,
+            "end": 77
           }
         }
       ],
@@ -133,8 +133,8 @@
               ]
             },
             "origin": {
-              "start": 61,
-              "end": 67
+              "start": 97,
+              "end": 103
             }
           },
           {
@@ -146,8 +146,8 @@
               "arguments": []
             },
             "origin": {
-              "start": 68,
-              "end": 74
+              "start": 104,
+              "end": 110
             }
           }
         ],
@@ -163,8 +163,8 @@
           ]
         },
         "origin": {
-          "start": 61,
-          "end": 75
+          "start": 97,
+          "end": 111
         }
       }
     },

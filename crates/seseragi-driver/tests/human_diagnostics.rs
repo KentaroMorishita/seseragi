@@ -130,6 +130,24 @@ fn presents_type_alias_failures_as_actionable_diagnostics() {
             "alias.private-type-exposure",
         ),
         (
+            "private-type.ssrg",
+            "struct Secret { value: Int }\npub fn read secret: Secret -> Int = secret.value\n",
+            "SES-T0603",
+            "visibility.private-type-exposure",
+        ),
+        (
+            "private-trait.ssrg",
+            "trait Size<A> { fn size value: A -> Int }\npub fn read<A> value: A -> Int where Size<A> = size value\n",
+            "SES-T0603",
+            "visibility.private-trait-exposure",
+        ),
+        (
+            "late-import.ssrg",
+            "let first = 1\nimport * as arrays from \"std/array\"\n",
+            "SES-P0001",
+            "parser.import-after-declaration",
+        ),
+        (
             "alias-kind.ssrg",
             "alias Apply<F<_>, A> = F<A>\nalias Invalid<A> = Apply<Int, A>\n",
             "SES-T0604",

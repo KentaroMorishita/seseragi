@@ -5,13 +5,22 @@ fn native_error_tag(value: &V) -> &'static str {
     value.get().0.rsplit("::").next().unwrap()
 }
 
-fn native_error_record(tag: &str, value: &V, fields: &[(&str, bool)]) -> String {
+// Show gives a String as it is; Debug quotes and escapes it.
+fn native_error_string(debug: bool, value: &str) -> String {
+    if debug {
+        native_json_string(value)
+    } else {
+        value.to_owned()
+    }
+}
+
+fn native_error_record(debug: bool, tag: &str, value: &V, fields: &[(&str, bool)]) -> String {
     let fields = fields
         .iter()
-        .map(|(name, quoted)| {
+        .map(|(name, is_string)| {
             let field = value.field(name);
-            let text = if *quoted {
-                native_json_string(native_text(&field))
+            let text = if *is_string {
+                native_error_string(debug, native_text(&field))
             } else {
                 field.render()
             };
@@ -130,7 +139,7 @@ fn native_standard_error_text(
                 native_standard_error_text(
                     "std/child-process::ChildExitStatus",
                     &value.field("status"),
-                    false,
+                    debug,
                     None
                 ),
                 native_value_payload("std/bytes::Bytes", &value.field("stdout")),
@@ -166,7 +175,7 @@ fn native_standard_error_text(
             | "std/fs::FileTextError"
             | "std/text::Utf8DecodeError"
     ) {
-        return native_filesystem_display(name, value);
+        return native_filesystem_display(name, value, debug);
     }
     if name == "std/regex::RegexCompileError" {
         return format!(
@@ -181,7 +190,10 @@ fn native_standard_error_text(
         );
     }
     if name == "std/json::DecodeError" {
-        return native_json_decode_error_text(value);
+        return native_json_decode_error_text(value, debug);
+    }
+    if name == "std/log::LogEvent" {
+        return native_log_event_text(value, debug);
     }
     let tag = native_error_tag(value);
     let payload = value.payload();
@@ -211,7 +223,7 @@ fn native_standard_error_text(
                 native_standard_error_text(
                     "std/child-process::ChildExitStatus",
                     &payload,
-                    false,
+                    debug,
                     None
                 )
             ),
@@ -228,19 +240,41 @@ fn native_standard_error_text(
             };
             format!("{tag} {body}")
         }
-        "std/json::JsonPathSegment" => native_json_path_segment_text(value),
+        "std/web/file::BlobReadError" if tag == "BlobReadLimitExceeded" => native_error_record(
+            debug,
+            tag,
+            &payload,
+            &[("limitBytes", false), ("sizeBytes", false)],
+        ),
+        "std/http/multipart::MultipartBuildError"
+        | "std/web/file::BlobBuildError"
+        | "std/web/file::BlobReadError"
+        | "std/sse::SseBuildError"
+        | "std/sse::SseParseError" => match payload {
+            V::Unit => tag.into(),
+            _ => format!("{tag} {}", native_error_payload(payload, debug)),
+        },
+        "std/log::LogValue" => format!("{tag} {}", native_error_payload(payload, debug)),
+        "std/json::JsonPathSegment" => native_json_path_segment_text(value, debug),
         "std/json::DecodeErrorKind" => {
-            format!("{tag} {}", native_json_string(native_text(&payload)))
+            format!(
+                "{tag} {}",
+                native_error_string(debug, native_text(&payload))
+            )
         }
-        "std/json::JsonParseError" => native_json_parse_error_text(value),
+        "std/json::JsonParseError" => native_json_parse_error_text(value, debug),
         "std/json::JsonReadError" => match tag {
-            "JsonSyntaxFailure" => format!("{tag} ({})", native_json_parse_error_text(&payload)),
-            _ => format!("{tag} {}", native_json_decode_error_text(&payload)),
+            "JsonSyntaxFailure" => {
+                format!("{tag} ({})", native_json_parse_error_text(&payload, debug))
+            }
+            _ => format!("{tag} {}", native_json_decode_error_text(&payload, debug)),
         },
         "std/benchmark::BenchmarkFailure" => format!("{tag} {}", native_text(&payload)),
         "std/prelude::StdinError" => match tag {
-            "InvalidStdinUtf8" => native_error_record(tag, &payload, &[("offset", false)]),
-            "StdinLineTooLong" => native_error_record(tag, &payload, &[("limitBytes", false)]),
+            "InvalidStdinUtf8" => native_error_record(debug, tag, &payload, &[("offset", false)]),
+            "StdinLineTooLong" => {
+                native_error_record(debug, tag, &payload, &[("limitBytes", false)])
+            }
             "StdinUnavailable"
             | "StdinReadFailure"
             | "ConcurrentStdinRead"
@@ -250,12 +284,12 @@ fn native_standard_error_text(
         "std/int::IntParseError" | "std/big-int::BigIntParseError" => match tag {
             "EmptyInt" | "IntOutsideRange" | "EmptyBigInt" => tag.into(),
             "InvalidIntDigit" | "InvalidBigIntDigit" => {
-                native_error_record(tag, &payload, &[("offset", false), ("radix", false)])
+                native_error_record(debug, tag, &payload, &[("offset", false), ("radix", false)])
             }
             _ => format!("{tag} {}", native_error_payload(payload, false)),
         },
         "std/decimal::DecimalParseError" => {
-            native_error_record(tag, &payload, &[("offset", false)])
+            native_error_record(debug, tag, &payload, &[("offset", false)])
         }
         "std/big-int::BigIntDivisionError"
         | "std/text/unicode::NormalizationForm"
@@ -297,6 +331,7 @@ fn native_standard_error_text(
                 format!("{tag} {}", native_error_payload(payload, false))
             } else {
                 native_error_record(
+                    debug,
                     tag,
                     &payload,
                     &[("lower", false), ("upperExclusive", false)],
@@ -306,6 +341,7 @@ fn native_standard_error_text(
         "std/bytes::BytesSliceError"
         | "std/text::TextSliceError"
         | "std/text/grapheme::GraphemeSliceError" => native_error_record(
+            debug,
             tag,
             &payload,
             &[("start", false), ("end", false), ("length", false)],
@@ -317,7 +353,7 @@ fn native_standard_error_text(
                     native_scalar_payload(&payload, payload.render())
                 )
             } else {
-                native_error_record(tag, &payload, &[("offset", false)])
+                native_error_record(debug, tag, &payload, &[("offset", false)])
             }
         }
         "std/process::ProcessError" => match tag {
@@ -336,12 +372,12 @@ fn native_standard_error_text(
         "std/child-process::ChildProcessConfigError" => match tag {
             "EmptyExecutableName" => tag.into(),
             "ArgumentContainsNul" => {
-                native_error_record(tag, &payload, &[("index", false), ("offset", false)])
+                native_error_record(debug, tag, &payload, &[("index", false), ("offset", false)])
             }
             _ => format!(
                 "{tag} {}",
                 if matches!(payload, V::Text(_)) {
-                    native_json_string(native_text(&payload))
+                    native_error_string(debug, native_text(&payload))
                 } else {
                     native_scalar_payload(&payload, payload.render())
                 }
@@ -349,7 +385,10 @@ fn native_standard_error_text(
         },
         "std/child-process::ChildExitStatus" => match tag {
             "ChildSignaled" => format!("{tag} {}", native_error_tag(&payload)),
-            "ChildHostTerminated" => format!("{tag} {}", native_json_string(native_text(&payload))),
+            "ChildHostTerminated" => format!(
+                "{tag} {}",
+                native_error_string(debug, native_text(&payload))
+            ),
             _ => format!(
                 "{tag} {}",
                 native_scalar_payload(&payload, payload.render())
@@ -359,7 +398,10 @@ fn native_standard_error_text(
             "ChildInputAfterClose" => tag.into(),
             "UnsupportedChildSignal" => format!("{tag} {}", native_error_tag(&payload)),
             "ChildInputFailed" | "ChildWaitFailed" | "ChildTerminationFailed" => {
-                format!("{tag} {}", native_json_string(native_text(&payload)))
+                format!(
+                    "{tag} {}",
+                    native_error_string(debug, native_text(&payload))
+                )
             }
             "ChildSpawnFailed" => {
                 let executable = payload.field("executable");
@@ -371,14 +413,14 @@ fn native_standard_error_text(
                 };
                 format!(
                     "{tag} {{ executable: {executable_name} {}, detail: {} }}",
-                    native_json_string(&path),
-                    native_json_string(native_text(&payload.field("detail")))
+                    native_error_string(debug, &path),
+                    native_error_string(debug, native_text(&payload.field("detail")))
                 )
             }
             "ChildOutputReadFailed" => format!(
                 "{tag} {{ channel: {}, detail: {} }}",
                 native_error_tag(&payload.field("channel")),
-                native_json_string(native_text(&payload.field("detail")))
+                native_error_string(debug, native_text(&payload.field("detail")))
             ),
             "ChildOutputLimitExceeded" => format!(
                 "{tag} {{ channel: {}, limitBytes: {} }}",
@@ -389,11 +431,13 @@ fn native_standard_error_text(
         },
         "std/time::DateTimeError" => match tag {
             "InvalidDate" => native_error_record(
+                debug,
                 tag,
                 &payload,
                 &[("year", false), ("month", false), ("day", false)],
             ),
             "InvalidTime" => native_error_record(
+                debug,
                 tag,
                 &payload,
                 &[
@@ -407,60 +451,90 @@ fn native_standard_error_text(
                 "{tag} {}",
                 native_scalar_payload(&payload, payload.render())
             ),
-            "InvalidDateTimeText" => native_error_record(tag, &payload, &[("offset", false)]),
+            "InvalidDateTimeText" => {
+                native_error_record(debug, tag, &payload, &[("offset", false)])
+            }
             _ => panic!("Rust ABI: DateTimeError variant"),
         },
         "std/time::TimeZoneError" => {
             if tag == "TimeZoneDatabaseVersionMismatch" {
-                native_error_record(tag, &payload, &[("required", true), ("actual", true)])
+                native_error_record(
+                    debug,
+                    tag,
+                    &payload,
+                    &[("required", true), ("actual", true)],
+                )
             } else {
-                format!("{tag} {}", native_json_string(native_text(&payload)))
+                format!(
+                    "{tag} {}",
+                    native_error_string(debug, native_text(&payload))
+                )
             }
         }
         "std/http::HttpBuildError" => match tag {
             "HttpUrlContainsUserInfo" | "HttpUrlContainsFragment" => tag.into(),
-            "InvalidHttpUrl" => native_error_record(tag, &payload, &[("offset", false)]),
+            "InvalidHttpUrl" => native_error_record(debug, tag, &payload, &[("offset", false)]),
             "InvalidHeaderValue" => {
-                native_error_record(tag, &payload, &[("name", true), ("offset", false)])
+                native_error_record(debug, tag, &payload, &[("name", true), ("offset", false)])
             }
             "InvalidHttpStatus" | "InvalidHttpBodyLimit" => format!(
                 "{tag} {}",
                 native_scalar_payload(&payload, payload.render())
             ),
-            _ => format!("{tag} {}", native_json_string(native_text(&payload))),
+            _ => format!(
+                "{tag} {}",
+                native_error_string(debug, native_text(&payload))
+            ),
         },
         "std/http::HttpError" => match tag {
             "HttpClientUnavailable" => tag.into(),
-            "HttpRequestLengthMismatch" => {
-                native_error_record(tag, &payload, &[("declared", false), ("actual", false)])
-            }
+            "HttpRequestLengthMismatch" => native_error_record(
+                debug,
+                tag,
+                &payload,
+                &[("declared", false), ("actual", false)],
+            ),
             "HttpResponseBodyLimitExceeded" => {
-                native_error_record(tag, &payload, &[("limitBytes", false)])
+                native_error_record(debug, tag, &payload, &[("limitBytes", false)])
             }
-            _ => format!("{tag} {}", native_json_string(native_text(&payload))),
+            _ => format!(
+                "{tag} {}",
+                native_error_string(debug, native_text(&payload))
+            ),
         },
         "std/web/navigation::UrlBuildError" => match tag {
             "UrlContainsUserInfo" => tag.into(),
             "InvalidUrl" | "InvalidPercentEncoding" => {
-                native_error_record(tag, &payload, &[("offset", false)])
+                native_error_record(debug, tag, &payload, &[("offset", false)])
             }
-            _ => format!("{tag} {}", native_json_string(native_text(&payload))),
+            _ => format!(
+                "{tag} {}",
+                native_error_string(debug, native_text(&payload))
+            ),
         },
         "std/web/navigation::NavigationError" => {
             if tag == "CrossOriginNavigation" {
-                native_error_record(tag, &payload, &[("expected", true), ("actual", true)])
+                native_error_record(
+                    debug,
+                    tag,
+                    &payload,
+                    &[("expected", true), ("actual", true)],
+                )
             } else {
-                format!("{tag} {}", native_json_string(native_text(&payload)))
+                format!(
+                    "{tag} {}",
+                    native_error_string(debug, native_text(&payload))
+                )
             }
         }
         "std/web/storage::StorageError" => {
             let area = payload.field("area");
             let area = native_error_tag(&area);
-            let message = native_json_string(native_text(&payload.field("message")));
+            let message = native_error_string(debug, native_text(&payload.field("message")));
             if tag == "StorageQuotaExceeded" {
                 format!(
                     "{tag} {{ area: {area}, key: {}, message: {message} }}",
-                    native_json_string(native_text(&payload.field("key")))
+                    native_error_string(debug, native_text(&payload.field("key")))
                 )
             } else {
                 format!("{tag} {{ area: {area}, message: {message} }}")
@@ -472,7 +546,11 @@ fn native_standard_error_text(
             }
             _ => tag.into(),
         },
-        "std/number::RoundingMode"
+        "std/prelude::Ordering"
+        | "std/effect::LoopControl"
+        | "std/log::LogLevel"
+        | "std/web/storage::StorageArea"
+        | "std/number::RoundingMode"
         | "std/stream::DropStrategy"
         | "std/stream::SignalStart"
         | "std/web/html::LinkTarget"
@@ -485,27 +563,33 @@ fn native_standard_error_text(
             _ => tag.into(),
         },
         "std/float::FloatParseError" => match tag {
-            "InvalidFloat" => native_error_record(tag, &payload, &[("offset", false)]),
+            "InvalidFloat" => native_error_record(debug, tag, &payload, &[("offset", false)]),
             _ => tag.into(),
         },
         "std/test::TestFailure" => match tag {
             "AssertionFailed" => {
                 let maybe = |value: V| {
                     if value.tagged("std/prelude::Just") {
-                        format!("Just {}", native_json_string(native_text(&value.payload())))
+                        format!(
+                            "Just {}",
+                            native_error_string(debug, native_text(&value.payload()))
+                        )
                     } else {
                         "Nothing".to_owned()
                     }
                 };
                 format!(
                     "{tag} {{ message: {}, expected: {}, actual: {} }}",
-                    native_json_string(native_text(&payload.field("message"))),
+                    native_error_string(debug, native_text(&payload.field("message"))),
                     maybe(payload.field("expected")),
                     maybe(payload.field("actual"))
                 )
             }
             "ExpectedTypedFailure" => tag.into(),
-            _ => format!("{tag} {}", native_json_string(native_text(&payload))),
+            _ => format!(
+                "{tag} {}",
+                native_error_string(debug, native_text(&payload))
+            ),
         },
         "std/web/html::HtmlBuildError" => format!("{tag} {}", native_error_payload(payload, debug)),
         "std/web/dom::DomError" => match tag {
@@ -551,54 +635,83 @@ fn native_standard_error_text(
     }
 }
 
-// JSON errors quote their strings, as the other standard errors do. A path
-// is an Array, so its segments are not parenthesized; a negative index is.
-fn native_json_path_segment_text(segment: &V) -> String {
+// A path is an Array, so its segments are not parenthesized; a negative index
+// is.
+// Nothing in a LogEvent is redacted.
+fn native_log_event_text(event: &V, debug: bool) -> String {
+    let method = if debug { "debug" } else { "show" };
+    let string = native_primitive_display_dictionary(if debug {
+        "Debug<std/prelude::String>"
+    } else {
+        "Show<std/prelude::String>"
+    });
+    let message = string.field(method).apply(event.field("message")).render();
+    let value = native_standard_error_dictionary("std/log::LogValue", method, vec![]);
+    let pair = native_tuple_display_dictionary(vec![string, value], debug);
+    let fields = native_list_display_dictionary(pair, debug)
+        .field(method)
+        .apply(event.field("fields"))
+        .render();
+    format!(
+        "LogEvent {{ level: {}, message: {message}, fields: {fields} }}",
+        native_error_tag(&event.field("level"))
+    )
+}
+
+fn native_json_path_segment_text(segment: &V, debug: bool) -> String {
     let tag = native_error_tag(segment);
     let payload = segment.payload();
     if tag == "JsonField" {
-        format!("{tag} {}", native_json_string(native_text(&payload)))
+        format!(
+            "{tag} {}",
+            native_error_string(debug, native_text(&payload))
+        )
     } else {
         format!("{tag} {}", native_error_payload(payload, false))
     }
 }
 
-fn native_json_path_text(path: &V) -> String {
+fn native_json_path_text(path: &V, debug: bool) -> String {
     let V::Array(path) = path else {
         panic!("Rust ABI: expected a JSON path")
     };
     let segments = path
         .get()
         .iter()
-        .map(native_json_path_segment_text)
+        .map(|segment| native_json_path_segment_text(segment, debug))
         .collect::<Vec<_>>();
     format!("[{}]", segments.join(", "))
 }
 
 // DecodeError is a struct, so it is not parenthesized as a payload.
-fn native_json_decode_error_text(error: &V) -> String {
+fn native_json_decode_error_text(error: &V, debug: bool) -> String {
     format!(
         "DecodeError {{ path: {}, kind: {} }}",
-        native_json_path_text(&error.field("path")),
+        native_json_path_text(&error.field("path"), debug),
         native_standard_error_text(
             "std/json::DecodeErrorKind",
             &error.field("kind"),
-            false,
+            debug,
             None
         )
     )
 }
 
-fn native_json_parse_error_text(error: &V) -> String {
+fn native_json_parse_error_text(error: &V, debug: bool) -> String {
     let tag = native_error_tag(error);
     let payload = error.payload();
     if tag == "InvalidJsonSyntax" {
-        native_error_record(tag, &payload, &[("offset", false), ("message", true)])
+        native_error_record(
+            debug,
+            tag,
+            &payload,
+            &[("offset", false), ("message", true)],
+        )
     } else {
         format!(
             "{tag} {{ path: {}, field: {} }}",
-            native_json_path_text(&payload.field("path")),
-            native_json_string(native_text(&payload.field("field")))
+            native_json_path_text(&payload.field("path"), debug),
+            native_error_string(debug, native_text(&payload.field("field")))
         )
     }
 }

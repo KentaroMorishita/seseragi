@@ -83,10 +83,10 @@ pub(crate) fn analyze_pure_function(
     }
 
     PureFunctionAnalysis {
-        conditional_issue: expression.conditional_issue,
+        conditional_issue: expression.conditional_issue.map(|issue| *issue),
         array_issue: expression.array_issue,
         record_issue: expression.record_issue,
-        range_issue: expression.range_issue,
+        range_issue: expression.range_issue.map(|issue| *issue),
         function_body_issue,
         pure_call_issue: expression.pure_call_issue,
         monad_do_issue: expression.monad_do_issue,

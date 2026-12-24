@@ -8,7 +8,7 @@ import {
 } from "./effect"
 import { type List, toArray } from "./list"
 import { type Path, pathFromProvider } from "./path"
-import { serviceEffect, serviceFailure, serviceSuccess } from "./service"
+import { serviceRead, serviceFailure, serviceSuccess } from "./service"
 import { fromPull, type Stream } from "./stream"
 import { Just, type Maybe, Nothing } from "./sum"
 
@@ -112,7 +112,7 @@ export const CurrentDirectoryUnavailable: CurrentDirectoryUnavailable =
 export function processArguments(
   _unit?: Unit
 ): Effect<ProcessEnvironment, ProcessError, ReadonlyArray<string>> {
-  return serviceEffect(async () => {
+  return serviceRead(async () => {
     const values = nodeProcess.argv.slice(2)
     if (values.some((value) => typeof value !== "string")) {
       return serviceFailure(InvalidArgumentEncoding(0))
@@ -124,7 +124,7 @@ export function processArguments(
 export function processEnvironment(
   name: string
 ): Effect<ProcessEnvironment, ProcessError, Maybe<string>> {
-  return serviceEffect(async () => {
+  return serviceRead(async () => {
     if (name.length === 0 || name.includes("\0")) {
       return serviceFailure(InvalidEnvironmentName(name))
     }
@@ -136,7 +136,7 @@ export function processEnvironment(
 export function currentDirectory(
   _unit?: Unit
 ): Effect<ProcessEnvironment, ProcessError, Path> {
-  return serviceEffect(async () => {
+  return serviceRead(async () => {
     try {
       const value = nodeProcess.cwd().replaceAll("\\", "/")
       return serviceSuccess(pathFromProvider(value))

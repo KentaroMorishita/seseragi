@@ -381,6 +381,7 @@ release noteへ記録し、同じlanguage major内では旧codeから新codeへ�
 | SES-T0101 | Error    | expected typeとactual typeが一致しない      |
 | SES-T0201 | Error    | required trait instanceが存在しない         |
 | SES-T0202 | Error    | trait instanceがambiguous                   |
+| SES-T0203 | Error    | supertraitが直接または間接に循環            |
 | SES-T0301 | Error    | matchがnon-exhaustive                       |
 | SES-T0302 | Error    | 到達不能なmatch arm                         |
 | SES-T0303 | Error    | match coverageのsource complexity上限を超過 |
@@ -392,7 +393,7 @@ release noteへ記録し、同じlanguage major内では旧codeから新codeへ�
 | SES-T0505 | Error    | `impl operator`のsignatureが標準traitと不一致 |
 | SES-T0601 | Error    | 型またはtype aliasの型引数arityが宣言と一致しない |
 | SES-T0602 | Error    | type aliasが直接または間接に循環            |
-| SES-T0603 | Error    | public aliasがprivate型を公開interfaceへ露出 |
+| SES-T0603 | Error    | 公開する宣言のsignatureがprivateな型かtraitを参照 |
 | SES-T0604 | Error    | 型引数のkindが宣言したparameterと一致しない |
 | SES-T0605 | Error    | newtypeが直接または間接に自分自身を含む     |
 | SES-T0606 | Error    | 値の型の位置に型の穴 `_` を書いた           |
@@ -404,6 +405,7 @@ release noteへ記録し、同じlanguage major内では旧codeから新codeへ�
 | SES-K0102 | Error    | lockfileが欠落またはmanifestと不一致        |
 | SES-K0103 | Error    | 未宣言の直接dependencyをimport              |
 | SES-K0104 | Error    | dependency package identityが宣言と不一致   |
+| SES-K0105 | Warning  | releaseのbuildで`hash_seed`を固定           |
 | SES-K0200 | Error    | provider catalogが不正                       |
 | SES-K0201 | Error    | required serviceのproviderが存在しない       |
 | SES-K0202 | Error    | compatible providerが複数あり選択不能        |

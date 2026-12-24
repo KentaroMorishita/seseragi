@@ -1404,7 +1404,7 @@ constructor宣言順です。公開error / enumには通常のDebug辞書もあ�
 ## 10.9 `std/json` とdecoder
 
 ```seseragi
-type Json =
+type Json deriving Eq =
   | JsonNull
   | JsonBool Bool
   | JsonNumber Decimal
@@ -1477,6 +1477,9 @@ round-trip policyが一意でないためstandard instanceを持たず、Decimal
 IntはJsonNumberへ整数値としてencodeし、decodeはexact Decimalが整数かつsafe integer範囲内であることを検査します。
 JavaScript JSON value adapterでも通常の`number`を使い、finite / integral / safe integerを検査して`-0`を`0`へ
 正規化します。BigIntはJSON numberへ暗黙encodeせず、canonical decimal Stringなどの明示codecを使います。
+
+JsonのEqは中身を比べます。JsonObjectは項目の順番を見ず、JsonArrayは順番も見ます。JsonNumberはDecimalのEqに従うので、
+`1`と`1.0`は同じ値です。どれだけ深い入れ子でも、比較でスタックを使い切りません。
 
 Map<K, V>はkey型によらずentryの2要素Array列、SetはArrayとして10.5の順序と重複規則を使います。
 Map<String, V>とobjectの変換には名前付きadapterを使い、標準instanceでは暗黙変換しません。
@@ -1826,6 +1829,7 @@ fn timeoutFail<R, E, A>
 failureはそのままfailureにします。`timeoutFail` は期限到達を指定した `E` で失敗させます。期限到達時は
 sourceへcancellationを要求し、finalizer完了後に結果を返します。source終了とtimerが同じscheduler turnなら
 sourceのsuccessまたはfailureを選びます。zero Durationでもsourceを先に開始し、同じtie-breakを使います。
+同じturnかどうかは、5.11節の「scheduler fairness」で定めます。
 
 retryとrepeatは同じschedule modelを使います。
 
@@ -1928,8 +1932,8 @@ fn race<R, E, A>
 
 `Fiber<E, A>` はstandard opaque typeです。`race` は `left` と `right` を同じ scheduler turn で入力順に起動し、
 最初に終了したsuccessまたはfailureを返し、loserへcancellationを要求してfinalizer完了を待ちます。
-同じscheduler turnで両方が終了した場合はleftを選びます。`println` などの I/O 境界は 5.11 節のとおり
-checkpoint になります。
+同じscheduler turnで両方が終了した場合はleftを選びます。turnの範囲は5.11節の「scheduler fairness」で
+定めます。`println` などの I/O 境界は checkpoint なので、その後の処理は後のturnになります。
 
 bounded parallelismはvalidated valueで指定します。
 
@@ -1958,7 +1962,7 @@ where Reducible<C, A>
 `parallelism` は正数だけを受理し、`unboundedParallelism ()` は有限入力の全要素を開始可能にします。
 parallel operationは入力をsource順にindex付けし、最大parallelism件だけ同時実行します。結果Arrayは
 完了順でなく入力順です。最初に観測したfailureで未開始要素を開始せず、実行中Fiberをcancelします。
-同じturnの複数failureは入力indexが小さいものを選びます。
+同じturnの複数failureは入力indexが小さいものを選びます。turnの範囲は5.11節の「scheduler fairness」で定めます。
 
 Iterableを逐次処理する基本signatureは次です。
 
@@ -1969,7 +1973,7 @@ fn forEach<C, R, E, A>
   -> Effect<R, E, Unit>
 where Iterable<C, A>
 
-type LoopControl =
+type LoopControl deriving Eq, Show, Debug =
   | Continue
   | Break
 
@@ -2147,7 +2151,10 @@ fn merge<R, E, A>
 finalizer完了後にそのfailureを返します。終了またはfailureで打ち切る前に、同じscheduler turnで出た他方の結果も
 見ます。`yieldNow` のあとに再開した処理は後のturnです。同じturnではfailureを終了より優先し、両方がfailureなら
 leftを選びます。
-`merge` は両sourceを同時に開始し、利用可能になった値から出します。同じscheduler turnならleftを先に出します。
+`merge` は両sourceを同時に開始し、利用可能になった値から出します。値が届いたscheduler turn（5.11）を比べ、
+早いturnに届いた側を先に、同じturnならleftを先に出します。leftが待たずに値を出し続け、consumerもcheckpointに
+着かない間は、すべて同じturnなのでleftが続きます。値を持っているときは、他方の到着を待たずに出します。
+すでに届いているfailureは、先に届いた値よりも優先します。
 一方が通常終了しても他方を継続し、一方がfailureなら他方をcancelしてfinalizer完了後にそのfailureを返します。同じturnのfailureはleftを選びます。mergeは各sourceに
 高々一件だけ未完了のdemandを出し、sourceごとに高々一件の完成済みvalueを保持します。
 failure時は選ばれなかったsourceを含む両sourceのfinalizer完了を待ちますが、sibling source間のfinalizer外部操作順は
@@ -2194,6 +2201,10 @@ fn bufferFailing<R, E, A>
 lossless backpressureです。`bufferDropping DropOldest` は満杯時に最古の未消費値を捨てて新値を入れ、
 `DropLatest` は到着した新値を捨てます。`bufferFailing` はsource failureを `Left error`、満杯時の
 overflowを `Right (BufferOverflow capacity)` として一度だけ失敗し、producerをcancelします。
+
+`bufferDropping` と `bufferFailing` のproducerは、bufferが満杯のときだけ、次の値をsourceへ要求する前に
+一度 `yieldNow` と同じように順番を譲ります。空きがある間は譲りません。値を捨てるか失敗するかは、
+その値が届いた時点の空きで決めます。譲っている間にcancelされたら、次の値を要求しません。
 
 bufferのconsumerがcancelされた場合、待機中producerへcancellationを伝播して保持値を破棄します。
 producerの完了後は保持値をFIFOでdrainしてから完了します。producer failureは保持値より優先し、保持値を
@@ -3090,10 +3101,10 @@ browserのfile inputはhost `File` / `Blob`をapplicationへ公開せず、`std/
 opaque type Blob
 opaque type File
 
-type BlobBuildError =
+type BlobBuildError deriving Eq, Show, Debug =
   | InvalidBlobMimeType String
 
-type BlobReadError =
+type BlobReadError deriving Eq, Show, Debug =
   | BlobReadLimitExceeded { limitBytes: Int, sizeBytes: Int }
   | BlobReadFailure String
 
@@ -3122,7 +3133,7 @@ errorです。
 ```seseragi
 opaque type Multipart<R, E>
 
-type MultipartBuildError =
+type MultipartBuildError deriving Eq, Show, Debug =
   | InvalidMultipartFieldName String
   | InvalidMultipartFileName String
   | InvalidMultipartMimeType String
@@ -3159,14 +3170,14 @@ browser `EventSource`をcanonical engineにせず、processとbrowserで同じ`s
 type Event
 type DecodeLimit
 
-type SseBuildError =
+type SseBuildError deriving Eq, Show, Debug =
   | InvalidSseEventName String
   | InvalidSseEventId String
   | InvalidSseRetryMillis Int
   | InvalidSseComment String
   | InvalidSseDecodeLimit Int
 
-type SseParseError =
+type SseParseError deriving Eq, Show, Debug =
   | SseUnexpectedStatus Int
   | SseInvalidContentType String
   | SseInvalidUtf8
@@ -3220,6 +3231,8 @@ chunkを跨ぐUTF-8 code pointとline endingを正しく復元し、上限超過
 `Right SseParseError`に置き、remote EOFは正常終了、downstream stopはcancellationのまま保ちます。final responseは
 2xxかつ単一の`Content-Type: text/event-stream`でなければなりません。informational responseはfinal headの前だけ、
 trailersはbodyの後だけを許し、out-of-order HTTP eventは`SseMalformedHttpEvents`です。
+`SseInvalidContentType`と`SseMalformedRetry`は、相手から受け取った文字列をそのまま持ちます。ShowとDebugも
+その文字列を伏せずに表示します。ほかのSseParseErrorは受信した文字列を持ちません。
 
 `response`はstatus 200のstreaming responseを作り、呼出側が指定していない場合だけ
 `Content-Type: text/event-stream`と`Cache-Control: no-cache`を補います。`withLastEventId`は検証済みidを
@@ -3357,13 +3370,13 @@ type Url
 type Query
 type Location
 
-type UrlBuildError deriving Show, Debug =
+type UrlBuildError deriving Eq, Show, Debug =
   | InvalidUrl { offset: Int }
   | UnsupportedUrlScheme String
   | UrlContainsUserInfo
   | InvalidPercentEncoding { offset: Int }
 
-type NavigationError deriving Show, Debug =
+type NavigationError deriving Eq, Show, Debug =
   | CrossOriginNavigation { expected: String, actual: String }
   | NavigationUnavailable String
   | NavigationSecurityFailure String
@@ -3445,11 +3458,11 @@ capabilityとして提供します。canonical requirementは`storage`です。�
 ```seseragi
 type Storage
 
-type StorageArea deriving Show, Debug =
+type StorageArea deriving Eq, Show, Debug =
   | Local
   | Session
 
-type StorageError deriving Show, Debug =
+type StorageError deriving Eq, Show, Debug =
   | StorageQuotaExceeded {
       area: StorageArea,
       key: String,

@@ -26,6 +26,7 @@ pub(crate) mod do_binding;
 pub(crate) mod effectful_for;
 mod expected;
 mod fallback;
+mod hidden_fields;
 pub(super) mod instantiation;
 pub(crate) mod lambda;
 pub(crate) mod let_inference;
@@ -882,16 +883,18 @@ impl<'a> PureExpressionContext<'a> {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct SurfaceExpressionAnalysis {
     pub(crate) value: TypedExpr,
-    pub(crate) conditional_issue: Option<ConditionalIssue>,
+    // The boxed issues keep this value small: typing a nested expression holds
+    // several of them on the stack at every level.
+    pub(crate) conditional_issue: Option<Box<ConditionalIssue>>,
     pub(crate) array_issue: Option<ArrayIssue>,
     pub(crate) record_issue: Option<RecordIssue>,
-    pub(crate) range_issue: Option<RangeIssue>,
+    pub(crate) range_issue: Option<Box<RangeIssue>>,
     pub(crate) pure_call_issue: Option<PureCallIssue>,
     /// A template shows a value whose type nothing fixes. The type may be
     /// unknown because of an error elsewhere, so this never takes the place of
     /// a `pure_call_issue`; `analyze_resolved_expression` reports it when the
     /// whole expression has none.
-    unfixed_show_issue: Option<PureCallIssue>,
+    unfixed_show_issue: Option<Box<PureCallIssue>>,
     /// Whether an Effect body already collected problems of this expression.
     pub(super) reported_issues: bool,
     // Computed callees must retain their argument error through enclosing
@@ -975,7 +978,9 @@ pub(crate) fn analyze_resolved_expression(
     let mut analysis = type_surface_expression(expression, &scoped_context);
     let unfixed_show_issue = analysis.unfixed_show_issue.take();
     ensure_recovery_hole_issue(&mut analysis);
-    analysis.pure_call_issue = analysis.pure_call_issue.or(unfixed_show_issue);
+    analysis.pure_call_issue = analysis
+        .pure_call_issue
+        .or(unfixed_show_issue.map(|issue| *issue));
     analysis
 }
 
@@ -992,10 +997,24 @@ pub(super) fn type_surface_expression(
     expression: &SurfaceExpr,
     context: &PureExpressionContext<'_>,
 ) -> SurfaceExpressionAnalysis {
+    if hidden_fields::may_show_new_field(context.expected()) {
+        return type_with_shown_fields(expression, context);
+    }
     if context.resolution.primitive_named_parameters().is_empty() {
         return type_surface_expression_inner(expression, context);
     }
     type_owned_expression(expression, context)
+}
+
+/// Kept out of `type_surface_expression`, as `type_owned_expression` is.
+#[inline(never)]
+fn type_with_shown_fields(
+    expression: &SurfaceExpr,
+    context: &PureExpressionContext<'_>,
+) -> SurfaceExpressionAnalysis {
+    let mut analysis = type_owned_expression(expression, context);
+    hidden_fields::drop_hidden_fields(&mut analysis, context.expected());
+    analysis
 }
 
 /// Kept out of `type_surface_expression`, whose frame repeats at every level
@@ -1662,7 +1681,9 @@ fn type_template(
         result.merge_issues_from(child);
     }
     result.pure_call_issue = result.pure_call_issue.or(missing_instance);
-    result.unfixed_show_issue = result.unfixed_show_issue.or(unfixed_show_issue);
+    result.unfixed_show_issue = result
+        .unfixed_show_issue
+        .or(unfixed_show_issue.map(Box::new));
     // A template is a `String` whatever it shows. Only a call error inside it
     // goes before a mismatch around it, as the one to fix first.
     if result.pure_call_issue.is_some() {

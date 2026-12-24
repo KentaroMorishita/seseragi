@@ -369,6 +369,46 @@ async wait、`yieldNow`、Queue / Deferred / Semaphoreの待機、sleep、I/O境
 cancellationもcheckpointで観測します。Effectを作らない長時間のpure計算や無限loopは自動preempt
 されず、ほかのFiberをstarveさせられます。そのような計算は明示的に分割して `yieldNow` を挟みます。
 
+scheduler turnは、Fiberごとに数える実行の区切りです。Fiberは、終わるかcheckpointに着くまで、同じ
+turnの中にいます。checkpointから再開すると、新しいturnに入ります。
+
+- `Ref` の操作、`succeed`、`fail`、`map`、`flatMap` はcheckpointではありません。何回続けても同じturnです。
+- 待たずに済んだQueue / Deferred / Semaphoreの操作は、checkpointではありません。すでに完了している
+  Deferredの `await` や、空きのあるQueueへの `offer` がこれに当たります。
+- ホストの手元にある値を読むだけの操作は、checkpointではありません。`Clock` の `now`、`Random` と
+  `Entropy` の操作、processの引数や環境変数の読み取りがこれに当たります。
+- 子Fiberは、`fork` したFiberと同じturnで始まります。
+- ほかのFiberの終了を待つ操作は、それだけではcheckpointになりません。待ったFiberが終わったturnが
+  自分のturnより後なら、そのturnに入ります。Fiberを取り消して終了を待つときは、取り消しの後始末が
+  checkpointに着いた場合だけ、新しいturnに入ります。
+
+`race`、`timeout`、並列実行のように、先に終わったFiberで結果を決めるAPIは、同じturnで終わるFiberの間に
+優先順位を持ちます。優先順位の低いFiberが先に終わったときは、優先順位の高いFiberが同じturnか、それより前の
+turnの中にいる間だけ、終わるのを待ちます。
+
+- 待っている間に終わったら、優先順位の高いFiberの結果を選びます。
+- checkpointに着いたら待つのをやめ、先に終わったFiberの結果を選びます。
+- 優先順位の高いFiberが先に終わったときは、待たずにその結果を選びます。
+
+どちらのFiberが先に終わったかは、終わったturnで比べます。Streamやscopeを閉じる処理は、checkpointに
+着かなければ、時間がかかっても順番に影響しません。
+
+このため、同じturnで終わるFiberの間では、turnの中の処理の数は結果に影響しません。checkpointに着かないまま動き続けるFiberには上限を設け、
+上限を超えたら待つのをやめてよいこととします。上限の大きさは保証しません。
+
+```seseragi
+effect fn viaRef -> Int = do {
+  r <- refs.make 1
+  refs.get r
+}
+
+// どちらも最初のturnで終わるので、leftの1を選ぶ
+effects.race (viaRef ()) (succeed 2)
+
+// leftはyieldNowの後のturnで終わるので、rightの2を選ぶ
+effects.race (do { effects.yieldNow (); viaRef () }) (succeed 2)
+```
+
 同じscheduler turnで複数Fiberをrunnableにするoperationは、入力順またはwaiter登録順でqueueへ
 追加します。runtimeのthread数が違っても、仕様で定めたresult順、failure選択、resource解放順を
 変えてはなりません。

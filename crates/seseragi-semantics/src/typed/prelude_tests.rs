@@ -63,7 +63,7 @@ fn reversed_operator_infers_from_the_callback_before_contextual_collections() {
 
 #[test]
 fn trait_operator_does_not_relabel_an_incompatible_lexical_method_contract() {
-    let source = "// 雫🙂\ntype Box<A> = | Box A\ntrait Monad<M<_>> { fn flatMap<A, B> value: M<A> -> f: (A -> M<B>) -> M<B> }\ninstance Monad<Box> { fn flatMap<A, B> value: Box<A> -> f: (A -> Box<B>) -> Box<B> = match value { Box item -> f item } }\npub fn probe -> Box<Int> = Box 1 >>= (\\n -> Box n)\n";
+    let source = "// 雫🙂\npub type Box<A> = | Box A\ntrait Monad<M<_>> { fn flatMap<A, B> value: M<A> -> f: (A -> M<B>) -> M<B> }\ninstance Monad<Box> { fn flatMap<A, B> value: Box<A> -> f: (A -> Box<B>) -> Box<B> = match value { Box item -> f item } }\npub fn probe -> Box<Int> = Box 1 >>= (\\n -> Box n)\n";
     let diagnostics = crate::semantic_diagnostics("operator-λ.ssrg", source);
     assert!(
         diagnostics
@@ -77,7 +77,7 @@ fn trait_operator_does_not_relabel_an_incompatible_lexical_method_contract() {
 #[test]
 fn trait_operator_contract_uses_scoped_renamed_binders_and_transparent_aliases() {
     for parameters in ["Input, Output", "Output, Input"] {
-        let source = format!("type Box<A> = | Box A\nalias Identity<A> = A\ntrait Monad<Container<_>> {{ fn flatMap<{parameters}> callback: (Identity<Input> -> Container<Output>) -> source: Container<Input> -> Container<Output> }}\ninstance Monad<Box> {{ fn flatMap<{parameters}> f: (Input -> Box<Output>) -> value: Box<Input> -> Box<Output> = match value {{ Box item -> f item }} }}\npub fn probe -> Box<String> = Box 1 >>= (\\n: Int -> Box \"λ\")\n");
+        let source = format!("pub type Box<A> = | Box A\nalias Identity<A> = A\ntrait Monad<Container<_>> {{ fn flatMap<{parameters}> callback: (Identity<Input> -> Container<Output>) -> source: Container<Input> -> Container<Output> }}\ninstance Monad<Box> {{ fn flatMap<{parameters}> f: (Input -> Box<Output>) -> value: Box<Input> -> Box<Output> = match value {{ Box item -> f item }} }}\npub fn probe -> Box<String> = Box 1 >>= (\\n: Int -> Box \"λ\")\n");
         let diagnostics = crate::semantic_diagnostics("operator-λ.ssrg", &source);
         assert!(
             diagnostics.diagnostics.is_empty(),
@@ -88,7 +88,7 @@ fn trait_operator_contract_uses_scoped_renamed_binders_and_transparent_aliases()
 
 #[test]
 fn full_trait_operator_checks_actual_method_constraints_before_source_staging() {
-    let header = "// 雫🙂\ntype Box<A> = | Box A\ntrait Monad<M<_>> { fn flatMap<A, B> f: (A -> M<B>) -> value: M<A> -> M<B> where Show<A> }\ninstance Monad<Box> { fn flatMap<A, B> f: (A -> Box<B>) -> value: Box<A> -> Box<B> where Show<A> = match value { Box item -> f item } }\n";
+    let header = "// 雫🙂\npub type Box<A> = | Box A\ntrait Monad<M<_>> { fn flatMap<A, B> f: (A -> M<B>) -> value: M<A> -> M<B> where Show<A> }\ninstance Monad<Box> { fn flatMap<A, B> f: (A -> Box<B>) -> value: Box<A> -> Box<B> where Show<A> = match value { Box item -> f item } }\n";
     let named = format!("{header}pub fn probe -> Box<Int> = flatMap (\\n: Int -> Box n) (Box 1)\n");
     let diagnostics = crate::semantic_diagnostics("named-λ.ssrg", &named);
     assert!(diagnostics.diagnostics.is_empty(), "{diagnostics:#?}");
@@ -678,7 +678,7 @@ fn does_not_apply_the_standard_maybe_dictionary_to_a_shadowing_local_adt() {
 
 #[test]
 fn allows_a_local_show_instance_for_a_shadowing_maybe_adt() {
-    let source = "type Maybe<A> = | Local A\n\
+    let source = "pub type Maybe<A> = | Local A\n\
                   instance<A> Show<Maybe<A>> {\n\
                     fn show value: Maybe<A> -> String = \"local\"\n\
                   }\n\

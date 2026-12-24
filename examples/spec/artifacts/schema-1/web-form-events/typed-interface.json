@@ -23,14 +23,134 @@
   ],
   "exports": [
     {
+      "symbol": "artifact/web-form-events::Action",
+      "namespace": "type",
+      "name": "Action",
+      "visibility": "public",
+      "declarationKind": "type",
+      "declaration": {
+        "start": 38,
+        "end": 131
+      },
+      "scheme": {
+        "typeParameters": [],
+        "constraints": [],
+        "type": {
+          "kind": "type-constructor",
+          "name": "Action",
+          "arity": 0
+        }
+      }
+    },
+    {
+      "symbol": "artifact/web-form-events::DraftChanged",
+      "namespace": "value",
+      "name": "DraftChanged",
+      "constructorOf": "artifact/web-form-events::Action",
+      "visibility": "public",
+      "declarationKind": "constructor",
+      "declaration": {
+        "start": 60,
+        "end": 72
+      },
+      "scheme": {
+        "typeParameters": [],
+        "constraints": [],
+        "type": {
+          "kind": "function",
+          "parameter": {
+            "kind": "named",
+            "name": "String",
+            "arguments": []
+          },
+          "result": {
+            "kind": "named",
+            "name": "Action",
+            "arguments": []
+          }
+        }
+      }
+    },
+    {
+      "symbol": "artifact/web-form-events::CheckedChanged",
+      "namespace": "value",
+      "name": "CheckedChanged",
+      "constructorOf": "artifact/web-form-events::Action",
+      "visibility": "public",
+      "declarationKind": "constructor",
+      "declaration": {
+        "start": 84,
+        "end": 98
+      },
+      "scheme": {
+        "typeParameters": [],
+        "constraints": [],
+        "type": {
+          "kind": "function",
+          "parameter": {
+            "kind": "named",
+            "name": "Bool",
+            "arguments": []
+          },
+          "result": {
+            "kind": "named",
+            "name": "Action",
+            "arguments": []
+          }
+        }
+      }
+    },
+    {
+      "symbol": "artifact/web-form-events::Submitted",
+      "namespace": "value",
+      "name": "Submitted",
+      "constructorOf": "artifact/web-form-events::Action",
+      "visibility": "public",
+      "declarationKind": "constructor",
+      "declaration": {
+        "start": 108,
+        "end": 117
+      },
+      "scheme": {
+        "typeParameters": [],
+        "constraints": [],
+        "type": {
+          "kind": "named",
+          "name": "Action",
+          "arguments": []
+        }
+      }
+    },
+    {
+      "symbol": "artifact/web-form-events::Unchanged",
+      "namespace": "value",
+      "name": "Unchanged",
+      "constructorOf": "artifact/web-form-events::Action",
+      "visibility": "public",
+      "declarationKind": "constructor",
+      "declaration": {
+        "start": 122,
+        "end": 131
+      },
+      "scheme": {
+        "typeParameters": [],
+        "constraints": [],
+        "type": {
+          "kind": "named",
+          "name": "Action",
+          "arguments": []
+        }
+      }
+    },
+    {
       "symbol": "artifact/web-form-events::view",
       "namespace": "value",
       "name": "view",
       "visibility": "public",
       "declarationKind": "function",
       "declaration": {
-        "start": 347,
-        "end": 1267
+        "start": 351,
+        "end": 1271
       },
       "scheme": {
         "typeParameters": [],

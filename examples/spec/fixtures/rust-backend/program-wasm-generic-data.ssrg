@@ -1,12 +1,12 @@
 // Program WASM passes ADTs and structs over type parameters. Values of a
 // type parameter inside them cross back to the host unchanged, as in TS.
-type Box<A> =
+pub type Box<A> =
   | Empty
   | Full A
 
-struct Pair<A, B> { first: A, second: B }
+pub struct Pair<A, B> { first: A, second: B }
 
-type Tree<A> =
+pub type Tree<A> =
   | Leaf
   | Node (Tree<A>, A, Tree<A>)
 

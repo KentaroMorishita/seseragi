@@ -134,7 +134,17 @@ impl fmt::Display for LocalPackageGraphError {
                 first.source(),
                 second.source()
             ),
-            Self::Graph(error) => write!(formatter, "invalid package graph: {error:?}"),
+            Self::Graph(error) => match error.as_ref() {
+                ModuleGraphError::Cycle { modules } => {
+                    formatter.write_str("packages depend on each other in a cycle: ")?;
+                    for package in modules {
+                        write!(formatter, "`{}` -> ", package.name().as_str())?;
+                    }
+                    let first = modules.first().expect("a cycle has at least one package");
+                    write!(formatter, "`{}`", first.name().as_str())
+                }
+                error => write!(formatter, "invalid package graph: {error:?}"),
+            },
         }
     }
 }

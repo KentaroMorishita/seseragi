@@ -1,6 +1,7 @@
 use crate::{TypedExpr, TypedType};
 use seseragi_syntax::{ByteSpan, SurfaceExpr};
 
+use super::hidden_fields::agree_on_shown_fields;
 use super::open_branch::{retype_against_siblings, share_open_type};
 use super::{
     primitive_type_is, type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis,
@@ -81,6 +82,7 @@ pub(crate) fn type_if_with(
             &branch_context.with_expected(Some(expected)),
         )
     });
+    agree_on_shown_fields(&mut branches, context.expected());
     let [then_branch, else_branch] = branches;
     let condition_type = inferred_type_from_expr(&condition.value);
     let then_type = application_argument_type_from_expr(&then_branch.value);
@@ -181,7 +183,7 @@ pub(crate) fn type_if_with(
         },
         semantic_type,
     );
-    result.conditional_issue = conditional_issue;
+    result.conditional_issue = conditional_issue.map(Box::new);
     result.merge_issues_from(condition);
     result.merge_issues_from(then_branch);
     result.merge_issues_from(else_branch);

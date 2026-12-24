@@ -1,8 +1,8 @@
-trait Pick<A> { fn pick left: A -> right: A -> Bool }
-
 import * as effects from "std/effect"
 import * as refs from "std/ref"
 import { Ref } from "std/ref"
+
+trait Pick<A> { fn pick left: A -> right: A -> Bool }
 
 type Watch = | Watch Ref<Watch -> Bool>
 instance Pick<Watch> {

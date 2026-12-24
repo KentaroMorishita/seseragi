@@ -12,6 +12,7 @@ use super::{
 
 mod coverage;
 
+use super::hidden_fields::agree_on_shown_fields;
 use super::open_branch::{checked_value, retype_against_siblings, share_open_type};
 use super::pattern::type_pattern;
 use coverage::analyze_coverage;
@@ -120,6 +121,8 @@ pub(crate) fn type_match_with(
             )
         });
     }
+
+    agree_on_shown_fields(&mut bodies, context.expected());
 
     for ((arm, (pattern, guard, _)), body) in arms.iter().zip(checked_arms).zip(bodies) {
         let body_value = checked_value(&body);

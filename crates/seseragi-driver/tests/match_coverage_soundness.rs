@@ -44,7 +44,7 @@ fn rejects(source: &str, key: &str) {
 
 #[test]
 fn recursive_matches_require_coverage_and_reject_unreachable_or_guard_only_arms() {
-    let declaration = "type Tree = | Leaf Int | Branch Tree\n";
+    let declaration = "pub type Tree = | Leaf Int | Branch Tree\n";
     for body in [
         "match tree { Leaf x -> x }",
         "match tree { Leaf x -> x; Branch _ when True -> 0 }",
@@ -74,9 +74,9 @@ fn recursive_matches_require_coverage_and_reject_unreachable_or_guard_only_arms(
 
 #[test]
 fn mutual_and_generic_recursive_types_preserve_totality() {
-    total("type Tree<A> = | Leaf A | Branch Tree<A>\npub fn value<A> tree: Tree<A> -> Int = match tree { Leaf _ -> 1; Branch _ -> 2 }\n");
-    total("type First = | End | Next Second\ntype Second = | Back First\npub fn value tree: First -> Int = match tree { End -> 0; Next (Back _) -> 1 }\n");
-    rejects("type Tree<A> = | Leaf A | Branch Tree<A>\npub fn value<A> tree: Tree<A> -> Int = match tree { Leaf _ -> 1 }\n", "match.non-exhaustive");
+    total("pub type Tree<A> = | Leaf A | Branch Tree<A>\npub fn value<A> tree: Tree<A> -> Int = match tree { Leaf _ -> 1; Branch _ -> 2 }\n");
+    total("pub type First = | End | Next Second\npub type Second = | Back First\npub fn value tree: First -> Int = match tree { End -> 0; Next (Back _) -> 1 }\n");
+    rejects("pub type Tree<A> = | Leaf A | Branch Tree<A>\npub fn value<A> tree: Tree<A> -> Int = match tree { Leaf _ -> 1 }\n", "match.non-exhaustive");
 }
 
 #[test]
@@ -102,9 +102,9 @@ fn large_boolean_product_domains_are_proved_symbolically() {
 fn collection_elements_retain_tuple_record_and_nominal_domains() {
     for (collection, prefix) in [("Array", ""), ("List", "`")] {
         total(&format!("pub fn inspect values: {collection}<(Int, Int)> -> Int = match values {{ {prefix}[] -> 0; {prefix}[(a, b), ...tail] -> a }}\n"));
-        total(&format!("type Flag = | On | Off\npub fn inspect values: {collection}<Flag> -> Int = match values {{ {prefix}[] -> 0; {prefix}[On, ...tail] -> 1; {prefix}[Off, ...tail] -> 2 }}\n"));
-        rejects(&format!("type Flag = | On | Off\npub fn inspect values: {collection}<Flag> -> Int = match values {{ {prefix}[] -> 0; {prefix}[On, ...tail] -> 1 }}\n"), "match.non-exhaustive");
-        total(&format!("type Flag = | On | Off\npub fn inspect values: {collection}<{{ flag: Flag, pair: (Int, Int) }}> -> Int = match values {{ {prefix}[] -> 0; {prefix}[{{ flag: On, pair: (a, b) }}, ...tail] -> a; {prefix}[{{ flag: Off }}, ...tail] -> 2 }}\n"));
+        total(&format!("pub type Flag = | On | Off\npub fn inspect values: {collection}<Flag> -> Int = match values {{ {prefix}[] -> 0; {prefix}[On, ...tail] -> 1; {prefix}[Off, ...tail] -> 2 }}\n"));
+        rejects(&format!("pub type Flag = | On | Off\npub fn inspect values: {collection}<Flag> -> Int = match values {{ {prefix}[] -> 0; {prefix}[On, ...tail] -> 1 }}\n"), "match.non-exhaustive");
+        total(&format!("pub type Flag = | On | Off\npub fn inspect values: {collection}<{{ flag: Flag, pair: (Int, Int) }}> -> Int = match values {{ {prefix}[] -> 0; {prefix}[{{ flag: On, pair: (a, b) }}, ...tail] -> a; {prefix}[{{ flag: Off }}, ...tail] -> 2 }}\n"));
         total(&format!("pub fn inspect values: {collection}<{collection}<Int>> -> Int = match values {{ {prefix}[] -> 0; {prefix}[{prefix}[], ...tail] -> 1; {prefix}[{prefix}[head, ...rest], ...tail] -> head }}\n"));
     }
 }
@@ -114,9 +114,9 @@ fn record_and_struct_fields_retain_nested_products_and_adt_identity() {
     total(
         "pub fn first value: { pair: (Int, Int) } -> Int = match value { { pair: (a, b) } -> a }\n",
     );
-    total("type Flag = | On | Off\nstruct Box { flag: Flag }\npub fn flag value: Box -> Int = match value { Box { flag: On } -> 1; Box { flag: Off } -> 2 }\n");
-    total("type Flag = | On | Off\npub fn flag value: { box: { flag: Flag } } -> Int = match value { { box: { flag: On } } -> 1; { box: { flag: Off } } -> 2 }\n");
-    rejects("type Flag = | On | Off\npub fn flag value: { box: { flag: Flag } } -> Int = match value { { box: { flag: On } } -> 1 }\n", "match.non-exhaustive");
+    total("pub type Flag = | On | Off\npub struct Box { flag: Flag }\npub fn flag value: Box -> Int = match value { Box { flag: On } -> 1; Box { flag: Off } -> 2 }\n");
+    total("pub type Flag = | On | Off\npub fn flag value: { box: { flag: Flag } } -> Int = match value { { box: { flag: On } } -> 1; { box: { flag: Off } } -> 2 }\n");
+    rejects("pub type Flag = | On | Off\npub fn flag value: { box: { flag: Flag } } -> Int = match value { { box: { flag: On } } -> 1 }\n", "match.non-exhaustive");
 }
 
 #[test]
@@ -169,7 +169,7 @@ fn record_queries_retain_field_and_nested_pattern_type_diagnostics() {
         ("pub fn value row: { note?: Int } -> Int = match row { { note } -> 0 }", "optional record field note requires an optional query pattern"),
         ("pub fn value row: { note?: Int } -> Int = match row { { missing? } -> 0 }", "record pattern field missing does not exist"),
         ("pub fn value row: { note?: Int } -> Int = match row { { note?: Just True } -> 0; _ -> 1 }", "Bool"),
-        ("struct Row { note: Int }\npub fn value row: Row -> Int = match row { Row { note? } -> 0 }", "struct patterns do not support optional queries"),
+        ("pub struct Row { note: Int }\npub fn value row: Row -> Int = match row { Row { note? } -> 0 }", "struct patterns do not support optional queries"),
     ] {
         let errors = compile_module(input(source)).unwrap_err();
         assert!(errors.diagnostics.iter().any(|diagnostic| diagnostic.related.iter().any(|related| related.message.contains(message))), "{source}\n{errors:#?}");
@@ -208,7 +208,7 @@ fn runtime_equivalent_integer_patterns_are_unreachable_with_original_ranges() {
 #[test]
 fn deeply_nested_source_patterns_fail_closed_at_the_explicit_analysis_limit() {
     let nested = format!("{}Leaf value", "Branch ".repeat(260));
-    let source = format!("type Tree = | Leaf Int | Branch Tree\npub fn inspect tree: Tree -> Int = match tree {{ {nested} -> value; _ -> 0 }}\n");
+    let source = format!("pub type Tree = | Leaf Int | Branch Tree\npub fn inspect tree: Tree -> Int = match tree {{ {nested} -> value; _ -> 0 }}\n");
     let diagnostics = compile_module(input(&source))
         .expect_err("analysis budget must never silently accept an unproved arm set");
     assert!(
@@ -218,7 +218,7 @@ fn deeply_nested_source_patterns_fail_closed_at_the_explicit_analysis_limit() {
         "{diagnostics:#?}"
     );
     // Recursive type depth alone is not a source-complexity failure.
-    total("type Tree = | Leaf Int | Branch Tree\npub fn inspect tree: Tree -> Int = match tree { _ -> 0 }\n");
+    total("pub type Tree = | Leaf Int | Branch Tree\npub fn inspect tree: Tree -> Int = match tree { _ -> 0 }\n");
 }
 
 #[test]
@@ -373,7 +373,7 @@ pub fn inspect values: Values<(alpha.Flag, beta.Flag)> -> Int = match values {
 fn nested_collection_element_depth_includes_its_prefix_position() {
     let mut elements = vec!["_".to_owned(); 199];
     elements.push(format!("{}Leaf value", "Branch ".repeat(60)));
-    let source = format!("type Tree = | Leaf Int | Branch Tree\npub fn inspect values: Array<Tree> -> Int = match values {{ [{}] -> 1; _ -> 0 }}\n", elements.join(", "));
+    let source = format!("pub type Tree = | Leaf Int | Branch Tree\npub fn inspect values: Array<Tree> -> Int = match values {{ [{}] -> 1; _ -> 0 }}\n", elements.join(", "));
     rejects(&source, "match.coverage-limit");
 }
 
