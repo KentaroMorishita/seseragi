@@ -333,6 +333,16 @@ fn a_rust_host_runs_programs_with_provider_crates() {
         SECOND,
     );
     let host = directory.path().join("host");
+    // A file of the last build that this one has no use for goes away, and
+    // the host's own file stays.
+    let crates = host.join("generated/web/crates");
+    fs::create_dir_all(crates.join("old")).unwrap();
+    let foreign = embed(&directory.path().join("web"), &host.join("generated/web"));
+    assert_eq!(foreign.status.code(), Some(2), "{foreign:?}");
+    assert!(!host.join("generated/web/Cargo.toml").exists());
+    fs::write(crates.join(".seseragi-files"), "crates/old/build.rs\n").unwrap();
+    fs::write(crates.join("old/build.rs"), "").unwrap();
+    fs::write(crates.join("own.txt"), "").unwrap();
     for name in ["web", "second"] {
         let built = embed(
             &directory.path().join(name),
@@ -342,6 +352,8 @@ fn a_rust_host_runs_programs_with_provider_crates() {
         let warned = String::from_utf8_lossy(&built.stderr).contains("links = \"memory-sqlite\"");
         assert_eq!(warned, name == "web", "{built:?}");
     }
+    assert!(!crates.join("old").exists());
+    assert!(crates.join("own.txt").exists());
     // The toolchain's crates.io sources stand in for the network.
     let clients = repository.join("crates/seseragi-native-clients");
     tar::Archive::new(flate2::read::GzDecoder::new(

@@ -823,6 +823,8 @@ HTTP と WebSocket の client、package が持つ native の provider（15.60）
 - 版を決めるのはホストの `Cargo.lock` です。provider の `vendor/` と `Cargo.lock` は、書き出すときに 15.61 の検査をしますが、出力には入れません。
 - 同じ provider でも、写しは組み込みごとに別の crate です。provider が `static` に持つ状態は共有されません。
 - provider の `Cargo.toml` に `links` があると、同じ値を持つ crate を一つのホストに二つ入れられません。書き出すときに警告します。`#[no_mangle]` などで固定した記号名も重なりますが、こちらは警告しません。
+- provider のテスト、benchmark、実行ファイル、開発用の依存は、ホストのビルドの対象にしません。`edition.workspace = true` のように workspace から値を受け継ぐ crate は、書き出すときにエラーになります。
+- 書き出し直すと、前に書いた provider のファイルのうち、要らなくなったものを消します。`crates/` に Seseragi が書いていないファイルがあれば残します。Seseragi が書いたことのない `crates/` がすでにあれば、何も書かずにエラーになります。
 - これらを使わないプログラムの出力に、`crates/` と crate への依存はありません。
 
 ### 宣言と一覧の出力

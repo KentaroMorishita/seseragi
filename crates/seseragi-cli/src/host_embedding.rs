@@ -157,7 +157,7 @@ pub(crate) fn build(
             Err(error) => return report_error(&error, &project, &manifest_path, format),
         };
     if output == HostOutput::NativeEmbedding {
-        let embedding = match crate::experimental::native_host_embedding(
+        let mut embedding = match crate::experimental::native_host_embedding(
             &project, &checked, &interface, &exports,
         )? {
             Ok(embedding) => embedding,
@@ -166,6 +166,7 @@ pub(crate) fn build(
         if warned && deny_warnings {
             return Ok(1);
         }
+        replace_crates(output_directory, &mut embedding.files)?;
         for (name, content) in &embedding.files {
             let destination = output_directory.join(name);
             let directory = destination.parent().expect("a file has a directory");
@@ -389,6 +390,68 @@ fn report_error(
     };
     eprint!("{}", render_diagnostics(format, &[document])?);
     Ok(2)
+}
+
+/// The files under `crates/` that the last build wrote, one path a line.
+const WRITTEN_CRATES: &str = "crates/.seseragi-files";
+
+/// Removes the provider crates of the last build, whose files Cargo could
+/// still find, such as a `build.rs`, and lists those of this one. Only listed
+/// files are removed: the directory can hold the host's own files.
+fn replace_crates(
+    output_directory: &Path,
+    files: &mut Vec<(String, Vec<u8>)>,
+) -> Result<(), String> {
+    let list = output_directory.join(WRITTEN_CRATES);
+    let written = match std::fs::read_to_string(&list) {
+        Ok(written) => Some(written),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(format!("{}: {error}", list.display())),
+    };
+    let crates = files
+        .iter()
+        .map(|(name, _)| name.as_str())
+        .filter(|name| name.starts_with("crates/"))
+        .collect::<Vec<_>>();
+    let directory = output_directory.join("crates");
+    if written.is_none() && !crates.is_empty() && directory.exists() {
+        return Err(format!(
+            "{} exists and was not written by seseragi; choose another --out-dir",
+            directory.display()
+        ));
+    }
+    for name in written.iter().flat_map(|written| written.lines()) {
+        let inside = name.starts_with("crates/")
+            && Path::new(name)
+                .components()
+                .all(|part| matches!(part, std::path::Component::Normal(_)));
+        if !inside || crates.contains(&name) {
+            continue;
+        }
+        let path = output_directory.join(name);
+        match std::fs::remove_file(&path) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Err(format!("failed to remove {}: {error}", path.display()));
+            }
+            _ => {}
+        }
+        // A directory that still has files stays.
+        for parent in path.ancestors().skip(1) {
+            if parent == directory || std::fs::remove_dir(parent).is_err() {
+                break;
+            }
+        }
+    }
+    if !crates.is_empty() {
+        let list = crates.join("\n") + "\n";
+        // First, so that a build cut off here leaves no unlisted file.
+        files.insert(0, (WRITTEN_CRATES.to_owned(), list.into_bytes()));
+    } else if written.is_some() {
+        std::fs::remove_file(&list)
+            .map_err(|error| format!("failed to remove {}: {error}", list.display()))?;
+        let _ = std::fs::remove_dir(&directory);
+    }
+    Ok(())
 }
 
 /// Replaces the file in one step, so a failed write leaves the previous one.
