@@ -2,6 +2,7 @@ import { createBrowserDom } from "../../src/browser/dom"
 import {
   ariaExpandedTarget,
   awaitMount,
+  awaitObservation,
   bind,
   bindAttribute,
   bindChecked,
@@ -11,14 +12,18 @@ import {
   bindValue,
   ClearRenderedDom,
   createDomTarget,
+  type Dom,
   type DomContent,
   type DomMount,
+  type DomObservation,
   defaultOptions,
   disabledTarget,
+  disconnect,
   HydrateOrReplace,
   HydrateStrict,
   mount,
   mountContent,
+  observeResize,
   PreserveRenderedDom,
   content as reactiveContent,
   stringAttributeTarget,
@@ -85,6 +90,7 @@ declare global {
       readonly typedBindingKindMismatchRejected: boolean
       readonly cancellationReleasedTarget: boolean
       readonly targetRemoval: string
+      readonly observationEnds: readonly string[]
     }>
   }
 }
@@ -992,6 +998,47 @@ for (const element of changesRoot.querySelectorAll<
 }
 await unmountTwice(changes.value)
 
+// An observation ends when its callback disconnects it or has a defect.
+const observationEnds: string[] = []
+for (const end of ["disconnect", "defect"] as const) {
+  const observed = document.createElement("div")
+  host.append(observed)
+  let started = (_observation: DomObservation<never>): void => undefined
+  const observing = new Promise<DomObservation<never>>((resolve) => {
+    started = resolve
+  })
+  const execution = createEffectExecution()
+  const result = await run(
+    observeResize<{ dom: Dom }, never>(
+      createDomTarget(observed),
+      () => async () => {
+        const observation = await observing
+        if (end === "defect") throw new Error("defect")
+        await effectValue(disconnect(observation))
+        observationEnds.push("disconnected")
+        return unit
+      }
+    ),
+    { dom: createBrowserDom(document, () => undefined).service },
+    execution.context
+  )
+  assert(result.kind === "success", "expected the observation to start")
+  started(result.value)
+  observationEnds.push(
+    await Promise.race([
+      run(awaitObservation(result.value), {}).then(
+        (ended) => ended.kind,
+        (error: Error) => error.message
+      ),
+      new Promise<string>((resolve) =>
+        setTimeout(() => resolve("stuck"), 2000)
+      ),
+    ])
+  )
+  await execution.cancel()
+  observed.remove()
+}
+
 window.domLifecycleResult = Object.freeze({
   changeSnapshots,
   strictMismatchPath: mismatch.error.value.path,
@@ -1020,5 +1067,6 @@ window.domLifecycleResult = Object.freeze({
   typedBindingKindMismatchRejected,
   cancellationReleasedTarget,
   targetRemoval,
+  observationEnds,
 })
 document.documentElement.dataset.domLifecycle = "complete"

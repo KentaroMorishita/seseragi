@@ -149,6 +149,7 @@ test("owns mount, hydration, coarse updates, cancellation, and cleanup in a brow
       typedBindingKindMismatchRejected: true,
       cancellationReleasedTarget: true,
       targetRemoval: "DomTargetRemoved",
+      observationEnds: ["disconnected", "success", "defect"],
     })
   } finally {
     try {

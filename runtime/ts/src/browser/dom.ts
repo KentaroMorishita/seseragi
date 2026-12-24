@@ -586,9 +586,11 @@ export function createBrowserDom(
       let settled = false
       let releaseCancellation: (() => void) | undefined
       let resolveCompletion!: (result: ServiceResult<Failure, Unit>) => void
+      let rejectCompletion!: (error: unknown) => void
       const completion = new Promise<ServiceResult<Failure, Unit>>(
-        (resolve) => {
+        (resolve, reject) => {
           resolveCompletion = resolve
+          rejectCompletion = reject
         }
       )
       let callbackQueue = Promise.resolve()
@@ -597,20 +599,28 @@ export function createBrowserDom(
         const entry = entries.find((candidate) => candidate.target === element)
         if (entry === undefined) return
         const snapshot = rectSnapshot(element.getBoundingClientRect())
-        callbackQueue = callbackQueue.then(async () => {
-          if (settled) return
-          const result = await callback(snapshot)
-          if (result.kind === "failure") finish(result)
-        })
+        callbackQueue = callbackQueue
+          .then(async () => {
+            if (settled) return
+            const result = await callback(snapshot)
+            if (result.kind === "failure") finish(result)
+          })
+          .catch((error) => {
+            // A cancelled callback ends after its observation has.
+            if (release()) rejectCompletion(error)
+          })
       })
-      const finish = (result: ServiceResult<Failure, Unit>): void => {
-        if (settled) return
+      const release = (): boolean => {
+        if (settled) return false
         settled = true
         observer.disconnect()
         releaseCancellation?.()
         releaseCancellation = undefined
         disposers.delete(dispose)
-        resolveCompletion(result)
+        return true
+      }
+      const finish = (result: ServiceResult<Failure, Unit>): void => {
+        if (release()) resolveCompletion(result)
       }
       const dispose = async (): Promise<void> => {
         finish(serviceSuccess(unit))
@@ -622,7 +632,8 @@ export function createBrowserDom(
         createDomObservation<Failure>(
           Object.freeze({
             awaitResult: () => completion,
-            disconnect: dispose,
+            // A callback can disconnect, so this does not wait for it.
+            disconnect: async () => finish(serviceSuccess(unit)),
             bindCancellation(release) {
               if (settled) {
                 release()
