@@ -1,0 +1,137 @@
+//! Parts of a declaration header that the grammar does not have but that
+//! recovery would otherwise read as absent (Appendix A).
+use super::SurfaceParser;
+use crate::{Diagnostic, TokenKind};
+
+/// What reports a whole header that did not parse. A finding inside the header
+/// says more, so it replaces these.
+const WHOLE_HEADER: [&str; 5] = [
+    "parser.function-annotations-required",
+    "parser.operator-signature-required",
+    "parser.custom-operator-signature-required",
+    "parser.invalid-type-declaration",
+    "parser.invalid-declaration-header",
+];
+
+impl SurfaceParser<'_> {
+    pub(super) fn report_header_parts(&self, diagnostics: &mut Vec<Diagnostic>) {
+        let end = self.non_eof_token_count;
+        let mut found = Vec::new();
+        for keyword in 0..end {
+            match self.raw_at(keyword) {
+                Some(
+                    raw @ ("fn" | "type" | "alias" | "newtype" | "struct" | "trait" | "operator"
+                    | "impl" | "instance"),
+                ) => self.header_parts(keyword, raw, &mut found),
+                Some("import") => self.leading_import_comma(keyword, &mut found),
+                _ => {}
+            }
+        }
+        diagnostics.retain(|diagnostic| {
+            !WHOLE_HEADER.contains(&diagnostic.message_key.as_str())
+                || !found.iter().any(|part: &Diagnostic| {
+                    diagnostic.primary.start <= part.primary.start
+                        && part.primary.end <= diagnostic.primary.end
+                })
+        });
+        diagnostics.append(&mut found);
+    }
+
+    fn header_parts(&self, keyword: usize, raw: &str, found: &mut Vec<Diagnostic>) {
+        let end = self.non_eof_token_count;
+        let next = |index: usize| self.next_significant_token(index + 1, end);
+        let named = !matches!(raw, "operator" | "impl" | "instance");
+        let before_parameters = if named {
+            match next(keyword).filter(|name| self.identifier_name_at(*name).is_some()) {
+                Some(name) => name,
+                None => return,
+            }
+        } else {
+            keyword
+        };
+        let open = next(before_parameters).filter(|open| self.is_angle_left(*open));
+        match open.and_then(|open| Some((open, next(open)?))) {
+            Some((open, close)) if self.raw_at(close) == Some(">") => {
+                found.extend(self.part("parser.empty-type-parameters", open, close));
+            }
+            None if raw == "trait" => found.extend(self.part(
+                "parser.trait-type-parameter-required",
+                before_parameters,
+                before_parameters,
+            )),
+            _ => {}
+        }
+
+        let mut seen: Vec<&str> = Vec::new();
+        let mut depth = 0usize;
+        let mut cursor = before_parameters;
+        while let Some(index) = next(cursor) {
+            cursor = index;
+            match self.kind_at(index) {
+                _ if matches!(self.raw_at(index), Some("(" | "[" | "`[" | "{")) => {
+                    depth += 1;
+                    continue;
+                }
+                _ if matches!(self.raw_at(index), Some(")" | "]" | "}")) => {
+                    if depth == 0 {
+                        return;
+                    }
+                    depth -= 1;
+                    continue;
+                }
+                _ if depth > 0 => continue,
+                Some(TokenKind::OperatorEquals | TokenKind::PunctuationSemicolon) => return,
+                _ => {}
+            }
+            let Some(word) = self.raw_at(index) else {
+                return;
+            };
+            match word {
+                "fn" | "type" | "alias" | "newtype" | "struct" | "trait" | "operator" | "impl"
+                | "instance" | "let" | "effect" | "rec" | "foreign" | "import" | "pub" => return,
+                "with" | "fails" | "where" | "deriving" => {}
+                _ => continue,
+            }
+            if seen.contains(&word) {
+                found.extend(self.part("parser.duplicate-clause", index, index));
+                return;
+            }
+            seen.push(word);
+            let empty = match next(index) {
+                None => true,
+                Some(after) => {
+                    matches!(
+                        self.kind_at(after),
+                        Some(TokenKind::OperatorEquals | TokenKind::PunctuationSemicolon)
+                    ) || matches!(
+                        self.raw_at(after),
+                        Some("with" | "fails" | "where" | "deriving")
+                    ) || (self.kind_at(after) == Some(TokenKind::PunctuationBraceLeft)
+                        && matches!(word, "where" | "deriving"))
+                }
+            };
+            if empty {
+                found.extend(self.part("parser.empty-clause", index, index));
+                return;
+            }
+        }
+    }
+
+    fn leading_import_comma(&self, keyword: usize, found: &mut Vec<Diagnostic>) {
+        let end = self.non_eof_token_count;
+        let open = self
+            .next_significant_token(keyword + 1, end)
+            .filter(|open| self.kind_at(*open) == Some(TokenKind::PunctuationBraceLeft));
+        if let Some(comma) = open
+            .and_then(|open| self.next_significant_token(open + 1, end))
+            .filter(|comma| self.kind_at(*comma) == Some(TokenKind::PunctuationComma))
+        {
+            found.extend(self.part("parser.invalid-import-declaration", comma, comma));
+        }
+    }
+
+    fn part(&self, message_key: &str, first: usize, last: usize) -> Option<Diagnostic> {
+        let span = self.declaration_span(first, last + 1)?;
+        Some(super::validation::error(message_key, span))
+    }
+}

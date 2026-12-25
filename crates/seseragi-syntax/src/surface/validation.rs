@@ -32,6 +32,7 @@ pub(crate) fn declaration_diagnostics(tokens: &[Token], module: &SurfaceModule) 
         })
         .chain(parser.lowercase_type_parameters());
     diagnostics.extend(misspelled.map(|span| error("parser.invalid-declaration-name", span)));
+    parser.report_header_parts(&mut diagnostics);
     diagnostics
 }
 
@@ -1015,7 +1016,13 @@ impl SurfaceParser<'_> {
                     .is_some_and(|next| self.kind_at(next) == Some(TokenKind::KeywordFn)),
                 _ => false,
             };
-            if function {
+            let modifier = matches!(self.raw_at(first), Some("pub" | "deprecated"));
+            if modifier {
+                diagnostics.extend(
+                    self.byte_span(first)
+                        .map(|span| error("parser.rec-member-modifier", span)),
+                );
+            } else if function {
                 self.validate_declaration(first, member_end, module, diagnostics);
             } else {
                 self.unexpected_statement(first, member_end, diagnostics);
@@ -1145,7 +1152,7 @@ pub(super) fn is_reserved(name: &str) -> bool {
     )
 }
 
-fn error(message_key: &str, span: ByteSpan) -> Diagnostic {
+pub(super) fn error(message_key: &str, span: ByteSpan) -> Diagnostic {
     Diagnostic {
         id: String::new(),
         code: "SES-P0001".to_owned(),
