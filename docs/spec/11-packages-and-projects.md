@@ -795,12 +795,34 @@ runtime.close().await?;
 - crate の名前は `seseragi-` に package の名前を続けたものです。`/` は `_` にします。package の名前には `_` を使えないので、違う package が同じ crate 名になることはありません。crate には、生成した compiler の版を記録します。
 - 最適化などの profile はホストの Cargo が決めます。ただし `panic = "abort"` ではコンパイルエラーになります。defect を結果として返せないからです。
 - 公開関数は `invoke()` が返す値の method です。Rust の予約語と同じ名前は `r#loop` のように書きます。`self`、`Self`、`super`、`crate` には後ろに `_` を付けます。`'` は `_` にします。変えた名前が重なるときは、後のものに `_2` からの番号を付けます。
-- 引数と結果に使える型は、`Unit`、`Bool`、`Int`、`Float`、`String`、`Bytes` と、それらの `Array` です（7.16）。Rust では `()`、`bool`、`i64`、`f64`、`String`、`Vec<u8>`、`Vec<T>` です。失敗の型には `Never` も使え、`std::convert::Infallible` になります。ほかの型を使う関数が `run.exports` にあれば、`SES-F0104` でビルドを止めます。
+- 引数と結果には、次の節の型を使えます。ほかの型を使う関数が `run.exports` にあれば、`SES-F0104` でビルドを止めます。
+
+値の型は、次のように対応します。
+
+| Seseragi | Rust |
+| --- | --- |
+| `Unit`、`Bool`、`Int`、`Float`、`Char`、`String` | `()`、`bool`、`i64`、`f64`、`char`、`String` |
+| `Bytes`、`Array<A>` | `Vec<u8>`、`Vec<A>` |
+| `Maybe<A>` | `Option<A>` |
+| `Either<E, A>` | `Result<A, E>`。`Right` が `Ok` |
+| 12個までの tuple | tuple |
+| `struct` | 同じ名前の `struct` |
+| `newtype` | 値を一つ持つ `struct` |
+| ADT | 同じ名前の `enum` |
+
+- 失敗の型が `Never` なら、`std::convert::Infallible` になります。
+- `struct`、`newtype`、ADT は、公開関数が使うものだけを crate の module `types` に宣言します。どれも `Clone`、`Debug`、`PartialEq` を実装します。型 parameter はそのまま Rust の型 parameter になります。
+- 名前の付け方は method と同じです。違う module に同じ名前の型があれば、後のものに `_2` からの番号を付けます。
+- constructor の値が record なら、`Box { width, height }` のように field を持つ variant にします。省略できる field は `Option` です。
+- 型が自分自身を `Array` の外で含むときは、その場所を `Box` で包みます。
+- constructor を持たない record は使えません。Rust に当たる型がないので、`struct` で宣言します。`type User = { ... }` のような別名も record です。
+- 関数、opaque な型、上の表にない標準ライブラリの型、型 constructor を取る型 parameter、値に現れない型 parameter を持つ型も使えません。自分自身を `Nested<Array<A>>` のように違う型の引数で含む型も使えません。
+- 入れ子が深すぎて変換できない引数と結果は defect になります。深く入れ子になった値をホストが作ったり捨てたりするときは、ホストの thread のスタックを使います。
 
 呼び出しは、次のように動きます。
 
 - method を呼ぶと、すぐに始まります。返った値を `await` するか、`wait()` で thread を止めて待ちます。特定の非同期 runtime は要りません。
-- 結果は成功、失敗、取り消し、defect の4種類です。始められなかった呼び出しは、別の誤り `HostInvokeError` になります。閉じた後の呼び出しと、`Int` の範囲を超える引数がこれに当たります。
+- 結果は成功、失敗、取り消し、defect の4種類です。始められなかった呼び出しは、別の誤り `HostInvokeError` になります。閉じた後の呼び出しと、`Int` の範囲を超える値を含む引数がこれに当たります。
 - 返った値を捨てると、取り消しを頼みます。最後まで動かすには `detach()` を呼びます。待ちながら別の場所で取り消すには、`canceller()` で得た値を使います。
 - Runtime は専用の thread を一つ持ち、その Runtime の呼び出しをすべてそこで進めます。長い計算の間は、同じ Runtime のほかの呼び出しも取り消しも進みません。並列に計算したいホストは、Runtime を複数作ります。
 - その thread の上で `wait()` を呼ぶと、止まらずに `HostInvokeError::RuntimeThread` を返します。
