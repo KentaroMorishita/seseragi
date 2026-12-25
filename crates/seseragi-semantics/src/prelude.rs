@@ -4516,6 +4516,13 @@ pub(crate) fn trait_by_canonical(canonical: &str) -> Option<&'static PreludeTrai
         .find(|trait_spec| trait_spec.canonical == canonical)
 }
 
+/// Whether a module can use `name` without importing it.
+pub fn is_available_without_import(namespace: SymbolNamespace, name: &str) -> bool {
+    sum_type_for_symbol(namespace, name).is_some()
+        || is_standalone_symbol(namespace, name)
+        || (namespace == SymbolNamespace::Value && !trait_methods_named(name).is_empty())
+}
+
 pub(crate) fn trait_methods_named(name: &str) -> Vec<&'static PreludeTraitMethod> {
     TRAIT_METHODS
         .iter()

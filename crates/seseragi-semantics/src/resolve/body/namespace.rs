@@ -455,14 +455,18 @@ impl Resolver {
         }
     }
 
-    /// Where else `member` is exported: an imported namespace first, then an
-    /// available standard module.
+    /// Where else `member` is found: without an import first, since `map` works
+    /// on an array and `signal.map` does not. Then an imported namespace, then
+    /// an available standard module.
     fn other_exporter(
         &self,
         namespace: SymbolNamespace,
         member: &str,
         specifier: &str,
     ) -> Option<String> {
+        if crate::prelude::is_available_without_import(namespace, member) {
+            return Some(format!("`{member}` is available without an import"));
+        }
         if let Some((alias, _)) = self
             .namespace_imports
             .exporters(namespace, member)

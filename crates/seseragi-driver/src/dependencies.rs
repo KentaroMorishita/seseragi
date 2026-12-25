@@ -1,4 +1,5 @@
 use seseragi_project::{closest_standard_module, import_specifier_range, LinkError};
+use seseragi_semantics::{is_available_without_import, SymbolNamespace};
 use seseragi_syntax::{
     ByteRange, ByteSpan, Diagnostic, DiagnosticArtifact, DiagnosticEdit, DiagnosticFix,
     DiagnosticSeverity, RelatedDiagnostic,
@@ -58,7 +59,12 @@ fn link_diagnostic(error: LinkError, source: &str) -> Diagnostic {
         } => {
             replacement = suggestion.map(|name| (primary, name));
             let mut label = format!("`{specifier}` has no export `{name}`");
-            if let Some(module) = exported_by {
+            let needs_no_import = [SymbolNamespace::Type, SymbolNamespace::Value]
+                .into_iter()
+                .any(|namespace| is_available_without_import(namespace, &name));
+            if replacement.is_none() && needs_no_import {
+                label.push_str(&format!("; `{name}` is available without an import"));
+            } else if let Some(module) = exported_by {
                 label.push_str(&format!("; `{module}` exports it"));
             }
             ("SES-N0104", "module.export-unresolved", Some(label))
