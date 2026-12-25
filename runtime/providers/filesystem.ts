@@ -6,6 +6,7 @@ import {
   mkdtemp,
   open,
   opendir,
+  readlink,
   realpath,
   rename,
   rm,
@@ -15,7 +16,7 @@ import {
   writeFile,
 } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { dirname, join } from "node:path"
+import { basename, dirname, isAbsolute, join } from "node:path"
 import {
   type ProviderResult,
   providerRuntimeAbi,
@@ -140,7 +141,7 @@ const liveHost: Required<FileSystemHost> = Object.freeze({
   access,
   metadata: async (path, symlink) =>
     metadataOf(await (symlink ? lstat(path) : stat(path))),
-  canonicalize: realpath,
+  canonicalize: resolvePath,
   createDirectory: async (path, recursive) => {
     await mkdir(path, { recursive })
   },
@@ -154,6 +155,35 @@ const liveHost: Required<FileSystemHost> = Object.freeze({
   createTemporary,
   cleanupTemporary,
 })
+
+/**
+ * Bun opens a path to resolve it, so it refuses one that exists but cannot be
+ * read. The name of such a path is then resolved from its directory.
+ */
+async function resolvePath(path: string, links = 0): Promise<string> {
+  try {
+    return await realpath(path)
+  } catch (cause) {
+    const name = basename(path)
+    if (
+      (cause as NodeJS.ErrnoException).code !== "EACCES" ||
+      [".", "..", ""].includes(name) ||
+      path.endsWith("/") ||
+      links > 40
+    ) {
+      throw cause
+    }
+    const entry = await lstat(path)
+    const parent = await resolvePath(dirname(path), links)
+    if (!entry.isSymbolicLink()) return join(parent, name)
+    const target = await readlink(path)
+    // Not normalized: a `..` in the target may follow another link.
+    return resolvePath(
+      isAbsolute(target) ? target : `${parent}/${target}`,
+      links + 1
+    )
+  }
+}
 
 export function createFileSystemProvider(
   provider: string,

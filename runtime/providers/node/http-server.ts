@@ -19,6 +19,7 @@ import {
   type ProviderPackageEntry,
   providerFactoryOf,
 } from "@seseragi/runtime/provider-package"
+import { absoluteRequestUrl } from "../http-request-url"
 
 type AbiHeader = Readonly<{ name: string; value: string }>
 type AbiRequest = Readonly<{
@@ -137,13 +138,21 @@ async function handleRequest(
 ): Promise<void> {
   let stream: ProviderHttpServerStreamBody | undefined
   try {
+    const url = absoluteRequestUrl(request.url ?? "/", request.headers.host)
+    if (url === undefined) {
+      pendingBodies.delete(request)
+      response.shouldKeepAlive = false
+      response.writeHead(400, { connection: "close" })
+      response.end(() => request.destroy())
+      return
+    }
     const body = await readBody(request, maxRequestBodyBytes).finally(() =>
       pendingBodies.delete(request)
     )
     const applicationResponse = await handler(
       Object.freeze({
         method: request.method ?? "GET",
-        url: absoluteUrl(request),
+        url,
         headers: requestHeaders(request),
         body,
       })
@@ -296,13 +305,6 @@ async function readBody(
     offset += chunk.byteLength
   }
   return body
-}
-
-function absoluteUrl(request: IncomingMessage): string {
-  const raw = request.url ?? "/"
-  if (/^https?:\/\//u.test(raw)) return raw
-  const host = request.headers.host ?? "localhost"
-  return new URL(raw, `http://${host}`).toString()
 }
 
 function requestHeaders(request: IncomingMessage): ReadonlyArray<AbiHeader> {

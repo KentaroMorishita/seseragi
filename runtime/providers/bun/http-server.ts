@@ -13,6 +13,7 @@ import {
   type ProviderPackageEntry,
   providerFactoryOf,
 } from "@seseragi/runtime/provider-package"
+import { absoluteRequestUrl } from "../http-request-url"
 
 type AbiHeader = Readonly<{ name: string; value: string }>
 type AbiRequest = Readonly<{
@@ -36,7 +37,9 @@ type BunHost = Readonly<{
     options: Readonly<{
       hostname?: string
       port: number
+      development: boolean
       fetch: (request: Request) => Promise<Response>
+      error: (cause: unknown) => Response
     }>
   ) => BunServer
 }>
@@ -85,6 +88,13 @@ export function createBunHttpServerProvider(
             ...(request.hostname === undefined
               ? {}
               : { hostname: request.hostname }),
+            // Bun's development page shows the source and the stack of an
+            // error to the client. The details belong on standard error.
+            development: false,
+            error(cause) {
+              console.error(cause)
+              return new Response(null, { status: 500 })
+            },
             fetch(nativeRequest) {
               const child = handleRequest(
                 request.handler,
@@ -143,10 +153,12 @@ async function handleRequest(
   request: Request,
   lifecycle: ServerLifecycle
 ): Promise<Response> {
+  const url = absoluteRequestUrl(request.url, request.headers.get("host"))
+  if (url === undefined) return new Response(null, { status: 400 })
   const body = new Uint8Array(await request.arrayBuffer())
   const snapshot: AbiRequest = Object.freeze({
     method: request.method,
-    url: request.url,
+    url,
     headers: Object.freeze(
       [...request.headers.entries()].map(([name, value]) =>
         Object.freeze({ name, value })
