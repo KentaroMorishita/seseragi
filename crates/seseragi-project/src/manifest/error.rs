@@ -69,7 +69,7 @@ impl ManifestError {
     pub(super) fn toml(error: toml::de::Error, source: &str) -> Self {
         Self::Toml {
             range: error.span().map(|range| expand_table_header(range, source)),
-            message: error.message().to_owned(),
+            message: plain_types(error.message()),
         }
     }
 
@@ -243,3 +243,19 @@ impl fmt::Display for ManifestError {
 }
 
 impl std::error::Error for ManifestError {}
+
+/// Names the types of TOML in place of those of the parser.
+fn plain_types(message: &str) -> String {
+    let Some((found, expected)) = message.rsplit_once("expected ") else {
+        return message.to_owned();
+    };
+    let expected = match expected {
+        "u64" | "usize" => "a non-negative integer",
+        "i64" => "an integer",
+        "f64" => "a number",
+        "a sequence" => "an array",
+        "a map" => "a table",
+        _ => return message.to_owned(),
+    };
+    format!("{found}expected {expected}")
+}

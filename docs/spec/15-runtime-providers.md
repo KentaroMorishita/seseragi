@@ -232,6 +232,8 @@ provider packageは、提供する各serviceを一つのclosed `provider.json` a
 artifacts = ["providers/clock.json", "providers/http-client.json"]
 ```
 
+artifactを宣言し、`[exports]`を持たないdependencyは、source rootがなくても使えます。
+
 built-in providerも同じ`provider.json` schemaを使います。違いはartifactの発見元がtoolchain catalogか、
 root packageの直接dependencyかだけです。built-in専用の暗黙Contractや選択優先度は持ちません。
 
