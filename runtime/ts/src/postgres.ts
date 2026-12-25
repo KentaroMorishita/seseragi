@@ -14,6 +14,7 @@ import {
   serviceFailure,
   serviceSuccess,
 } from "./service"
+import type { Either } from "./sum"
 
 export type PostgresValue = string | number | boolean | null | Uint8Array
 /** A bigint is a value of a PostgreSQL `bigint` column. */
@@ -120,9 +121,14 @@ export type PostgresDecoder<Value> =
   | PostgresDecoderFunction<Value>
   | Readonly<{ run: PostgresDecoderFunction<Value> }>
   | Readonly<{ tag: "Decoder"; value: PostgresDecoderFunction<Value> }>
-export type PostgresTransactionProgram<Value> = (
+type PostgresTransactionRun<Value> = (
   transaction: PostgresTransaction
 ) => Effect<PostgresEnvironment, PostgresError, Value>
+/** The representation of the newtype in the package source. */
+export type PostgresTransactionProgram<Value> = Readonly<{
+  tag: "TransactionProgram"
+  value: PostgresTransactionRun<Value>
+}>
 
 export const textValue = (value: string): PostgresValue => value
 export const intValue = (value: number): PostgresValue => value
@@ -191,24 +197,36 @@ export function query<Value>(
   )
 }
 
-export const transactionQuery =
-  <Value>(
-    input: PostgresQuery,
-    decoder: PostgresDecoder<Value>
-  ): PostgresTransactionProgram<PostgresQueryResult<Value>> =>
-  (
-    transaction: PostgresTransaction
-  ): Effect<PostgresEnvironment, PostgresError, PostgresQueryResult<Value>> =>
+export const transactionQuery = <Value>(
+  input: PostgresQuery,
+  decoder: PostgresDecoder<Value>
+): PostgresTransactionProgram<PostgresQueryResult<Value>> =>
+  transactionProgram((transaction) =>
     decodeQueryResult(
       serviceEffect((environment, context) =>
         environment.postgres.transactionQuery(transaction, input, context)
       ),
       decoder
     )
+  )
 
-export function transaction<Value>(
+export const transaction = <Value>(
   pool: PostgresPool,
   program: PostgresTransactionProgram<Value>
+): Effect<PostgresEnvironment, PostgresError, Value> =>
+  runTransaction(pool, program, () => false)
+
+/** Commits a `Right` and rolls back a `Left`. Both are successes. */
+export const transactionEither = <Reason, Value>(
+  pool: PostgresPool,
+  program: PostgresTransactionProgram<Either<Reason, Value>>
+): Effect<PostgresEnvironment, PostgresError, Either<Reason, Value>> =>
+  runTransaction(pool, program, (value) => value.tag === "Left")
+
+function runTransaction<Value>(
+  pool: PostgresPool,
+  program: PostgresTransactionProgram<Value>,
+  refuses: (value: Value) => boolean
 ): Effect<PostgresEnvironment, PostgresError, Value> {
   return async (environment, context) => {
     const execution =
@@ -221,7 +239,7 @@ export function transaction<Value>(
       if (begun.kind === "failure")
         return fail(begun.error)(environment, active)
       try {
-        const used = await run(program(begun.value), environment, active)
+        const used = await run(program.value(begun.value), environment, active)
         if (used.kind === "failure") {
           const rolledBack = await run(
             rollbackPostgres(begun.value),
@@ -231,6 +249,18 @@ export function transaction<Value>(
           return fail(
             rolledBack.kind === "failure" ? rolledBack.error : used.error
           )(environment, active)
+        }
+        if (refuses(used.value)) {
+          // A rollback that fails is the failure, as nothing shows then that
+          // the changes are gone.
+          const rolledBack = await run(
+            rollbackPostgres(begun.value),
+            environment,
+            active
+          )
+          return rolledBack.kind === "failure"
+            ? fail(rolledBack.error)(environment, active)
+            : used.value
         }
         const committed = await run(
           commitPostgres(begun.value),
@@ -376,6 +406,12 @@ function decodeColumn<Value>(
       ? decode(row[column] as PostgresColumnValue)
       : decodeFailure({ tag: "MissingColumn", value: column })
   )
+}
+
+function transactionProgram<Value>(
+  run: PostgresTransactionRun<Value>
+): PostgresTransactionProgram<Value> {
+  return Object.freeze({ tag: "TransactionProgram" as const, value: run })
 }
 
 function decoder<Value>(

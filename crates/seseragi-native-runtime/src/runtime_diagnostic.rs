@@ -68,10 +68,11 @@ impl NativeExit {
 
 #[cold]
 #[inline(never)]
-fn native_defect_at(message: &'static str, source: Option<&'static NativeSource>) -> ! {
+fn native_defect_at(message: impl Into<String>, source: Option<&'static NativeSource>) -> ! {
+    let message = message.into();
     match source {
         Some(source) => std::panic::panic_any(NativeDiagnostic {
-            value: message.to_owned(),
+            value: message,
             source: Some(source),
         }),
         None => panic!("{message}"),

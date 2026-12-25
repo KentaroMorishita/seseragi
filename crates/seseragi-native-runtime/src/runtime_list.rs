@@ -384,8 +384,13 @@ fn write_primitive_display(capture: &[V], value: &V, output: &mut String) {
     let V::Text(text) = value else {
         panic!("Rust ABI: expected String")
     };
+    native_string_debug_into(text.get(), output);
+}
+
+/// A quoted Seseragi literal with the escapes of `Debug<String>`.
+fn native_string_debug_into(text: &str, output: &mut String) {
     output.push('"');
-    for c in text.get().chars() {
+    for c in text.chars() {
         match c {
             '\\' => output.push_str("\\\\"),
             '"' => output.push_str("\\\""),

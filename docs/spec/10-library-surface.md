@@ -615,7 +615,7 @@ where Functor<F> {
   where Applicative<G>
 }
 
-type ReduceStep<A> =
+type ReduceStep<A> deriving Eq, Show, Debug =
   | Next A
   | Done A
 
@@ -1878,7 +1878,7 @@ failureで直ちに終了します。delay中または再実行中のcancellatio
 ### resource scope
 
 ```seseragi
-type EffectExit<E, A> =
+type EffectExit<E, A> deriving Eq, Show, Debug =
   | EffectSucceeded A
   | EffectFailed E
   | EffectCancelled
@@ -1916,7 +1916,7 @@ failure禁止、cancellation mask、defect時の継続規則も5.11に従いま�
 ### concurrency
 
 ```seseragi
-type FiberExit<E, A> =
+type FiberExit<E, A> deriving Eq, Show, Debug =
   | FiberSucceeded A
   | FiberFailed E
   | FiberCancelled
@@ -2398,7 +2398,8 @@ parseは`.` と `..` を含むsegmentを保持します。normalizeだけが空s
 保持します。filesystemへ渡す前のnormalizeはsecurity boundaryではなく、symlinkを解決しません。
 
 `join child base` はrelative childだけをbase末尾へ加え、absolute childをAbsoluteChildPathとして拒否します。
-`child name base` はseparator、`.`、`..` を含まない単一segmentだけを加えます。currentはrelativeな `.` です。
+どちらかがcurrent（`.`）なら、もう一方をそのまま返します。
+`child name base` はseparator、`.`、`..` を含まない単一segmentだけを加えます。baseがcurrentでも省かず、`child "a" current` は `./a` です。currentはrelativeな `.` です。
 parentはrootとcurrentでNothing、fileNameはrootでNothingです。extensionは最後のnameについて、先頭以外の
 最後の`.`より後を返し、`.gitignore` と末尾`.`はNothingです。
 PathはEqを持ち、renderの結果が同じ二値を等しいとします。比べる前にnormalizeやcase foldingを行わず、
@@ -2944,7 +2945,8 @@ framingを選びます。GETやHEADへbodyを付けること自体はcoreで禁�
 
 Body<R, E>、Request、Headers、Method、Status、HttpUrl、HttpBodyLimitはstandard opaque typeです。Requestの
 初期headersはemptyHeadersです。`connection`、`proxy-connection`、`keep-alive`、`transfer-encoding`、`upgrade`、
-`te`、HTTP/2・HTTP/3 pseudo-headerはclientが管理し、withRequestHeaderで設定するとManagedHttpHeaderです。
+`te`、`host`はclientが管理し、withRequestHeaderで設定するとManagedHttpHeaderです。HTTP/2・HTTP/3 pseudo-headerも
+clientが作ります。`:path`のような名前はtokenではないので、InvalidHeaderNameです。
 HostはURLから生成します。Content-Lengthは設定できますが、重複・不正値は送信開始前にHttpProtocolFailureです。
 
 exchangeはterminal operationごとに新しいrequestを一件開始するcold Streamです。0件以上の
@@ -3218,7 +3220,8 @@ fn response<R>
 
 wire encodingはUTF-8で、CRLF、CR、LFをline endingとして受理します。複数の`data` fieldは間へLFを
 一つ入れて`eventData`へ復元し、`event`、`id`、`retry`はそれぞれ最後のfieldを保持します。先頭UTF-8
-BOMは無視し、commentとunknown fieldはeventを生成しません。空行で終端していない最後のblockはremote EOF時に
+BOMは無視し、commentとunknown fieldはeventを生成しません。`data`がなくても`event`、`id`、`retry`のどれかがあるblockは、
+`eventData`が空のeventとして届きます。WHATWGの`EventSource`と違い、idやretryだけの通知もapplicationが読めます。空行で終端していない最後のblockはremote EOF時に
 discardし、EOF自体は正常なStream終了です。`encode`はStringやmetadataをJSONへ暗黙変換しません。
 
 `event`はdataだけを持つ値を作ります。event nameとidはCR / LFを、idはさらにNULを拒否し、retryは
@@ -3258,7 +3261,7 @@ type WebSocketConnection
 type WebSocketEvent
 type WebSocketClose
 
-type WebSocketError =
+type WebSocketError deriving Eq, Show, Debug =
   | InvalidWebSocketUrl String
   | WebSocketConnectionFailed String
   | WebSocketProtocolMismatch String
@@ -3307,6 +3310,10 @@ fragment境界は公開せず、一つのWebSocket messageを一つのeventに�
 `WebSocketClose`を持つ最後のeventを一件出してからStreamを正常終了し、typed failureへ変換しません。
 transport failure、invalid frame、handshake failure、明示capacity超過だけがWebSocketErrorです。
 
+`errorMessage`は、constructorの名前を付けずに中の文だけを返します。`Show`と`Debug`は
+`WebSocketClosed ...`のようにconstructorも書きます。標準のproviderが作る文は、接続先のURLも、
+相手から受信した内容も含みません。証明書がほかの名前のものだったときも、その名前を文に入れません。
+
 受信はhost callbackを直接Streamへ漏らさず、Provider subscription bridgeを使います。`receiveBuffer`は
 message数による正の有限capacityで、consumer demandのない間だけFIFO保持します。満杯後の次のmessageは
 `WebSocketBufferOverflow`でStreamを失敗させ、connectionをcloseします。暗黙のunbounded queue、drop-oldest、
@@ -3318,8 +3325,10 @@ send Effectはhost APIへの同期投入だけでは完了せず、そのmessage
 heartbeatはapplicationが明示的に構成します。
 
 `protocols`はapplicationの優先順で、RFC tokenとして有効な重複のない値です。clientはserverが選択した値を
-`selectedProtocol`で返し、未選択は空Stringです。serverは設定順でclient offerとの最初の共通値を選び、serverが
-protocolを要求して共通値がなければupgradeを拒否します。ping / pongはprotocol維持のhost責務でありportable
+`selectedProtocol`で返し、候補を渡さなかったときは空Stringです。候補を渡したのにserverが選ばなかった接続は、
+どのtargetでも`WebSocketConnectionFailed`です。RFC 6455は接続の継続も許しますが、browserの規格（WHATWG
+WebSockets）が失敗と決めているので、それに合わせます。serverは設定順でclient offerとの最初の共通値を選び、
+`protocols`が空なら何も選びません。serverがprotocolを要求して共通値がなければupgradeを拒否します。ping / pongはprotocol維持のhost責務でありportable
 application eventやsend operationへ公開しません。
 
 close codeは1000または3000から4999、reasonはUTF-8で123 bytes以下です。`closeConnection`はclose frameを一度だけ
@@ -3434,7 +3443,8 @@ effect fn locationSignal -> Signal<Location>
 dot segment、percent encodingを正規化します。`parseUrl`、`resolveUrl`、`parseQuery`は、16進数2桁を伴わない `%` と、
 decodeした結果がUTF-8にならないpercent escapeを`InvalidPercentEncoding`にします。`offset`は該当する `%` の位置です。
 ブラウザーの現在地を表す`Location`は、UTF-8にならないpercent escapeを含むURLも受け入れます。`resolveUrl`だけがrelative referenceを受け、baseを明示します。
-`pathSegments`はdecoded segmentを返し、root pathは空Arrayです。`Query`はimmutableなordered multi-mapで、
+`pathSegments`はdecoded segmentを返し、root pathは空Arrayです。`withPathSegments`は各segmentの`/`や`%`をescapeしますが、
+`.`と`..`はURLの規則でdot segmentとして解決するため、結果のpathには残りません。`Query`はimmutableなordered multi-mapで、
 同名keyの順序と重複を保ちます。`appendQuery`は末尾へ追加し、`setQuery`は同名entryを一件へ置換、
 `removeQuery`は同名entryをすべて除去します。form-style queryのspaceはrender時に`+`となります。
 
@@ -3519,8 +3529,8 @@ decodeします。`Storage`はJSON codec、schema migration、namespacing、encr
 
 Provider Contractは`get`、`set`、`remove`、`clear`、`keys`を所有します。lookupのwire上の
 `null`は登録済み`StorageLookup` codecだけがmissingとして解釈し、一般の`null`から`Maybe`を
-推測しません。browser provider manifestだけを既定候補にし、process targetではprovider resolutionの
-`SES-K0201 provider.missing`でentry評価前に拒否します。storage eventはこのsliceへ含めず、必要なら
+推測しません。browser provider manifestだけを既定候補にし、process targetではimportの検査の
+`SES-K0203 provider.target-mismatch`でentry評価前に拒否します。storage eventはこのsliceへ含めず、必要なら
 Signalのdistinct / lifetime contractと合わせて別途追加します。
 
 Playground adapterは同一originにあるeditor設定やworkspace persistenceをapplicationから隔離するため、
@@ -3601,6 +3611,19 @@ clockです。Randomの初期状態はテスト実行時のシードだけで決
 各ケースのRandomは独立しており、ほかのケースで乱数をいくつ使っても影響を受けません。
 ConsoleとLoggerはcase専用captureです。case間でservice instance、
 Fiber、resource scope、captured outputを共有しません。
+
+テストのClockは、実際の時間では進みません。`sleep` と、`timeout` や `debounce` などの待ち時間は、次の順で終わります。
+
+- `sleep` は、始めた時刻に長さを足した期限まで待ちます。長さが0でも同じです。
+- そのcaseに、待たずに進めるFiberもホストの処理を待つFiberもなくなったら、時計をいちばん早い期限まで進めます。
+  `yieldNow` で譲ったFiberは、待たずに進めるFiberに数えます。
+- 期限が来たFiberは、期限の早い順に1つずつ起こします。期限が同じなら `sleep` を始めた順です。次のFiberを
+  起こすのは、ふたたび上の状態になってからです。
+- 取り消した `sleep` の期限には、時計を進めません。
+
+このため、待たずに届く値は、いつもtimerより先に届きます。ホストの処理は、時計の上では時間がかかりません。
+ホストの処理が終わらなければ時計も止まり、caseのtimeoutで終わります。ホストの処理を待つFiberと、それを終わらせる
+Fiberの順番を合わせるときは、`sleep` ではなく `Deferred` を使います。
 
 ### 性質と法則のテスト
 

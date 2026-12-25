@@ -242,7 +242,7 @@ async function connect(
       socket = new Host(url.toString(), [...request.protocols])
       socket.binaryType = "arraybuffer"
     } catch (cause) {
-      resolve(failure("WebSocketConnectionFailed", errorMessage(cause)))
+      resolve(failure("WebSocketConnectionFailed", refusedMessage(url, cause)))
       return
     }
     let settled = false
@@ -450,6 +450,18 @@ function success(value: unknown): ProviderResult {
 
 function failure(tag: string, message: string): ProviderResult {
   return { kind: "failure", failure: Object.freeze({ tag, message }) }
+}
+
+/**
+ * Why the host refused to open the connection. Hosts quote the URL in some
+ * messages, and its query can hold a token, so such a message is replaced.
+ */
+function refusedMessage(url: URL, cause: unknown): string {
+  if (url.href.includes("#")) return "URL has fragment component"
+  const message = errorMessage(cause)
+  return message.includes(url.host)
+    ? "WebSocket connection was refused by the host"
+    : message
 }
 
 function errorMessage(cause: unknown): string {

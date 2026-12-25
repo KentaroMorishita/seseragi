@@ -258,6 +258,17 @@ fn emit_body(
         output.push_str("use seseragi_native_runtime::*;\nuse std::{cell::{Cell, RefCell}, collections::BTreeMap};\n");
     }
     let mut initialization = String::new();
+    if !module.bindings.is_empty() {
+        let names = module
+            .bindings
+            .iter()
+            .map(|binding| {
+                let symbol = binding.symbol.as_str();
+                quoted(symbol.rsplit_once("::").map_or(symbol, |(_, name)| name))
+            })
+            .collect::<Vec<_>>();
+        initialization.push_str(&format!("name_globals(&[{}]);\n", names.join(", ")));
+    }
     for (index, binding) in module.bindings.iter().enumerate() {
         backend.owner = &owners[&binding.symbol];
         let mut scope = Scope::new();

@@ -1,5 +1,40 @@
 # Change Log
 
+## [0.86.0] - 2026-12-25
+
+### Changed
+
+- When a parent and a child both handle the same kind of DOM event, the parent handler now runs after the child handler. Before, only the child handler ran. To keep a child event from its parent, as in a dialog that closes on a click on its backdrop, add `stopClickPropagation: True` to the child, or return `DispatchStopPropagation` from `onKeyDown` and the like (#2136).
+- `dom.run` and `dom.mount` keep the elements that the previous view already had. Focus, a click in progress and scroll positions survive an update. The text of an `input` or a `textarea` without `value` also stays; change its `id` or `key` to get a new one. Give the items of a list that changes order a `key`, or text and focus can move to a neighbor. CSS animations no longer restart on every update (#2210).
+- A function passed to `map`, `filter`, `reduce` and the like while a top-level `let` is initialized is now `SES-N0201` if it reads a later `let`. The program used to stop at run time, or to run when the array was empty. To migrate, reorder the `let` declarations (#2218).
+- The clock of `std/test` moves to one deadline at a time, once no Fiber can run and none waits for the host. Two parallel sleeps of one and two seconds now take two seconds, not three. `debounce` and `throttleFirst` drop values as the specification says, and a `timeout` around host work no longer fires before the work ends. Update tests that expect the old times (#2117).
+- `seseragi run` on a single file runs in the directory of the caller, so relative paths reach your files. It used to run in a temporary directory that was then removed (#2219).
+- Programs that `seseragi run` starts no longer read `.env` and `bunfig.toml` from the working directory. To migrate, set the environment variables before you call `seseragi run` (#2219).
+- `seseragi run` and `seseragi build --target process` on a single file refuse an import of a browser-only module such as `std/web/file` with `SES-K0203`, as they do for a package (#2227).
+- A WebSocket server with empty `protocols` selects no subprotocol. On Bun it used to select the first one that the client offered. To migrate, list the name in the `protocols` of the server too (#2227).
+- The native WebSocket client fails with `WebSocketConnectionFailed` when the server selects none of the offered subprotocols, as Bun, Node and browsers do (#2227).
+- A statement that ends the transaction, such as `COMMIT`, inside a `TransactionProgram` of `seseragi/postgres` fails with `DriverFailure` and the code `TRANSACTION_ENDED`. The statements after it are not sent. This used to succeed (#2181).
+
+### Added
+
+- `TransactionProgram` of `seseragi/sqlite` and `seseragi/postgres` has `Functor`, `Applicative` and `Monad` instances. A `do` block can use the result of one statement in the next (#2181).
+- `transactionEither` of both packages commits a program that returns `Right` and rolls back one that returns `Left` (#2192).
+- `Sum`, `Product`, `ReduceStep`, `EffectExit`, `FiberExit` and `WebSocketError` have `Eq`, `Show` and `Debug` instances, and `DomRuntimeError` has `Eq`. A type with type parameters needs the same instance for its contents (#2131).
+
+### Fixed
+
+- The failure type of a value such as `fromEither (Right 1)` settles to `Never`. It works on native and in the same `do` as other Effects. native also accepts `effects.attempt (fail (Right 1))` and `let f = fromEither` (#2200).
+- The errors for `show (Right 1)` and `Nothing == Nothing` point at the value whose type is open (#2200).
+- Reading a `let` before it is initialized, for example through a function in a struct, reports "`later` is read before it is initialized" at the read on both targets. `build --profile release` no longer goes on with `undefined` or a later value (#2218).
+- The option named by the `value` of a `select` is shown as selected, also inside `bindRegion` (#2210, #2212).
+- `Debug` of the standard types writes control characters as `Debug<String>` does, for example `\0` and `\u{85}` (#2170).
+- A WebSocket failure no longer contains the URL, which could carry a token into a log (#2131).
+- A WebSocket connection that opens after its `connect` was cancelled is closed. The PostgreSQL pool and the SQLite database are closed even when a rollback ends abnormally (#2220).
+- `bytesResponse` on Bun no longer adds a `content-type` that the program did not write (#2227).
+- A `__proto__` field of a foreign record is kept as a field (#2205).
+- `createHostRuntime` refuses unknown targets and invalid exports, and the provider loader keeps the source location of a defect and refuses control characters in it (#2202, #2208).
+- Release output leaves out runtime code that the program does not use. The smallest program is about half as large (#2215).
+
 ## [0.85.0] - 2026-12-25
 
 ### Changed

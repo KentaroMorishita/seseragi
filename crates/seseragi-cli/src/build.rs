@@ -2,7 +2,7 @@ use std::path::Path;
 
 use crate::diagnostics::{render_diagnostics, DiagnosticDocument};
 use crate::host_embedding::{HostOutput, HostTarget};
-use crate::local_project::compatible_targets;
+use crate::local_project::{compatible_targets, validate_file_target};
 use crate::target::Target;
 use seseragi_driver::{compile_module, CompileInput};
 use seseragi_project::{select_project_target, ProjectCommand, ProjectTarget};
@@ -358,7 +358,8 @@ fn build_file(
     }
     let contract =
         main_contract(&compiled).map_err(|error| format!("invalid entry point: {error}"))?;
-    let compatible = compatible_targets(&contract);
+    let mut compatible = compatible_targets(&contract);
+    compatible.retain(|target| validate_file_target(&source_name, &source, *target).is_ok());
     let selection = select_project_target(
         ProjectCommand::Build,
         target,
@@ -366,6 +367,7 @@ fn build_file(
         target.is_none().then_some(compatible.as_slice()),
     )
     .map_err(|error| error.to_string())?;
+    validate_file_target(&source_name, &source, selection.target)?;
     if reporting.deny_warnings
         && crate::local_project::has_warning(std::iter::once(&compiled.diagnostics))
     {

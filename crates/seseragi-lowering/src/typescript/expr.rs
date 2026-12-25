@@ -32,7 +32,7 @@ use std::collections::BTreeMap;
 
 use super::closed_display::selected_dictionary_expression;
 use super::decision::lower_core_decision;
-use super::names::{local_name, safe_identifier};
+use super::names::{local_name, safe_identifier, source_name};
 use super::types::{
     lower_core_parameter_to_typescript, render_typescript_type, type_ref_from_core_expr,
     type_ref_from_core_type, type_ref_from_core_type_with_erasure,
@@ -153,6 +153,9 @@ mod std_test_tests {
 
 use comprehension::lower_array_comprehension;
 
+/// The prefix of the flag that records that a top-level value is initialized.
+pub(crate) const INITIALIZED: &str = "$ssrg$initialized$";
+pub(crate) const UNINITIALIZED: &str = "$ssrg$uninitialized";
 pub(crate) const OBSERVE_FOREIGN_TASK: &str = "_ssrg_foreign_observeTask";
 
 pub(super) fn lower_core_expr_to_typescript(
@@ -163,8 +166,52 @@ pub(super) fn lower_core_expr_to_typescript(
     // Internal failures report the innermost expression that owns them.
     let origin = crate::core_expr_origin(&expr).clone();
     let imported_types = &imported_types.with_origin(&origin);
-    lower_core_expr_with_source(expr, imported_values, imported_types)
-        .map_err(|error| error.at(&origin))
+    let early = match &expr {
+        CoreExpr::Variable { name, .. }
+        | CoreExpr::Call { callee: name, .. }
+        | CoreExpr::EffectInvoke { callee: name, .. }
+            if imported_types.reads_before_initialization(name, &origin) =>
+        {
+            let emitted = imported_values.get(name).cloned();
+            Some((name.clone(), emitted.unwrap_or_else(|| local_name(name))))
+        }
+        _ => None,
+    };
+    let value = lower_core_expr_with_source(expr, imported_values, imported_types)
+        .map_err(|error| error.at(&origin))?;
+    Ok(match early {
+        Some((symbol, name)) => initialized_value(&symbol, &name, value, origin, imported_types),
+        None => value,
+    })
+}
+
+/// Uses `value`, which reads the top-level value `symbol`, only after it is
+/// initialized. An earlier use is a Defect at the read.
+fn initialized_value(
+    symbol: &str,
+    emitted_name: &str,
+    value: TypeScriptExpr,
+    origin: crate::SourceSpan,
+    imported_types: &TypeScriptTypeContext,
+) -> TypeScriptExpr {
+    let mut arguments = vec![TypeScriptExpr::String {
+        value: source_name(symbol).unwrap_or_else(|| emitted_name.to_owned()),
+    }];
+    if imported_types.retains_runtime_sources() {
+        arguments.push(TypeScriptExpr::Identifier {
+            name: imported_types.runtime_source(origin),
+        });
+    }
+    TypeScriptExpr::Conditional {
+        condition: Box::new(TypeScriptExpr::Identifier {
+            name: format!("{INITIALIZED}{emitted_name}"),
+        }),
+        then_branch: Box::new(value),
+        else_branch: Box::new(TypeScriptExpr::RuntimeCall {
+            callee: UNINITIALIZED.to_owned(),
+            arguments,
+        }),
+    }
 }
 
 fn lower_core_expr_with_source(

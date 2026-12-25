@@ -32,6 +32,7 @@ closed
 scoped connected
 scoped handler done
 scoped ok
+unselected failed "WebSocket handshake failed"
 --- client
 other path 404
 plain request 400

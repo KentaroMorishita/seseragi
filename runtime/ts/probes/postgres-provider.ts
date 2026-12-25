@@ -3,14 +3,14 @@ import {
   isEffectCancellation,
   run,
 } from "@seseragi/runtime/effect"
+import {
+  type PostgresTransactionProgram,
+  transaction,
+} from "@seseragi/runtime/postgres"
 import { ProviderBoundaryDefect } from "@seseragi/runtime/provider"
 import { assertProviderConformanceCase } from "@seseragi/runtime/provider-conformance"
 import { ProviderPackageLoader } from "@seseragi/runtime/provider-package"
 import { createProviderPostgres } from "@seseragi/runtime/provider-postgres"
-import {
-  transaction,
-  type PostgresTransactionProgram,
-} from "@seseragi/runtime/postgres"
 import {
   createPostgresProvider,
   type DriverPool,
@@ -61,6 +61,7 @@ const driver: PostgresDriver = Object.freeze({
       },
       async connect() {
         return {
+          inTransaction: () => true,
           async query(text) {
             trace.push(text.toLowerCase())
             if (text === "COMMIT" && failCommit) {
@@ -203,12 +204,14 @@ assert(
 )
 
 const transactionExecution = createEffectExecution()
-const neverCompletes: PostgresTransactionProgram<never> =
-  () => (_environment, context) =>
+const neverCompletes: PostgresTransactionProgram<never> = {
+  tag: "TransactionProgram",
+  value: () => (_environment, context) =>
     new Promise<never>(() => {
       trace.push("transaction-body-start")
       context?.onCancel(() => undefined)
-    })
+    }),
+}
 const cancelledTransaction = run(
   transaction(opened.value, neverCompletes),
   environment,

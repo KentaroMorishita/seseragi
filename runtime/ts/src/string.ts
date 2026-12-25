@@ -9,10 +9,11 @@ export const stringSemigroup = /* @__PURE__ */ Object.freeze({
 })
 
 /** Runtime dictionary for the standard `Monoid<String>` instance. */
-export const stringMonoid = /* @__PURE__ */ Object.freeze({
-  ...stringSemigroup,
-  empty: (_unit: Unit): string => "",
-})
+export const stringMonoid = /* @__PURE__ */ (() =>
+  Object.freeze({
+    ...stringSemigroup,
+    empty: (_unit: Unit): string => "",
+  }))()
 
 /** Runtime dictionary for the standard `Add<String, String, String>` instance. */
 export const stringAdd = /* @__PURE__ */ Object.freeze({

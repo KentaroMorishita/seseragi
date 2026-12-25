@@ -179,8 +179,6 @@ function maskedContext(
 // different checkpoints.
 type Turn = {
   id: number
-  /** As `id`, but it goes on counting after a sleep on the test clock. */
-  order: number
   /** The Fibers it interrupted and waits for, itself or through a child. */
   readonly interrupting: Set<Turn>
   /** How many cancellations, its own or a child's, await a quiet timer turn. */
@@ -188,9 +186,6 @@ type Turn = {
   readonly parent: Turn | undefined
 }
 
-// The turn after a sleep on the test clock, which takes no time. Two Fibers in
-// it are not in the same turn, and one in it is later than any other.
-const virtualTurn = Number.POSITIVE_INFINITY
 let latestTurn = 0
 // By the signal that every context of one execution shares.
 const turns = new WeakMap<AbortSignal, Turn>()
@@ -200,7 +195,6 @@ function turnOf(context: EffectContext): Turn {
   if (existing !== undefined) return existing
   const turn: Turn = {
     id: latestTurn,
-    order: latestTurn,
     interrupting: new Set(),
     draining: 0,
     parent: undefined,
@@ -212,17 +206,78 @@ function turnOf(context: EffectContext): Turn {
 /** Internal: notes that the Fiber resumed from a checkpoint, in a new turn. */
 export function passCheckpoint(context: EffectContext): void {
   latestTurn += 1
-  const turn = turnOf(context)
-  turn.id = Math.max(turn.id, latestTurn)
-  turn.order = latestTurn
+  turnOf(context).id = latestTurn
 }
 
-/** Internal: notes a sleep on the test clock. */
-export function passVirtualSleep(context: EffectContext): void {
-  latestTurn += 1
-  const turn = turnOf(context)
-  turn.id = virtualTurn
-  turn.order = latestTurn
+/**
+ * What keeps the test clock of one execution from moving: its Fibers that
+ * yielded, and those that wait for the host. Every other Fiber that can run
+ * does so in microtasks, so none is left when a timer fires.
+ */
+type Activity = { yielding: number; hosted: number }
+const activities = new WeakMap<AbortSignal, Activity>()
+
+function activityOf(context: EffectContext): Activity {
+  const existing = activities.get(context.signal)
+  if (existing !== undefined) return existing
+  const activity = { yielding: 0, hosted: 0 }
+  activities.set(context.signal, activity)
+  return activity
+}
+
+/** Internal: waits for the host, during which the test clock stands still. */
+export async function awaitHost<Value>(
+  value: Promise<Value> | Value,
+  context: EffectContext
+): Promise<Value> {
+  const activity = activityOf(context)
+  activity.hosted += 1
+  try {
+    return await value
+  } finally {
+    activity.hosted -= 1
+  }
+}
+
+/** Internal: whether a Fiber of the execution waits for the host. */
+export function awaitsHost(context: EffectContext): boolean {
+  return activityOf(context).hosted > 0
+}
+
+// Timers of the runtime itself. The work after them belongs to a turn that
+// began before they were set.
+let internalTimers = 0
+
+function nextTimerTurn(): Promise<void> {
+  internalTimers += 1
+  return new Promise((resolve) =>
+    setTimeout(() => {
+      internalTimers -= 1
+      resolve()
+    }, 0)
+  )
+}
+
+/**
+ * Internal: resolves when no Fiber of the execution can go on before a sleep
+ * on the test clock ends, or when no Fiber sleeps any more.
+ */
+export async function awaitIdle(
+  context: EffectContext,
+  sleeping: () => boolean
+): Promise<void> {
+  const activity = activityOf(context)
+  for (let quiet = 0; quiet < 2 && sleeping(); ) {
+    await new Promise<void>((resolve) =>
+      setTimeout(resolve, activity.hosted > 0 ? 1 : 0)
+    )
+    const busy =
+      activity.yielding > 0 ||
+      activity.hosted > 0 ||
+      internalTimers > 0 ||
+      turnEndWaiters.size > 0
+    quiet = busy ? 0 : quiet + 1
+  }
 }
 
 /** Internal: a Fiber's work in `child` stays in the turn of `parent`. */
@@ -238,37 +293,22 @@ export function forkTurn(parent: EffectContext, child: EffectContext): void {
 // The turn of work that starts in `parent`.
 function startedTurn(parent: Turn): Turn {
   return {
-    id: parent.id === virtualTurn ? latestTurn : parent.id,
-    order: parent.order,
+    id: parent.id,
     interrupting: new Set(),
     draining: 0,
     parent,
   }
 }
 
-/** Internal: the turn that something arrived in; a lower `order` is earlier. */
-export type Arrival = Readonly<{ id: number; order: number }>
-
-/** Internal: the turn that the Fiber is in. */
-export function currentTurn(context: EffectContext): Arrival {
-  const { id, order } = turnOf(context)
-  return { id, order }
-}
-
-function enter(turn: Turn, { id, order }: Arrival): void {
-  turn.id = Math.max(turn.id, id)
-  turn.order = Math.max(turn.order, order)
+/** Internal: the turn that the Fiber is in; a lower number is earlier. */
+export function currentTurn(context: EffectContext): number {
+  return turnOf(context).id
 }
 
 /** Internal: enters the turn that something the Fiber took arrived in. */
-export function enterTurn(context: EffectContext, arrival: Arrival): void {
-  enter(turnOf(context), arrival)
-}
-
-/** Internal: enters the turn of a consumer that asks for a value. */
-export function enterDemand(context: EffectContext, asked: Arrival): void {
-  const id = asked.id === virtualTurn ? latestTurn : asked.id
-  enter(turnOf(context), { id, order: asked.order })
+export function enterTurn(context: EffectContext, id: number): void {
+  const turn = turnOf(context)
+  turn.id = Math.max(turn.id, id)
 }
 
 function turnAndParents(turn: Turn): readonly Turn[] {
@@ -292,7 +332,7 @@ function awaitsDrain(turn: Turn, seen = new Set<Turn>()): boolean {
 
 // Whether a Fiber in `turn` is no later than one that ended in `limit`.
 function turnWithin(turn: Turn, limit: number): boolean {
-  return turn.id < limit || (turn.id === limit && limit !== virtualTurn)
+  return turn.id <= limit
 }
 
 /** Registers cleanup in the current lexical Effect resource scope. */
@@ -384,6 +424,9 @@ export function createEffectExecution(
   reportCleanupFailures = false
 ): EffectExecution {
   const controller = new AbortController()
+  if (parentContext !== undefined) {
+    activities.set(controller.signal, activityOf(parentContext))
+  }
   const rootScope = new ResourceScope()
   const cleanups = new Set<EffectCancellationCleanup>()
   const started = new Set<EffectCancellationCleanup>()
@@ -411,7 +454,7 @@ export function createEffectExecution(
       const quietEpoch = cleanupEpoch
       const draining = turnAndParents(turnOf(context))
       for (const turn of draining) turn.draining += 1
-      await new Promise<void>((resolve) => setTimeout(resolve, 0))
+      await nextTimerTurn()
       for (const turn of draining) turn.draining -= 1
       if (
         cleanups.size === 0 &&
@@ -656,6 +699,14 @@ export function atSource<Value>(
   }
 }
 
+/** The Defect of a top-level value that is read before its initializer ran. */
+export function uninitialized(name: string, source?: RuntimeSource): never {
+  throw locateRuntimeDefect(
+    new ReferenceError(`\`${name}\` is read before it is initialized`),
+    source
+  )
+}
+
 function locateEffectDefect(
   error: unknown,
   source: RuntimeSource | undefined
@@ -762,28 +813,30 @@ export const effectFunctor = /* @__PURE__ */ Object.freeze({
       }),
 })
 
-export const effectApplicative = /* @__PURE__ */ Object.freeze({
-  ...effectFunctor,
-  pure: succeed,
-  apply:
-    <Environment, Failure, Value, Result>(
-      functions: Effect<Environment, Failure, (value: Value) => Result>
-    ) =>
-    (
-      values: Effect<Environment, Failure, Value>
-    ): Effect<Environment, Failure, Result> =>
-      flatMap(functions, (f) => effectFunctor.map(f)(values)),
-})
+export const effectApplicative = /* @__PURE__ */ (() =>
+  Object.freeze({
+    ...effectFunctor,
+    pure: succeed,
+    apply:
+      <Environment, Failure, Value, Result>(
+        functions: Effect<Environment, Failure, (value: Value) => Result>
+      ) =>
+      (
+        values: Effect<Environment, Failure, Value>
+      ): Effect<Environment, Failure, Result> =>
+        flatMap(functions, (f) => effectFunctor.map(f)(values)),
+  }))()
 
-export const effectMonad = /* @__PURE__ */ Object.freeze({
-  ...effectApplicative,
-  flatMap:
-    <Value, NextEnvironment, NextFailure, Result>(
-      f: (value: Value) => Effect<NextEnvironment, NextFailure, Result>
-    ) =>
-    <Environment, Failure>(effect: Effect<Environment, Failure, Value>) =>
-      flatMap(effect, f),
-})
+export const effectMonad = /* @__PURE__ */ (() =>
+  Object.freeze({
+    ...effectApplicative,
+    flatMap:
+      <Value, NextEnvironment, NextFailure, Result>(
+        f: (value: Value) => Effect<NextEnvironment, NextFailure, Result>
+      ) =>
+      <Environment, Failure>(effect: Effect<Environment, Failure, Value>) =>
+        flatMap(effect, f),
+  }))()
 
 export function fail<Failure>(error: Failure): Effect<unknown, Failure, never> {
   return () => {
@@ -1178,7 +1231,7 @@ async function interruptFiberState<Failure, Success>(
     for (const turn of waiting) turn.interrupting.delete(state.turn)
     // Its turn counts only when its cleanup passed a checkpoint.
     if (state.turn.id > interruptedIn) {
-      enter(owner, state.turn)
+      owner.id = Math.max(owner.id, state.turn.id)
     }
   }
 }
@@ -1192,8 +1245,7 @@ async function awaitFiberState<Failure, Success>(
     return await awaitWithCancellation(state.completion, context)
   } finally {
     if (state.ended) {
-      const turn = turnOf(context)
-      enter(turn, state.turn)
+      enterTurn(context, state.turn.id)
     }
   }
 }
@@ -1219,7 +1271,7 @@ async function endsInTurn(
   for (let spent = 0; spent < turnBudget && !state.ended; spent += 1) {
     if (!turnWithin(state.turn, limit)) return false
     if (awaitsDrain(state.turn)) {
-      await new Promise<void>((resolve) => setTimeout(resolve, 0))
+      await nextTimerTurn()
       idle = 0
       continue
     }
@@ -1401,16 +1453,22 @@ function releaseTurnEndWaiters(): boolean {
 export function yieldNow(_unit?: Unit): Effect<unknown, never, Unit> {
   return async (_environment, context) => {
     const activeContext = context ?? createEffectExecution().context
-    await awaitWithCancellation(
-      new Promise<void>((resolve) => {
-        const resume = (): void => {
-          if (releaseTurnEndWaiters()) setTimeout(resume, 0)
-          else resolve()
-        }
-        setTimeout(resume, 0)
-      }),
-      activeContext
-    )
+    const activity = activityOf(activeContext)
+    activity.yielding += 1
+    try {
+      await awaitWithCancellation(
+        new Promise<void>((resolve) => {
+          const resume = (): void => {
+            if (releaseTurnEndWaiters()) setTimeout(resume, 0)
+            else resolve()
+          }
+          setTimeout(resume, 0)
+        }),
+        activeContext
+      )
+    } finally {
+      activity.yielding -= 1
+    }
     passCheckpoint(activeContext)
     return undefined
   }

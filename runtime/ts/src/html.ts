@@ -797,12 +797,20 @@ export function renderDocument<Action>(value: Html<Action>): string {
 /** Runtime-internal DOM adapter snapshot. SSR output never includes markers. */
 export function renderForDom<Action>(
   value: Html<Action>,
-  eventIdPrefix = ""
+  eventIdPrefix = "",
+  markWrittenState = false
 ): DomRender<Action> {
   const eventHandlers = new Map<string, DomEventHandler<Action>>()
   const elementRefs = new Set<string>()
   const parts: string[] = []
-  writeDomNode(value, parts, eventHandlers, elementRefs, eventIdPrefix)
+  writeDomNode(
+    value,
+    parts,
+    eventHandlers,
+    elementRefs,
+    eventIdPrefix,
+    markWrittenState
+  )
   return Object.freeze({
     html: parts.join(""),
     eventHandlers,
@@ -814,7 +822,8 @@ function writeDomNode<Action>(
   parts: string[],
   eventHandlers: Map<string, DomEventHandler<Action>>,
   elementRefs: Set<string>,
-  eventIdPrefix: string
+  eventIdPrefix: string,
+  markWrittenState: boolean
 ): void {
   switch (value[HTML_NODE]) {
     case "text":
@@ -828,7 +837,8 @@ function writeDomNode<Action>(
           parts,
           eventHandlers,
           elementRefs,
-          eventIdPrefix
+          eventIdPrefix,
+          markWrittenState
         )
       }
       return
@@ -849,6 +859,7 @@ function writeDomNode<Action>(
         registerElementRef(value.props, elementRefs),
         registerDomKey(value.props)
       )
+      if (markWrittenState) writeStateMarker(parts, value.tag, value.props)
       parts.push(">")
       if (value.voidElement) return
       const start = parts.length
@@ -859,7 +870,8 @@ function writeDomNode<Action>(
           parts,
           eventHandlers,
           elementRefs,
-          eventIdPrefix
+          eventIdPrefix,
+          markWrittenState
         )
       }
       keepLeadingNewline(value.tag, parts, start)
@@ -867,6 +879,38 @@ function writeDomNode<Action>(
       return
     }
   }
+}
+
+/** Names the written state that the HTML does not show, such as False. */
+export const DOM_WRITTEN_ATTRIBUTE = "data-ssrg-written"
+
+function writeStateMarker(
+  parts: string[],
+  tag: string,
+  props: Readonly<Record<string, unknown>>
+): void {
+  let name: string
+  switch (tag) {
+    case "input":
+      if (props.checked !== false) return
+      name = "checked"
+      break
+    case "option":
+      if (props.selected !== false) return
+      name = "selected"
+      break
+    case "details":
+      if (props.open !== false) return
+      name = "open"
+      break
+    case "textarea":
+      if (props.value === undefined) return
+      name = "value"
+      break
+    default:
+      return
+  }
+  parts.push(` ${DOM_WRITTEN_ATTRIBUTE}="${name}"`)
 }
 
 function registerDomKey(

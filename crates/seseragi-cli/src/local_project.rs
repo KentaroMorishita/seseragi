@@ -554,6 +554,24 @@ pub(crate) fn compatible_targets(contract: &seseragi_runtime::MainContract) -> V
         .collect()
 }
 
+/// Rejects a single-file program that imports a standard module `target` does
+/// not have. A package gets this check from its provider configuration.
+pub(crate) fn validate_file_target(
+    source_name: &str,
+    source: &str,
+    target: ProjectTarget,
+) -> Result<(), String> {
+    let target = match target {
+        ProjectTarget::Process => "bun-process",
+        ProjectTarget::Web => "browser",
+        ProjectTarget::Wasm => return Ok(()),
+    };
+    let input =
+        seseragi_driver::ProjectModuleInput::new(source_name, "single-file/main", source, "");
+    seseragi_driver::validate_module_targets(&input, target)
+        .map_err(|diagnostic| render_provider_diagnostic(&diagnostic))
+}
+
 /// Adds the providers that the root manifest selects (spec 15.13).
 pub(crate) fn with_root_selections(
     mut configuration: seseragi_driver::ProjectProviderConfiguration,

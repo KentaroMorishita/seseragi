@@ -177,11 +177,12 @@ export const byteEq: Eq<Byte> = /* @__PURE__ */ Object.freeze({
 })
 
 /** Standard `Ord<Byte>` dictionary: unsigned byte order. */
-export const byteOrd: Ord<Byte> & Eq<Byte> = /* @__PURE__ */ Object.freeze({
-  ...byteEq,
-  compare: (left) => (right) =>
-    left < right ? Less : left > right ? Greater : Equal,
-})
+export const byteOrd: Ord<Byte> & Eq<Byte> = /* @__PURE__ */ (() =>
+  Object.freeze({
+    ...byteEq,
+    compare: (left) => (right) =>
+      left < right ? Less : left > right ? Greater : Equal,
+  }))()
 
 /** Standard `Hash<Byte>` dictionary: the unsigned byte value. */
 export const byteHash: Hash<Byte> = /* @__PURE__ */ Object.freeze({
@@ -191,22 +192,23 @@ export const byteHash: Hash<Byte> = /* @__PURE__ */ Object.freeze({
 export { bytesEq }
 
 /** Standard `Ord<Bytes>` dictionary: lexicographic unsigned byte order. */
-export const bytesOrd: Ord<Bytes> & Eq<Bytes> = /* @__PURE__ */ Object.freeze({
-  ...bytesEq,
-  compare: (left) => (right) => {
-    const shared = Math.min(left.length, right.length)
-    for (let index = 0; index < shared; index += 1) {
-      const a = left[index] as number
-      const b = right[index] as number
-      if (a !== b) return a < b ? Less : Greater
-    }
-    return left.length < right.length
-      ? Less
-      : left.length > right.length
-        ? Greater
-        : Equal
-  },
-})
+export const bytesOrd: Ord<Bytes> & Eq<Bytes> = /* @__PURE__ */ (() =>
+  Object.freeze({
+    ...bytesEq,
+    compare: (left) => (right) => {
+      const shared = Math.min(left.length, right.length)
+      for (let index = 0; index < shared; index += 1) {
+        const a = left[index] as number
+        const b = right[index] as number
+        if (a !== b) return a < b ? Less : Greater
+      }
+      return left.length < right.length
+        ? Less
+        : left.length > right.length
+          ? Greater
+          : Equal
+    },
+  }))()
 
 /** Standard `Hash<Bytes>` dictionary: 32-bit FNV-1a over the bytes. */
 export const bytesHash: Hash<Bytes> = /* @__PURE__ */ Object.freeze({

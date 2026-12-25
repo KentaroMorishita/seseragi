@@ -33,6 +33,7 @@ pub(crate) mod let_inference;
 pub(crate) mod match_expression;
 pub(crate) mod monad_do;
 mod open_branch;
+pub(crate) use open_branch::missing_instance_of;
 pub(super) mod pattern;
 mod record;
 mod recursion;
@@ -1641,26 +1642,35 @@ fn type_template(
                     || super::type_ref::typed_type_contains_hole(&type_ref);
                 let (trait_identity, evidence) = if invalid {
                     if let Some(constraint) = unfixed_show_constraint(value, &analysis, context) {
-                        unfixed_show_issue.get_or_insert(PureCallIssue::MissingInstance {
-                            scoped: context.scoped_evidence(),
-                            callee: value.span(),
-                            constraint,
-                            unfixed_arguments: false,
+                        let shown = SemanticValueType {
+                            type_ref: type_ref.clone(),
+                            key: analysis.semantic_type.clone(),
+                        };
+                        unfixed_show_issue.get_or_insert_with(|| {
+                            open_branch::missing_instance_of(
+                                &[(value.span(), &shown)],
+                                value.span(),
+                                constraint,
+                                context,
+                            )
                         });
                     }
                     ("std/prelude::Show".to_owned(), None)
                 } else {
-                    match context.select_show_evidence(SemanticValueType {
+                    let shown = SemanticValueType {
                         type_ref,
                         key: analysis.semantic_type.clone(),
-                    }) {
+                    };
+                    match context.select_show_evidence(shown.clone()) {
                         Ok(selected) => (selected.0, Some(selected.1)),
                         Err(constraint) => {
-                            missing_instance.get_or_insert(PureCallIssue::MissingInstance {
-                                scoped: context.scoped_evidence(),
-                                callee: value.span(),
-                                constraint,
-                                unfixed_arguments: false,
+                            missing_instance.get_or_insert_with(|| {
+                                open_branch::missing_instance_of(
+                                    &[(value.span(), &shown)],
+                                    value.span(),
+                                    constraint,
+                                    context,
+                                )
                             });
                             ("std/prelude::Show".to_owned(), None)
                         }

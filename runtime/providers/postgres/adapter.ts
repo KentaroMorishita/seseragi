@@ -28,6 +28,8 @@ export type DriverClient = Readonly<{
       command?: string
     }>
   >
+  /** Whether the server has a transaction open on this connection. */
+  inTransaction: () => boolean
   /** Returns the connection to the pool, or ends it when `discard` is true. */
   release: (discard?: boolean) => void
 }>
@@ -160,12 +162,20 @@ export function createPostgresProvider(
           const transaction = ownedTransaction(input.transaction, pools)
           ensureOpen(transaction.closeCompletion, "PostgreSQL transaction")
           const query = queryInput(input.query)
-          return {
-            kind: "success",
-            value: queryResult(
-              await transaction.client.query(query.text, query.values)
-            ),
-          }
+          const result = await transaction.client.query(
+            query.text,
+            query.values
+          )
+          // `COMMIT AND CHAIN` leaves another transaction open.
+          if (
+            !transaction.client.inTransaction() ||
+            result.command === "COMMIT"
+          )
+            throw Object.assign(
+              new Error("a statement ended the PostgreSQL transaction"),
+              { code: "TRANSACTION_ENDED" }
+            )
+          return { kind: "success", value: queryResult(result) }
         } catch (cause) {
           return failure("transactionQuery", cause)
         }

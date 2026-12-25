@@ -1,0 +1,103 @@
+// The standard errors that exist only in a browser. The others are in
+// standard-errors.ssrg.
+import * as dom from "std/web/dom"
+import * as navigation from "std/web/navigation"
+import * as storage from "std/web/storage"
+
+fn displayed<A> value: A -> String where Show<A> = show value
+fn inspected<A> value: A -> String where Debug<A> = debug value
+fn domFailure value: dom.DomError -> dom.DomRuntimeError<String> = dom.DomFailure value
+
+fn checkDomError -> String = {
+  let savedShow: dom.DomError -> String = show
+  let savedDebug: dom.DomError -> String = debug
+  join "\n" [
+    "std/web/dom::DomError",
+    displayed (dom.InvalidSelector "") + " | " + inspected (dom.InvalidSelector ""),
+    displayed (dom.InvalidSelector "雪🙂\n\t\"\\\u{0}") + " | " + inspected (dom.InvalidSelector "雪🙂\n\t\"\\\u{0}"),
+    displayed (dom.DomTargetNotFound "") + " | " + inspected (dom.DomTargetNotFound ""),
+    displayed (dom.DomTargetNotFound "雪🙂\n\t\"\\\u{0}") + " | " + inspected (dom.DomTargetNotFound "雪🙂\n\t\"\\\u{0}"),
+    displayed dom.DomTargetAlreadyMounted + " | " + inspected dom.DomTargetAlreadyMounted,
+    displayed (dom.HydrationMismatch { path: [], expected: "", actual: "" }) + " | " + inspected (dom.HydrationMismatch { path: [], expected: "", actual: "" }),
+    displayed (dom.HydrationMismatch { path: [0, 9007199254740991], expected: "雪🙂\n\t\"\\\u{0}", actual: "雪🙂\n\t\"\\\u{0}" }) + " | " + inspected (dom.HydrationMismatch { path: [0, 9007199254740991], expected: "雪🙂\n\t\"\\\u{0}", actual: "雪🙂\n\t\"\\\u{0}" }),
+    displayed (dom.DomEventQueueOverflow 0) + " | " + inspected (dom.DomEventQueueOverflow 0),
+    displayed (dom.DomEventQueueOverflow (-9007199254740991)) + " | " + inspected (dom.DomEventQueueOverflow (-9007199254740991)),
+    displayed dom.DomTargetRemoved + " | " + inspected dom.DomTargetRemoved,
+    displayed (dom.DomOperationFailed "") + " | " + inspected (dom.DomOperationFailed ""),
+    displayed (dom.DomOperationFailed "雪🙂\n\t\"\\\u{0}") + " | " + inspected (dom.DomOperationFailed "雪🙂\n\t\"\\\u{0}"),
+    savedShow (dom.DomOperationFailed "雪🙂\n\t\"\\\u{0}"),
+    savedDebug (dom.DomOperationFailed "雪🙂\n\t\"\\\u{0}")
+  ]
+}
+
+fn checkDomRuntimeError -> String = {
+  let savedShow: dom.DomRuntimeError<String> -> String = show
+  let savedDebug: dom.DomRuntimeError<String> -> String = debug
+  join "\n" [
+    "std/web/dom::DomRuntimeError",
+    displayed (domFailure (dom.InvalidSelector "雪")) + " | " + inspected (domFailure (dom.InvalidSelector "雪")),
+    displayed (domFailure (dom.InvalidSelector "雪")) + " | " + inspected (domFailure (dom.InvalidSelector "雪")),
+    displayed (dom.DispatchFailure "") + " | " + inspected (dom.DispatchFailure ""),
+    displayed (dom.DispatchFailure "雪🙂\n\t\"\\\u{0}") + " | " + inspected (dom.DispatchFailure "雪🙂\n\t\"\\\u{0}"),
+    savedShow (dom.DispatchFailure "雪🙂\n\t\"\\\u{0}"),
+    savedDebug (dom.DispatchFailure "雪🙂\n\t\"\\\u{0}")
+  ]
+}
+
+fn checkNavigationError -> String = {
+  let savedShow: navigation.NavigationError -> String = show
+  let savedDebug: navigation.NavigationError -> String = debug
+  join "\n" [
+    "std/web/navigation::NavigationError",
+    displayed (navigation.CrossOriginNavigation { expected: "", actual: "" }) + " | " + inspected (navigation.CrossOriginNavigation { expected: "", actual: "" }),
+    displayed (navigation.CrossOriginNavigation { expected: "雪🙂\n\t\"\\\u{0}", actual: "雪🙂\n\t\"\\\u{0}" }) + " | " + inspected (navigation.CrossOriginNavigation { expected: "雪🙂\n\t\"\\\u{0}", actual: "雪🙂\n\t\"\\\u{0}" }),
+    displayed (navigation.NavigationUnavailable "") + " | " + inspected (navigation.NavigationUnavailable ""),
+    displayed (navigation.NavigationUnavailable "雪🙂\n\t\"\\\u{0}") + " | " + inspected (navigation.NavigationUnavailable "雪🙂\n\t\"\\\u{0}"),
+    displayed (navigation.NavigationSecurityFailure "") + " | " + inspected (navigation.NavigationSecurityFailure ""),
+    displayed (navigation.NavigationSecurityFailure "雪🙂\n\t\"\\\u{0}") + " | " + inspected (navigation.NavigationSecurityFailure "雪🙂\n\t\"\\\u{0}"),
+    savedShow (navigation.NavigationSecurityFailure "雪🙂\n\t\"\\\u{0}"),
+    savedDebug (navigation.NavigationSecurityFailure "雪🙂\n\t\"\\\u{0}")
+  ]
+}
+
+fn checkUrlBuildError -> String = {
+  let savedShow: navigation.UrlBuildError -> String = show
+  let savedDebug: navigation.UrlBuildError -> String = debug
+  join "\n" [
+    "std/web/navigation::UrlBuildError",
+    displayed (navigation.InvalidUrl { offset: 0 }) + " | " + inspected (navigation.InvalidUrl { offset: 0 }),
+    displayed (navigation.InvalidUrl { offset: (-9007199254740991) }) + " | " + inspected (navigation.InvalidUrl { offset: (-9007199254740991) }),
+    displayed (navigation.UnsupportedUrlScheme "") + " | " + inspected (navigation.UnsupportedUrlScheme ""),
+    displayed (navigation.UnsupportedUrlScheme "雪🙂\n\t\"\\\u{0}") + " | " + inspected (navigation.UnsupportedUrlScheme "雪🙂\n\t\"\\\u{0}"),
+    displayed navigation.UrlContainsUserInfo + " | " + inspected navigation.UrlContainsUserInfo,
+    displayed (navigation.InvalidPercentEncoding { offset: 0 }) + " | " + inspected (navigation.InvalidPercentEncoding { offset: 0 }),
+    displayed (navigation.InvalidPercentEncoding { offset: (-9007199254740991) }) + " | " + inspected (navigation.InvalidPercentEncoding { offset: (-9007199254740991) }),
+    savedShow (navigation.InvalidPercentEncoding { offset: (-9007199254740991) }),
+    savedDebug (navigation.InvalidPercentEncoding { offset: (-9007199254740991) })
+  ]
+}
+
+fn checkStorageError -> String = {
+  let savedShow: storage.StorageError -> String = show
+  let savedDebug: storage.StorageError -> String = debug
+  join "\n" [
+    "std/web/storage::StorageError",
+    displayed (storage.StorageQuotaExceeded { area: storage.Session, key: "", message: "" }) + " | " + inspected (storage.StorageQuotaExceeded { area: storage.Session, key: "", message: "" }),
+    displayed (storage.StorageQuotaExceeded { area: storage.Session, key: "雪🙂\n\t\"\\\u{0}", message: "雪🙂\n\t\"\\\u{0}" }) + " | " + inspected (storage.StorageQuotaExceeded { area: storage.Session, key: "雪🙂\n\t\"\\\u{0}", message: "雪🙂\n\t\"\\\u{0}" }),
+    displayed (storage.StorageSecurityFailure { area: storage.Session, message: "" }) + " | " + inspected (storage.StorageSecurityFailure { area: storage.Session, message: "" }),
+    displayed (storage.StorageSecurityFailure { area: storage.Session, message: "雪🙂\n\t\"\\\u{0}" }) + " | " + inspected (storage.StorageSecurityFailure { area: storage.Session, message: "雪🙂\n\t\"\\\u{0}" }),
+    displayed (storage.StorageUnavailable { area: storage.Session, message: "" }) + " | " + inspected (storage.StorageUnavailable { area: storage.Session, message: "" }),
+    displayed (storage.StorageUnavailable { area: storage.Session, message: "雪🙂\n\t\"\\\u{0}" }) + " | " + inspected (storage.StorageUnavailable { area: storage.Session, message: "雪🙂\n\t\"\\\u{0}" }),
+    savedShow (storage.StorageUnavailable { area: storage.Session, message: "雪🙂\n\t\"\\\u{0}" }),
+    savedDebug (storage.StorageUnavailable { area: storage.Session, message: "雪🙂\n\t\"\\\u{0}" })
+  ]
+}
+
+pub fn probe -> String = join "\n" [
+  debug (checkDomError ()),
+  debug (checkDomRuntimeError ()),
+  debug (checkNavigationError ()),
+  debug (checkUrlBuildError ()),
+  debug (checkStorageError ())
+]
+pub effect fn main = println (probe ())

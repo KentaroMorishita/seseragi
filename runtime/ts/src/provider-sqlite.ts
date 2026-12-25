@@ -11,7 +11,7 @@ import {
   type ProviderOperationContract,
 } from "./provider"
 import type { LoadedProviderEntry } from "./provider-package"
-import type { ServiceResult } from "./service"
+import { closeInOrder, type ServiceResult } from "./service"
 import {
   type Sqlite,
   type SqliteColumnValue,
@@ -391,19 +391,17 @@ function closeDatabaseState(
   state: DatabaseState
 ): Promise<ServiceResult<SqliteError, Unit>> {
   state.unregisterCleanup()
-  state.closeCompletion ??= (async () => {
-    let firstFailure: ServiceResult<SqliteError, never> | undefined
-    for (const transaction of [...state.transactions].reverse()) {
-      const result = await closeTransactionState(transaction, "rollback")
-      if (result.kind === "failure" && firstFailure === undefined) {
-        firstFailure = result
-      }
-    }
-    const databaseResult = operationResult<Unit>(
-      await invoke(state.loaded, contracts.close, state.handle)
-    )
-    return firstFailure ?? databaseResult
-  })()
+  state.closeCompletion ??= closeInOrder([
+    ...[...state.transactions]
+      .reverse()
+      .map(
+        (transaction) => () => closeTransactionState(transaction, "rollback")
+      ),
+    async () =>
+      operationResult<Unit>(
+        await invoke(state.loaded, contracts.close, state.handle)
+      ),
+  ])
   return state.closeCompletion
 }
 

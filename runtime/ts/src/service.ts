@@ -1,10 +1,12 @@
 import {
+  awaitHost,
   createEffectExecution,
+  type Effect,
+  type EffectContext,
   fail,
   passCheckpoint,
   throwIfCancelled,
-  type Effect,
-  type EffectContext,
+  type Unit,
 } from "./effect"
 
 export type Awaitable<Value> = Value | Promise<Value>
@@ -56,7 +58,7 @@ export function serviceEffect<Environment, Failure, Success>(
     context: EffectContext
   ) => ServiceOperation<Failure, Success>
 ): Effect<Environment, Failure, Success> {
-  return liftService(operation, true)
+  return liftService(operation, true, true)
 }
 
 /**
@@ -69,7 +71,17 @@ export function serviceRead<Environment, Failure, Success>(
     context: EffectContext
   ) => ServiceOperation<Failure, Success>
 ): Effect<Environment, Failure, Success> {
-  return liftService(operation, false)
+  return liftService(operation, false, true)
+}
+
+/** `serviceEffect` for a sleep, which a test clock ends by itself. */
+export function serviceSleep<Environment, Failure, Success>(
+  operation: (
+    environment: Environment,
+    context: EffectContext
+  ) => ServiceOperation<Failure, Success>
+): Effect<Environment, Failure, Success> {
+  return liftService(operation, true, false)
 }
 
 function liftService<Environment, Failure, Success>(
@@ -77,12 +89,16 @@ function liftService<Environment, Failure, Success>(
     environment: Environment,
     context: EffectContext
   ) => ServiceOperation<Failure, Success>,
-  checkpoint: boolean
+  checkpoint: boolean,
+  hosted: boolean
 ): Effect<Environment, Failure, Success> {
   return async (environment, context) => {
     const activeContext = context ?? createEffectExecution().context
     throwIfCancelled(activeContext)
-    const result: unknown = await operation(environment, activeContext)
+    const pending = operation(environment, activeContext)
+    const result: unknown = await (hosted
+      ? awaitHost(pending, activeContext)
+      : pending)
     throwIfCancelled(activeContext)
     if (checkpoint) passCheckpoint(activeContext)
     if (isRecord(result) && result.kind === "success" && "value" in result) {
@@ -97,4 +113,25 @@ function liftService<Environment, Failure, Success>(
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null
+}
+
+/**
+ * Closes resources in order, each even when an earlier close failed, and ends
+ * with the first defect, or else the first failure (spec 15.29).
+ */
+export async function closeInOrder<Failure>(
+  closes: ReadonlyArray<() => Promise<ServiceResult<Failure, Unit>>>
+): Promise<ServiceResult<Failure, Unit>> {
+  let defect: Readonly<{ cause: unknown }> | undefined
+  let failure: ServiceResult<Failure, never> | undefined
+  for (const close of closes) {
+    try {
+      const result = await close()
+      if (result.kind === "failure") failure ??= result
+    } catch (cause) {
+      defect ??= { cause }
+    }
+  }
+  if (defect !== undefined) throw defect.cause
+  return failure ?? serviceSuccess(undefined)
 }

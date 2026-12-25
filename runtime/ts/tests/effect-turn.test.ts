@@ -58,7 +58,7 @@ const clock = {
     ),
 }
 
-const valueOf = async <Value>(
+const successOf = async <Value>(
   effect: Effect<never, string, Value>
 ): Promise<unknown> => {
   const result = await run(attempt(effect as Effect<unknown, string, Value>), {
@@ -69,32 +69,32 @@ const valueOf = async <Value>(
 
 for (const count of [0, 1, 7, 500]) {
   test(`race prefers the left side of one turn, ${count} steps longer`, async () => {
-    expect(await valueOf(race(steps(count, succeed(1)), succeed(2)))).toEqual(
+    expect(await successOf(race(steps(count, succeed(1)), succeed(2)))).toEqual(
       Right(1)
     )
-    expect(await valueOf(race(succeed(1), steps(count, succeed(2))))).toEqual(
+    expect(await successOf(race(succeed(1), steps(count, succeed(2))))).toEqual(
       Right(1)
     )
-    expect(await valueOf(race(steps(count, fail("l")), succeed(2)))).toEqual(
+    expect(await successOf(race(steps(count, fail("l")), succeed(2)))).toEqual(
       Left("l")
     )
   })
 
   test(`parallel fails with the lowest index of one turn, ${count} steps longer`, async () => {
     expect(
-      await valueOf(parallel([steps(count, fail("a")), fail("b")]))
+      await successOf(parallel([steps(count, fail("a")), fail("b")]))
     ).toEqual(Left("a"))
     expect(
-      await valueOf(parallel([fail("a"), steps(count, fail("b"))]))
+      await successOf(parallel([fail("a"), steps(count, fail("b"))]))
     ).toEqual(Left("a"))
   })
 
   test(`a zero timeout waits for the turn of its source, ${count} steps`, async () => {
     const zero = duration(0)
-    expect(await valueOf(timeout(zero, steps(count, succeed(1))))).toEqual(
+    expect(await successOf(timeout(zero, steps(count, succeed(1))))).toEqual(
       Right(Just(1))
     )
-    expect(await valueOf(timeout(zero, steps(count, fail("e"))))).toEqual(
+    expect(await successOf(timeout(zero, steps(count, fail("e"))))).toEqual(
       Left("e")
     )
   })
@@ -103,14 +103,14 @@ for (const count of [0, 1, 7, 500]) {
 test("a side that passed a checkpoint is in a later turn", async () => {
   for (const checkpoint of [hostStep, yielding]) {
     expect(
-      await valueOf(race(then(checkpoint, steps(9, succeed(1))), succeed(2)))
+      await successOf(race(then(checkpoint, steps(9, succeed(1))), succeed(2)))
     ).toEqual(Right(2))
     expect(
-      await valueOf(race(steps(9, succeed(1)), then(checkpoint, succeed(2))))
+      await successOf(race(steps(9, succeed(1)), then(checkpoint, succeed(2))))
     ).toEqual(Right(1))
   }
   expect(
-    await valueOf(parallel([then(hostStep, steps(9, fail("a"))), fail("b")]))
+    await successOf(parallel([then(hostStep, steps(9, fail("a"))), fail("b")]))
   ).toEqual(Left("b"))
 })
 
@@ -121,20 +121,20 @@ test("a Deferred that is already complete is no checkpoint", async () => {
       steps(9, deferreds.awaitDeferred(gate) as Effect<unknown, string, number>)
     )
   ) as Effect<unknown, string, number>
-  expect(await valueOf(race(ready, succeed(2)))).toEqual(Right(1))
+  expect(await successOf(race(ready, succeed(2)))).toEqual(Right(1))
 })
 
 test("waiting for a Fiber of the same turn is no checkpoint", async () => {
   const nested = race(steps(3, succeed(1)), steps(500, succeed(3)))
-  expect(await valueOf(race(nested, succeed(2)))).toEqual(Right(1))
+  expect(await successOf(race(nested, succeed(2)))).toEqual(Right(1))
   const timed = timeout(duration(1000), steps(3, succeed(1)))
   expect(
-    await valueOf(race(timed as Effect<never, string, unknown>, succeed(2)))
+    await successOf(race(timed as Effect<never, string, unknown>, succeed(2)))
   ).toEqual(Right(Just(1)))
   const joined = flatMap(fork(steps(3, succeed(1))), (fiber) => join(fiber))
-  expect(await valueOf(race(joined, succeed(2)))).toEqual(Right(1))
+  expect(await successOf(race(joined, succeed(2)))).toEqual(Right(1))
   const late = race(then(hostStep, succeed(1)), then(hostStep, succeed(3)))
-  expect(await valueOf(race(late, succeed(2)))).toEqual(Right(2))
+  expect(await successOf(race(late, succeed(2)))).toEqual(Right(2))
 })
 
 test("a left side that never waits does not suspend the race", async () => {
@@ -142,14 +142,14 @@ test("a left side that never waits does not suspend the race", async () => {
     succeed(unit),
     () => forever
   )
-  expect(await valueOf(race(forever, succeed(2)))).toEqual(Right(2))
-  expect(await valueOf(race(succeed(1), forever))).toEqual(Right(1))
+  expect(await successOf(race(forever, succeed(2)))).toEqual(Right(2))
+  expect(await successOf(race(succeed(1), forever))).toEqual(Right(1))
 })
 
 test("a left side waiting on the host does not suspend the race", async () => {
   const pending: Effect<unknown, string, number> = () =>
     new Promise<number>(() => undefined)
-  expect(await valueOf(race(pending, succeed(2)))).toEqual(Right(2))
+  expect(await successOf(race(pending, succeed(2)))).toEqual(Right(2))
 })
 
 test("a sleep on the test clock ends the turn", async () => {
@@ -254,7 +254,7 @@ for (const [name, both] of [
 ] as const) {
   for (const count of [0, 1, 2, 4]) {
     test(`race compares turns, not the time a ${name} takes to close, after ${count}`, async () => {
-      const result = await valueOf(
+      const result = await successOf(
         gated((gate) => {
           const side = streams.fromEffect(gate)
           const closing = streams.runCollect(
@@ -278,16 +278,16 @@ test("a left side that ends first does not wait for one that never ends", async 
     never
   >
   const left = then<unknown>(turns(2), succeed(1))
-  expect(await valueOf(race(left, never))).toEqual(Right(1))
+  expect(await successOf(race(left, never))).toEqual(Right(1))
   const stream = streams.runCollect(
     streams.merge(streams.fromEffect(never), streams.fromArray([1]))
   )
-  expect(await valueOf(race(left, stream))).toEqual(Right(1))
+  expect(await successOf(race(left, stream))).toEqual(Right(1))
 })
 
 test("a left stream that ends in the earlier turn wins while it closes", async () => {
   for (const count of [1, 2]) {
-    const result = await valueOf(
+    const result = await successOf(
       gated((gate) => {
         const side = streams.fromEffect(gate)
         return race(

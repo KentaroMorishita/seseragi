@@ -12,6 +12,7 @@ pub(super) fn entry_source(
     entry_module: &str,
     providers: Option<&ProviderResolution>,
     options: ProcessRunOptions,
+    calls_foreign: bool,
 ) -> Result<String, String> {
     let mut imports = vec![
         "import { createEffectExecution, isEffectCancellation, run } from \"@seseragi/runtime/effect\";".to_owned(),
@@ -56,10 +57,24 @@ pub(super) fn entry_source(
     let mut imports_provider_postgres = false;
     let mut imports_provider_sqlite = false;
     let internals = options.show_internals;
+    // Only host code adds frames to what the message says. Reading them takes
+    // much code, which the output of other programs does without.
+    let shows_frames = internals
+        || calls_foreign
+        || providers.is_some_and(|providers| {
+            providers
+                .selected
+                .iter()
+                .any(|selection| !selection.provider.starts_with("seseragi/"))
+        });
     if options.diagnostic_format == DiagnosticFormat::Json {
         imports.push(
             "import { renderCancellationDiagnostic, renderJsErrorDiagnostic, renderRuntimeDefectDiagnostic, renderTypedFailureDiagnostic } from \"@seseragi/runtime/foreign\";"
                 .to_owned(),
+        );
+    } else if !shows_frames {
+        imports.push(
+            "import { renderRuntimeDefectText } from \"@seseragi/runtime/foreign\";".to_owned(),
         );
     } else {
         imports.push(
@@ -613,7 +628,7 @@ pub(super) fn entry_source(
             } else {
                 human.to_owned()
             };
-            let frames = if options.diagnostic_format == DiagnosticFormat::Json {
+            let frames = if options.diagnostic_format == DiagnosticFormat::Json || !shows_frames {
                 String::new()
             } else {
                 format!(" + renderDiagnosticFrames(result.error, \"TypedFailure\", readDiagnosticSource, {internals})")
@@ -632,6 +647,9 @@ pub(super) fn entry_source(
     };
     let defect = if options.diagnostic_format == DiagnosticFormat::Json {
         "await liveConsole.error(renderRuntimeDefectDiagnostic(runtimeDefect, readDiagnosticSource) + \"\\n\");\n  process.exitCode = 70;".to_owned()
+    } else if !shows_frames {
+        "await liveConsole.error(renderRuntimeDefectText(runtimeDefect));\n  process.exitCode = 70;"
+            .to_owned()
     } else {
         format!("await liveConsole.error(renderRuntimeDefectText(runtimeDefect) + renderDiagnosticFrames(runtimeDefect, \"Defect\", readDiagnosticSource, {internals}));\n  process.exitCode = 70;")
     };
@@ -645,6 +663,9 @@ pub(super) fn entry_source(
     // must not continue into main or acquire any entry resources.
     let initialization_defect = if options.diagnostic_format == DiagnosticFormat::Json {
         "renderRuntimeDefectDiagnostic(runtimeDefect, readDiagnosticSource) + \"\\n\"".to_owned()
+    } else if !shows_frames {
+        "renderRuntimeDefectText(runtimeDefect).trimEnd() + \" (during module initialization)\\n\""
+            .to_owned()
     } else {
         format!("renderRuntimeDefectText(runtimeDefect).trimEnd() + \" (during module initialization)\\n\" + renderDiagnosticFrames(runtimeDefect, \"Defect\", readDiagnosticSource, {internals})")
     };
@@ -765,6 +786,30 @@ mod tests {
         MainContract, ProcessRunOptions, ProcessSignalMode, RandomSeed,
     };
     #[test]
+    fn only_programs_with_host_code_read_diagnostic_frames() {
+        let contract = MainContract {
+            environment: Vec::new(),
+            failure_renderer: FailureRenderer::Show {
+                module: "./main.ts".to_owned(),
+                export: "show".to_owned(),
+                arguments: Vec::new(),
+            },
+        };
+        let reads_frames = |options, calls_foreign| {
+            entry_source(&contract, "./main.ts", None, options, calls_foreign)
+                .unwrap()
+                .contains("readDiagnosticSource")
+        };
+        assert!(!reads_frames(ProcessRunOptions::default(), false));
+        assert!(reads_frames(ProcessRunOptions::default(), true));
+        let internals = ProcessRunOptions {
+            show_internals: true,
+            ..ProcessRunOptions::default()
+        };
+        assert!(reads_frames(internals, false));
+    }
+
+    #[test]
     fn prepares_live_process_services_and_typed_failure_rendering() {
         let source = entry_source(
             &MainContract {
@@ -787,6 +832,7 @@ mod tests {
             "./main.ts",
             None,
             ProcessRunOptions::default(),
+            true,
         )
         .unwrap();
 
@@ -828,6 +874,7 @@ mod tests {
             "./main.ts",
             None,
             ProcessRunOptions::default(),
+            true,
         )
         .unwrap();
 
@@ -857,6 +904,7 @@ mod tests {
                 show_internals: false,
                 arguments: Vec::new(),
             },
+            true,
         )
         .unwrap();
 
@@ -887,6 +935,7 @@ mod tests {
                 diagnostic_format: DiagnosticFormat::Json,
                 ..ProcessRunOptions::default()
             },
+            true,
         )
         .unwrap();
 
@@ -915,6 +964,7 @@ mod tests {
             "./main.ts",
             None,
             ProcessRunOptions::default(),
+            true,
         )
         .unwrap();
 
