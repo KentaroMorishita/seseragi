@@ -1,10 +1,10 @@
 use crate::cst::parse_cst_from_tokens;
-use crate::decode_string_literal;
 use crate::lexer::lex;
 use crate::literal::decode_template_text;
 use crate::surface::parse_surface_ast_from_tokens;
 use crate::surface_model::SurfaceDecl;
 use crate::template::{scan_template, TemplateChunk};
+use crate::{decode_string_literal, LiteralDecodeError};
 use crate::{CstArtifact, CstError, CstMissing, CstNode, Token, TokenKind};
 use serde::Serialize;
 
@@ -130,6 +130,10 @@ impl Diagnostic {
                 "Only a struct is built as `Name { ... }`".to_owned()
             }
             "todo.placeholder" => "A `todo` placeholder is left in this module".to_owned(),
+            "operator.invalid-spelling" => {
+                "This symbol cannot be declared as an operator".to_owned()
+            }
+            "operator.reserved-spelling" => "The language reserves this operator symbol".to_owned(),
             "operator.concatenation-unknown" => "`++` is not an operator".to_owned(),
             "operator.comparison-chain" => "Comparison operators cannot be chained".to_owned(),
             "impl.unused-type-parameter" => {
@@ -188,6 +192,9 @@ impl Diagnostic {
             }
             "literal.invalid-escape" => {
                 "Literal contains an invalid or unsupported escape sequence".to_owned()
+            }
+            "literal.raw-control-character" => {
+                "A literal cannot contain a raw control character, such as a tab".to_owned()
             }
             "literal.unterminated" => "This literal has no closing quote".to_owned(),
             "literal.char-scalar-count" => {
@@ -294,6 +301,9 @@ impl Diagnostic {
             }
             "parser.operator-self-annotation" => {
                 "The `self` of an operator takes no type annotation".to_owned()
+            }
+            "parser.custom-operator-signature-required" => {
+                "A custom operator takes two typed operands and a result type".to_owned()
             }
             "parser.operator-signature-required" => {
                 "An operator takes `self`, one typed operand and a result type".to_owned()
@@ -669,6 +679,10 @@ impl Diagnostic {
             "operator.comparison-chain" => {
                 "Join the comparisons with `&&`, as in `a < b && b < c`, or add parentheses."
             }
+            "operator.invalid-spelling" => {
+                "Use two or more of ! $ % & * + - . / : < = > ? @ ^ | ~. A symbol cannot contain `//`, start with `...`, or consist only of `<` and `>`."
+            }
+            "operator.reserved-spelling" => "Choose another symbol, such as `<+>`.",
             "operator.concatenation-unknown" => {
                 "Join two values with `append a b`; for strings, a template such as `${a}${b}` also works."
             }
@@ -699,6 +713,9 @@ impl Diagnostic {
             }
             "parser.operator-self-annotation" => {
                 "Write `self` alone, as in `operator + self -> other: T -> T`. Its type is the type that the impl names."
+            }
+            "parser.custom-operator-signature-required" => {
+                "Write the operator as `operator infixl 5 <+> left: A -> right: B -> C = ...`. A standard operator such as `+` belongs in an impl."
             }
             "parser.operator-signature-required" => {
                 "Write the operator as `operator + self -> other: T -> T = ...`."
@@ -751,6 +768,9 @@ impl Diagnostic {
             }
             "literal.unterminated" => {
                 "Close the quote on the same line. A template in backquotes can hold line breaks."
+            }
+            "literal.raw-control-character" => {
+                "Write the character as an escape, such as \\t for a tab or \\u{1B}."
             }
             "literal.invalid-escape" => {
                 "Use a supported escape such as \\n, \\r, \\t, \\\\, a delimiter escape, or \\u{...}."
@@ -1333,7 +1353,7 @@ fn template_literal_diagnostics(tokens: &[Token]) -> Vec<Diagnostic> {
                 id: String::new(),
                 code: "SES-P0201".to_owned(),
                 severity: DiagnosticSeverity::Error,
-                message_key: "literal.invalid-escape".to_owned(),
+                message_key: invalid_text_key(&token.raw[range.clone()], &error).to_owned(),
                 primary: ByteRange {
                     start: token.start + range.start + error.range.start,
                     end: token.start + range.start + error.range.end,
@@ -1355,7 +1375,11 @@ fn string_literal_diagnostics(tokens: &[Token]) -> Vec<Diagnostic> {
                 ("SES-P0001", "literal.unterminated", 0..token.raw.len())
             } else {
                 let error = decode_string_literal(&token.raw).err()?;
-                ("SES-P0201", "literal.invalid-escape", error.range)
+                (
+                    "SES-P0201",
+                    invalid_text_key(&token.raw, &error),
+                    error.range,
+                )
             };
             Some(Diagnostic {
                 type_difference: None,
@@ -1373,6 +1397,16 @@ fn string_literal_diagnostics(tokens: &[Token]) -> Vec<Diagnostic> {
             })
         })
         .collect()
+}
+
+/// Why the text of a literal does not decode. A raw control character does not
+/// show in the source, so its message names it.
+fn invalid_text_key(raw: &str, error: &LiteralDecodeError) -> &'static str {
+    if raw[error.range.clone()].starts_with('\\') {
+        "literal.invalid-escape"
+    } else {
+        "literal.raw-control-character"
+    }
 }
 
 /// Whether a String or Char token stops at the end of the line or the file
@@ -1394,7 +1428,11 @@ fn char_literal_diagnostics(tokens: &[Token]) -> Vec<Diagnostic> {
                 ("SES-P0001", "literal.unterminated", 0..token.raw.len())
             } else {
                 match crate::decode_char_literal(&token.raw) {
-                    Err(error) => ("SES-P0201", "literal.invalid-escape", error.range),
+                    Err(error) => (
+                        "SES-P0201",
+                        invalid_text_key(&token.raw, &error),
+                        error.range,
+                    ),
                     Ok(value) if value.chars().count() != 1 => {
                         ("SES-P0202", "literal.char-scalar-count", 0..token.raw.len())
                     }

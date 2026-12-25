@@ -57,6 +57,20 @@ fn maybe_element(
     }
 }
 
+/// Whether `element` is the parameter of `Nothing` itself, which no argument
+/// decided. A type with an open part, such as `Either<Int, A>`, still guides
+/// the fallback.
+fn is_open_element(element: &SemanticValueType, context: &PureExpressionContext<'_>) -> bool {
+    match &element.key {
+        SemanticTypeKey::SchemeParameter(_) => true,
+        SemanticTypeKey::TypeParameter(parameter) => !context
+            .lexical_type_parameters
+            .values()
+            .any(|bound| bound == parameter),
+        _ => false,
+    }
+}
+
 pub(super) fn type_fallback(
     left: &SurfaceExpr,
     right: &SurfaceExpr,
@@ -71,9 +85,12 @@ pub(super) fn type_fallback(
     );
     let mut left_analysis = type_surface_expression(left, &left_context);
     let mut element = maybe_element(&left_analysis.semantic_type, context);
+    // `Nothing` leaves its element open, so the fallback decides it.
     let expected = element
         .clone()
-        .filter(|element| !typed_type_contains_hole(&element.type_ref))
+        .filter(|element| {
+            !typed_type_contains_hole(&element.type_ref) && !is_open_element(element, context)
+        })
         .or_else(|| context.expected().cloned());
     let right_analysis = type_surface_expression(right, &context.with_expected(expected));
     let right_type = SemanticValueType {

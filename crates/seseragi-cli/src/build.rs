@@ -330,7 +330,7 @@ fn build_file(
     if path.extension().and_then(|extension| extension.to_str()) != Some("ssrg") {
         return Err("build expects a .ssrg source file".to_owned());
     }
-    let source = std::fs::read_to_string(path)
+    let source = seseragi_source::read_source(path)
         .map_err(|error| format!("failed to read {}: {error}", path.display()))?;
     let source_name = path.to_string_lossy();
     let compiled = match compile_module(

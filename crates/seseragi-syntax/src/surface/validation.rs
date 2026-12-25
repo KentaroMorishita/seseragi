@@ -305,7 +305,7 @@ impl SurfaceParser<'_> {
                 && !matches!(declaration, Some(SurfaceDecl::Operator { .. }))
             {
                 diagnostics.push(error(
-                    "parser.operator-signature-required",
+                    self.custom_operator_error(keyword, header_end),
                     self.declaration_span(keyword, header_end)
                         .expect("operator header"),
                 ));
@@ -708,6 +708,31 @@ impl SurfaceParser<'_> {
             && self
                 .next_significant_token(name + 1, end)
                 .is_some_and(|colon| self.kind_at(colon) == Some(TokenKind::PunctuationColon))
+    }
+
+    /// Why a top-level `operator` does not parse. The lexer reads `//` as a
+    /// comment and `->` as an arrow, so neither reaches the check of the
+    /// symbol.
+    fn custom_operator_error(&self, keyword: usize, header_end: usize) -> &'static str {
+        let symbol = (keyword + 1..header_end).find(|index| {
+            !matches!(self.kind_at(*index), Some(TokenKind::TriviaSpace))
+                && !matches!(self.raw_at(*index), Some("infixl" | "infixr" | "infix"))
+                && self.kind_at(*index) != Some(TokenKind::LiteralInteger)
+        });
+        let Some(symbol) = symbol else {
+            return "parser.custom-operator-signature-required";
+        };
+        if self.kind_at(symbol) == Some(TokenKind::OperatorArrow) {
+            return "operator.reserved-spelling";
+        }
+        let after = self
+            .operator_spelling(symbol)
+            .map_or(symbol, |(_, after)| after);
+        if self.kind_at(after) == Some(TokenKind::TriviaComment) {
+            "operator.invalid-spelling"
+        } else {
+            "parser.custom-operator-signature-required"
+        }
     }
 
     /// Why an `operator` in an `impl` does not parse. The impl target gives

@@ -131,7 +131,7 @@ fn compile_native(
         if !path.ends_with(".ssrg") || !std::path::Path::new(path).is_file() {
             return Err("experimental Rust target accepts a .ssrg file or package root".into());
         }
-        let source = fs::read_to_string(path).map_err(|e| e.to_string())?;
+        let source = seseragi_source::read_source(path).map_err(|e| e.to_string())?;
         let checked = compile_core_module(
             CompileInput::new(path, "experimental/main", &source).with_profile(profile),
         )

@@ -525,6 +525,16 @@ fn should_join(
         return false;
     }
 
+    // Type arguments always continue, also inside a group that keeps its
+    // lines, as in `{ x: Either<Int,` before `Bool> }`.
+    let type_arguments_continue = delimiters.separates_type_arguments(previous)
+        || delimiters.separates_type_arguments(following)
+        || angles.contains(&previous) && previous_token.raw == "<"
+        || angles.contains(&following) && matches!(following_token.raw.as_str(), "<" | ">");
+    if type_arguments_continue {
+        return true;
+    }
+
     if let Some(open) = current.iter().rev().find(|index| {
         is_open_delimiter(tokens[**index].kind)
             && delimiters
@@ -595,12 +605,6 @@ fn should_join(
             TokenKind::KeywordThen | TokenKind::KeywordElse
         )
         || following_token.raw == "where"
-    {
-        return true;
-    }
-
-    if angles.contains(&previous) && previous_token.raw == "<"
-        || angles.contains(&following) && following_token.raw == ">"
     {
         return true;
     }
