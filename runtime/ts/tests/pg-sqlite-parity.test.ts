@@ -131,6 +131,68 @@ test("postgres transaction returns rollback error when both commit and rollback 
   expect(outcome).toEqual({ kind: "failure", error: rollbackError })
 })
 
+test("postgres transaction returns rollback error once when program and rollback both fail", async () => {
+  const calls: string[] = []
+  const pool = {} as PostgresPool
+  const tx = {} as PostgresTransaction
+  const queryError = {
+    tag: "DriverFailure" as const,
+    value: {
+      operation: "transactionQuery" as const,
+      code: "XX000",
+      message: "query failed",
+    },
+  }
+  const rollbackError = driverError("rollback", "rollback failed")
+  const postgres: Postgres = {
+    openPool: async () => postgresSuccess(pool),
+    query: async () =>
+      postgresSuccess({ rows: [], rowCount: 0, command: "SELECT" }),
+    begin: async () => {
+      calls.push("begin")
+      return postgresSuccess(tx)
+    },
+    transactionQuery: async () => {
+      calls.push("transactionQuery")
+      return postgresFailure(queryError)
+    },
+    commit: async () => {
+      calls.push("commit")
+      return postgresSuccess(undefined)
+    },
+    rollback: async () => {
+      calls.push("rollback")
+      return postgresFailure(rollbackError)
+    },
+    openCursor: async () => {
+      throw new Error("unused")
+    },
+    fetch: async () => {
+      throw new Error("unused")
+    },
+    closeCursor: async () => {
+      throw new Error("unused")
+    },
+    closePool: async () => {
+      throw new Error("unused")
+    },
+  }
+
+  const outcome = await run(
+    transaction(
+      pool,
+      transactionQuery({ text: "SELECT 1", values: [] }, (row) => ({
+        tag: "Decoded" as const,
+        value: row,
+      }))
+    ),
+    { postgres }
+  )
+
+  expect(calls).toEqual(["begin", "transactionQuery", "rollback"])
+  expect(outcome).toEqual({ kind: "failure", error: rollbackError })
+})
+
 test("sqlite int decoder normalizes negative zero to positive zero", () => {
   const decoder = sqliteInt("n")
   if (typeof decoder !== "object" || !("tag" in decoder)) {
