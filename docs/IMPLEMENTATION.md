@@ -61,6 +61,7 @@ crates/
   seseragi-formatter       CST からの整形
   seseragi-project         パッケージとモジュールの同一性、seseragi.toml、ロックファイル
   seseragi-provider        実行環境に依存しない Provider Contract の形式と検証
+  seseragi-provider-abi    native の provider を Rust で書くための ABI
   seseragi-interop         ソースの言語によらない外部の型の意味
   seseragi-projection      共通の意味から作る、アプリ向けの変換
   seseragi-schema          JSON Schema の読み取り
