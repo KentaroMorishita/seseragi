@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "kind": "provider-contract",
+  "identity": "seseragi/d1::D1",
+  "version": {
+    "major": 1,
+    "minor": 0
+  },
+  "requirement": {
+    "field": "d1",
+    "type": "seseragi/d1::D1"
+  },
+  "operations": [
+    {
+      "identity": "seseragi/d1::D1#query",
+      "kind": "one-shot",
+      "input": {
+        "kind": "named",
+        "identity": "seseragi/d1::Statement"
+      },
+      "success": {
+        "kind": "named",
+        "identity": "seseragi/d1::RawQueryResult"
+      },
+      "failure": {
+        "kind": "named",
+        "identity": "seseragi/d1::Error"
+      },
+      "portability": {
+        "kind": "portable"
+      },
+      "summary": "Run one statement and copy the rows it returns."
+    },
+    {
+      "identity": "seseragi/d1::D1#execute",
+      "kind": "one-shot",
+      "input": {
+        "kind": "named",
+        "identity": "seseragi/d1::Statement"
+      },
+      "success": {
+        "kind": "named",
+        "identity": "seseragi/d1::ExecuteResult"
+      },
+      "failure": {
+        "kind": "named",
+        "identity": "seseragi/d1::Error"
+      },
+      "portability": {
+        "kind": "portable"
+      },
+      "summary": "Run one statement and return how many rows it changed."
+    },
+    {
+      "identity": "seseragi/d1::D1#batch",
+      "kind": "one-shot",
+      "input": {
+        "kind": "array",
+        "items": {
+          "kind": "named",
+          "identity": "seseragi/d1::Statement"
+        }
+      },
+      "success": {
+        "kind": "array",
+        "items": {
+          "kind": "named",
+          "identity": "seseragi/d1::BatchResult"
+        }
+      },
+      "failure": {
+        "kind": "named",
+        "identity": "seseragi/d1::Error"
+      },
+      "portability": {
+        "kind": "portable"
+      },
+      "summary": "Run statements in order; all of them take effect or none does."
+    }
+  ]
+}

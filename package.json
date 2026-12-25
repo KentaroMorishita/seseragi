@@ -60,6 +60,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.1.1",
+    "@cloudflare/workers-types": "5.20261217.1",
     "@js-joda/core": "5.6.5",
     "@js-joda/timezone": "2.22.0",
     "@types/bun": "latest",
@@ -69,7 +70,7 @@
     "@vscode/test-electron": "2.5.2",
     "pg": "8.23.0",
     "pg-cursor": "2.22.0",
-    "ws": "^8.21.3",
-    "typescript": "5.8.3"
+    "typescript": "5.8.3",
+    "ws": "^8.21.3"
   }
 }

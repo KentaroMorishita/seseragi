@@ -559,6 +559,9 @@ pub(super) fn entry_source(
                 ));
                 fields.push(format!("{field}: {local}"));
             }
+            HostService::D1 => {
+                return Err("D1 needs a Host Embedding for Workers".to_owned());
+            }
             HostService::Sqlite => {
                 let selection =
                     required_provider(providers, &binding.field, "seseragi/sqlite::Sqlite")?;

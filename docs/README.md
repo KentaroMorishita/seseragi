@@ -35,6 +35,7 @@
 - [PostgreSQL application package](./spec/16-postgresql-package.md)
 - [SQLite application package](./spec/17-sqlite-package.md)
 - [外部型意味論の共通境界](./spec/18-semantic-interop.md)
+- [D1 package](./spec/19-d1-package.md)
 - [Runtime Provider authoring guide](./PROVIDER_AUTHORING.md)
 - [Appendix A: 文法要約](./spec/grammar.md)
 

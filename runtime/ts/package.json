@@ -283,6 +283,10 @@
       "types": "./src/provider-postgres.ts",
       "default": "./src/provider-postgres.ts"
     },
+    "./provider-d1": {
+      "types": "./src/provider-d1.ts",
+      "default": "./src/provider-d1.ts"
+    },
     "./provider-sqlite": {
       "types": "./src/provider-sqlite.ts",
       "default": "./src/provider-sqlite.ts"
@@ -347,6 +351,10 @@
     "./postgres": {
       "types": "./src/postgres.ts",
       "default": "./src/postgres.ts"
+    },
+    "./d1": {
+      "types": "./src/d1.ts",
+      "default": "./src/d1.ts"
     },
     "./sqlite": {
       "types": "./src/sqlite.ts",

@@ -348,6 +348,10 @@ const FILES: &[(&str, &str)] = &[
         include_str!("../../../runtime/ts/src/provider-postgres.ts"),
     ),
     (
+        "src/provider-d1.ts",
+        include_str!("../../../runtime/ts/src/provider-d1.ts"),
+    ),
+    (
         "src/provider-sqlite.ts",
         include_str!("../../../runtime/ts/src/provider-sqlite.ts"),
     ),
@@ -416,6 +420,7 @@ const FILES: &[(&str, &str)] = &[
         "src/postgres.ts",
         include_str!("../../../runtime/ts/src/postgres.ts"),
     ),
+    ("src/d1.ts", include_str!("../../../runtime/ts/src/d1.ts")),
     (
         "src/sqlite.ts",
         include_str!("../../../runtime/ts/src/sqlite.ts"),
@@ -616,6 +621,10 @@ const PROVIDER_FILES: &[(&str, &str)] = &[
     (
         "runtime-node/http-client.ts",
         include_str!("../../../runtime/providers/node/http-client.ts"),
+    ),
+    (
+        "runtime-workers/d1.ts",
+        include_str!("../../../runtime/providers/workers/d1.ts"),
     ),
     (
         "runtime-workers/clock.ts",

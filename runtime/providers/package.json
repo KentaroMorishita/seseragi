@@ -100,6 +100,10 @@
       "types": "./runtime-node/child-process.ts",
       "default": "./runtime-node/child-process.ts"
     },
+    "./runtime-workers/d1": {
+      "types": "./runtime-workers/d1.ts",
+      "default": "./runtime-workers/d1.ts"
+    },
     "./runtime-workers/clock": {
       "types": "./runtime-workers/clock.ts",
       "default": "./runtime-workers/clock.ts"

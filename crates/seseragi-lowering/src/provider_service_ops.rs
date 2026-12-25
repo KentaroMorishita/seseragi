@@ -123,6 +123,18 @@ macro_rules! sqlite_operation {
     };
 }
 
+macro_rules! d1_operation {
+    ($name:literal, $feature:literal) => {
+        operation!(
+            concat!("seseragi/d1::", $name),
+            concat!("d1.", $feature),
+            concat!("_ssrg_d1_", $name),
+            "@seseragi/runtime/d1",
+            $name
+        )
+    };
+}
+
 macro_rules! path_operation {
     ($name:literal, $feature:literal) => {
         operation!(
@@ -996,6 +1008,22 @@ const OPERATIONS: &[RuntimeProviderServiceOperation] = &[
     sqlite_operation!("transaction", "transaction.run"),
     sqlite_operation!("transactionEither", "transaction.run-either"),
     sqlite_operation!("close", "database.close"),
+    d1_operation!("textValue", "value.text"),
+    d1_operation!("intValue", "value.int"),
+    d1_operation!("floatValue", "value.float"),
+    d1_operation!("boolValue", "value.bool"),
+    d1_operation!("bytesValue", "value.bytes"),
+    d1_operation!("nullValue", "value.null"),
+    d1_operation!("emptyValues", "value.empty"),
+    d1_operation!("string", "decoder.string"),
+    d1_operation!("int", "decoder.int"),
+    d1_operation!("float", "decoder.float"),
+    d1_operation!("bool", "decoder.bool"),
+    d1_operation!("bytes", "decoder.bytes"),
+    d1_operation!("query", "query"),
+    d1_operation!("execute", "execute"),
+    d1_operation!("batch", "batch.run"),
+    d1_operation!("batchRows", "batch.rows"),
 ];
 
 /// Source stages of standard operations whose runtime export takes those
