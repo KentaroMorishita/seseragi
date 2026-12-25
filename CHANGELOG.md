@@ -1,5 +1,37 @@
 # Change Log
 
+## [0.88.0] - 2026-12-25
+
+### Changed
+
+- A `trait` without a type parameter is `SES-P0001`. An `instance` of one used to end in an internal error. To migrate, write `trait Name<A> { ... }`, or remove a trait that nothing uses (#2273).
+- An empty `<>`, `with` or `where`, a second `with` in one declaration, and `import {,}` are `SES-P0001`. To migrate, remove the empty part, and write the two clauses as one, as in `with Stdin, Console` (#2273).
+- `seseragi dts convert` stops with `SES-F0101` when a field of a type with a `union` setting has a type without a JSON codec, such as `number`. The binding did not compile. To migrate, remove the `union` setting and bind the type with a hand-written adapter (#2253).
+- `Js.Nullable<A>` is the same type as `Js.UndefinedOr<Js.NullOr<A>>`, and messages show the second form (#2253).
+- `seseragi format` puts spaces around comparisons that it used to join, such as `a<(b)`, and breaks a record with one field that is too long for its line. Formatting a file again can change its layout, but not its meaning (#2263, #2268).
+
+### Added
+
+- `seseragi build --emit library` writes a JavaScript file and a `.d.ts` for each module that `[exports]` names, so that TypeScript can call its public functions. It is the default for a package with `[exports]` and no `[run]`. A function can take functions, and `[tool.typescript-abi.traits]` lets the caller pass the dictionary of a trait constraint (#1666).
+- `seseragi build --target native --emit embedding` writes a Rust crate, with which a Rust host calls the functions that `run.exports` selects. It can use provider crates and `foreign` bridges, and passes structs, ADTs, `Maybe`, `Either` and tuples as Rust types (#2100).
+- `Js.nullOrToMaybe`, `Js.undefinedOrToMaybe`, `Js.maybeToNullOr` and `Js.maybeToUndefinedOr` convert between the nullish TypeScript types and `Maybe`, so a converted binding with optional parameters can be called (#2253).
+- `json.fromUnknown` copies a `Js.Unknown` into `Json`, which a decoder can read (#2253).
+
+### Fixed
+
+- `seseragi dts convert` binds a function that returns `unknown` or `object`. `seseragi lock update` used to stop with `SES-F0202` (#2253).
+- An import that does not resolve no longer removes the highlighting, hover, definitions and outline of the whole file in an editor. The import is the only error shown, also inside a package (#2274).
+- The LSP highlights `<$>` and the `+` of an `impl` as operators and the name of a `newtype` as a type. A module alias such as `arrays` in `arrays.length` is highlighted, is found by the reference search, and leads to its import (#2267).
+- A deprecated module that is used inside `${}` in a template gives `SES-L0201` (#2267).
+- The VS Code extension and the Playground highlight the words that the language reads. A string without a closing quote does not color the next line, names in Japanese can be selected with a double click, and the Playground no longer writes `/* */`, which is not a comment (#2264).
+- In the VS Code extension and the Playground, the line after an open bracket, `=`, `->`, `then` or `else` is indented (#2271).
+- `Nothing ?? Nothing ?? 3` compiles without a type annotation (#2255).
+- A source that starts with a byte order mark can be read, and `seseragi format` removes the mark (#2255).
+- `1._0`, control characters in a literal, and an `operator` declaration with a symbol or a form that is not allowed are reported with the reason (#2255).
+- `seseragi format` gives the same result when a line break is inside type arguments (#2255).
+- A second `fails`, `where` or `deriving`, and a `pub` or `deprecated` inside `rec`, are reported where they are written (#2273).
+- `intBetween` of the `Random` in tests and benchmarks no longer returns a value outside a range with bounds above 2^53 (#2261).
+
 ## [0.87.0] - 2026-12-25
 
 ### Changed
