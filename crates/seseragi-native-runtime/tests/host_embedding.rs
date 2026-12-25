@@ -345,3 +345,30 @@ fn a_failed_start_and_a_close_report_what_cleanup_raised() {
         ["registered last", "registered first"]
     );
 }
+
+/// Counts its drops.
+struct Tracked(Arc<AtomicUsize>);
+
+impl Drop for Tracked {
+    fn drop(&mut self) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+#[test]
+fn a_ref_cycle_that_an_end_lets_go_of_is_collected() {
+    let drops = Arc::new(AtomicUsize::new(0));
+    let tracked = Tracked(drops.clone());
+    let runtime = HostRuntime::start(true, move || {
+        let cell = V::reference(V::Unit);
+        cell.write_reference(V::Array(Shared::new(vec![
+            cell.clone(),
+            V::host_object("Tracked", Box::new(tracked)),
+        ])));
+        native_host_on_end(move || drop(cell));
+    })
+    .unwrap();
+    assert_eq!(drops.load(Ordering::SeqCst), 0);
+    runtime.close().wait().unwrap();
+    assert_eq!(drops.load(Ordering::SeqCst), 1);
+}

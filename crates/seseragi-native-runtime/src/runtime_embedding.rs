@@ -572,7 +572,17 @@ fn native_host_run(
         collect_cycles().expect("native root released its Ref borrows");
     })
     .map_err(host_panic_defect);
-    let released = host_run_ends(released);
+    let mut released = host_run_ends(released);
+    // The ends let go of values too, such as the callbacks a host kept.
+    let collected = std::panic::catch_unwind(|| {
+        collect_cycles().expect("the ends of a runtime released their Ref borrows");
+    });
+    if let Err(defect) = collected.map_err(host_panic_defect) {
+        match &mut released {
+            Ok(()) => released = Err(defect),
+            Err(first) => first.messages.extend(defect.messages),
+        }
+    }
     end.1 = Some(released.clone());
     drop(end);
     // Nobody can close a runtime that did not start, so the failures of its

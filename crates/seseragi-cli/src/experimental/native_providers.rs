@@ -67,16 +67,6 @@ impl ExplicitSelections {
             .or_insert_with(|| provider.to_owned());
     }
 
-    /// The library name the program refers to a provider's crate by.
-    pub(crate) fn library(&self, crate_: &super::native_cargo::ProviderCrate) -> String {
-        self.externals
-            .iter()
-            .find(|external| external.linked.directory == crate_.directory)
-            .expect("a linked crate comes from an external provider")
-            .library
-            .clone()
-    }
-
     /// The provider crates a program with these target options links, each
     /// once even when it implements several services.
     pub(crate) fn linked(
