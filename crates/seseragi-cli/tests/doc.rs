@@ -577,3 +577,105 @@ fn help_exposes_the_document_test_command() {
         .unwrap()
         .contains("seseragi doc [path/to/package] --test"));
 }
+
+const IMPL_SOURCE: &str = concat!(
+    "/// Holds a value.\npub struct Box<A> { value: A }\n\n",
+    "/// About the methods.\n///\n/// ```seseragi\n/// let a: Int = 1\n/// ```\n",
+    "impl<A> Box<A> {\n  /// Keeps the right one.\n",
+    "  pub operator + self -> other: Box<A> -> Box<A> = other\n}\n\n",
+    "/// More methods.\n///\n/// ~~~seseragi\n/// let a: Int = 1\n/// ~~~\n",
+    "impl<A> Box<A> {\n  pub fn read self: Box<A> -> A = self.value\n}\n\n",
+    "/// How a box is shown.\ninstance<A> Show<Box<A>> where Show<A> {\n",
+    "  /// Member note.\n  fn show self: Box<A> -> String = \"box\"\n}\n\n",
+    "/// Derives.\npub type Color deriving Eq = | Red | Blue\n",
+);
+
+#[test]
+fn documents_impl_blocks_and_instances_with_what_they_belong_to() {
+    let project = LockedProject::doc_tests();
+    fs::write(project.source(), IMPL_SOURCE).unwrap();
+    project.update_lock();
+    let result = generate(&project, &["--test"]);
+    assert_eq!(String::from_utf8_lossy(&result.stderr), "");
+    assert_eq!(
+        String::from_utf8(result.stdout).unwrap(),
+        concat!(
+            "PASS math::<impl Box<A>>#1 check\n",
+            "PASS math::<impl Box<A>>#2 check\n",
+            "2 passed; 0 failed\n",
+        )
+    );
+    let html = fs::read_to_string(project.path.join("dist/doc/index.html")).unwrap();
+    let (items, instances) = html.split_once("<h3>Instances and deriving</h3>").unwrap();
+    let structure = &items[items.find("<h3>Box</h3>").unwrap()..];
+    let structure = &structure[..structure.find("</article>").unwrap()];
+    for text in ["Holds a value.", "About the methods.", "More methods."] {
+        assert!(structure.contains(text), "{text}: {structure}");
+        assert_eq!(html.matches(text).count(), 1, "{text}");
+    }
+    assert!(!instances.contains("::"), "{instances}");
+    let articles = instances.split("<article>").skip(1).collect::<Vec<_>>();
+    for (signature, line, texts) in [
+        (
+            "instance Add&lt;Box&lt;A&gt;, Box&lt;A&gt;, Box&lt;A&gt;&gt;",
+            11,
+            &["Keeps the right one."][..],
+        ),
+        (
+            "instance Show&lt;Box&lt;A&gt;&gt; where Show&lt;A&gt;",
+            24,
+            &["How a box is shown.", "Member note."],
+        ),
+        ("instance Eq&lt;Color&gt;", 30, &[]),
+    ] {
+        let article = articles
+            .iter()
+            .find(|article| article.contains(&format!("<code>{signature}</code>")))
+            .unwrap_or_else(|| panic!("{signature}: {instances}"));
+        assert!(article.contains(&format!("#L{line}\"")), "{article}");
+        assert_eq!(article.matches("<p>").count(), texts.len(), "{article}");
+        for text in texts {
+            assert!(article.contains(text), "{article}");
+        }
+    }
+}
+
+#[test]
+fn reports_comments_and_failures_at_their_line_and_column() {
+    let project = LockedProject::doc_tests();
+    let path = project.source();
+    let source = concat!(
+        "/// Detached.\n\n",
+        "/// - item\n///\n///   ```seseragi\n///   let bad: Int = hidden 1\n///   ```\n///\n",
+        "/// ```seseragi rnu\n/// let skipped: Int = \"x\"\n/// ```\n",
+        "pub let one: Int = 1\n\nfn hidden x: Int -> Int = x\n",
+    );
+    fs::write(&path, source).unwrap();
+    project.update_lock();
+    let generated = generate(&project, &[]);
+    assert!(generated.status.success());
+    let warnings = String::from_utf8(generated.stderr).unwrap();
+    let positions = warnings
+        .lines()
+        .map(|line| line.rsplit_once("math.ssrg:").unwrap().1)
+        .collect::<Vec<_>>();
+    assert_eq!(positions.len(), 2, "{warnings}");
+    assert!(positions[0].starts_with("1:1: warning: "), "{warnings}");
+    assert!(positions[1].starts_with("9:5: warning: this code block is not tested"));
+    let tested = generate(&project, &["--test"]);
+    assert_eq!(tested.status.code(), Some(1));
+    let failure = String::from_utf8(tested.stderr).unwrap();
+    assert!(
+        failure.contains("math.ssrg:6:22: error[SES-N0001]"),
+        "{failure}"
+    );
+    assert!(
+        failure.contains("  | ///   let bad: Int = hidden 1\n  |                      ^^^^^^ "),
+        "{failure}"
+    );
+    assert!(failure.contains("  = help: "), "{failure}");
+    assert!(
+        failure.contains("math.ssrg:9:5: warning: this code block is not tested"),
+        "{failure}"
+    );
+}

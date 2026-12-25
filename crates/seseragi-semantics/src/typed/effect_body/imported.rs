@@ -17,6 +17,14 @@ pub(super) fn type_imported_effect_application(
     let target = resolution.target(callee_span, SymbolNamespace::Value)?;
     let imported = resolution.imported_effect(target)?;
     let parameter_count = imported.signature.parameters.len();
+    // The name alone, as in `forEach console.printValue values`, takes its
+    // instances where its type is known, as any other function value does.
+    if argument_nodes.is_empty()
+        && parameter_count > 0
+        && !imported.signature.constraints.is_empty()
+    {
+        return None;
+    }
     let mut analysis = application::type_known_application_with_explicit(
         imported.signature.clone(),
         application::explicit_type_arguments(callee),

@@ -223,7 +223,7 @@ fn facade_type_and_trait_renames_keep_generic_constraints_and_cold_closures() {
 fn renamed_opaque_type_stays_distinct_from_local_types_and_scoped_parameters() {
     let model = "pub foreign \"typescript\" from \"./host.mjs\" {\n opaque type Box<A>\n pure fn keep<A> value: Box<A> -> Box<A>\n}\n";
     let facade = "pub import {Box as Token, keep} from \"model\"\n";
-    let main = "import {Token as Foreign, keep} from \"./facade\"\nstruct Box {value: Int}\npub fn own value: Box -> Int = value.value\npub fn scoped<Box> value: Box -> Box = value\npub fn forward value: Foreign<Int> -> Foreign<Int> = keep<Int> value\n";
+    let main = "import {Token as Foreign, keep} from \"./facade\"\npub struct Box {value: Int}\npub fn own value: Box -> Int = value.value\npub fn scoped<Box> value: Box -> Box = value\npub fn forward value: Foreign<Int> -> Foreign<Int> = keep<Int> value\n";
     for profile in [
         seseragi_project::BuildProfile::Development,
         seseragi_project::BuildProfile::Release,

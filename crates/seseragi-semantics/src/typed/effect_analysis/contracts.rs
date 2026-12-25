@@ -6,10 +6,12 @@ use super::{
 };
 use crate::typed::effect::explicit_environment;
 use crate::typed::effect_body::{ActionTypes, EffectBodyAnalysis};
+use crate::typed::pure_issues::MonadDoIssue;
 use crate::typed::resolution::implicit_service;
 use crate::typed::semantic_types::{
     semantic_values_have_same_identity, SemanticTypeKey, SemanticValueType,
 };
+use crate::typed::service_conflict::service_type_conflict;
 use crate::typed::type_ref::{application_argument_type_from_expr, effect_from_value_type};
 use crate::typed::TypedResolution;
 
@@ -279,7 +281,7 @@ fn is_standard_never(value: &SemanticValueType) -> bool {
         && crate::typed::type_ref::is_prelude_never(&value.type_ref)
 }
 
-pub(in crate::typed) fn type_ref_span(type_ref: &TypeRef) -> ByteSpan {
+pub(crate) fn type_ref_span(type_ref: &TypeRef) -> ByteSpan {
     match type_ref {
         TypeRef::Named { span, .. }
         | TypeRef::Hole { span }
@@ -321,6 +323,23 @@ pub(super) fn compact_failure_conflict(
         primary,
         failures: distinct.into_iter().map(|(_, failure)| failure).collect(),
     })
+}
+
+/// Without `with`, the services of every action join into one environment.
+pub(super) fn compact_service_conflict(
+    body: &TypedExpr,
+    actions: &ActionTypes,
+    resolution: &TypedResolution<'_>,
+) -> Option<EffectFunctionIssue> {
+    let mut operations = Vec::new();
+    collect_explicit_environments(body, &mut operations);
+    service_type_conflict(
+        operations
+            .into_iter()
+            .map(|operation| (operation.origin, operation.environment)),
+        |origin, service| actions.service_field(origin, service, resolution),
+    )
+    .map(|conflict| EffectFunctionIssue::MonadDo(MonadDoIssue::ServiceTypeConflict(conflict)))
 }
 
 fn collect_failures(expression: &TypedExpr, failures: &mut Vec<EffectFailureOrigin>) {

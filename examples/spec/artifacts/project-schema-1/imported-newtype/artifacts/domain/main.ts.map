@@ -3,7 +3,7 @@
   "file": "dist/imported-newtype/domain.ts",
   "sourceRoot": "",
   "sources": [
-    "seseragi://fixture/imported-newtype::domain"
+    "seseragi://fixture/imported-newtype/domain"
   ],
   "sourcesContent": [
     "pub newtype UserId = Int\n"

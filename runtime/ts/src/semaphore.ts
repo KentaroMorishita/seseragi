@@ -5,6 +5,7 @@ import {
   EffectCancellation,
   fail,
   type Unit,
+  passCheckpoint,
 } from "./effect"
 
 export type SemaphoreCreateError = Readonly<{
@@ -148,6 +149,9 @@ export function acquire(semaphore: Semaphore): Effect<unknown, never, Permit> {
         reject(new EffectCancellation())
       })
       if (waiter.active) pushWaiter(state, waiter)
+    }).then((permit) => {
+      passCheckpoint(activeContext)
+      return permit
     })
   }
 }

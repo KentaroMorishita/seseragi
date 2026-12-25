@@ -692,8 +692,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 416,
-        "end": 566
+        "start": 426,
+        "end": 427
       }
     },
     {
@@ -820,8 +820,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 714,
-        "end": 932
+        "start": 732,
+        "end": 733
       }
     },
     {
@@ -927,8 +927,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 934,
-        "end": 1147
+        "start": 948,
+        "end": 949
       }
     },
     {
@@ -990,8 +990,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 1149,
-        "end": 1225
+        "start": 1162,
+        "end": 1163
       }
     },
     {
@@ -1015,8 +1015,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 1227,
-        "end": 1397
+        "start": 1238,
+        "end": 1239
       }
     },
     {
@@ -1027,8 +1027,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 1227,
-        "end": 1397
+        "start": 1241,
+        "end": 1242
       }
     },
     {
@@ -1039,8 +1039,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 1227,
-        "end": 1397
+        "start": 1244,
+        "end": 1245
       }
     },
     {
@@ -1090,8 +1090,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 1399,
-        "end": 1539
+        "start": 1409,
+        "end": 1410
       }
     },
     {
@@ -1737,8 +1737,8 @@
     },
     {
       "range": {
-        "start": 416,
-        "end": 566
+        "start": 426,
+        "end": 427
       },
       "symbol": 34
     },
@@ -1786,8 +1786,8 @@
     },
     {
       "range": {
-        "start": 714,
-        "end": 932
+        "start": 732,
+        "end": 733
       },
       "symbol": 42
     },
@@ -1814,8 +1814,8 @@
     },
     {
       "range": {
-        "start": 934,
-        "end": 1147
+        "start": 948,
+        "end": 949
       },
       "symbol": 48
     },
@@ -1842,8 +1842,8 @@
     },
     {
       "range": {
-        "start": 1149,
-        "end": 1225
+        "start": 1162,
+        "end": 1163
       },
       "symbol": 53
     },
@@ -1856,22 +1856,22 @@
     },
     {
       "range": {
-        "start": 1227,
-        "end": 1397
+        "start": 1238,
+        "end": 1239
       },
       "symbol": 55
     },
     {
       "range": {
-        "start": 1227,
-        "end": 1397
+        "start": 1241,
+        "end": 1242
       },
       "symbol": 56
     },
     {
       "range": {
-        "start": 1227,
-        "end": 1397
+        "start": 1244,
+        "end": 1245
       },
       "symbol": 57
     },
@@ -1898,8 +1898,8 @@
     },
     {
       "range": {
-        "start": 1399,
-        "end": 1539
+        "start": 1409,
+        "end": 1410
       },
       "symbol": 61
     },
@@ -2151,7 +2151,7 @@
     {
       "range": {
         "start": 187,
-        "end": 200
+        "end": 195
       },
       "symbol": 23
     },
@@ -2375,7 +2375,7 @@
     {
       "range": {
         "start": 662,
-        "end": 675
+        "end": 670
       },
       "symbol": 23
     },
@@ -2718,7 +2718,7 @@
     {
       "range": {
         "start": 1280,
-        "end": 1305
+        "end": 1302
       },
       "symbol": 16
     },
@@ -2795,7 +2795,7 @@
     {
       "range": {
         "start": 1419,
-        "end": 1444
+        "end": 1441
       },
       "symbol": 16
     },
@@ -2886,7 +2886,7 @@
     {
       "range": {
         "start": 1607,
-        "end": 1634
+        "end": 1629
       },
       "symbol": 16
     },
@@ -2900,7 +2900,7 @@
     {
       "range": {
         "start": 1639,
-        "end": 1649
+        "end": 1644
       },
       "symbol": 67
     },
@@ -2942,7 +2942,7 @@
     {
       "range": {
         "start": 1715,
-        "end": 1742
+        "end": 1737
       },
       "symbol": 16
     },
@@ -2956,7 +2956,7 @@
     {
       "range": {
         "start": 1747,
-        "end": 1757
+        "end": 1752
       },
       "symbol": 67
     },
@@ -2984,7 +2984,7 @@
     {
       "range": {
         "start": 1788,
-        "end": 1798
+        "end": 1793
       },
       "symbol": 67
     },
@@ -3103,7 +3103,7 @@
     {
       "range": {
         "start": 2004,
-        "end": 2038
+        "end": 2026
       },
       "symbol": 16
     },
@@ -3292,7 +3292,7 @@
     {
       "range": {
         "start": 2469,
-        "end": 2482
+        "end": 2477
       },
       "symbol": 23
     },
@@ -3411,7 +3411,7 @@
     {
       "range": {
         "start": 2671,
-        "end": 2681
+        "end": 2676
       },
       "symbol": 67
     },
@@ -12302,9 +12302,10 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "fromEither<E, A> arg1: Either<E, A> -> Effect<{}, E, A>",
+      "signature": "fromEither<R, E, A> arg1: Either<E, A> -> Effect<R, E, A>",
       "description": "Lifts Either into Effect without performing an external operation.",
       "typeParameters": [
+        "R",
         "E",
         "A"
       ],
@@ -12330,9 +12331,10 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "fromMaybe<E, A> arg1: E -> arg2: Maybe<A> -> Effect<{}, E, A>",
+      "signature": "fromMaybe<R, E, A> arg1: E -> arg2: Maybe<A> -> Effect<R, E, A>",
       "description": "Lifts Maybe into Effect with an explicit missing-value error.",
       "typeParameters": [
+        "R",
         "E",
         "A"
       ],

@@ -5,7 +5,7 @@ import * as effects from "std/effect"
 import * as fs from "std/fs"
 import * as paths from "std/path"
 
-type AppError deriving Show =
+pub type AppError deriving Show =
   | PathFailure paths.PathError
   | FileFailure fs.FileSystemError
   | TextFailure fs.FileTextError

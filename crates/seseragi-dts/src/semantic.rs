@@ -199,31 +199,83 @@ impl Builder {
         }
     }
     fn index(&mut self, scope: &Scope, namespace: &str, internal: bool) {
-        for (declaration, private) in scope
+        let kinds = shared_kinds(scope);
+        let mut declarations = scope
             .declarations
             .iter()
             .map(|d| (d, internal))
             .chain(scope.private_declarations.iter().map(|d| (d, true)))
-        {
+            .collect::<Vec<_>>();
+        // A type position names the type among declarations with one name.
+        declarations.sort_by_key(|(declaration, _)| kind(declaration) == SymbolKind::Type);
+        for (declaration, private) in declarations {
             let public = public_name(declaration);
+            let key = declaration_key(declaration, namespace, &kinds);
             if private {
-                self.graph.private_symbols.insert(path(namespace, public));
+                self.graph.private_symbols.insert(key.clone());
             }
             self.names
                 .entry(path(namespace, declaration.original_name()))
-                .or_insert_with(|| path(namespace, public));
-            self.names
-                .insert(path(namespace, public), path(namespace, public));
+                .or_insert_with(|| key.clone());
+            self.names.insert(path(namespace, public), key);
             if let Declaration::Namespace(value) = declaration {
                 self.index(&value.scope, &path(namespace, public), private);
+                if value.original_name != public {
+                    self.alias_members(
+                        &path(namespace, &value.original_name),
+                        &path(namespace, public),
+                    );
+                }
             }
         }
     }
+    /// Members of an exported namespace also have paths under its own name.
+    fn alias_members(&mut self, original: &str, public: &str) {
+        let prefix = format!("{public}.");
+        let members = self
+            .names
+            .iter()
+            .filter_map(|(name, key)| {
+                let member = name.strip_prefix(&prefix)?;
+                Some((path(original, member), key.clone()))
+            })
+            .collect::<Vec<_>>();
+        for (name, key) in members {
+            self.names.entry(name).or_insert(key);
+        }
+    }
+    fn class_surface(&self, id: TypeId) -> bool {
+        match &self.graph.types[&id] {
+            SemanticType::Generic { body, .. } => self.class_surface(*body),
+            node => matches!(node, SemanticType::Nominal { .. }),
+        }
+    }
+    /// A class and an interface with one name declare one instance type.
+    fn merge_class_interface(
+        &mut self,
+        old: &SemanticType,
+        new: TypeId,
+        span: Span,
+    ) -> Option<SemanticType> {
+        let new = self.graph.types[&new].clone();
+        let (mut nominal, interface) = match (old, &new) {
+            (SemanticType::Nominal { .. }, SemanticType::Shape { .. }) => (old.clone(), &new),
+            (SemanticType::Shape { .. }, SemanticType::Nominal { .. }) => (new.clone(), old),
+            _ => return None,
+        };
+        let SemanticType::Nominal { instance, .. } = &mut nominal else {
+            return None;
+        };
+        let merged = merge_shapes(&self.graph, &self.graph.types[instance], interface)?;
+        *instance = self.node(merged, span, "nominal-instance-members");
+        Some(nominal)
+    }
     fn scope(&mut self, scope: &Scope, namespace: &str) -> BTreeMap<String, String> {
         let mut members = BTreeMap::new();
+        let kinds = shared_kinds(scope);
         for declaration in scope.declarations.iter().chain(&scope.private_declarations) {
             let public = public_name(declaration);
-            let key = path(namespace, public);
+            let key = declaration_key(declaration, namespace, &kinds);
             let (span, name_span, relations, kind) = match declaration {
                 Declaration::Function(value) => (
                     value.span,
@@ -289,7 +341,7 @@ impl Builder {
                     self.nominal(value, namespace, &parameters)
                 }
                 Declaration::Namespace(value) => {
-                    let nested = self.scope(&value.scope, &key);
+                    let nested = self.scope(&value.scope, &path(namespace, public));
                     self.node(
                         SemanticType::Namespace { members: nested },
                         span,
@@ -407,7 +459,8 @@ impl Builder {
                         .extend(origins);
                 } else {
                     let old = self.graph.types[&previous_type].clone();
-                    let combined = merge_shapes(&self.graph, &old, &self.graph.types[&root]);
+                    let combined = merge_shapes(&self.graph, &old, &self.graph.types[&root])
+                        .or_else(|| self.merge_class_interface(&old, root, span));
                     let normalized = combined.is_some();
                     let inputs = if let Some(combined) = combined {
                         let snapshot = self.reserve();
@@ -436,6 +489,12 @@ impl Builder {
                         .entry(previous_type)
                         .or_default()
                         .push(merged_origin);
+                    // An interface that adds nothing the class can show leaves
+                    // the class as it is, whichever comes first.
+                    if !normalized && self.class_surface(root) && !self.class_surface(previous_type)
+                    {
+                        self.graph.symbols.get_mut(&key).unwrap().type_ref = root;
+                    }
                     self.graph.normalizations.push(Normalization {
                         output: previous_type,
                         inputs,
@@ -466,7 +525,8 @@ impl Builder {
                 .deprecations
                 .extend(deprecations);
             if !self.graph.private_symbols.contains(&key) {
-                members.insert(public.to_owned(), key);
+                let name = key.rsplit('.').next().unwrap_or(&key).to_owned();
+                members.insert(name, key);
             }
         }
         members
@@ -644,12 +704,15 @@ impl Builder {
                     mutable: matches!(value.kind, TypeKind::MutableArray(_)),
                 }
             }
-            TypeKind::Tuple(elements) => SemanticType::Tuple {
-                elements: elements
-                    .iter()
-                    .map(|ty| self.ty(ty, namespace, parameters))
-                    .collect(),
-            },
+            TypeKind::ReadonlyTuple(elements) | TypeKind::MutableTuple(elements) => {
+                SemanticType::Tuple {
+                    elements: elements
+                        .iter()
+                        .map(|ty| self.ty(ty, namespace, parameters))
+                        .collect(),
+                    mutable: matches!(value.kind, TypeKind::MutableTuple(_)),
+                }
+            }
             TypeKind::Union(members) => SemanticType::Union {
                 members: members
                     .iter()
@@ -1083,6 +1146,38 @@ impl Builder {
     }
 }
 
+fn kind(declaration: &Declaration) -> SymbolKind {
+    match declaration {
+        Declaration::Function(_) => SymbolKind::Callable,
+        Declaration::Namespace(_) => SymbolKind::Namespace,
+        Declaration::Interface(_)
+        | Declaration::Class(_)
+        | Declaration::Enum(_)
+        | Declaration::TypeAlias(_) => SymbolKind::Type,
+    }
+}
+
+/// The kinds of declaration that each exported name of a scope has (8.18).
+fn shared_kinds(scope: &Scope) -> BTreeMap<String, Vec<SymbolKind>> {
+    let mut kinds = BTreeMap::<String, Vec<SymbolKind>>::new();
+    for declaration in scope.declarations.iter().chain(&scope.private_declarations) {
+        kinds
+            .entry(public_name(declaration).to_owned())
+            .or_default()
+            .push(kind(declaration));
+    }
+    kinds
+}
+
+fn declaration_key(
+    declaration: &Declaration,
+    namespace: &str,
+    kinds: &BTreeMap<String, Vec<SymbolKind>>,
+) -> String {
+    let public = public_name(declaration);
+    symbol_key(&path(namespace, public), kind(declaration), &kinds[public])
+}
+
 fn public_name(declaration: &Declaration) -> &str {
     match declaration {
         Declaration::Function(v) => &v.public_name,
@@ -1178,7 +1273,8 @@ fn collect_inferred(value: &TypeRef, output: &mut Vec<(String, Option<TypeRef>)>
             output.push((name.clone(), constraint.as_deref().cloned()))
         }
         TypeKind::Generic { arguments, .. }
-        | TypeKind::Tuple(arguments)
+        | TypeKind::ReadonlyTuple(arguments)
+        | TypeKind::MutableTuple(arguments)
         | TypeKind::Union(arguments)
         | TypeKind::Intersection(arguments) => {
             for argument in arguments {
@@ -1204,8 +1300,11 @@ fn replace_inferred(value: &TypeRef) -> TypeRef {
         TypeKind::MutableArray(element) => {
             TypeKind::MutableArray(Box::new(replace_inferred(element)))
         }
-        TypeKind::Tuple(elements) => {
-            TypeKind::Tuple(elements.iter().map(replace_inferred).collect())
+        TypeKind::ReadonlyTuple(elements) => {
+            TypeKind::ReadonlyTuple(elements.iter().map(replace_inferred).collect())
+        }
+        TypeKind::MutableTuple(elements) => {
+            TypeKind::MutableTuple(elements.iter().map(replace_inferred).collect())
         }
         _ => value.kind.clone(),
     };

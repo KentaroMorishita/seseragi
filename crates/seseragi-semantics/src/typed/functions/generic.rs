@@ -67,6 +67,7 @@ pub(crate) fn instantiated_application_indexed(
     // application, not that intermediate callable.
     let expected_application =
         expected_application.filter(|_| application_argument_count <= signature.parameters.len());
+    let arguments = &readable_signal_arguments(signature, arguments);
     let mut substitutions = BTreeMap::new();
     if let Some(expected_application) = expected_application {
         let remaining = application_result_type_from(
@@ -300,6 +301,59 @@ pub(crate) fn instantiated_application_indexed(
     application
 }
 
+/// Reads a MutableSignal given for `F<A>` as the Signal it also is when `F`
+/// must be a Functor or an Applicative (spec 5.13): only Signal is one. The
+/// coercion of the argument itself is checked as for any other parameter.
+fn readable_signal_arguments(
+    signature: &TopLevelPureFunction,
+    arguments: &[(usize, SemanticValueType)],
+) -> Vec<(usize, SemanticValueType)> {
+    let mapped = |parameter: &TypedType| {
+        let TypedType::Named { name, arguments } = parameter else {
+            return false;
+        };
+        !arguments.is_empty()
+            && signature
+                .constraints
+                .iter()
+                .zip(&signature.constraint_identities)
+                .any(|(constraint, identity)| {
+                    matches!(
+                        identity.as_deref(),
+                        Some("std/prelude::Functor" | "std/prelude::Applicative")
+                    ) && matches!(
+                        constraint.arguments.as_slice(),
+                        [TypedType::Named { name: constrained, .. }] if constrained == name
+                    )
+                })
+    };
+    let readable = |argument: &SemanticValueType| {
+        let type_ref = crate::standard::readable_signal(&argument.type_ref)?;
+        let TypedType::ExternalNamed { canonical, .. } = &type_ref else {
+            return None;
+        };
+        let SemanticTypeKey::ExternalNominal { arguments, .. } = &argument.key else {
+            return None;
+        };
+        let key = SemanticTypeKey::ExternalNominal {
+            canonical: canonical.clone(),
+            arguments: arguments.clone(),
+        };
+        Some(SemanticValueType { type_ref, key })
+    };
+    arguments
+        .iter()
+        .map(|(index, argument)| {
+            let readable = signature
+                .parameters
+                .get(*index)
+                .filter(|parameter| mapped(parameter))
+                .and_then(|_| readable(argument));
+            (*index, readable.unwrap_or_else(|| argument.clone()))
+        })
+        .collect()
+}
+
 /// The least type a type-parameter position widens from, or `None` when the
 /// position does not widen. Only the services (`{}`) and the failure
 /// (`Never`) of an Effect or a Stream widen (spec 5.5, 5.6).
@@ -360,6 +414,19 @@ fn widening_minimum_defaults(
                 .then(|| (parameter.name.clone(), first.type_ref(prelude_never)))
         })
         .collect()
+}
+
+/// The type parameters that the result has only as a requirement or a failure
+/// that widens, and that no constraint needs, with their minimums.
+pub(crate) fn result_widening_minimums(
+    signature: &TopLevelPureFunction,
+    prelude_never: &TypedType,
+) -> BTreeMap<String, TypedType> {
+    let result = TopLevelPureFunction {
+        parameters: Vec::new(),
+        ..signature.clone()
+    };
+    widening_minimum_defaults(&result, &BTreeMap::new(), prelude_never)
 }
 
 /// Records where each type parameter occurs. Only a top-level Effect or

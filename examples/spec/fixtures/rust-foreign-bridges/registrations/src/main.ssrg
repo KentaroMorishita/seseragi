@@ -28,7 +28,7 @@ foreign "typescript" from "./host.mjs" {
   pure fn emitNow text: String -> String
 }
 
-type AppError deriving Show =
+pub type AppError deriving Show =
   | ConsoleFailure ConsoleError
   | HostFailure Js.Error
   | TimeFailure time.DurationError

@@ -290,3 +290,21 @@ fn path_package_warning_keeps_original_package_symbol_and_source() {
         .iter()
         .any(|fact| &main_source[fact.primary.start..fact.primary.end] == "Label"));
 }
+
+#[test]
+fn a_qualified_trait_method_is_reported_once() {
+    let source = concat!(
+        "pub trait Shape<A> {\n  deprecated \"Use size\" fn area self: A -> Int\n}\n",
+        "pub fn qualified<A> x: A -> Int where Shape<A> = Shape.area x\n",
+        "pub fn twice<A> x: A -> Int where Shape<A> = Shape.area x + Shape.area x\n",
+    );
+    let document = analyze_module(CompileInput::new("shape.ssrg", "deprecation/shape", source));
+    let facts = deprecations(&document);
+    assert_eq!(facts.len(), 3, "{facts:?}");
+    for diagnostic in facts {
+        assert_eq!(
+            &source[diagnostic.primary.start..diagnostic.primary.end],
+            "area"
+        );
+    }
+}

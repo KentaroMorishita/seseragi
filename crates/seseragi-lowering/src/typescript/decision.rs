@@ -296,7 +296,7 @@ fn substitute_bindings(expr: &mut TypeScriptExpr, renames: &BTreeMap<String, Str
             for item in items {
                 match item {
                     super::TypeScriptRecordValueItem::Field { value, .. }
-                    | super::TypeScriptRecordValueItem::Spread { value } => {
+                    | super::TypeScriptRecordValueItem::Spread { value, .. } => {
                         substitute_bindings(value, renames)
                     }
                 }
@@ -629,7 +629,7 @@ fn contains_scope(expr: &TypeScriptExpr) -> bool {
         | TypeScriptExpr::OptionalFieldAccess { receiver, .. } => contains_scope(receiver),
         TypeScriptExpr::Record { items, .. } => items.iter().any(|item| match item {
             super::TypeScriptRecordValueItem::Field { value, .. }
-            | super::TypeScriptRecordValueItem::Spread { value } => contains_scope(value),
+            | super::TypeScriptRecordValueItem::Spread { value, .. } => contains_scope(value),
         }),
         TypeScriptExpr::Binary { left, right, .. } => contains_scope(left) || contains_scope(right),
         TypeScriptExpr::Unary { operand, .. } => contains_scope(operand),

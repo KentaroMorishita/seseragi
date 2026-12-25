@@ -109,6 +109,12 @@ pub(in crate::resolve::body) fn resolve_type_ref(
             }
         }
         TypeRef::Record { fields, .. } => {
+            report_repeated_names(
+                resolver,
+                fields
+                    .iter()
+                    .map(|field| (field.name.as_str(), field.name_span)),
+            );
             for field in fields {
                 resolve_type_ref(resolver, scope, &field.type_ref);
             }
@@ -130,5 +136,30 @@ pub(in crate::resolve::body) fn resolve_type_ref(
             }
         }
         TypeRef::Hole { .. } => {}
+    }
+}
+
+/// Reports every name after the first with the same spelling. The names are
+/// members of one declaration or record type, which open no scope.
+pub(super) fn report_repeated_names<'a>(
+    resolver: &mut Resolver,
+    names: impl Iterator<Item = (&'a str, ByteSpan)>,
+) {
+    let mut seen = std::collections::BTreeSet::new();
+    for (name, span) in names {
+        if seen.insert(name) {
+            continue;
+        }
+        let issue = crate::ResolveIssue {
+            code: "SES-N0002".into(),
+            message_key: "name.duplicate-definition".into(),
+            primary: span,
+            hint: None,
+            suggestion: None,
+        };
+        // One type annotation can be resolved from more than one place.
+        if !resolver.issues.contains(&issue) {
+            resolver.issues.push(issue);
+        }
     }
 }

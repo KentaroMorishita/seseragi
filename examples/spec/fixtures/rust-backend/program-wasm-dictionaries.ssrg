@@ -6,8 +6,8 @@ import * as validation from "std/validation"
 import { Validation } from "std/validation"
 import * as nonEmpty from "std/non-empty-list"
 
-type Shape deriving Eq, Ord, Hash, Show, Debug = | Dot | Circle Int | Rect (Int, Int)
-struct Point deriving Eq, Ord, Show, Debug { x: Int, y: Int }
+pub type Shape deriving Eq, Ord, Hash, Show, Debug = | Dot | Circle Int | Rect (Int, Int)
+pub struct Point deriving Eq, Ord, Show, Debug { x: Int, y: Int }
 newtype Score deriving Eq, Ord, Show = Int
 
 fn shape value: Int -> Shape =

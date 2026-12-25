@@ -75,6 +75,7 @@ fn route port: Int -> request: server.HttpServerRequest -> server.HttpServerResp
     "/typed" -> server.textResponse 200 [server.header "Content-Type" "text/html"] "<b>"
     "/empty" -> server.emptyResponse 204 []
     "/bytes" -> server.bytesResponse 202 [server.header "content-type" "application/octet-stream"] (text.encodeUtf8 "雪")
+    "/untyped" -> server.bytesResponse 200 [] (text.encodeUtf8 "雪")
     "/echo" -> server.textResponse 200 [] (seen port request)
     "/late" -> server.textResponse 599 [] "late"
     _ -> server.textResponse 404 [] "not found"
@@ -121,6 +122,7 @@ effect fn plain port: Int -> base: String -> Unit with Console, { httpClient: ht
   get base "/typed"
   get base "/empty"
   get base "/bytes"
+  get base "/untyped"
   get base "/missing"
   get base "/late"
   echoed <- send base "/echo?a=1&b=%20x" http.post (text.encodeUtf8 "雪abc") [("X-Test", "1"), ("x-test", "2"), ("X-Other", "3")]

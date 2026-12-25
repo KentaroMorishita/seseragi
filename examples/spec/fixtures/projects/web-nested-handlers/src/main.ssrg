@@ -1,0 +1,58 @@
+// An event reaches the handlers from its target outwards, until one of them
+// stops it. An `IgnoreEvent` does not stop it.
+import * as dom from "std/web/dom"
+import * as html from "std/web/html"
+import * as signals from "std/signal"
+
+fn note log: String -> name: String -> String = `${log}${name};`
+
+effect fn update log: signals.MutableSignal<String> -> name: String -> Unit = do {
+  current <- *log
+  log := note current name
+}
+
+fn onKey name: String -> event: html.KeyboardEvent -> html.EventAction<String> =
+  match event.key {
+    "Escape" -> html.IgnoreEvent
+    "s" -> html.DispatchStopPropagation name
+    key -> html.Dispatch `${name} ${key}`
+  }
+
+fn view log: String -> html.Html<String> = html.div {
+  children: [
+    html.div {
+      id: "outer",
+      onClick: "outer click",
+      onKeyDown: \event -> html.Dispatch `outer ${event.key}`,
+      children: html.div {
+        id: "middle",
+        onClick: "middle click",
+        children: [
+          html.button { id: "plain", onKeyDown: onKey "plain", children: "plain" },
+          html.button { id: "handled", onClick: "handled click", children: "handled" },
+          html.button {
+            id: "stopped",
+            onClick: "stopped click",
+            stopClickPropagation: True,
+            children: "stopped"
+          },
+          html.button {
+            id: "prevented",
+            onClick: "prevented click",
+            preventClickDefault: True,
+            children: "prevented"
+          }
+        ]
+      }
+    },
+    html.p { id: "log", children: log }
+  ]
+}
+
+pub effect fn main -> Unit with dom: dom.Dom fails String = do {
+  root <- dom.query "#app"
+    |> mapError (\_error: dom.DomError -> "DOM target unavailable")
+  log <- signals.make ""
+  dom.run (dom.defaultOptions ()) root (update log) (signals.map view log)
+    |> mapError (\_error: dom.DomRuntimeError<Never> -> "DOM runtime failed")
+}

@@ -32,6 +32,8 @@ impl Backend<'_> {
                 .into(),
         ))
     }
+    /// The Effect uses no service, so its environment can be any: `let f =
+    /// fromEither` leaves it a type parameter.
     fn validate_from_either(&self, input: &CoreType, output: &CoreType) -> Result<()> {
         let (
             CoreType::Named {
@@ -51,7 +53,6 @@ impl Backend<'_> {
             || effect != "std/prelude::Effect"
             || outputs.len() != 3
             || outputs[1..] != payloads[..]
-            || !matches!(&outputs[0], CoreType::Record { closed: true, fields } if fields.is_empty())
         {
             return Err("Rust backend: fromEither canonical failure/success contract".into());
         }
@@ -127,11 +128,17 @@ impl Backend<'_> {
         {
             return Ok(None);
         }
+        // The name alone, as in `traverse effects.fromEither values`.
+        if valid && arguments.is_empty() {
+            return self.from_either_reference(callee, &[], &output, scope);
+        }
         if !valid || arguments.len() != 1 {
             return Err("Rust backend: unproven fromEither source application".into());
         }
         let input = local::method_argument_type(&arguments[0])
             .ok_or("Rust backend: missing fromEither argument type")?;
+        let input = self.close_open_types(&input, scope);
+        let output = self.close_open_types(&output, scope);
         if self.declared_method_type_kind(&input, scope) != Some(0)
             || self.declared_method_type_kind(&output, scope) != Some(0)
         {

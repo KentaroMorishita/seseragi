@@ -1,8 +1,1 @@
-{
-  "files.associations": {
-    "examples/spec/fixtures/projects/{imported-derived-show-debug,modules-cycle,modules-private-access,modules-reexport-run,package-invalid-manifest,package-undeclared-dependency,signal-transaction-lifetime}/**/*.ssrg": "plaintext"
-  },
-  "files.watcherExclude": {
-    "examples/spec/fixtures/projects/{imported-derived-show-debug,modules-cycle,modules-private-access,modules-reexport-run,package-invalid-manifest,package-undeclared-dependency,signal-transaction-lifetime}/**/*.ssrg": true
-  }
-}
+{}

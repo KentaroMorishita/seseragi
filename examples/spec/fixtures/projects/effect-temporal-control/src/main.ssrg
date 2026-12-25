@@ -2,10 +2,10 @@ import * as effects from "std/effect"
 import * as refs from "std/ref"
 import * as time from "std/time"
 
-type AttemptError deriving Show =
+pub type AttemptError deriving Show =
   | NotReady Int
 
-type AppError deriving Show =
+pub type AppError deriving Show =
   | ScheduleFailure effects.ScheduleError
   | AttemptFailure AttemptError
   | ConsoleFailure ConsoleError

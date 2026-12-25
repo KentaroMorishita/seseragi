@@ -13,8 +13,24 @@
         "start": 52,
         "end": 58
       },
-      "related": [],
-      "labels": [],
+      "related": [
+        {
+          "message": "declared without `pub` here",
+          "primary": {
+            "start": 7,
+            "end": 13
+          }
+        }
+      ],
+      "labels": [
+        {
+          "message": "declared without `pub` here",
+          "primary": {
+            "start": 7,
+            "end": 13
+          }
+        }
+      ],
       "notes": [],
       "helps": [
         "Make the exposed type public, or keep the alias private."

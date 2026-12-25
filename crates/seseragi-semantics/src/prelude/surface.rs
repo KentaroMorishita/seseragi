@@ -460,6 +460,8 @@ mod tests {
             let Some((name, traits)) = rest.split_once(" deriving ") else {
                 continue;
             };
+            // The audit names a type without its parameters.
+            let name = name.split('<').next().unwrap_or(name);
             let traits = traits.trim_end_matches(['=', '{', ' ']);
             for trait_name in traits.split(',').map(str::trim) {
                 let trait_name = TRAITS
@@ -606,7 +608,7 @@ mod tests {
                 .count(),
             24
         );
-        assert_eq!(surface.instances.len(), 415);
+        assert_eq!(surface.instances.len(), 475);
         assert_eq!(surface.builtin_instances.len(), 44);
         let parse_error_show = surface
             .instances
@@ -661,7 +663,7 @@ mod tests {
             .iter()
             .filter(|row| row.status == StandardInstanceAuditStatus::SpecifiedAndImplemented)
             .collect::<Vec<_>>();
-        assert_eq!(implemented.len(), 415 + 44 + 12);
+        assert_eq!(implemented.len(), 475 + 44 + 12);
         for instance in SPECIAL_STANDARD_INSTANCES {
             assert!(implemented
                 .iter()
@@ -742,6 +744,47 @@ mod tests {
             "Show<std/stream::BufferOverflowError>",
             "Show<std/stream::SignalStart>",
             "Show<std/web/html::LinkTarget>",
+            "Eq<std/prelude::Ordering>",
+            "Show<std/prelude::Ordering>",
+            "Debug<std/prelude::Ordering>",
+            "Eq<std/effect::LoopControl>",
+            "Show<std/effect::LoopControl>",
+            "Debug<std/effect::LoopControl>",
+            "Eq<std/log::LogLevel>",
+            "Show<std/log::LogLevel>",
+            "Debug<std/log::LogLevel>",
+            "Show<std/log::LogValue>",
+            "Debug<std/log::LogValue>",
+            "Show<std/log::LogEvent>",
+            "Debug<std/log::LogEvent>",
+            "Eq<std/sse::SseBuildError>",
+            "Show<std/sse::SseBuildError>",
+            "Debug<std/sse::SseBuildError>",
+            "Eq<std/sse::SseParseError>",
+            "Show<std/sse::SseParseError>",
+            "Debug<std/sse::SseParseError>",
+            "Eq<std/http/multipart::MultipartBuildError>",
+            "Show<std/http/multipart::MultipartBuildError>",
+            "Debug<std/http/multipart::MultipartBuildError>",
+            "Eq<std/web/file::BlobBuildError>",
+            "Show<std/web/file::BlobBuildError>",
+            "Debug<std/web/file::BlobBuildError>",
+            "Eq<std/web/file::BlobReadError>",
+            "Show<std/web/file::BlobReadError>",
+            "Debug<std/web/file::BlobReadError>",
+            "Eq<std/web/navigation::UrlBuildError>",
+            "Eq<std/web/navigation::NavigationError>",
+            "Eq<std/web/storage::StorageArea>",
+            "Eq<std/web/storage::StorageError>",
+            "Eq<std/json::Json>",
+            "Eq<std/web/html::HtmlBuildError>",
+            "Eq<std/web/dom::DomError>",
+            "Eq<std/web/dom::HydrationMode>",
+            "Show<std/web/dom::HydrationMode>",
+            "Eq<std/web/dom::CleanupMode>",
+            "Show<std/web/dom::CleanupMode>",
+            "Eq<std/web/dom::DomOptions>",
+            "Show<std/web/dom::DomOptions>",
             "Show<std/queue::QueueCreateError>",
             "Debug<std/queue::QueueCreateError>",
             "Show<std/queue::QueueClosed>",

@@ -32,7 +32,7 @@ use std::collections::BTreeMap;
 
 use super::closed_display::selected_dictionary_expression;
 use super::decision::lower_core_decision;
-use super::names::{local_name, safe_identifier};
+use super::names::{local_name, safe_identifier, source_name};
 use super::types::{
     lower_core_parameter_to_typescript, render_typescript_type, type_ref_from_core_expr,
     type_ref_from_core_type, type_ref_from_core_type_with_erasure,
@@ -153,6 +153,11 @@ mod std_test_tests {
 
 use comprehension::lower_array_comprehension;
 
+/// The prefix of the flag that records that a top-level value is initialized.
+pub(crate) const INITIALIZED: &str = "$ssrg$initialized$";
+pub(crate) const UNINITIALIZED: &str = "$ssrg$uninitialized";
+pub(crate) const OBSERVE_FOREIGN_TASK: &str = "_ssrg_foreign_observeTask";
+
 pub(super) fn lower_core_expr_to_typescript(
     expr: CoreExpr,
     imported_values: &BTreeMap<String, String>,
@@ -161,8 +166,52 @@ pub(super) fn lower_core_expr_to_typescript(
     // Internal failures report the innermost expression that owns them.
     let origin = crate::core_expr_origin(&expr).clone();
     let imported_types = &imported_types.with_origin(&origin);
-    lower_core_expr_with_source(expr, imported_values, imported_types)
-        .map_err(|error| error.at(&origin))
+    let early = match &expr {
+        CoreExpr::Variable { name, .. }
+        | CoreExpr::Call { callee: name, .. }
+        | CoreExpr::EffectInvoke { callee: name, .. }
+            if imported_types.reads_before_initialization(name, &origin) =>
+        {
+            let emitted = imported_values.get(name).cloned();
+            Some((name.clone(), emitted.unwrap_or_else(|| local_name(name))))
+        }
+        _ => None,
+    };
+    let value = lower_core_expr_with_source(expr, imported_values, imported_types)
+        .map_err(|error| error.at(&origin))?;
+    Ok(match early {
+        Some((symbol, name)) => initialized_value(&symbol, &name, value, origin, imported_types),
+        None => value,
+    })
+}
+
+/// Uses `value`, which reads the top-level value `symbol`, only after it is
+/// initialized. An earlier use is a Defect at the read.
+fn initialized_value(
+    symbol: &str,
+    emitted_name: &str,
+    value: TypeScriptExpr,
+    origin: crate::SourceSpan,
+    imported_types: &TypeScriptTypeContext,
+) -> TypeScriptExpr {
+    let mut arguments = vec![TypeScriptExpr::String {
+        value: source_name(symbol).unwrap_or_else(|| emitted_name.to_owned()),
+    }];
+    if imported_types.retains_runtime_sources() {
+        arguments.push(TypeScriptExpr::Identifier {
+            name: imported_types.runtime_source(origin),
+        });
+    }
+    TypeScriptExpr::Conditional {
+        condition: Box::new(TypeScriptExpr::Identifier {
+            name: format!("{INITIALIZED}{emitted_name}"),
+        }),
+        then_branch: Box::new(value),
+        else_branch: Box::new(TypeScriptExpr::RuntimeCall {
+            callee: UNINITIALIZED.to_owned(),
+            arguments,
+        }),
+    }
 }
 
 fn lower_core_expr_with_source(
@@ -377,8 +426,16 @@ fn lower_structural_expr(
                                 )?,
                             }
                         }
-                        CoreRecordValueItem::Spread { value, .. } => {
+                        CoreRecordValueItem::Spread { value, visible, .. } => {
                             TypeScriptRecordValueItem::Spread {
+                                visible: visible
+                                    .map(|visible| {
+                                        super::types::type_ref_from_core_type(
+                                            &visible,
+                                            &imported_types.erasing_unbound_names(),
+                                        )
+                                    })
+                                    .transpose()?,
                                 value: lower_core_expr_to_typescript(
                                     value,
                                     imported_values,
@@ -811,6 +868,7 @@ fn lower_variable(
                     | "std/test::expectFailure"
                     | "std/test::property"
             )
+            || name == PRINT_VALUE
             || runtime_provider_service_operation(&name)
                 .is_some_and(|operation| operation.source_arity.is_some_and(|arity| arity > 1))
             || runtime_stream_operation(&name).is_some()
@@ -1687,6 +1745,11 @@ fn lower_call(
             }
         } else if let Some(operation) = runtime_provider_service_operation(&callee) {
             if let Some(source_arity) = operation.source_arity {
+                let dictionaries = if operation.canonical == PRINT_VALUE {
+                    effect_call_dictionaries(&callee, &evidence, imported_values, imported_types)?
+                } else {
+                    Vec::new()
+                };
                 // The standard declaration fixes the source stages.
                 // Apply extra arguments to the returned function only
                 // after the runtime export has consumed its parameters.
@@ -1695,7 +1758,7 @@ fn lower_call(
                 let result = lower_uncurried_runtime_call(
                     operation.local_name.to_owned(),
                     arguments,
-                    Vec::new(),
+                    dictionaries,
                     &type_ref,
                     imported_types,
                     "provider",
@@ -3161,6 +3224,9 @@ fn curried_binary_reference(operator: &str) -> TypeScriptExpr {
     }
 }
 
+/// The one Console function that takes a dictionary, after its value.
+const PRINT_VALUE: &str = "std/console::printValue";
+
 fn effect_call_dictionaries(
     callee: &str,
     evidence: &[crate::CoreCallEvidence],
@@ -3256,13 +3322,37 @@ fn read_as_never(statement: TypeScriptStatement) -> TypeScriptStatement {
     }
 }
 
+/// An action of a `do`. One that can fail with a `Js.Error` tells the runtime
+/// where the `do` receives the failure.
+fn lower_action(
+    value: CoreExpr,
+    observes_js_error: bool,
+    imported_values: &BTreeMap<String, String>,
+    imported_types: &TypeScriptTypeContext,
+) -> Lowered<TypeScriptExpr> {
+    let origin = crate::core_expr_origin(&value).clone();
+    let value = lower_core_expr_to_typescript(value, imported_values, imported_types)?;
+    if !observes_js_error || !imported_types.retains_runtime_sources() {
+        return Ok(value);
+    }
+    Ok(TypeScriptExpr::RuntimeCall {
+        callee: OBSERVE_FOREIGN_TASK.to_owned(),
+        arguments: vec![
+            value,
+            TypeScriptExpr::Identifier {
+                name: imported_types.runtime_source(origin),
+            },
+        ],
+    })
+}
+
 fn lower_core_statement_to_typescript(
     statement: CoreStatement,
     imported_values: &BTreeMap<String, String>,
     imported_types: &TypeScriptTypeContext,
 ) -> Lowered<TypeScriptStatement> {
     let origin = match &statement {
-        CoreStatement::Effect { value } => crate::core_expr_origin(value).clone(),
+        CoreStatement::Effect { value, .. } => crate::core_expr_origin(value).clone(),
         CoreStatement::PureLet { origin, .. }
         | CoreStatement::Bind { origin, .. }
         | CoreStatement::LocalFunction { origin, .. } => origin.clone(),
@@ -3270,8 +3360,11 @@ fn lower_core_statement_to_typescript(
     let imported_types = &imported_types.with_origin(&origin);
     (|| {
         Ok(match statement {
-            CoreStatement::Effect { value } => TypeScriptStatement::Effect {
-                value: lower_core_expr_to_typescript(value, imported_values, imported_types)?,
+            CoreStatement::Effect {
+                value,
+                observes_js_error,
+            } => TypeScriptStatement::Effect {
+                value: lower_action(value, observes_js_error, imported_values, imported_types)?,
             },
             CoreStatement::PureLet {
                 type_parameters,
@@ -3328,13 +3421,19 @@ fn lower_core_statement_to_typescript(
                 type_ref,
                 value,
                 origin,
+                observes_js_error,
             } => TypeScriptStatement::Const {
                 name: safe_identifier(&name),
                 type_ref: type_ref_from_core_type(
                     &type_ref,
                     &imported_types.erasing_unbound_names(),
                 )?,
-                initializer: lower_core_expr_to_typescript(value, imported_values, imported_types)?,
+                initializer: lower_action(
+                    value,
+                    observes_js_error,
+                    imported_values,
+                    imported_types,
+                )?,
                 origin,
             },
             CoreStatement::LocalFunction {

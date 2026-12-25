@@ -109,7 +109,6 @@ fn metadata(kind: &str, size: u64) -> String {
 }
 
 fn error(operation: &str, path: &str, kind: &str) -> String {
-    let path = serde_json::to_string(path).unwrap();
     format!(
         "Left FileSystemError {{ operation: {operation}, path: {path}, otherPath: Nothing, kind: {kind} }}"
     )

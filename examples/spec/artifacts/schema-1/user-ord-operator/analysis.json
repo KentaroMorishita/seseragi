@@ -574,8 +574,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 316,
-        "end": 386
+        "start": 327,
+        "end": 328
       }
     },
     {
@@ -624,8 +624,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 387,
-        "end": 462
+        "start": 401,
+        "end": 402
       }
     },
     {
@@ -674,8 +674,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 463,
-        "end": 540
+        "start": 472,
+        "end": 473
       }
     },
     {
@@ -725,8 +725,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 542,
-        "end": 623
+        "start": 561,
+        "end": 562
       }
     },
     {
@@ -1169,8 +1169,8 @@
     },
     {
       "range": {
-        "start": 316,
-        "end": 386
+        "start": 327,
+        "end": 328
       },
       "symbol": 25
     },
@@ -1190,8 +1190,8 @@
     },
     {
       "range": {
-        "start": 387,
-        "end": 462
+        "start": 401,
+        "end": 402
       },
       "symbol": 29
     },
@@ -1211,8 +1211,8 @@
     },
     {
       "range": {
-        "start": 463,
-        "end": 540
+        "start": 472,
+        "end": 473
       },
       "symbol": 33
     },
@@ -1239,8 +1239,8 @@
     },
     {
       "range": {
-        "start": 542,
-        "end": 623
+        "start": 561,
+        "end": 562
       },
       "symbol": 37
     },
@@ -8856,9 +8856,10 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "fromEither<E, A> arg1: Either<E, A> -> Effect<{}, E, A>",
+      "signature": "fromEither<R, E, A> arg1: Either<E, A> -> Effect<R, E, A>",
       "description": "Lifts Either into Effect without performing an external operation.",
       "typeParameters": [
+        "R",
         "E",
         "A"
       ],
@@ -8884,9 +8885,10 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "fromMaybe<E, A> arg1: E -> arg2: Maybe<A> -> Effect<{}, E, A>",
+      "signature": "fromMaybe<R, E, A> arg1: E -> arg2: Maybe<A> -> Effect<R, E, A>",
       "description": "Lifts Maybe into Effect with an explicit missing-value error.",
       "typeParameters": [
+        "R",
         "E",
         "A"
       ],

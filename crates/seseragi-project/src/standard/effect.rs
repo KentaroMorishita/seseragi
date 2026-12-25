@@ -215,18 +215,18 @@ pub(super) fn effect_interface() -> ModuleInterface {
         effect_function_export(
             module,
             "fromEither",
-            ["E", "A"],
+            ["R", "E", "A"],
             Vec::new(),
             vec![named_with("Either", vec![named("E"), named("A")])],
-            effect(record([]), named("E"), named("A")),
+            source(named("A")),
         ),
         effect_function_export(
             module,
             "fromMaybe",
-            ["E", "A"],
+            ["R", "E", "A"],
             Vec::new(),
             vec![named("E"), named_with("Maybe", vec![named("A")])],
-            effect(record([]), named("E"), named("A")),
+            source(named("A")),
         ),
         effect_function_export(
             module,

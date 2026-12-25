@@ -1,0 +1,35 @@
+// The errors of std/web/html and std/web/dom compare by constructor and
+// payload; the path of a hydration mismatch compares by its elements.
+import {
+  DomError,
+  DomEventQueueOverflow,
+  DomTargetNotFound,
+  DomTargetRemoved,
+  HydrationMismatch,
+  InvalidSelector
+} from "std/web/dom"
+import { HtmlBuildError, InvalidAttributeName, InvalidTagName } from "std/web/html"
+
+fn mismatch path: Array<Int> -> actual: String -> DomError = HydrationMismatch ({
+  path,
+  expected: "p",
+  actual
+})
+
+fn html left: HtmlBuildError -> right: HtmlBuildError -> String = show (left == right)
+
+fn dom left: DomError -> right: DomError -> String = show (left == right)
+
+pub effect fn main -> Unit with console: Console fails ConsoleError = do {
+  println $ html (InvalidTagName "x") (InvalidTagName "x")
+  println $ html (InvalidTagName "x") (InvalidTagName "y")
+  println $ html (InvalidTagName "x") (InvalidAttributeName "x")
+  println $ dom DomTargetRemoved DomTargetRemoved
+  println $ dom (InvalidSelector "x") (DomTargetNotFound "x")
+  println $ dom (DomEventQueueOverflow 1) (DomEventQueueOverflow 2)
+  println $ dom (mismatch [0, 1] "div") (mismatch [0, 1] "div")
+  println $ dom (mismatch [0, 1] "div") (mismatch [0, 2] "div")
+  println $ dom (mismatch [0, 1] "div") (mismatch [0] "div")
+  println $ dom (mismatch [0, 1] "div") (mismatch [0, 1] "span")
+  println $ show (Just DomTargetRemoved == Nothing)
+}

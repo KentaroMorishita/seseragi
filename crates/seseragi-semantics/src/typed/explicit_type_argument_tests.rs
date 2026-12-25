@@ -130,3 +130,51 @@ fn keeps_a_parameter_ambiguous_when_one_occurrence_does_not_widen() {
         "mixed 1"
     );
 }
+
+#[test]
+fn an_instance_for_a_type_that_nothing_fixes_points_at_the_value() {
+    for (call, value) in [
+        ("show (Right 1)", "(Right 1)"),
+        ("show Nothing", "Nothing"),
+        ("Nothing == Nothing", "Nothing"),
+        ("Just (Right 1) == Nothing", "Just (Right 1)"),
+        ("Empty == Empty", "Empty"),
+        ("`${Nothing}`", "Nothing"),
+    ] {
+        let source = format!(
+            "type Box<A> deriving Eq, Show, Debug = | Empty | Full A\nlet result = {call}\n"
+        );
+        let diagnostics = semantic_diagnostics("artifact/open-instance/main.ssrg", &source);
+        let [diagnostic] = diagnostics.diagnostics.as_slice() else {
+            panic!("{call}: {:?}", diagnostics.diagnostics);
+        };
+        assert_eq!(
+            diagnostic.message_key, "call.type-arguments-unresolved",
+            "{call}"
+        );
+        let span = &diagnostic.primary;
+        assert_eq!(&source[span.start..span.end], value, "{call}");
+    }
+}
+
+#[test]
+fn an_instance_that_no_type_would_give_is_still_missing() {
+    let source = "let result = Just (\\x: Int -> x) == Nothing\n";
+    let diagnostics = semantic_diagnostics("artifact/open-instance/main.ssrg", source);
+    assert_eq!(diagnostics.diagnostics.len(), 1);
+    assert_eq!(diagnostics.diagnostics[0].code, "SES-T0201");
+}
+
+#[test]
+fn a_type_that_the_called_function_makes_stays_ambiguous() {
+    let source = "fn make<A> u: Unit -> Maybe<A> = Nothing\n\
+                  fn isNone<A> m: Maybe<A> -> Bool = True\n\
+                  let made = isNone (make ())\n\
+                  let given = isNone Nothing\n";
+    let diagnostics = semantic_diagnostics("artifact/open-made/main.ssrg", source);
+    assert_eq!(diagnostics.diagnostics.len(), 1);
+    assert_eq!(
+        diagnostics.diagnostics[0].message_key,
+        "call.type-arguments-unresolved"
+    );
+}

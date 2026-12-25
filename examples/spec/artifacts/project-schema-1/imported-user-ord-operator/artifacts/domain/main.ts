@@ -1,7 +1,7 @@
 import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/runtime/unicode-version"
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { intOrd as _ssrg_int_ord_dictionary } from "@seseragi/runtime/equality"
-const $ssrg$source204 = { file: "project/imported-user-ord-operator/src/domain.ssrg", line: 6, column: 56, uri: "seseragi://fixture/imported-user-ord-operator::domain", start: 204, end: 234, function: "compare" };
+const $ssrg$source204 = { file: "project/imported-user-ord-operator/src/domain.ssrg", line: 6, column: 56, uri: "seseragi://fixture/imported-user-ord-operator/domain", start: 204, end: 234, function: "compare" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 declare const __ssrg$brand$Score: unique symbol;

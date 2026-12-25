@@ -175,7 +175,9 @@ fn binding_type(module: &CoreModule, value: &CoreExpr) -> Option<CoreType> {
         let mut errors = primitive("Never");
         let mut executed = false;
         for statement in statements {
-            if let CoreStatement::Bind { value, .. } | CoreStatement::Effect { value } = statement {
+            if let CoreStatement::Bind { value, .. } | CoreStatement::Effect { value, .. } =
+                statement
+            {
                 let source = binding_type(module, value)?;
                 let (failure, _) = effect_parts(&source)?;
                 errors = join(&errors, failure)?;
@@ -1079,6 +1081,7 @@ impl Admission<'_> {
                             type_ref,
                             value,
                             origin,
+                            ..
                         } => {
                             let annotation = self.ty(type_ref, origin)?;
                             let actual = self.expr(value, &inner, deferred)?;
@@ -1090,7 +1093,7 @@ impl Admission<'_> {
                             executed = true;
                             inner.insert(name.clone(), annotation);
                         }
-                        CoreStatement::Effect { value } => {
+                        CoreStatement::Effect { value, .. } => {
                             let actual = self.expr(value, &inner, deferred)?;
                             let (errors, _) = self.effect(&actual, core_expr_origin(value))?;
                             failure = join(&failure, errors).ok_or_else(|| {

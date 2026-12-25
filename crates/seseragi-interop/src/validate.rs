@@ -229,7 +229,7 @@ pub(crate) fn validate(graph: &SemanticGraph) -> Result<(), ValidationError> {
         if let Some(SemanticType::Namespace { members }) = graph.types.get(&symbol.type_ref) {
             for (name, target) in members {
                 if let Some(child) = graph.symbols.get(target) {
-                    if child.public_name != *name {
+                    if child.public_name != crate::symbol_path(name) {
                         issue(
                             key.clone(),
                             "namespace member name differs from exported symbol",
@@ -440,7 +440,7 @@ pub(crate) fn references(node: &SemanticType) -> Vec<TypeId> {
             .chain(constructors.iter().copied())
             .chain(static_members.values().map(|field| field.type_ref))
             .collect(),
-        SemanticType::Tuple { elements } => elements.clone(),
+        SemanticType::Tuple { elements, .. } => elements.clone(),
         SemanticType::Overload { signatures } => signatures.clone(),
         SemanticType::Union { members } | SemanticType::Intersection { members } => members.clone(),
         SemanticType::Collection { element, .. } => vec![*element],

@@ -226,6 +226,7 @@ const previewLinks = connectPreviewLinks({
   frame: htmlPreview,
   notice: requiredElement("#tour-preview-link-notice", HTMLElement),
   createDocument: createPreviewDocument,
+  onEscape: () => previewFullscreen.exitFallback(),
 })
 const showTextButton = requiredElement(
   "#tour-show-text-button",
@@ -587,7 +588,10 @@ connectTourPaneLayout(
 )
 // Run は流れの線の上にある。押したときに、線の高さ変更を始めない。
 runButton.addEventListener("pointerdown", (event) => event.stopPropagation())
-connectPreviewFullscreen(outputSection, fullscreenButton)
+const previewFullscreen = connectPreviewFullscreen(
+  outputSection,
+  fullscreenButton
+)
 loadLesson(currentLesson.id, "replace")
 
 menuButton.addEventListener("click", () => {
@@ -1613,6 +1617,7 @@ async function prepareIsolatedExecution(
       signal: preparation.signal,
       onDomMounted,
       onOpenLink: previewLinks.openLink,
+      onEscape: previewFullscreen.exitFallback,
       onNetworkBlocked: () => networkGate.blocked(),
       networkAllowed: runNetworkAllowed,
     })

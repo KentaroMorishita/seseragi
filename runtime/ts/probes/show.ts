@@ -279,7 +279,7 @@ assertEqual(
       layout: "multiline",
     }
   ),
-  '{\n  alpha: 1,\n  zeta?: Just "last"\n}'
+  '{\n  alpha: 1,\n  zeta?: Just\n    "last"\n}'
 )
 
 type NestedRecord = Readonly<{

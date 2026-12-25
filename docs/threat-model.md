@@ -73,8 +73,12 @@ is never overwritten by shared-slot edits or UI changes. Stdin is restored only
 with its own saved workspace.
 
 HTTP/WebSocket destinations and external HTTPS images are blocked by CSP until
-the user enables Tools → Network. Permission is not persisted and resets when program
-files/project/lesson change. Network-enabled code can send its input and its
+the user chooses Allow in the dialog that a run opens, or in the notice above
+the preview. The answer, including Cancel, is stored in this browser for each
+example, workspace, and Tour lesson. It stays when the code changes, and the
+user can remove it in Settings → Network access. Code opened from a shared
+source link runs in a new workspace each time, so no earlier permission applies
+to it. Network-enabled code can send its input and its
 workspace application data to external services. Browser restrictions still
 apply. This is not a total network sandbox: ordinary same-frame link navigation
 is possible. The opaque frame has no authority to navigate the editor itself.

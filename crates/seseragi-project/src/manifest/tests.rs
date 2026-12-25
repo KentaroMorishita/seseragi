@@ -98,7 +98,7 @@ fn parses_executable_manifest_with_canonical_defaults() {
     assert_eq!(manifest.exports["."].as_str(), "facade");
     let run = manifest.run.expect("run table");
     assert_eq!(run.entry.as_str(), "main");
-    assert_eq!(run.target.unwrap().as_str(), "test-js");
+    assert_eq!(run.target.unwrap().as_str(), "process");
     assert_eq!(run.shutdown_grace_ms, Some(10_000));
     assert_eq!(run.hash_seed, RunSeed::Entropy);
 }

@@ -31,7 +31,9 @@ mod runtime_modules;
 mod runtime_types;
 mod self_tail_sources;
 mod signal_ops;
+mod source_uri;
 mod span;
+pub use source_uri::source_uri;
 mod standard_ops;
 mod stream_ops;
 mod sum_ops;
@@ -140,6 +142,48 @@ mod tests {
     }
 
     #[test]
+    fn only_actions_that_fail_with_a_js_error_name_their_receiver() {
+        let source = concat!(
+            "effect fn host value: Int -> Int\nfails Js.Error = succeed value\n",
+            "effect fn other value: Int -> Int\nfails String = succeed value\n",
+            "effect fn both -> Int\nfails Js.Error = do {\n",
+            "  first <- host 1\n  host 2\n  host first\n}\n",
+            "effect fn neither -> Int\nfails String = do {\n",
+            "  first <- other 1\n  other first\n}\n",
+        );
+        let typed = type_module("artifact/receivers/main.ssrg", source);
+        let core = lower_typed_module(typed).expect("valid test lowering input");
+        let typescript = lower_core_module_to_typescript_ir_with_options(
+            core,
+            &TypeScriptOutputPlan::default(),
+            &TypeScriptLoweringOptions {
+                runtime_sources: true,
+                ..Default::default()
+            },
+        )
+        .expect("valid test lowering input");
+        let generated =
+            emit_typescript_module(typescript, source).expect("valid test lowering input");
+        // The bind and the discarded action, but not the result.
+        assert_eq!(
+            generated
+                .typescript
+                .matches("_ssrg_foreign_observeTask(")
+                .count(),
+            2,
+            "{}",
+            generated.typescript
+        );
+        assert_eq!(
+            generated
+                .typescript
+                .matches("import { observeForeignTask")
+                .count(),
+            1
+        );
+    }
+
+    #[test]
     fn generic_calls_keep_foreign_opaque_types_and_erase_unfixed_names() {
         // A foreign opaque type is a type of the module, so a generic call
         // keeps it. The `Date` of `Vacant` names no type here, even though
@@ -241,6 +285,33 @@ mod tests {
     }
 
     #[test]
+    fn a_spread_drops_hidden_fields_without_reordering_the_others() {
+        let source = concat!(
+            "let base = { zIndex: \"2\", color: \"red\" }\n",
+            "pub let all = { ...base, width: \"1\" }\n",
+        );
+        let typed = type_module("artifact/record-spread/main.ssrg", source);
+        let core = lower_typed_module(typed).expect("valid test lowering input");
+        let typescript =
+            lower_core_module_to_typescript_ir(core).expect("valid test lowering input");
+        let bundle = emit_typescript_module(typescript, source).expect("valid test lowering input");
+        assert!(
+            bundle.typescript.contains(concat!(
+                "if (!($ssrg_key === \"color\" || $ssrg_key === \"zIndex\")) ",
+                "return Object.fromEntries(Object.entries($ssrg_record).filter("
+            )),
+            "{}",
+            bundle.typescript
+        );
+        // Building the copy from the type would put the fields in name order.
+        assert!(
+            !bundle.typescript.contains("$ssrg_record[\"color\"]"),
+            "{}",
+            bundle.typescript
+        );
+    }
+
+    #[test]
     fn lowers_optional_record_field_access_to_maybe_presence() {
         let source = "pub fn optionalId user: { id?: String } -> Maybe<String> = user.id\n";
         let typed = type_module("artifact/record-optional/main.ssrg", source);
@@ -304,7 +375,7 @@ mod tests {
         assert!(
             bundle
                 .typescript
-                .contains("({ ...base, \"label\": label } as const)"),
+                .contains("return $ssrg_record; })(base), \"label\": label } as const)"),
             "{}",
             bundle.typescript
         );

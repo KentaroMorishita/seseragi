@@ -11,9 +11,10 @@ import {
   type ProviderOperationContract,
 } from "./provider"
 import type { LoadedProviderEntry } from "./provider-package"
-import type { ServiceResult } from "./service"
+import { closeInOrder, type ServiceResult } from "./service"
 import {
   type Sqlite,
+  type SqliteColumnValue,
   type SqliteDatabase,
   type SqliteError,
   type SqliteExecuteResult,
@@ -164,6 +165,8 @@ export function createProviderSqlite(loaded: LoadedProviderEntry): Sqlite {
   const transactions = new WeakMap<object, TransactionState>()
   return Object.freeze({
     async openMemory(busyTimeoutMillis: number, context: EffectContext) {
+      if (!validTimeout(busyTimeoutMillis))
+        return refused("openMemory", "the busy timeout is out of range")
       return registerDatabase(
         loaded,
         await invoke(loaded, contracts.openMemory, busyTimeoutMillis, context),
@@ -172,6 +175,8 @@ export function createProviderSqlite(loaded: LoadedProviderEntry): Sqlite {
       )
     },
     async openFile(config: SqliteFileConfig, context: EffectContext) {
+      const problem = fileConfigProblem(config)
+      if (problem !== undefined) return refused("openFile", problem)
       return registerDatabase(
         loaded,
         await invoke(loaded, contracts.openFile, config, context),
@@ -185,6 +190,8 @@ export function createProviderSqlite(loaded: LoadedProviderEntry): Sqlite {
       context: EffectContext
     ) {
       requireOpen(databases.get(database), "SQLite database")
+      const problem = statementProblem(statement)
+      if (problem !== undefined) return refused("query", problem)
       const outcome = await invoke(
         loaded,
         contracts.query,
@@ -200,6 +207,8 @@ export function createProviderSqlite(loaded: LoadedProviderEntry): Sqlite {
       context: EffectContext
     ) {
       requireOpen(databases.get(database), "SQLite database")
+      const problem = statementProblem(statement)
+      if (problem !== undefined) return refused("execute", problem)
       const outcome = await invoke(
         loaded,
         contracts.execute,
@@ -237,6 +246,8 @@ export function createProviderSqlite(loaded: LoadedProviderEntry): Sqlite {
       context: EffectContext
     ) {
       requireOpen(transactions.get(transaction), "SQLite transaction")
+      const problem = statementProblem(statement)
+      if (problem !== undefined) return refused("transactionQuery", problem)
       const outcome = await invoke(
         loaded,
         contracts.transactionQuery,
@@ -252,6 +263,8 @@ export function createProviderSqlite(loaded: LoadedProviderEntry): Sqlite {
       context: EffectContext
     ) {
       requireOpen(transactions.get(transaction), "SQLite transaction")
+      const problem = statementProblem(statement)
+      if (problem !== undefined) return refused("transactionExecute", problem)
       const outcome = await invoke(
         loaded,
         contracts.transactionExecute,
@@ -377,19 +390,22 @@ async function runTransactionOperation(
 function closeDatabaseState(
   state: DatabaseState
 ): Promise<ServiceResult<SqliteError, Unit>> {
-  state.unregisterCleanup()
   state.closeCompletion ??= (async () => {
-    let firstFailure: ServiceResult<SqliteError, never> | undefined
-    for (const transaction of [...state.transactions].reverse()) {
-      const result = await closeTransactionState(transaction, "rollback")
-      if (result.kind === "failure" && firstFailure === undefined) {
-        firstFailure = result
-      }
-    }
-    const databaseResult = operationResult<Unit>(
-      await invoke(state.loaded, contracts.close, state.handle)
-    )
-    return firstFailure ?? databaseResult
+    const result = await closeInOrder([
+      ...[...state.transactions]
+        .reverse()
+        .map(
+          (transaction) => () => closeTransactionState(transaction, "rollback")
+        ),
+      async () =>
+        operationResult<Unit>(
+          await invoke(state.loaded, contracts.close, state.handle)
+        ),
+    ])
+    // Keep the scope's owner until close completes so overlapping
+    // cancellation waits and close defects remain observable.
+    state.unregisterCleanup()
+    return result
   })()
   return state.closeCompletion
 }
@@ -415,6 +431,40 @@ async function cleanup(
         : result.error.value.message
     throw new Error(`SQLite cleanup failed: ${message}`)
   }
+}
+
+/** The failure for a value that a program may pass but SQLite cannot take. */
+function refused(
+  operation: SqliteOperation,
+  message: string
+): ServiceResult<SqliteError, never> {
+  return sqliteFailure(
+    Object.freeze({
+      tag: "DriverFailure",
+      value: Object.freeze({ operation, code: "SQLITE_MISUSE", message }),
+    })
+  )
+}
+
+function fileConfigProblem(config: SqliteFileConfig): string | undefined {
+  if (config.filename.length === 0) return "the filename is empty"
+  if (config.filename === ":memory:")
+    return "openMemory opens an in-memory database"
+  if (config.filename.includes("\0")) return "the filename contains NUL"
+  if (config.readOnly && config.create)
+    return "a read-only database cannot be created"
+  if (!validTimeout(config.busyTimeoutMillis))
+    return "the busy timeout is out of range"
+  return undefined
+}
+
+function statementProblem(statement: SqliteStatement): string | undefined {
+  if (statement.sql.length === 0) return "the SQL is empty"
+  // SQLite would stop reading there and drop the rest.
+  if (statement.sql.includes("\0")) return "the SQL contains NUL"
+  // SQLite would store it as NULL.
+  if (statement.values.some(Number.isNaN)) return "NaN cannot be bound"
+  return undefined
 }
 
 function operationResult<Success>(
@@ -464,13 +514,13 @@ function snapshotStatement(value: unknown): SqliteStatement {
   }
   return Object.freeze({
     sql: statement.sql,
-    values: Object.freeze(statement.values.map(snapshotValue)),
+    values: Object.freeze(statement.values.map(snapshotBoundValue)),
   })
 }
 
 function snapshotRow(value: unknown): SqliteRow {
   if (!isPlainRecord(value)) throw new TypeError("SQLite row must be a record")
-  const row: Record<string, SqliteValue> = {}
+  const row: Record<string, SqliteColumnValue> = {}
   for (const key of Reflect.ownKeys(value)) {
     if (typeof key !== "string")
       throw new TypeError("SQLite row key is invalid")
@@ -515,11 +565,25 @@ function snapshotExecuteResult(value: unknown): SqliteExecuteResult {
   })
 }
 
-function snapshotValue(value: unknown): SqliteValue {
+function snapshotBoundValue(value: unknown): SqliteValue {
+  if (isPlainRecord(value)) {
+    const real = dataRecord(value, ["tag", "value"])
+    if (real.tag !== "Float" || !Number.isInteger(real.value))
+      throw new TypeError("SQLite value is outside the declared boundary")
+    return Object.freeze({ tag: "Float", value: real.value as number })
+  }
+  const bound = snapshotValue(value)
+  if (typeof bound === "bigint")
+    throw new TypeError("SQLite value is outside the declared boundary")
+  return bound
+}
+
+function snapshotValue(value: unknown): SqliteColumnValue {
   if (
     value === null ||
     typeof value === "string" ||
-    (typeof value === "number" && Number.isFinite(value))
+    (typeof value === "number" && !Number.isNaN(value)) ||
+    (typeof value === "bigint" && !Number.isSafeInteger(Number(value)))
   ) {
     return value
   }

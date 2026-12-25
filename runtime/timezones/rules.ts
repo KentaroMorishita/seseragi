@@ -5,6 +5,7 @@ import {
   ZoneId,
   ZoneRulesProvider,
 } from "@js-joda/core"
+import { canonicalZoneNames } from "./canonical-names"
 
 export type RuleLocalDateTime = Readonly<{
   year: number
@@ -46,6 +47,10 @@ for (const packed of data.zones) {
 for (const packed of data.links) {
   const [target, alias] = packed.split("|")
   if (target !== undefined && alias !== undefined) canonical.set(alias, target)
+}
+
+for (const [alias, target] of canonical) {
+  canonical.set(alias, canonicalZoneNames[target] ?? target)
 }
 
 export function bundledTimeZoneDatabaseVersion(): string {

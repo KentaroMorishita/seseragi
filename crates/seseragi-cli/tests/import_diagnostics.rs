@@ -252,3 +252,83 @@ fn doc_reports_a_type_error_as_run_does() {
         assert_eq!(rejected(arguments, &package, directory.path()), run);
     }
 }
+
+#[test]
+fn an_import_that_leads_nowhere_is_reported_at_its_specifier() {
+    for (specifier, code, title, reason) in [
+        (
+            "./nope",
+            "SES-N0104",
+            "Module specifier unresolved",
+            "there is no file `src/nope.ssrg`",
+        ),
+        (
+            "../../nope",
+            "SES-N0104",
+            "Module specifier unresolved",
+            "relative module specifier escapes its root",
+        ),
+        (
+            "acme/http",
+            "SES-K0103",
+            "Import of a package that is not a dependency",
+            "imports undeclared dependency `acme/http`",
+        ),
+    ] {
+        let output = import_error(&format!("import {{ a }} from \"{specifier}\"\n"));
+        assert_contains(
+            &output,
+            &[
+                &format!("src/main.ssrg:1:19: error[{code}]: {title}"),
+                reason,
+            ],
+        );
+        assert_eq!(output.matches("error[").count(), 1, "{output}");
+    }
+}
+
+#[test]
+fn every_command_reports_a_broken_manifest_at_its_position() {
+    for (added, position, reason) in [
+        (
+            "[compiler]\nmagic = true\n",
+            "8:1",
+            "unknown field `compiler`",
+        ),
+        ("[test]\ntarget = 3\n", "9:10", "invalid type: integer `3`"),
+        ("[test\n", "8:6", "invalid table header"),
+    ] {
+        let directory = tempfile::tempdir().unwrap();
+        let package = package(directory.path(), "");
+        let manifest = package.join("seseragi.toml");
+        let valid = fs::read_to_string(&manifest).unwrap();
+        fs::write(&manifest, format!("{valid}{added}")).unwrap();
+        let run = rejected(&["run"], &package, directory.path());
+        assert_contains(
+            &run,
+            &[
+                &format!("seseragi.toml:{position}: error[SES-K0101]: Invalid package manifest"),
+                reason,
+            ],
+        );
+        assert_eq!(run.matches("SES-K").count(), 1, "{run}");
+        for arguments in [
+            &["run", "--target", "native"][..],
+            &["build"],
+            &["build", "--target", "native"],
+            &["run", "--locked"],
+            &["build", "--locked"],
+            &["build", "--target", "native", "--locked"],
+            &["test"],
+            &["lint"],
+            &["doc"],
+            &["lock", "update"],
+        ] {
+            assert_eq!(
+                rejected(arguments, &package, directory.path()),
+                run,
+                "{arguments:?}"
+            );
+        }
+    }
+}

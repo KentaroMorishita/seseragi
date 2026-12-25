@@ -270,7 +270,7 @@ mod __ssrg_external_postgres {
                         }
                         PgCell::Int(number)
                     }
-                    Value::Float(number) if number.is_finite() => PgCell::Float(number),
+                    Value::Float(number) => PgCell::Float(number),
                     Value::Bytes(bytes) => PgCell::Bytes(bytes),
                     _ => return Err(invalid(operation, "a valid PostgreSQL cell value")),
                 };
@@ -323,6 +323,31 @@ mod __ssrg_external_postgres {
         }
     }
 
+    /// The failure for a value that a program may pass but PostgreSQL cannot take.
+    fn refused(tag_id: i64, operation: &str, message: &str) -> NativeExit {
+        NativeExit::failure(native_postgres_driver_error(
+            tag_id,
+            operation,
+            "POSTGRES_MISUSE",
+            message,
+        ))
+    }
+
+    fn query_input(tag_id: i64, operation: &'static str, query: &V) -> Result<Value, NativeExit> {
+        if let V::Record(fields) = query {
+            let fields = fields.get();
+            let text = fields.get("text").map(native_text);
+            if text.is_some_and(str::is_empty) {
+                return Err(refused(tag_id, operation, "the SQL is empty"));
+            }
+            // The protocol would end the text there.
+            if text.is_some_and(|text| text.contains('\0')) {
+                return Err(refused(tag_id, operation, "the SQL contains NUL"));
+            }
+        }
+        encode_query(query).map_err(|message| EXTERNAL.defect(operation, "input", message))
+    }
+
     fn encode_query(query: &V) -> Result<Value, String> {
         let V::Record(fields) = query else {
             return Err("PostgreSQL query is invalid".into());
@@ -332,9 +357,6 @@ mod __ssrg_external_postgres {
             return Err("PostgreSQL query is missing text".into());
         };
         let text = native_text(text);
-        if text.is_empty() {
-            return Err("PostgreSQL query text must not be empty".into());
-        }
         let Some(V::Array(values)) = fields.get("values") else {
             return Err("PostgreSQL query is missing values".into());
         };
@@ -344,9 +366,7 @@ mod __ssrg_external_postgres {
                 Some(NativePostgresValueKind::Text(text)) => Value::String(text.to_owned()),
                 Some(NativePostgresValueKind::Int(number)) => Value::int(number)
                     .map_err(|_| "PostgreSQL bind Int is outside safe integer range".to_owned())?,
-                Some(NativePostgresValueKind::Float(number)) if number.is_finite() => {
-                    Value::Float(number)
-                }
+                Some(NativePostgresValueKind::Float(number)) => Value::Float(number),
                 Some(NativePostgresValueKind::Bool(flag)) => Value::Bool(flag),
                 Some(NativePostgresValueKind::Bytes(bytes)) => Value::Bytes(bytes),
                 Some(NativePostgresValueKind::Null) => Value::Unit,
@@ -895,23 +915,21 @@ mod __ssrg_external_postgres {
                     .map(native_text)
                     .unwrap_or_default()
                     .to_owned();
+                if connection_string.is_empty() {
+                    let message = "the connection string is empty";
+                    return Err(refused(tag_id, "openPool", message));
+                }
+                if connection_string.contains('\0') {
+                    let message = "the connection string contains NUL";
+                    return Err(refused(tag_id, "openPool", message));
+                }
                 let max_connections = match fields.get("maxConnections") {
                     Some(V::Int(n)) if (1..=0x7fff_ffff).contains(n) => *n,
                     _ => {
-                        return Err(EXTERNAL.defect(
-                            "openPool",
-                            "input",
-                            "PostgreSQL pool configuration is invalid",
-                        ))
+                        let message = "the maximum number of connections is out of range";
+                        return Err(refused(tag_id, "openPool", message));
                     }
                 };
-                if connection_string.is_empty() {
-                    return Err(EXTERNAL.defect(
-                        "openPool",
-                        "input",
-                        "PostgreSQL pool configuration is invalid",
-                    ));
-                }
                 let input = Value::record([
                     ("connectionString", Value::String(connection_string)),
                     ("maxConnections", Value::Int(max_connections)),
@@ -946,8 +964,7 @@ mod __ssrg_external_postgres {
                 let pool_id = native_postgres_pool_id(pool).ok_or_else(|| {
                     EXTERNAL.defect("query", "input", "PostgreSQL pool is not owned")
                 })?;
-                let encoded_query = encode_query(query)
-                    .map_err(|message| EXTERNAL.defect("query", "input", message))?;
+                let encoded_query = query_input(tag_id, "query", query)?;
                 spawn_worker(
                     move |flight| {
                         let token = match lend_pool(pool_id) {
@@ -1031,8 +1048,7 @@ mod __ssrg_external_postgres {
                         "PostgreSQL transaction is not owned",
                     )
                 })?;
-                let encoded_query = encode_query(query)
-                    .map_err(|message| EXTERNAL.defect("transactionQuery", "input", message))?;
+                let encoded_query = query_input(tag_id, "transactionQuery", query)?;
                 spawn_worker(
                     move |flight| {
                         let token = match lend_transaction(tx_id) {
@@ -1097,8 +1113,7 @@ mod __ssrg_external_postgres {
                 let pool_id = native_postgres_pool_id(pool).ok_or_else(|| {
                     EXTERNAL.defect("openCursor", "input", "PostgreSQL pool is not owned")
                 })?;
-                let encoded_query = encode_query(query)
-                    .map_err(|message| EXTERNAL.defect("openCursor", "input", message))?;
+                let encoded_query = query_input(tag_id, "openCursor", query)?;
                 spawn_worker(
                     move |flight| {
                         let token = match lend_pool(pool_id) {
@@ -1166,11 +1181,7 @@ mod __ssrg_external_postgres {
                 })?;
                 let limit = *limit;
                 if !(1..=0x7fff_ffff).contains(&limit) {
-                    return Err(EXTERNAL.defect(
-                        "fetch",
-                        "input",
-                        "PostgreSQL cursor fetch limit is invalid",
-                    ));
+                    return Err(refused(tag_id, "fetch", "the fetch limit is out of range"));
                 }
                 spawn_worker(
                     move |flight| {

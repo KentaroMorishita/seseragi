@@ -37,8 +37,8 @@
       "module": "std/array",
       "origin": {
         "source": "main.ssrg",
-        "start": 76,
-        "end": 111
+        "start": 0,
+        "end": 35
       },
       "imports": [
         {
@@ -48,8 +48,8 @@
           "canonical": "std/array::get",
           "origin": {
             "source": "main.ssrg",
-            "start": 88,
-            "end": 94
+            "start": 12,
+            "end": 18
           }
         }
       ]
@@ -262,8 +262,8 @@
       "visibility": "public",
       "origin": {
         "source": "main.ssrg",
-        "start": 0,
-        "end": 75
+        "start": 36,
+        "end": 111
       },
       "valueType": {
         "kind": "function",
@@ -347,8 +347,8 @@
             },
             "origin": {
               "source": "main.ssrg",
-              "start": 61,
-              "end": 67
+              "start": 97,
+              "end": 103
             }
           },
           {
@@ -361,8 +361,8 @@
             },
             "origin": {
               "source": "main.ssrg",
-              "start": 68,
-              "end": 74
+              "start": 104,
+              "end": 110
             }
           }
         ],
@@ -379,8 +379,8 @@
         },
         "origin": {
           "source": "main.ssrg",
-          "start": 61,
-          "end": 75
+          "start": 97,
+          "end": 111
         }
       }
     },

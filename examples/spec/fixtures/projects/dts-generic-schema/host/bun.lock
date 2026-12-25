@@ -1,1 +1,18 @@
-{"lockfileVersion":1,"packages":{}}
+{
+  "lockfileVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "schema-fixture-host",
+      "dependencies": {
+        "schema-api": "1.0.0"
+      }
+    }
+  },
+  "packages": {
+    "schema-api": [
+      "schema-api@1.0.0",
+      "",
+      {}
+    ]
+  }
+}

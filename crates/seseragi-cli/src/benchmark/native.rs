@@ -4,6 +4,7 @@ use seseragi_runtime::BenchmarkRunOptions;
 use std::{fs, io::Write, path::Path, process::Command};
 
 pub(super) fn run(
+    project: &seseragi_project::LoadedLocalTests,
     compiled: &CompiledLocalBenchmarks,
     root: &Path,
     options: &BenchmarkRunOptions,
@@ -49,16 +50,18 @@ pub(super) fn run(
             (module.name.clone(), export.symbol.clone())
         })
         .collect::<Vec<_>>();
-    let artifact =
-        seseragi_backend_rust::emit_rust_benchmarks(&modules, &benchmarks).map_err(|error| {
-            match &error.origin {
-                Some(origin) => format!(
-                    "{}:{}..{}: {error}",
-                    origin.source, origin.start, origin.end
-                ),
-                None => error.to_string(),
-            }
-        })?;
+    let artifact = seseragi_backend_rust::emit_rust_benchmarks(
+        &modules,
+        &benchmarks,
+        crate::experimental::runtime_sources(project.packages(), project.modules()),
+    )
+    .map_err(|error| match &error.origin {
+        Some(origin) => format!(
+            "{}:{}..{}: {error}",
+            origin.source, origin.start, origin.end
+        ),
+        None => error.to_string(),
+    })?;
     let scratch = tempfile::tempdir().map_err(|error| error.to_string())?;
     let executable = scratch.path().join(crate::experimental::output::EXECUTABLE);
     crate::experimental::native_cargo::build(
@@ -225,6 +228,12 @@ fn print_report(report: &Value) {
                 case["failure"]["kind"].as_str().unwrap(),
                 case["failure"]["detail"].as_str().unwrap()
             );
+            for stream in ["stdout", "stderr"] {
+                let text = case[stream].as_str().unwrap_or_default();
+                if !text.is_empty() {
+                    eprint!("{name} {stream}:\n{text}");
+                }
+            }
         } else {
             let summary = &case["summary"];
             let input_size = if case["inputSize"].is_null() {

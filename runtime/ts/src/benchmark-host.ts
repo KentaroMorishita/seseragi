@@ -24,6 +24,7 @@ import {
   type BenchmarkReport,
   runBenchmarks,
 } from "./benchmark-runner"
+import { locatedDefectMessage } from "./runtime-diagnostic"
 
 export type BenchmarkHostOptions = {
   config: BenchmarkConfig
@@ -141,11 +142,15 @@ export async function runBenchmarkModules(
       )
     else {
       for (const entry of report.cases) {
-        if (entry.status === "failed")
+        if (entry.status === "failed") {
           process.stdout.write(
             `FAIL ${entry.name}: ${entry.failure?.kind}: ${entry.failure?.detail}\n`
           )
-        else {
+          if (entry.stdout.length > 0)
+            process.stderr.write(`${entry.name} stdout:\n${entry.stdout}`)
+          if (entry.stderr.length > 0)
+            process.stderr.write(`${entry.name} stderr:\n${entry.stderr}`)
+        } else {
           const summary = entry.summary!
           process.stdout.write(
             `${entry.name}: median ${summary.median} ns; MAD ${summary.medianAbsoluteDeviation}; min ${summary.minimum}; max ${summary.maximum}; ${summary.sampleCount} samples x ${entry.iterations}; input ${entry.inputSize ?? "unspecified"}\n`
@@ -157,10 +162,15 @@ export async function runBenchmarkModules(
     }
     return failed ? 1 : 0
   } catch (error) {
-    process.stderr.write(`benchmark: ${String(error)}\n`)
+    process.stderr.write(`benchmark: ${locatedDefectMessage(error)}\n`)
     return error instanceof BenchmarkDiscoveryError ? 2 : 1
   } finally {
     process.off("SIGINT", cancel)
     process.off("SIGTERM", cancel)
   }
+}
+
+/** Reports a benchmark module that failed while it was loaded. */
+export function reportBenchmarkLoadFailure(error: unknown): void {
+  process.stderr.write(`benchmark: ${locatedDefectMessage(error)}\n`)
 }

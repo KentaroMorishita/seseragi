@@ -132,10 +132,21 @@ pub foreign "typescript" from "number-format" {
 通常のTypeScript functionは既定で `task fn` にします。`.d.ts` はpurity、同期throw、I/Oを
 表現しないためです。userがsymbol単位でpure保証を承認した場合だけ `pure fn` を生成します。
 
+rest parameterは、`readonly T[]` でも `T[]` でも `...name: Array<T>` にします。hostは要素を1つずつ引数として
+受け取り、配列そのものは受け取らないためです。tupleのrest parameterのように配列でないものは
+`SES-F0101` Errorです。
+
+parameter名は、Seseragiの名前として使えるなら、そのまま使います。予約語、`_`、`$el` のように使えない名前だけを
+8.17の規則で変えます。変えた名前が同じfunctionのほかのparameterやmethodの `self` と重なる場合は、
+`<readableStem>__<hash8>` にします。parameter名はhostの呼び出しに影響しないので、変えてもWarningを出しません。binding設定では
+元の名前を使います。
+
 戻り型が `Promise<T>` または `PromiseLike<T>` なら必ずtask modeとし、success型を `T` に
 します。同期throwとrejectionはどちらも `Js.Error` です。
 
-function型のparameterは既定で `Js.Callback<Args, Result>` にします。`.d.ts` だけではcallbackを
+function型のparameterは既定で `Js.Callback<Args, Result>` にします。callbackがPromiseLikeを返すなら `Result` を
+`Js.Promise<A>` に、callbackのparameterが省略可能ならその型を `Js.UndefinedOr<A>` にします。rest parameterを持つcallbackは、hostが
+要素を1つずつ渡すため型を書けず、`SES-F0101` Errorです。`.d.ts` だけではcallbackを
 同期的に一度だけ呼ぶのか、保持・再入・非同期呼び出しするのか判別できないためです。
 userがcallback contractを承認したsymbolだけ、通常のSeseragi関数型へ変換できます。
 
@@ -237,6 +248,9 @@ type Event =
 これはzero-cost type aliasではなく境界変換です。decoderは未知のdiscriminator、欠落field、
 不正field型を `DecodeError` として返します。
 
+hostはこのADTの値を持たないため、変換したunionを受け取るか返すfunctionは、そのままではbindできません。converterは
+`SES-F0101` Errorで止まります。そのparameterか戻り値を `Js.Unknown` に承認するか、手書きadapterを使います。
+
 ## 8.14 declarationの更新
 
 再生成時はsymbol metadataで対応を追跡します。
@@ -330,13 +344,17 @@ Errorです。登録Taskには `result` を設定できません。`function:<ex
 functionを、最上位からの名前（例: `function:events.close`）で書きます。ほかのnamespaceのfunctionはErrorです。
 `until-settled` と `retained` のparameterは、`.d.ts` で省略できても必須の引数として生成します。同じparameterに
 `parameters` の型は設定できません。
-`until-settled` と `retained` のcallbackがPromiseLikeを返す場合、生成するcallbackの戻り型は `Js.Promise<A>` です。
+`until-settled` と `retained` のcallback、またはinvocationが `sync` のcallbackがPromiseLikeを返す場合、生成する
+callbackの戻り型は `Js.Promise<A>` です。
 
 ```seseragi
 opaque type WatchRegistration
 task fn watch listener: retained (String -> Unit) -> WatchRegistration
 task fn releaseWatch registration: WatchRegistration -> Unit = release watch
 ```
+
+引数のないcallback（`() => void`）は承認できず、`SES-F0102` Errorです。7.11のとおり、hostが `callback()` と呼ぶと
+引数が足りないためです。host側で `callback(undefined)` と渡す手書きadapterを使います。
 
 until-settledは元functionがPromiseLikeを返す場合だけ、invocation=promiseはcallback戻り型がPromiseLikeの場合だけ
 選べます。設定と`.d.ts` shapeが一致しなければunsafe castを生成せずconversion Errorです。
@@ -359,7 +377,9 @@ canonical symbol identityは
 hash8は `utf8(symbol-identity) || 0x00 || utf8(public-export-path) || 0x00 || utf8(original-spelling)` を
 SHA-256した先頭8 lowercase hexで、source順や隣接symbolに依存しません。alias exportではsymbol identityにalias前の
 target、public-export-pathとoriginal-spellingにalias後の公開名を使います。自動fallback名はconversion Warningと
-metadata mappingを必ず残します。設定fileでlocal名を指定した場合はfallbackを使わず、不正名・collisionをErrorに
+metadata mappingを必ず残します。collisionしたsymbolのうち、元の名前がその名前と同じものがあれば、それは名前を
+保ち、ほかだけをfallback名にします。同じものがなければ、公開名の順で最初のものが名前を保ちます。型の参照も、
+変えた後の名前を使います。設定fileでlocal名を指定した場合はfallbackを使わず、不正名・collisionをErrorに
 します。
 
 discriminated unionのvariant名はdiscriminator literalをUpperCamelCase化します。discriminator fieldはpayloadから
@@ -380,6 +400,12 @@ runtime memberを同じblock内へ置けます。source file配置やdirectory�
 class / function / enumと同名namespaceがmergeしている場合、type / value側はUpperCamelCase / lowerCamelCaseの通常名、
 namespace aliasはlowerCamelCaseを使います。同じTypeScript merged symbol identityをmetadataで共有しますが、Seseragiの
 型・値・module alias namespaceへ別々に登録します。host上では同じroot own property keyを参照できます。
+
+1つの公開名にいくつかの種類の宣言があるとき、binding設定の `symbols."Foo"` はfunctionを指します。functionが
+なければ型を指します。ほかの宣言は、種類を付けて `symbols."Foo#type"`、`symbols."Foo#namespace"` と書きます。
+`include` に公開名だけを書くと、その名前の宣言をすべて選びます。
+
+classと同名のinterfaceは1つの型です。宣言の順に関わらず、classのconstructorとmemberを変換します。
 
 同じSeseragi namespace内で二つのmerged symbolが同名になる場合、片方を上書きしたり最後のdeclarationを採用したり
 しません。8.17のstable fallbackを生成してWarningにするか、設定された名前同士ならErrorです。type/valueの両方を

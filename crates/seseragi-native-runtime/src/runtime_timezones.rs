@@ -386,8 +386,8 @@ mod timezone_tests {
         assert_eq!(native_time_zone_database_version(), Ok("2025b"));
         for (alias, canonical) in [
             ("US/Eastern", "America/New_York"),
-            ("UTC", "Etc/UCT"),
-            ("Europe/Kyiv", "Europe/Kiev"),
+            ("UTC", "Etc/UTC"),
+            ("Europe/Kiev", "Europe/Kyiv"),
             ("Asia/Kathmandu", "Asia/Kathmandu"),
         ] {
             let zone = loaded(alias);
@@ -402,18 +402,15 @@ mod timezone_tests {
             "__proto__",
             "+01:00",
         ] {
-            assert_eq!(
-                failure(id, Ok("2025b")),
-                format!("UnknownTimeZone {}", native_json_string(id))
-            );
+            assert_eq!(failure(id, Ok("2025b")), format!("UnknownTimeZone {id}"));
         }
         assert_eq!(
             failure("Europe/Berlin", Ok("2025a")),
-            "TimeZoneDatabaseVersionMismatch { required: \"2025b\", actual: \"2025a\" }"
+            "TimeZoneDatabaseVersionMismatch { required: 2025b, actual: 2025a }"
         );
         assert_eq!(
             failure("unknown", Err("database unavailable")),
-            "TimeZoneDatabaseUnavailable \"database unavailable\""
+            "TimeZoneDatabaseUnavailable database unavailable"
         );
         assert_eq!(LIVE.with(Cell::get), 0);
     }
@@ -428,7 +425,7 @@ mod timezone_tests {
         };
         assert_eq!(
             native_standard_error_text("std/time::TimeZoneError", &error, false, None),
-            "UnknownTimeZone \"unknown-cold\""
+            "UnknownTimeZone unknown-cold"
         );
         drop(error);
         assert!(matches!(context.root(plan), Err(NativeExit::Failure(_))));

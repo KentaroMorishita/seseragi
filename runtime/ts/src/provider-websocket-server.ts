@@ -1,6 +1,7 @@
 import {
   type EffectContext,
   registerResourceFinalizer,
+  throwIfCancelled,
   type Unit,
 } from "./effect"
 import {
@@ -67,9 +68,9 @@ export function createProviderWebSocketServer(
     )
   }
   const closeStates = new WeakMap<object, Promise<ServiceResult<never, Unit>>>()
+  const cleanups = new WeakMap<object, () => void>()
   const closeServer = (
-    handle: WebSocketServerHandle,
-    context?: EffectContext
+    handle: WebSocketServerHandle
   ): Promise<ServiceResult<never, Unit>> => {
     const current = closeStates.get(handle)
     if (current !== undefined) return current
@@ -81,9 +82,12 @@ export function createProviderWebSocketServer(
         entry: loaded.entry,
         input: handle,
         codecs: codecsFor(loaded),
-        ...(context === undefined ? {} : { context }),
       })
-    )
+    ).then((closed) => {
+      // The scope owns the server until the close completes.
+      cleanups.get(handle)?.()
+      return closed
+    })
     closeStates.set(handle, closing)
     return closing
   }
@@ -110,11 +114,13 @@ export function createProviderWebSocketServer(
       const registration = registerResourceFinalizer(context, () =>
         closeServer(handle).then(() => undefined)
       )
+      cleanups.set(handle, registration.unregister)
       await registration.ready
+      throwIfCancelled(context)
       return serviceSuccess(handle)
     },
-    close(server: WebSocketServerHandle, context?: EffectContext) {
-      return closeServer(server, context)
+    close(server: WebSocketServerHandle) {
+      return closeServer(server)
     },
   })
 }
@@ -264,7 +270,10 @@ function validateError(value: unknown): WebSocketProviderFailure {
     throw new TypeError("WebSocket failure is invalid")
   }
   const keys = Reflect.ownKeys(value)
-  if (keys.length !== 2 || keys.some((key) => key !== "tag" && key !== "message")) {
+  if (
+    keys.length !== 2 ||
+    keys.some((key) => key !== "tag" && key !== "message")
+  ) {
     throw new TypeError("WebSocket failure is invalid")
   }
   const tagDesc = Object.getOwnPropertyDescriptor(value, "tag")

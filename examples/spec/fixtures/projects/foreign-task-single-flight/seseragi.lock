@@ -12,7 +12,7 @@ version = "0.0.0"
 source_kind = "workspace"
 source = "."
 manifest_digest = "sha256:83582939f161398067a18fd66f4275ac04b1f351bc7317cc4fb2b855989a3922"
-content_digest = "sha256:cbebfd7dbc091bebb0f1fdc8a299bf60d8bde364ae26349a1c77f07b65442dc4"
+content_digest = "sha256:7d0ec2efc6a8f128e0774b104350660a5fc6e15fd3bb5239e59edaa3d34a0ef7"
 dependencies = []
 
 [[foreign_modules]]

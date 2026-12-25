@@ -5,7 +5,7 @@ type Action deriving Show =
   | Add Int
   | Stop
 
-type AppError deriving Show =
+pub type AppError deriving Show =
   | QueueFailure queues.QueueClosed
   | ConsoleFailure ConsoleError
 

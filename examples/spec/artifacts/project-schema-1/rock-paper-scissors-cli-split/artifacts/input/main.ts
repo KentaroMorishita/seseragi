@@ -5,17 +5,17 @@ import { boundedShow as _ssrg_show_boundedShow, stdinErrorShow as _ssrg_show_std
 import { Right as _ssrg_either_Right, Left as _ssrg_either_Left } from "@seseragi/runtime/sum"
 import { flatMap as _ssrg_effect_flatMap, mapError as _ssrg_effect_mapError, fromEither as _ssrg_effect_fromEither } from "@seseragi/runtime/effect"
 import { readLine as _ssrg_stdin_readLine, type StdinError as StdinError } from "@seseragi/runtime/stdin"
-const $ssrg$source246 = { file: "project/rock-paper-scissors-cli-split/src/input.ssrg", line: 10, column: 15, uri: "seseragi://fixture/rps-cli-split::input", start: 246, end: 256, function: "parseHand" };
-const $ssrg$source272 = { file: "project/rock-paper-scissors-cli-split/src/input.ssrg", line: 11, column: 16, uri: "seseragi://fixture/rps-cli-split::input", start: 272, end: 283, function: "parseHand" };
-const $ssrg$source302 = { file: "project/rock-paper-scissors-cli-split/src/input.ssrg", line: 12, column: 19, uri: "seseragi://fixture/rps-cli-split::input", start: 302, end: 316, function: "parseHand" };
-const $ssrg$source330 = { file: "project/rock-paper-scissors-cli-split/src/input.ssrg", line: 13, column: 14, uri: "seseragi://fixture/rps-cli-split::input", start: 330, end: 354, function: "parseHand" };
-const $ssrg$source336 = { file: "project/rock-paper-scissors-cli-split/src/input.ssrg", line: 13, column: 20, uri: "seseragi://fixture/rps-cli-split::input", start: 336, end: 353, function: "parseHand" };
-const $ssrg$source456 = { file: "project/rock-paper-scissors-cli-split/src/input.ssrg", line: 18, column: 16, uri: "seseragi://fixture/rps-cli-split::input", start: 456, end: 471, function: "parseInput" };
-const $ssrg$source489 = { file: "project/rock-paper-scissors-cli-split/src/input.ssrg", line: 19, column: 18, uri: "seseragi://fixture/rps-cli-split::input", start: 489, end: 503, function: "parseInput" };
-const $ssrg$source554 = { file: "project/rock-paper-scissors-cli-split/src/input.ssrg", line: 24, column: 14, uri: "seseragi://fixture/rps-cli-split::input", start: 554, end: 589, function: "readHand" };
-const $ssrg$source577 = { file: "project/rock-paper-scissors-cli-split/src/input.ssrg", line: 24, column: 37, uri: "seseragi://fixture/rps-cli-split::input", start: 577, end: 588, function: "readHand" };
-const $ssrg$source594 = { file: "project/rock-paper-scissors-cli-split/src/input.ssrg", line: 25, column: 5, uri: "seseragi://fixture/rps-cli-split::input", start: 594, end: 623, function: "readHand" };
-const $ssrg$source606 = { file: "project/rock-paper-scissors-cli-split/src/input.ssrg", line: 25, column: 17, uri: "seseragi://fixture/rps-cli-split::input", start: 606, end: 622, function: "readHand" };
+const $ssrg$source246 = { file: "project/rock-paper-scissors-cli-split/src/input.ssrg", line: 10, column: 15, uri: "seseragi://fixture/rps-cli-split/input", start: 246, end: 256, function: "parseHand" };
+const $ssrg$source272 = { file: "project/rock-paper-scissors-cli-split/src/input.ssrg", line: 11, column: 16, uri: "seseragi://fixture/rps-cli-split/input", start: 272, end: 283, function: "parseHand" };
+const $ssrg$source302 = { file: "project/rock-paper-scissors-cli-split/src/input.ssrg", line: 12, column: 19, uri: "seseragi://fixture/rps-cli-split/input", start: 302, end: 316, function: "parseHand" };
+const $ssrg$source330 = { file: "project/rock-paper-scissors-cli-split/src/input.ssrg", line: 13, column: 14, uri: "seseragi://fixture/rps-cli-split/input", start: 330, end: 354, function: "parseHand" };
+const $ssrg$source336 = { file: "project/rock-paper-scissors-cli-split/src/input.ssrg", line: 13, column: 20, uri: "seseragi://fixture/rps-cli-split/input", start: 336, end: 353, function: "parseHand" };
+const $ssrg$source456 = { file: "project/rock-paper-scissors-cli-split/src/input.ssrg", line: 18, column: 16, uri: "seseragi://fixture/rps-cli-split/input", start: 456, end: 471, function: "parseInput" };
+const $ssrg$source489 = { file: "project/rock-paper-scissors-cli-split/src/input.ssrg", line: 19, column: 18, uri: "seseragi://fixture/rps-cli-split/input", start: 489, end: 503, function: "parseInput" };
+const $ssrg$source554 = { file: "project/rock-paper-scissors-cli-split/src/input.ssrg", line: 24, column: 14, uri: "seseragi://fixture/rps-cli-split/input", start: 554, end: 589, function: "readHand" };
+const $ssrg$source577 = { file: "project/rock-paper-scissors-cli-split/src/input.ssrg", line: 24, column: 37, uri: "seseragi://fixture/rps-cli-split/input", start: 577, end: 588, function: "readHand" };
+const $ssrg$source594 = { file: "project/rock-paper-scissors-cli-split/src/input.ssrg", line: 25, column: 5, uri: "seseragi://fixture/rps-cli-split/input", start: 594, end: 623, function: "readHand" };
+const $ssrg$source606 = { file: "project/rock-paper-scissors-cli-split/src/input.ssrg", line: 25, column: 17, uri: "seseragi://fixture/rps-cli-split/input", start: 606, end: 622, function: "readHand" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 export type InputError =

@@ -3412,15 +3412,15 @@ fn recursive_structs_builtin_named_types_and_sequence_limits_keep_their_boundary
         r#"import * as arrays from "std/array"
 import * as lists from "std/list"
 
-struct Link { value: Int, next: Maybe<Link> }
+pub struct Link { value: Int, next: Maybe<Link> }
 
-type Readonly =
+pub type Readonly =
   | Box Int
 
-type ReadonlyArray =
+pub type ReadonlyArray =
   | Many (Array<Int>)
 
-type Promise =
+pub type Promise =
   | Done
 
 pub fn chain size: Int -> Link =
@@ -4220,7 +4220,7 @@ fn empty_sequences_of_a_self_containing_struct_cross_the_boundary() {
     let source = scratch.0.join("loop.ssrg");
     fs::write(
         &source,
-        "struct Loop { next: Loop }\n\npub fn same values: Array<Loop> -> Array<Loop> = values\n\npub fn sameList values: List<Loop> -> List<Loop> = values\n",
+        "pub struct Loop { next: Loop }\n\npub fn same values: Array<Loop> -> Array<Loop> = values\n\npub fn sameList values: List<Loop> -> List<Loop> = values\n",
     )
     .unwrap();
     successful(bounded(

@@ -553,7 +553,9 @@ fn output_path(identity: &ModuleIdentity) -> String {
     )
 }
 
-fn test_aware_module_id(identity: &ModuleIdentity) -> String {
+/// The Core module identity, which keeps tests and benchmarks apart from the
+/// source modules with the same path.
+pub fn test_aware_module_id(identity: &ModuleIdentity) -> String {
     match identity.root() {
         ModuleRoot::Benchmark => format!(
             "{}::@benchmark/{}",

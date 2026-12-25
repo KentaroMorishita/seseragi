@@ -3,7 +3,7 @@
   "file": "dist/imported-derived-show-debug/domain.ts",
   "sourceRoot": "",
   "sources": [
-    "seseragi://fixture/imported-derived-show-debug::domain"
+    "seseragi://fixture/imported-derived-show-debug/domain"
   ],
   "sourcesContent": [
     "pub newtype Code deriving Show, Debug = String\n\npub type Remote<A> deriving Show, Debug =\n  | Missing\n  | Remote Maybe<A>\n"

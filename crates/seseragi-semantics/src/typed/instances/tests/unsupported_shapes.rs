@@ -133,7 +133,7 @@ fn a_collapsed_requirement_row_matches_the_alias_method_and_detects_duplicates()
         "instance Tag<Effect<{ console: Console }, Never, Int>>",
     );
 
-    let hkt = "struct Console { token: Int }\nalias Logged<R> = Effect<R & { console: Console }, Never, Int>\ntrait Tag<F<_>> { fn tag<R> value: F<R> -> String }\ninstance Tag<Logged> { fn tag<R> value: Effect<R & { console: Console }, Never, Int> -> String = \"hkt\" }\npub fn probe value: Effect<{ console: Console }, Never, Int> -> String = tag<Logged, {}> value\n";
+    let hkt = "pub struct Console { token: Int }\nalias Logged<R> = Effect<R & { console: Console }, Never, Int>\ntrait Tag<F<_>> { fn tag<R> value: F<R> -> String }\ninstance Tag<Logged> { fn tag<R> value: Effect<R & { console: Console }, Never, Int> -> String = \"hkt\" }\npub fn probe value: Effect<{ console: Console }, Never, Int> -> String = tag<Logged, {}> value\n";
     let artifact = diagnostics("effect-merge-hkt", hkt);
     assert!(artifact.diagnostics.is_empty(), "{artifact:#?}");
 }
@@ -147,7 +147,7 @@ fn generic_method_signatures_with_partially_applied_aliases_check_method_binders
 
 #[test]
 fn an_applied_higher_kinded_alias_head_registers_and_selects_the_expanded_owner() {
-    let source = "type Box<A> = | Box A\nalias Apply<F<_>, A> = F<A>\ntrait Tag<F<_>> { fn tag<A> value: F<A> -> String }\ninstance Tag<Apply<Box>> { fn tag<A> value: Box<A> -> String = \"box\" }\npub fn probe value: Box<Int> -> String = tag<Apply<Box>, Int> value\n";
+    let source = "pub type Box<A> = | Box A\nalias Apply<F<_>, A> = F<A>\ntrait Tag<F<_>> { fn tag<A> value: F<A> -> String }\ninstance Tag<Apply<Box>> { fn tag<A> value: Box<A> -> String = \"box\" }\npub fn probe value: Box<Int> -> String = tag<Apply<Box>, Int> value\n";
     let name = "hkt-applied-head";
     let artifact = diagnostics(name, source);
     assert!(artifact.diagnostics.is_empty(), "{artifact:#?}");

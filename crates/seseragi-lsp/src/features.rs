@@ -1,12 +1,19 @@
-use crate::model::{CodeActionParams, MarkupKind, Position, TextDocumentPositionParams};
+use crate::model::{
+    CodeActionParams, ExplainDiagnosticArgument, MarkupKind, Position, TextDocumentPositionParams,
+};
 use serde_json::{json, Value};
 use seseragi_driver::{
     analyze_module, format_module, AnalysisCompletionContext, AnalysisDocument,
-    AnalysisReferenceItem, AnalysisSymbol, CompileInput, TypeDocument,
+    AnalysisOutlineItem, AnalysisReferenceItem, AnalysisSymbol, CompileInput, TypeDocument,
 };
 use seseragi_source::{EncodedPosition, LineIndex, PositionEncoding};
-use seseragi_syntax::{is_custom_operator_candidate, lex, parse_surface_ast, ByteSpan, TokenKind};
+use seseragi_syntax::{
+    is_custom_operator_candidate, lex, parse_surface_ast, ByteSpan, InferenceExplanation, TokenKind,
+};
 use std::collections::{BTreeMap, BTreeSet};
+
+/// Returns the explanation of a type mismatch; it changes nothing.
+pub(crate) const EXPLAIN_DIAGNOSTIC: &str = "seseragi.explainDiagnostic";
 
 pub(crate) const SEMANTIC_TOKEN_TYPES: [&str; 22] = [
     "namespace",
@@ -344,6 +351,27 @@ pub(crate) fn rename_target<'a>(
     (name.start <= byte).then_some((symbol, name))
 }
 
+/// The edit that renames one occurrence. A field keeps its name, so renaming
+/// `size` turns `{ size, }` into `{ size: width, }`.
+pub(crate) fn rename_edit(
+    document: &DocumentState,
+    span: ByteSpan,
+    name: &str,
+    new_name: &str,
+) -> (ByteSpan, String) {
+    match document.analysis.field_shorthand(span) {
+        Some(shorthand) => {
+            let colon = if shorthand.field.end > shorthand.name.end {
+                "?:"
+            } else {
+                ":"
+            };
+            (shorthand.field, format!("{name}{colon} {new_name}"))
+        }
+        None => (span, new_name.to_owned()),
+    }
+}
+
 pub(crate) fn workspace_symbol_kind(symbol: &AnalysisSymbol) -> u8 {
     match (symbol.namespace.as_str(), symbol.kind.as_str()) {
         ("module", _) => 3,
@@ -368,7 +396,7 @@ pub(crate) fn hover(
         return Value::Null;
     };
     let symbol = document.analysis.symbol_at(position);
-    let callable = document.analysis.callable_at(position);
+    let callable = document.analysis.callable_named_at(position);
     let inferred = document.analysis.type_at(position);
     if symbol.is_none() && callable.is_none() && inferred.is_none() {
         return Value::Null;
@@ -417,13 +445,7 @@ pub(crate) fn hover(
                 callable
                     .remaining_parameters
                     .iter()
-                    .map(|parameter| {
-                        let label = match &parameter.name {
-                            Some(name) => format!("{name}: {}", parameter.type_name),
-                            None => parameter.type_name.clone(),
-                        };
-                        type_inline(&label, markup)
-                    })
+                    .map(|parameter| type_inline(&parameter.label(), markup))
                     .collect::<Vec<_>>()
                     .join(" → ")
             ));
@@ -478,7 +500,8 @@ pub(crate) fn completion(
                             "documentation": completion_documentation(
                                 Some(&field.type_name),
                                 Some(&format!(
-                                    "Expected field of {}.",
+                                    "{} field of {}.",
+                                    if field.optional { "Optional" } else { "Required" },
                                     type_inline(&context.type_name, markup)
                                 )),
                                 markup,
@@ -623,17 +646,14 @@ pub(crate) fn signature_help(
     encoding: PositionEncoding,
     markup: MarkupKind,
 ) -> Value {
-    let Some(position) = document.query_position(params.position, encoding) else {
+    let Some(position) = document.byte_position(params.position, encoding) else {
         return Value::Null;
     };
-    let Some(callable) = document.analysis.callable_at(position) else {
+    let Some((callable, active_parameter)) =
+        document.analysis.argument_at(&document.source, position)
+    else {
         return Value::Null;
     };
-    let applied = callable
-        .parameters
-        .len()
-        .saturating_sub(callable.remaining_parameters.len());
-    let active_parameter = applied.min(callable.parameters.len().saturating_sub(1));
     let documentation = reference_for(&document.analysis, &callable.identity)
         .map(|item| item.description.clone())
         .unwrap_or_default();
@@ -641,12 +661,8 @@ pub(crate) fn signature_help(
         .parameters
         .iter()
         .map(|parameter| {
-            json!({
-                "label": match &parameter.name {
-                    Some(name) => format!("{name}: {}", parameter.type_name),
-                    None => parameter.type_name.clone(),
-                }
-            })
+            // Editors look for this text in the signature to highlight it.
+            json!({"label": parameter.label()})
         })
         .collect::<Vec<_>>();
     json!({
@@ -700,7 +716,11 @@ pub(crate) fn code_actions(
         ) {
             continue;
         }
-        for fix in &diagnostic.fixes {
+        for (index, fix) in diagnostic.fixes.iter().enumerate() {
+            // The last fix of a non-exhaustive match is a catch-all, which
+            // hides the missing patterns (spec 12.15).
+            let preferred = diagnostic.message_key != "match.non-exhaustive"
+                || index + 1 < diagnostic.fixes.len();
             let edits = fix
                 .edits
                 .iter()
@@ -723,12 +743,71 @@ pub(crate) fn code_actions(
             actions.push(json!({
                 "title": fix.title,
                 "kind": "quickfix",
-                "isPreferred": true,
+                "isPreferred": preferred,
                 "edit": {"changes": changes},
+            }));
+        }
+        if let Some(explanation) = &diagnostic.inference_conflict {
+            let title = match explanation {
+                InferenceExplanation::Conflict(_) => "Explain the type mismatch",
+                InferenceExplanation::MissingInstance(_) => "Explain the missing instance",
+            };
+            actions.push(json!({
+                "title": title,
+                "kind": "quickfix",
+                "command": {
+                    "title": title,
+                    "command": EXPLAIN_DIAGNOSTIC,
+                    "arguments": [{
+                        "uri": params.text_document.uri,
+                        "version": document.version,
+                        "id": diagnostic.id,
+                    }],
+                },
             }));
         }
     }
     Value::Array(actions)
+}
+
+/// The constraints that type checking saved for a diagnostic (spec 12.14).
+pub(crate) fn explain_diagnostic(
+    document: &DocumentState,
+    argument: &ExplainDiagnosticArgument,
+    encoding: PositionEncoding,
+) -> Result<Value, String> {
+    let ExplainDiagnosticArgument { uri, id, .. } = argument;
+    let diagnostic = document
+        .analysis
+        .diagnostics
+        .diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.id == *id)
+        .ok_or_else(|| format!("unknown diagnostic ID `{id}`"))?;
+    let conflict = diagnostic
+        .inference_conflict
+        .as_ref()
+        .ok_or_else(|| format!("no saved inference explanation for `{id}`"))?;
+    let mut text = format!("explain {id} ({uri})\n");
+    let mut nodes = Vec::new();
+    for node in conflict.trace(id) {
+        let range = encoded_range(&document.source, node.span.start, node.span.end, encoding)
+            .ok_or_else(|| format!("no source range for `{}`", node.id))?;
+        // Editors show lines and columns from one.
+        text.push_str(&node.render(&format!(
+            "{}:{}",
+            range.start.line + 1,
+            range.start.character + 1
+        )));
+        nodes.push(json!({
+            "id": node.id,
+            "rule": node.rule,
+            "range": range_json(&document.source, node.span.start, node.span.end, encoding),
+            "inputTypes": node.inputs,
+            "outputType": node.output,
+        }));
+    }
+    Ok(json!({"id": id, "uri": uri, "nodes": nodes, "text": text}))
 }
 
 pub(crate) fn document_formatting(document: &DocumentState, encoding: PositionEncoding) -> Value {
@@ -809,7 +888,10 @@ fn symbol_completion(symbol: &AnalysisSymbol, markup: MarkupKind) -> Value {
         .as_ref()
         .map(|callable| callable.signature.clone())
         .or_else(|| symbol.type_name.clone())
-        .unwrap_or_else(|| symbol.kind.clone());
+        .unwrap_or_else(|| match symbol.namespace.as_str() {
+            "value" => "unknown".to_owned(),
+            _ => symbol.kind.clone(),
+        });
     let description = match (&symbol.description, &symbol.deprecation) {
         (Some(description), Some(deprecation)) => Some(format!(
             "{description}\n\n{}",
@@ -875,6 +957,36 @@ pub(crate) fn document_symbols(
         })
         .collect::<Vec<_>>();
     json!(symbols)
+}
+
+/// `DocumentSymbol` items, for clients that accept a hierarchy.
+pub(crate) fn document_outline(document: &DocumentState, encoding: PositionEncoding) -> Value {
+    outline_items(document, &document.analysis.outline(), encoding)
+}
+
+fn outline_items(
+    document: &DocumentState,
+    items: &[AnalysisOutlineItem<'_>],
+    encoding: PositionEncoding,
+) -> Value {
+    items
+        .iter()
+        .filter_map(|item| {
+            let range =
+                |span: ByteSpan| range_json(&document.source, span.start, span.end, encoding);
+            let mut value = json!({
+                "name": item.symbol.name,
+                "kind": workspace_symbol_kind(item.symbol),
+                "range": range(item.range)?,
+                "selectionRange": range(item.symbol.definition)?,
+                "children": outline_items(document, &item.children, encoding),
+            });
+            if item.symbol.deprecation.is_some() {
+                value["tags"] = json!([1]);
+            }
+            Some(value)
+        })
+        .collect()
 }
 
 fn push_reference_completion(
