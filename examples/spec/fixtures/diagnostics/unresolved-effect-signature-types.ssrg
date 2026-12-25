@@ -1,0 +1,15 @@
+// A type that an `effect fn` names without importing it is reported once, with
+// how to reach it. The body is not reported as a mismatch between two types
+// that are written alike.
+import * as clock from "std/clock"
+import * as effects from "std/effect"
+import * as maps from "std/map"
+import * as time from "std/time"
+
+effect fn table -> Map<Int, Int> = effects.succeed (maps.singleton 1 2)
+
+effect fn refuse -> Int fails Duration = effects.fail (time.zeroDuration ())
+
+effect fn wait -> Unit with clock: Clock = clock.sleep (time.zeroDuration ())
+
+pub effect fn main -> Unit with Console fails ConsoleError = println "x"

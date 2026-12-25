@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "kind": "diagnostic",
+  "spec": ["6.5", "12.13"],
+  "diagnostics": [
+    {
+      "code": "SES-N0104",
+      "severity": "Error",
+      "primary": { "start": 221, "end": 231, "text": "arrays.map" },
+      "labels": ["`std/array` has no export `map`; `map` is available without an import"]
+    }
+  ]
+}
