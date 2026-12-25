@@ -120,7 +120,9 @@ pub fn native_standard_display_dictionary(
                             let tag = adt.get().0;
                             let name = native_error_tag(&value);
                             match native_sum_slot(tag) {
-                                Some(index) => format!("{name} {}", payload(index, value.payload())),
+                                Some(index) => {
+                                    format!("{name} {}", payload(index, value.payload()))
+                                }
                                 None => name.to_owned(),
                             }
                         }
