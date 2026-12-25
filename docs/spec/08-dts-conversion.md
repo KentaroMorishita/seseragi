@@ -341,7 +341,8 @@ Errorです。登録Taskには `result` を設定できません。`function:<ex
 functionを、最上位からの名前（例: `function:events.close`）で書きます。ほかのnamespaceのfunctionはErrorです。
 `until-settled` と `retained` のparameterは、`.d.ts` で省略できても必須の引数として生成します。同じparameterに
 `parameters` の型は設定できません。
-`until-settled` と `retained` のcallbackがPromiseLikeを返す場合、生成するcallbackの戻り型は `Js.Promise<A>` です。
+`until-settled` と `retained` のcallback、またはinvocationが `sync` のcallbackがPromiseLikeを返す場合、生成する
+callbackの戻り型は `Js.Promise<A>` です。
 
 ```seseragi
 opaque type WatchRegistration
@@ -393,6 +394,12 @@ runtime memberを同じblock内へ置けます。source file配置やdirectory�
 class / function / enumと同名namespaceがmergeしている場合、type / value側はUpperCamelCase / lowerCamelCaseの通常名、
 namespace aliasはlowerCamelCaseを使います。同じTypeScript merged symbol identityをmetadataで共有しますが、Seseragiの
 型・値・module alias namespaceへ別々に登録します。host上では同じroot own property keyを参照できます。
+
+1つの公開名にいくつかの種類の宣言があるとき、binding設定の `symbols."Foo"` はfunctionを指します。functionが
+なければ型を指します。ほかの宣言は、種類を付けて `symbols."Foo#type"`、`symbols."Foo#namespace"` と書きます。
+`include` に公開名だけを書くと、その名前の宣言をすべて選びます。
+
+classと同名のinterfaceは1つの型です。宣言の順に関わらず、classのconstructorとmemberを変換します。
 
 同じSeseragi namespace内で二つのmerged symbolが同名になる場合、片方を上書きしたり最後のdeclarationを採用したり
 しません。8.17のstable fallbackを生成してWarningにするか、設定された名前同士ならErrorです。type/valueの両方を

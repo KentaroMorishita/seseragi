@@ -999,3 +999,132 @@ fn a_callback_with_a_rest_parameter_needs_an_adapter() {
     assert!(result.generated.is_none());
     assert_eq!(errors(&result)[0].code, "SES-F0101");
 }
+
+#[test]
+fn declarations_of_different_kinds_with_one_name_are_all_converted() {
+    let result = convert(
+        "export declare namespace Foo { function bar(): void; interface T { a: 1 } }\n\
+         export declare class Foo { m(): void }\n\
+         export declare function q(x: Foo.T, y: Foo): void;\n\
+         export interface Make { a: string }\n\
+         export declare function Make(x: string): Make;\n\
+         export declare namespace Make { function again(x: Make): Make }\n",
+        TASK,
+        None,
+    );
+    let source = source_of(&result);
+    for expected in [
+        "  opaque type Foo\n",
+        "  task method fn m self: Foo -> Unit\n",
+        "  namespace foo = \"Foo\" {\n",
+        "    opaque type T\n",
+        "    task fn bar -> Unit\n",
+        "  task fn q x: foo.T -> y: Foo -> Unit\n",
+        "  opaque type Make\n",
+        "  task fn make x: String -> Make = \"Make\"\n",
+        "  namespace make = \"Make\" {\n",
+        "    task fn again x: Make -> Make\n",
+    ] {
+        assert!(source.contains(expected), "{expected}: {source}");
+    }
+    assert_eq!(result.diagnostics, []);
+}
+
+#[test]
+fn settings_name_a_merged_declaration_with_its_kind() {
+    let declaration = "export interface Make { a: string }\n\
+         export declare function Make(x: string): Make;\n\
+         export declare namespace Make { function again(): Make; interface T { b: 1 } }\n\
+         export declare function use(x: Make.T): void;\n";
+    let symbols = |settings: &str| format!("{TASK}{settings}");
+    let result = convert(
+        declaration,
+        &symbols(
+            "[entries.api.symbols.'Make']\nlocal = 'create'\n\
+             [entries.api.symbols.'Make#type']\nlocal = 'Made'\n\
+             [entries.api.symbols.'Make#namespace']\nlocal = 'makes'\n",
+        ),
+        None,
+    );
+    let source = source_of(&result);
+    for expected in [
+        "opaque type Made\n",
+        "task fn create x: String -> Made = \"Make\"\n",
+        "namespace makes = \"Make\" {\n",
+        "task fn use x: makes.T -> Unit\n",
+    ] {
+        assert!(source.contains(expected), "{expected}: {source}");
+    }
+
+    let only = convert(
+        declaration,
+        &TASK.replace("output = 'api'", "output = 'api'\ninclude = ['Make.T']"),
+        None,
+    );
+    let source = source_of(&only);
+    assert!(source.contains("opaque type T"), "{source}");
+    assert!(!source.contains("fn make"), "{source}");
+
+    let unknown = convert(
+        "export declare function f(): void;\n",
+        &symbols("[entries.api.symbols.'f#namespace']\nlocal = 'g'\n"),
+        None,
+    );
+    assert_eq!(errors(&unknown)[0].code, "SES-F0104");
+}
+
+#[test]
+fn a_class_keeps_its_members_next_to_an_interface_in_any_order() {
+    let class = "export declare class C { m(): void }\n";
+    for interface in [
+        "export interface C { extra(x: string): void }\n",
+        "export interface C { size: number }\n",
+    ] {
+        for declaration in [format!("{class}{interface}"), format!("{interface}{class}")] {
+            let result = convert(&declaration, TASK, None);
+            let source = source_of(&result);
+            assert!(
+                source.contains("task method fn m self: C -> Unit"),
+                "{declaration}{source}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_class_in_a_namespace_is_named_by_its_path() {
+    let result = convert(
+        "export declare namespace N { class K { constructor(a: string); m(): void } }\n\
+         declare function impl(x: string): impl.R;\n\
+         declare namespace impl { interface R { q: 1 } }\n\
+         export { impl as made };\n",
+        TASK,
+        None,
+    );
+    let source = source_of(&result);
+    for expected in [
+        "task constructor fn newK a: String -> n.K = \"K\"",
+        "task method fn m self: n.K -> Unit",
+        "task fn made x: String -> made.R",
+    ] {
+        assert!(source.contains(expected), "{expected}: {source}");
+    }
+}
+
+#[test]
+fn a_sync_callback_during_the_call_keeps_its_promise() {
+    let settings = format!(
+        "{TASK}[entries.api.symbols.each.callbacks.cb]\n\
+         lifetime = 'during-call'\ninvocation = 'sync'\nconcurrency = 'serialized'\n"
+    );
+    let result = convert(
+        "export declare function each(cb: (x: string) => Promise<string>): void;\n",
+        &settings,
+        None,
+    );
+    let source = source_of(&result);
+    assert!(
+        source.contains("each cb: (String -> Js.Promise<String>) -> Unit"),
+        "{source}"
+    );
+}
