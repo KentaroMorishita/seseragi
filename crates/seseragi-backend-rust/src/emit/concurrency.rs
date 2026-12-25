@@ -162,16 +162,25 @@ fn match_contract(
         _ => template == actual,
     }
 }
-/// Whether `actual` is a use of the operation. The use may allow more services
-/// or a failure where the Effect that the operation returns has none, as when
-/// `withPermit gate (succeed 3)` is passed as an Effect that can fail.
-fn accepts_callable(parameters: &[CoreType], result: &CoreType, actual: &CoreType) -> bool {
+/// Whether `actual` is a use of the operation. `withPermit` returns the Effect
+/// it is given, so its use may allow more services, or a failure where that
+/// Effect has none, as when `withPermit gate (succeed 3)` is passed as an
+/// Effect that can fail.
+fn accepts_callable(
+    name: &str,
+    parameters: &[CoreType],
+    result: &CoreType,
+    actual: &CoreType,
+) -> bool {
     if match_contract(
         &arrow(parameters, result.clone()),
         actual,
         &mut BTreeMap::new(),
     ) {
         return true;
+    }
+    if name != "std/semaphore::withPermit" {
+        return false;
     }
     let mut slots = BTreeMap::new();
     let mut rest = actual;
@@ -184,14 +193,7 @@ fn accepts_callable(parameters: &[CoreType], result: &CoreType, actual: &CoreTyp
         }
         rest = result;
     }
-    // Only the services and the failure of an Effect may widen, so every type
-    // that the result names must come from the arguments.
-    let CoreType::Named { name, .. } = result else {
-        return false;
-    };
-    name == "std/prelude::Effect"
-        && filled(result, &slots)
-            .is_some_and(|result| super::effect_control::fits_result(&result, rest))
+    filled(result, &slots).is_some_and(|result| super::effect_control::fits_result(&result, rest))
 }
 /// `template` with its variables replaced, or `None` when one has no type yet.
 fn filled(template: &CoreType, slots: &BTreeMap<String, CoreType>) -> Option<CoreType> {
@@ -234,7 +236,7 @@ impl Backend<'_> {
             return Err("Rust backend: unproven concurrent callable evidence or kinds".into());
         }
         let actual = self.local_canonical_type(type_ref, scope)?;
-        if !accepts_callable(&parameters, &result, &actual) {
+        if !accepts_callable(name, &parameters, &result, &actual) {
             return Err("Rust backend: concurrent canonical callable contract mismatch".into());
         }
         let constructor = matches!(
@@ -372,7 +374,7 @@ impl Backend<'_> {
             return Err("Rust backend: unproven concurrent argument/result kinds".into());
         }
         let canonical = self.local_canonical_type(&actual, scope)?;
-        if !accepts_callable(&parameters, &expected, &canonical) {
+        if !accepts_callable(name, &parameters, &expected, &canonical) {
             return Err(
                 "Rust backend: concurrent canonical source/result contract mismatch".into(),
             );

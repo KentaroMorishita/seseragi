@@ -272,10 +272,14 @@ fn a_cancellation_after_a_wait_is_observed_at_the_next_checkpoint_on_native_bun_
     );
 }
 #[test]
-fn with_permit_fits_a_wider_failure_and_environment_on_native_bun_and_node() {
+fn with_permit_and_fork_fit_a_wider_failure_and_environment_on_native_bun_and_node() {
     compare(
-        include_str!("../../../examples/spec/fixtures/rust-backend/permit-widened-failure.ssrg"),
-        include_str!("../../../examples/spec/fixtures/rust-backend/permit-widened-failure.stdout"),
+        include_str!(
+            "../../../examples/spec/fixtures/rust-backend/concurrent-widened-results.ssrg"
+        ),
+        include_str!(
+            "../../../examples/spec/fixtures/rust-backend/concurrent-widened-results.stdout"
+        ),
         None,
         0,
         None,
@@ -402,7 +406,7 @@ fn fiber_generated_typescript_is_strict_in_both_profiles() {
 }
 
 #[test]
-fn root_outcome_is_committed_before_cleanup_while_scoped_evaluation_remains_cancellable() {
+fn a_cancellation_during_cleanup_is_observed_at_the_checkpoint_after_the_scope() {
     let source =
         include_str!("../../../examples/spec/fixtures/rust-backend/fiber-cleanup-outcome.ssrg");
     compare(source, "succeeded\n", None, 0, None);
@@ -410,5 +414,17 @@ fn root_outcome_is_committed_before_cleanup_while_scoped_evaluation_remains_canc
         "worker <- effects.fork $ do",
         "worker <- effects.fork $ effects.scoped $ do",
     );
-    compare(&scoped, "cancelled\n", None, 0, None);
+    // The end of a cleanup is not a checkpoint, so the Fiber still succeeds.
+    compare(&scoped, "succeeded\n", None, 0, None);
+    let nested = source
+        .replace(
+            "worker <- effects.fork $ do {",
+            "worker <- effects.fork $ do {\n    effects.scoped $ do {",
+        )
+        .replace(
+            "(finish ready gate)\n    effects.succeed unit\n",
+            "(finish ready gate)\n    effects.succeed unit\n    }\n    effects.yieldNow ()\n",
+        );
+    assert!(nested.contains("effects.yieldNow ()\n  }"));
+    compare(&nested, "cancelled\n", None, 0, None);
 }

@@ -5,17 +5,24 @@ import * as time from "std/time"
 
 effect fn use body: Effect<{}, String, Int> -> Int fails String = body
 
+effect fn started body: Effect<{}, String, effects.Fiber<Never, Int>>
+  -> effects.Fiber<Never, Int>
+fails String =
+  body
+
 effect fn useClock body: Effect<{ clock: Clock }, String, Int> -> Int
 with Clock
 fails String =
   body
 
-effect fn run -> (Int, Int, Int) with Clock fails String = do {
+effect fn run -> (Int, Int, Int, Int) with Clock fails String = do {
   gate <- semaphores.make 1 |> effects.mapError show
   a <- use (semaphores.withPermit gate (succeed 3))
   b <- useClock (semaphores.withPermit gate (succeed 4))
+  fiber <- started (effects.fork (succeed 5))
+  c <- effects.join fiber
   free <- semaphores.available gate
-  succeed (a, b, free)
+  succeed (a, b, c, free)
 }
 
 pub effect fn main -> Unit with Console, Clock fails ConsoleError = do {

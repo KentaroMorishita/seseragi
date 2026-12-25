@@ -1147,6 +1147,8 @@ impl NativeScheduler {
                 temporaries: task.machine.context.temporaries.clone(),
                 process: task.machine.context.process.clone(),
                 environment: task.machine.context.environment.clone(),
+                // A Fiber that starts runs to its first checkpoint.
+                resumed: true,
                 ..NativeContext::default()
             },
             plan,
@@ -1854,8 +1856,10 @@ mod scheduler_tests {
         let V::Int(steps) = count.read_reference() else {
             unreachable!()
         };
+        // One budget until the yielded Fiber resumes, and one until the
+        // cancellation stops waiting for a checkpoint.
         assert!(
-            steps > 0 && (steps as usize) <= NATIVE_YIELD_BUDGET,
+            steps > 0 && (steps as usize) <= 2 * NATIVE_YIELD_BUDGET,
             "{steps}"
         );
         drop(count);

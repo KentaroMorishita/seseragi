@@ -218,7 +218,65 @@ effect fn losers limit: time.Duration -> Unit with Console, Clock fails ConsoleE
     println `losers ${show (winner, timed, late, left, lines)}`
   }
 
+// A Fiber that has just started runs to its first checkpoint, so a resource
+// that it acquires is released.
+effect fn justStarted count: Int -> Unit with Console fails ConsoleError = do {
+  log <- refs.make []
+  queue <- queues.unbounded<Int> ()
+  fiber <- effects.fork (do {
+      succeed ()
+      effects.scoped (do {
+          _ <- effects.acquireRelease (note log "open") (\_ -> do {
+              effects.yieldNow ()
+              note log "close"
+            }
+          )
+          _ <- effects.attempt (queues.take queue)
+          note log "never"
+        }
+      )
+    }
+  )
+  effects.forEach (\_ -> do {
+      _ <- queues.tryTake queue
+      succeed ()
+  }) (0 .. count)
+  effects.interrupt fiber
+  exit <- effects.await fiber
+  lines <- refs.get log
+  short <- effects.fork (succeed 1)
+  effects.interrupt short
+  done <- effects.await short
+  println `just started ${show (count, exit, lines, done)}`
+}
+
+// A Fiber that never reaches a checkpoint is cancelled after all.
+effect fn forever count: refs.Ref<Int> -> Unit = do {
+  refs.update (\n -> n + 1) count
+  forever count
+}
+
+effect fn endless -> Unit with Console fails ConsoleError = do {
+  count <- refs.make 0
+  fresh <- effects.fork (forever count)
+  effects.interrupt fresh
+  first <- effects.await fresh
+  queue <- queues.unbounded<Int> ()
+  woken <- effects.fork (do {
+      _ <- effects.attempt (queues.take queue)
+      forever count
+    }
+  )
+  effects.yieldNow ()
+  _ <- effects.attempt (queues.offer 1 queue)
+  effects.interrupt woken
+  second <- effects.await woken
+  println `endless ${show (first, second)}`
+}
+
 pub effect fn main -> Unit with Console, Clock fails ConsoleError = do {
+  effects.forEach justStarted (0 .. 3)
+  endless ()
   direct ()
   goesOn ()
   stops ()

@@ -186,7 +186,7 @@ type Turn = {
   readonly parent: Turn | undefined
   /** The signal of the execution whose cancellation this turn can put off. */
   readonly owner: AbortSignal
-  /** A wait of the Fiber completed, and no checkpoint has come since. */
+  /** The Fiber started or a wait completed, with no checkpoint since. */
   resumed: boolean
   /** How many releases, which a cancellation does not stop, are running. */
   masked: number
@@ -251,8 +251,17 @@ function startPostponed(turn: Turn): void {
 
 // Every microtask of the Fiber runs before a timer. One that has not ended or
 // reached a checkpoint by then waits for the host in a way the runtime does
-// not know, which is a checkpoint too.
+// not know, which is a checkpoint too. A Fiber that never stops would hold
+// back the timer as well, so it is cancelled once it used up the budget.
 async function startPostponedWhenQuiet(turn: Turn): Promise<void> {
+  const postponed = turn.postponed
+  let spent = 0
+  await settleTurn(() => {
+    spent += 1
+    return turn.postponed !== postponed
+  })
+  if (turn.postponed !== postponed) return
+  if (spent >= turnBudget && turn.masked === 0) return startPostponed(turn)
   const draining = turnAndParents(turn)
   for (const each of draining) each.draining += 1
   await nextTimerTurn()
@@ -367,7 +376,8 @@ function startedTurn(parent: Turn, context: EffectContext): Turn {
     draining: 0,
     parent,
     owner: context.signal,
-    resumed: false,
+    // Work that starts runs to its first checkpoint, as after a wait.
+    resumed: true,
     masked: 0,
     postponed: undefined,
   }

@@ -1,3 +1,7 @@
+just started (0, FiberCancelled, [open, close], FiberSucceeded 1)
+just started (1, FiberCancelled, [open, close], FiberSucceeded 1)
+just started (2, FiberCancelled, [open, close], FiberSucceeded 1)
+endless (FiberCancelled, FiberCancelled)
 take (Right (), FiberSucceeded 1, 0)
 goes on (FiberSucceeded 1, [got 1, after])
 [yield, cancelled, sleep, cancelled, print, cancelled, take, cancelled]

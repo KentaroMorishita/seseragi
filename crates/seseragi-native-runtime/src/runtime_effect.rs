@@ -136,9 +136,12 @@ pub struct NativeContext {
     scopes: Vec<NativeScope>,
     cancelled: bool,
     masked: bool,
-    // A wait completed, and no checkpoint has come since. A cancellation is
-    // observed at the next one, so what the wait delivered is not lost.
+    // The Fiber started or a wait completed, and no checkpoint has come since.
+    // A cancellation is observed at the next one, so what the wait delivered
+    // is not lost.
     resumed: bool,
+    // How many steps a cancellation has waited for that checkpoint.
+    postponed: usize,
     checkpoints: usize,
     gc_every: usize,
     reclaimed: usize,
@@ -160,6 +163,7 @@ impl Default for NativeContext {
             cancelled: false,
             masked: false,
             resumed: false,
+            postponed: 0,
             checkpoints: 0,
             gc_every: 512,
             reclaimed: 0,
@@ -198,6 +202,11 @@ impl NativeContext {
                 self.reclaimed += collection.reclaimed;
             }
         }
+        if self.cancelled && self.resumed && !self.masked {
+            // A Fiber that never reaches a checkpoint is cancelled anyway.
+            self.postponed += 1;
+            self.resumed = self.postponed < NATIVE_YIELD_BUDGET;
+        }
         self.check_cancelled()
     }
     // The checkpoint before a host operation starts.
@@ -212,6 +221,7 @@ impl NativeContext {
     }
     fn reach_checkpoint(&mut self) {
         if !self.masked {
+            self.postponed = 0;
             self.resumed = false;
         }
     }
