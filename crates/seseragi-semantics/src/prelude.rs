@@ -4324,7 +4324,13 @@ pub(crate) const PURE_FUNCTION_NAMES: &[&str] = &[
 
 /// The Prelude functions of the TypeScript boundary types (spec 7.8). They are
 /// written with the `Js.` prefix, like the boundary types themselves.
-pub(crate) const JS_FUNCTION_NAMES: &[&str] = &["Js.nullableToMaybe"];
+pub(crate) const JS_FUNCTION_NAMES: &[&str] = &[
+    "Js.nullableToMaybe",
+    "Js.nullOrToMaybe",
+    "Js.undefinedOrToMaybe",
+    "Js.maybeToNullOr",
+    "Js.maybeToUndefinedOr",
+];
 
 pub(crate) fn sum_type_for_symbol(
     namespace: SymbolNamespace,

@@ -432,6 +432,12 @@ fn private_declarations_and_unknown_delivery_do_not_acquire_runtime_abi_by_assum
         .unwrap_err()
         .iter()
         .any(|d| d.reason.contains("delivery ABI")));
+    // The contract says that the host decides, instead of assuming a side.
+    let mut contract = make_contract(&graph);
+    contract.exports.get_mut("api::run").unwrap().delivery = RuntimeDelivery::HostSelected;
+    contract
+        .validate_for(&graph, RuntimeTarget::Browser, &artifacts)
+        .unwrap();
 }
 
 #[test]

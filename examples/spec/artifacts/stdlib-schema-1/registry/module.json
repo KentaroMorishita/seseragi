@@ -90373,6 +90373,56 @@
             }
           },
           {
+            "symbol": "std/json::fromUnknown",
+            "namespace": "value",
+            "name": "fromUnknown",
+            "visibility": "public",
+            "declarationKind": "function",
+            "declaration": {
+              "start": 0,
+              "end": 0
+            },
+            "scheme": {
+              "typeParameters": [],
+              "constraints": [],
+              "type": {
+                "kind": "function",
+                "parameter": {
+                  "kind": "named",
+                  "name": "Js.Unknown",
+                  "arguments": []
+                },
+                "result": {
+                  "kind": "named",
+                  "name": "Effect",
+                  "arguments": [
+                    {
+                      "kind": "record",
+                      "closed": true,
+                      "fields": []
+                    },
+                    {
+                      "kind": "external-named",
+                      "name": "DecodeError",
+                      "canonical": "std/json::DecodeError",
+                      "providerModule": "std/json",
+                      "providerExport": "DecodeError",
+                      "arguments": []
+                    },
+                    {
+                      "kind": "external-named",
+                      "name": "Json",
+                      "canonical": "std/json::Json",
+                      "providerModule": "std/json",
+                      "providerExport": "Json",
+                      "arguments": []
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
             "symbol": "std/json::encodeString",
             "namespace": "value",
             "name": "encodeString",

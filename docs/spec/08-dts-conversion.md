@@ -86,7 +86,7 @@ T | null | undefined    -> Js.UndefinedOr<Js.NullOr<T>>
 ```
 
 optional parameterとoptional propertyは `Js.UndefinedOr<T>` です。通常のSeseragi APIへ公開する
-手書きadapterで `Maybe<T>` へ変換します。converterが `Maybe` へ直接変換しないのは、
+手書きadapterで、7.8の関数を使って `Maybe<T>` へ変換します。converterが `Maybe` へ直接変換しないのは、
 `null` と「propertyが存在しない」をraw boundaryで区別できるようにするためです。
 
 ## 8.6 collection、tuple、object
@@ -247,6 +247,9 @@ type Event =
 
 これはzero-cost type aliasではなく境界変換です。decoderは未知のdiscriminator、欠落field、
 不正field型を `DecodeError` として返します。
+
+payloadのfieldの型には、standardの `JsonDecode` と `JsonEncode` が必要です（10.9）。`number`（`Float`）、`null` や `undefined`
+とのunion、`unknown` のfieldがあると、converterは `SES-F0101` Errorで止まります。
 
 hostはこのADTの値を持たないため、変換したunionを受け取るか返すfunctionは、そのままではbindできません。converterは
 `SES-F0101` Errorで止まります。そのparameterか戻り値を `Js.Unknown` に承認するか、手書きadapterを使います。

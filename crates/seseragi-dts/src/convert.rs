@@ -1874,6 +1874,20 @@ fn render_discriminated_union(
                 ok = false;
                 continue;
             };
+            if let Some(gap) = type_without_json_codec(&rendered_type) {
+                context.diagnostics.push(diagnostic(
+                    "SES-F0101",
+                    DiagnosticSeverity::Error,
+                    format!(
+                        "field `{wire_key}` in discriminated union `{public_path}` variant `{literal_key}` is `{rendered_type}`, and `{gap}` has no JSON decoder and encoder; remove the `union` setting and bind the type with a hand-written adapter"
+                    ),
+                    context.file,
+                    type_span(context.graph, field.type_ref),
+                    Some(public_path.to_owned()),
+                ));
+                ok = false;
+                continue;
+            }
             let type_expr = if field.optional {
                 format!("Maybe<{rendered_type}>")
             } else {
@@ -3309,6 +3323,28 @@ fn render_type_node(
         ),
     }
 }
+/// The first type named in `rendered` that has no standard `JsonDecode` and
+/// `JsonEncode` instance (10.9), so the generated decoder could not use it.
+fn type_without_json_codec(rendered: &str) -> Option<&str> {
+    if rendered.contains("->") {
+        return Some("a function");
+    }
+    let is_name = |character: char| character.is_alphanumeric() || "_.".contains(character);
+    let mut rest = rendered;
+    while let Some(start) = rest.find(is_name) {
+        let end = rest[start..]
+            .find(|character| !is_name(character))
+            .map_or(rest.len(), |length| start + length);
+        let name = &rest[start..end];
+        rest = &rest[end..];
+        let is_field = rest.starts_with(':') || rest.starts_with("?:");
+        if !is_field && !matches!(name, "String" | "Int" | "Bool" | "Unit" | "Array" | "Maybe") {
+            return Some(name);
+        }
+    }
+    None
+}
+
 fn unsupported_type(
     id: TypeId,
     message: &str,

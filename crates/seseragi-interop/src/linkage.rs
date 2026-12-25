@@ -60,6 +60,10 @@ pub enum RuntimeDelivery {
     /// ForeignCodec slot. Loading proves this protocol; a concrete call proves
     /// its substitution. It never asserts a generic declaration is synchronous.
     CodecSelected,
+    /// The declared result is `unknown`, `object` or a union that may hold a
+    /// Promise, so only the host knows whether it is one. The adapter checks
+    /// the result of every call.
+    HostSelected,
 }
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(
@@ -841,6 +845,13 @@ fn runtime_callable_delivery(
     let mut seen = BTreeSet::new();
     while seen.insert(result) {
         match graph.types.get(&result)? {
+            SemanticType::Primitive {
+                domain:
+                    crate::PrimitiveDomain::Unknown
+                    | crate::PrimitiveDomain::Dynamic
+                    | crate::PrimitiveDomain::Object,
+            }
+            | SemanticType::Union { .. } => return Some(RuntimeDelivery::HostSelected),
             SemanticType::Reference { symbol } => result = graph.symbols.get(symbol)?.type_ref,
             SemanticType::Parameter { binder, index } => {
                 let SemanticType::Generic { parameters, .. } = graph.types.get(binder)? else {

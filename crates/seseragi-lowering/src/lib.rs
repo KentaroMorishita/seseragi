@@ -134,7 +134,7 @@ mod tests {
             .contains("type Handle = object & { readonly [__ssrg$foreign$brand$Handle]: true };"));
         assert!(generated
             .typescript
-            .contains("[{ nullable: \"string\" }], { mutableArray: \"int\" }"));
+            .contains("[{ undefinedOr: { nullOr: \"string\" } }], { mutableArray: \"int\" }"));
         assert!(generated
             .typescript
             .contains("[\"opaque\"], \"js-unknown\""));

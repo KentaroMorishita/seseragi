@@ -1449,6 +1449,8 @@ trait JsonDecode<A> {
 
 fn parse text: String -> Either<JsonParseError, Json>
 fn stringify value: Json -> String
+effect fn fromUnknown value: Js.Unknown -> Json
+fails DecodeError
 fn encodeString<A> value: A -> String
 where JsonEncode<A>
 fn decodeString<A> text: String -> Either<JsonReadError, A>
@@ -1519,6 +1521,16 @@ decoderが`oneOf`や`flatMap`で同じsubtreeを複数回調べるcostは、そ�
 parseとdecodeはfailure位置より後を検証する必要がある規則を除き、最初の確定error後に部分結果を保持しません。
 
 `Js.Unknown` からapplication型へ直接castせず、JSONまたはdomain decoderを通します。
+
+`fromUnknown` は、hostの値をJsonへ写します。hostは中身を後から変えられるため、値を読むのはEffectを実行したときです。
+同期callbackの中ではEffectを実行できないので、そこでは使えません。
+
+- 写せるのは、`null`、真偽値、有限の数、unpaired surrogateのないstring、array、plain objectです。
+- 値が `undefined` のfieldは、ないものとして扱います。`Symbol` のkeyは無視します。`__proto__` は普通のfieldです。
+- ほかの値は、その場所の `InvalidJsonValue` になります。関数、BigInt、classのinstance、getter、arrayの中の `undefined` と穴、
+  自分自身を含む値、1024段を超える入れ子が当たります。
+- getterは呼びません。Proxyのtrapなど、読む途中でhostが例外を投げたときも `InvalidJsonValue` です。
+- 数はJavaScriptの10進表記のDecimalになり、`-0` は `0` になります。
 
 ## 10.10 `std/time`、`std/clock`、`std/random`、`std/entropy`
 

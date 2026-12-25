@@ -15651,6 +15651,18 @@
           "namespace": "value"
         },
         {
+          "identity": "std/json::fromUnknown",
+          "name": "fromUnknown",
+          "module": "std/json",
+          "category": "JSON",
+          "kind": "function",
+          "signature": "fromUnknown arg1: Js.Unknown -> Effect<{}, DecodeError, Json>",
+          "description": "Copies an unchecked TypeScript value into Json when it runs, and fails with the path of a value that JSON cannot hold.",
+          "typeParameters": [],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
           "identity": "std/json::index",
           "name": "index",
           "module": "std/json",

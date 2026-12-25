@@ -2299,6 +2299,7 @@ fn standard_description(identity: &str) -> Option<&'static str> {
         "std/json::JsonReadError" => "Distinguishes JSON syntax failure from value decode failure.",
         "std/json::parse" => "Parses RFC 8259 JSON with exact Decimal numbers and duplicate-field rejection.",
         "std/json::stringify" => "Writes compact deterministic JSON with minimal escaping.",
+        "std/json::fromUnknown" => "Copies an unchecked TypeScript value into Json when it runs, and fails with the path of a value that JSON cannot hold.",
         "std/json::encodeString" => "Encodes a value through its selected JsonEncode dictionary.",
         "std/json::decodeString" => "Parses and decodes text through its selected JsonDecode dictionary.",
         "std/json::field" => "Decodes a required object field and prepends its path segment on failure.",
@@ -2461,6 +2462,18 @@ fn standard_description(identity: &str) -> Option<&'static str> {
         "std/prelude::flip" => "Calls a two-argument function with its arguments swapped.",
         "std/prelude::Js.nullableToMaybe" => {
             "Turns a nullable TypeScript value into Maybe: null and undefined become Nothing."
+        }
+        "std/prelude::Js.nullOrToMaybe" => {
+            "Turns a TypeScript value that may be null into Maybe: null becomes Nothing."
+        }
+        "std/prelude::Js.undefinedOrToMaybe" => {
+            "Turns a TypeScript value that may be undefined into Maybe: undefined becomes Nothing."
+        }
+        "std/prelude::Js.maybeToNullOr" => {
+            "Turns Maybe into a TypeScript value: Nothing becomes null."
+        }
+        "std/prelude::Js.maybeToUndefinedOr" => {
+            "Turns Maybe into a TypeScript value: Nothing becomes undefined."
         }
         "std/prelude::todo" => {
             "Placeholder for an unfinished expression; a module that uses it does not build."

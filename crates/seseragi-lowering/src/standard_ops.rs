@@ -11,14 +11,12 @@ pub(crate) fn runtime_standard_operation(
     if name == "std/prelude:::" {
         return Some(&LIST_CONS);
     }
-    if name == "std/prelude::Js.nullableToMaybe" {
-        return Some(&JS_NULLABLE_TO_MAYBE);
-    }
     runtime_standard_collection_operation(name)
         .or_else(|| runtime_sum_operation(name))
         .or_else(|| {
             TRANSFORMER_OPERATIONS
                 .iter()
+                .chain(JS_CONVERSIONS)
                 .find(|(canonical, _)| *canonical == name)
                 .map(|(_, operation)| operation)
         })
@@ -30,14 +28,12 @@ pub(crate) fn runtime_standard_operation_for_feature(
     if feature == LIST_CONS.runtime_feature {
         return Some(LIST_CONS);
     }
-    if feature == JS_NULLABLE_TO_MAYBE.runtime_feature {
-        return Some(JS_NULLABLE_TO_MAYBE);
-    }
     runtime_collection_operation_for_feature(feature)
         .or_else(|| runtime_sum_operation_for_feature(feature))
         .or_else(|| {
             TRANSFORMER_OPERATIONS
                 .iter()
+                .chain(JS_CONVERSIONS)
                 .find(|(_, operation)| operation.runtime_feature == feature)
                 .map(|(_, operation)| *operation)
         })
@@ -52,15 +48,64 @@ const LIST_CONS: RuntimeCollectionOperation = RuntimeCollectionOperation {
     source_arity: 2,
 };
 
-// `Js.nullableToMaybe` (spec 7.8): null and undefined become Nothing.
-const JS_NULLABLE_TO_MAYBE: RuntimeCollectionOperation = RuntimeCollectionOperation {
-    result_erased: false,
-    runtime_feature: "core.js.nullable-to-maybe",
-    local_name: "_ssrg_js_nullableToMaybe",
-    module: "@seseragi/runtime/foreign",
-    export_name: "nullableToMaybe",
-    source_arity: 1,
-};
+// The conversions between a nullish boundary type and `Maybe` (spec 7.8).
+const JS_CONVERSIONS: &[(&str, RuntimeCollectionOperation)] = &[
+    (
+        "std/prelude::Js.nullableToMaybe",
+        RuntimeCollectionOperation {
+            result_erased: false,
+            runtime_feature: "core.js.nullable-to-maybe",
+            local_name: "_ssrg_js_nullableToMaybe",
+            module: "@seseragi/runtime/foreign",
+            export_name: "nullableToMaybe",
+            source_arity: 1,
+        },
+    ),
+    (
+        "std/prelude::Js.nullOrToMaybe",
+        RuntimeCollectionOperation {
+            result_erased: false,
+            runtime_feature: "core.js.null-or-to-maybe",
+            local_name: "_ssrg_js_nullOrToMaybe",
+            module: "@seseragi/runtime/foreign",
+            export_name: "nullOrToMaybe",
+            source_arity: 1,
+        },
+    ),
+    (
+        "std/prelude::Js.undefinedOrToMaybe",
+        RuntimeCollectionOperation {
+            result_erased: false,
+            runtime_feature: "core.js.undefined-or-to-maybe",
+            local_name: "_ssrg_js_undefinedOrToMaybe",
+            module: "@seseragi/runtime/foreign",
+            export_name: "undefinedOrToMaybe",
+            source_arity: 1,
+        },
+    ),
+    (
+        "std/prelude::Js.maybeToNullOr",
+        RuntimeCollectionOperation {
+            result_erased: false,
+            runtime_feature: "core.js.maybe-to-null-or",
+            local_name: "_ssrg_js_maybeToNullOr",
+            module: "@seseragi/runtime/foreign",
+            export_name: "maybeToNullOr",
+            source_arity: 1,
+        },
+    ),
+    (
+        "std/prelude::Js.maybeToUndefinedOr",
+        RuntimeCollectionOperation {
+            result_erased: false,
+            runtime_feature: "core.js.maybe-to-undefined-or",
+            local_name: "_ssrg_js_maybeToUndefinedOr",
+            module: "@seseragi/runtime/foreign",
+            export_name: "maybeToUndefinedOr",
+            source_arity: 1,
+        },
+    ),
+];
 
 const TRANSFORMER_OPERATIONS: &[(&str, RuntimeCollectionOperation)] = &[
     (

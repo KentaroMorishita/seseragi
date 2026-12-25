@@ -70,6 +70,31 @@ export type JsNullable<Value> = Value | null | undefined
 export function nullableToMaybe<Value>(value: JsNullable<Value>): Maybe<Value> {
   return value === null || value === undefined ? Nothing : Just(value)
 }
+
+/** `Js.nullOrToMaybe` (spec 7.8): null becomes Nothing. */
+export function nullOrToMaybe<Value>(value: JsNullOr<Value>): Maybe<Value> {
+  return value === null ? Nothing : Just(value)
+}
+
+/** `Js.undefinedOrToMaybe` (spec 7.8): undefined becomes Nothing. */
+export function undefinedOrToMaybe<Value>(
+  value: JsUndefinedOr<Value>
+): Maybe<Value> {
+  return value === undefined ? Nothing : Just(value)
+}
+
+/** `Js.maybeToNullOr` (spec 7.8): Nothing becomes null. */
+export function maybeToNullOr<Value>(value: Maybe<Value>): JsNullOr<Value> {
+  return value.tag === "Just" ? value.value : null
+}
+
+/** `Js.maybeToUndefinedOr` (spec 7.8): Nothing becomes undefined. */
+export function maybeToUndefinedOr<Value>(
+  value: Maybe<Value>
+): JsUndefinedOr<Value> {
+  return value.tag === "Just" ? value.value : undefined
+}
+
 export type JsUndefinedOr<Value> = Value | undefined
 export type JsPromise<Value> = PromiseLike<Value>
 export type JsObject = object
