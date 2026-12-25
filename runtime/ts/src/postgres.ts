@@ -120,9 +120,14 @@ export type PostgresDecoder<Value> =
   | PostgresDecoderFunction<Value>
   | Readonly<{ run: PostgresDecoderFunction<Value> }>
   | Readonly<{ tag: "Decoder"; value: PostgresDecoderFunction<Value> }>
-export type PostgresTransactionProgram<Value> = (
+type PostgresTransactionRun<Value> = (
   transaction: PostgresTransaction
 ) => Effect<PostgresEnvironment, PostgresError, Value>
+/** The representation of the newtype in the package source. */
+export type PostgresTransactionProgram<Value> = Readonly<{
+  tag: "TransactionProgram"
+  value: PostgresTransactionRun<Value>
+}>
 
 export const textValue = (value: string): PostgresValue => value
 export const intValue = (value: number): PostgresValue => value
@@ -191,20 +196,18 @@ export function query<Value>(
   )
 }
 
-export const transactionQuery =
-  <Value>(
-    input: PostgresQuery,
-    decoder: PostgresDecoder<Value>
-  ): PostgresTransactionProgram<PostgresQueryResult<Value>> =>
-  (
-    transaction: PostgresTransaction
-  ): Effect<PostgresEnvironment, PostgresError, PostgresQueryResult<Value>> =>
+export const transactionQuery = <Value>(
+  input: PostgresQuery,
+  decoder: PostgresDecoder<Value>
+): PostgresTransactionProgram<PostgresQueryResult<Value>> =>
+  transactionProgram((transaction) =>
     decodeQueryResult(
       serviceEffect((environment, context) =>
         environment.postgres.transactionQuery(transaction, input, context)
       ),
       decoder
     )
+  )
 
 export function transaction<Value>(
   pool: PostgresPool,
@@ -221,7 +224,7 @@ export function transaction<Value>(
       if (begun.kind === "failure")
         return fail(begun.error)(environment, active)
       try {
-        const used = await run(program(begun.value), environment, active)
+        const used = await run(program.value(begun.value), environment, active)
         if (used.kind === "failure") {
           const rolledBack = await run(
             rollbackPostgres(begun.value),
@@ -376,6 +379,12 @@ function decodeColumn<Value>(
       ? decode(row[column] as PostgresColumnValue)
       : decodeFailure({ tag: "MissingColumn", value: column })
   )
+}
+
+function transactionProgram<Value>(
+  run: PostgresTransactionRun<Value>
+): PostgresTransactionProgram<Value> {
+  return Object.freeze({ tag: "TransactionProgram" as const, value: run })
 }
 
 function decoder<Value>(

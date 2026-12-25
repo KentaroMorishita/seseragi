@@ -76,8 +76,39 @@ failureではなくprovider boundary defectである。Bytesはbind時とresult�
 ## 17.4 transactionとresource
 
 `transactionExecute`と`transactionQuery`はcoldな`TransactionProgram<A>`を作る。
-`transactionThen first second`は同じTransactionでfirst成功後にsecondを実行する。
 `transaction database program`は実行時に`BEGIN IMMEDIATE`を開始する。
+
+`TransactionProgram`は`Functor`、`Applicative`、`Monad`のinstanceを持つ。`do`で複数の文をつなぎ、
+前の文の結果を次の文で使える。
+
+```seseragi
+// 残高が足りるときだけ引き出し、引き出せたかを返す
+fn withdraw id: Int -> amount: Int -> sqlite.TransactionProgram<Bool> = do {
+  found <- sqlite.transactionQuery (selectBalance id) (sqlite.int "balance")
+  match arrays.get 0 found.rows {
+    Just balance ->
+      if balance >= amount then
+        (\_ -> True) <$> sqlite.transactionExecute (subtractBalance id amount)
+      else
+        pure False
+    Nothing -> pure False
+  }
+}
+```
+
+- `pure value`は、文を実行せずに`value`を返す。
+- `flatMap f program`は、`program`が成功した後で`f`を呼び、その結果を同じtransactionで実行する。
+  `program`が失敗したら`f`を呼ばない。
+- `apply`は、左のprogramを先に実行する。
+- `f`の中でdefectが起きても`ROLLBACK`する。
+- 同じprogramを2回`transaction`に渡すと、2回実行する。
+
+programが`Left`や`Nothing`を値として返しても、それは成功であり、`COMMIT`する。前の文の変更は残る。
+条件を満たさないときに何も変えたくなければ、上の例のように、書き込む前に調べて書き込みをしない。
+
+`transactionThen first second`は`flatMap (\_ -> second) first`と同じである。
+
+`transaction`は次の規則に従う。
 
 - program successでは`COMMIT`後に成功値を返す。
 - typed failureでは`ROLLBACK`完了後に元のfailureを返す。

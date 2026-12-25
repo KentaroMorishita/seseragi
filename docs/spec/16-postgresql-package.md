@@ -97,12 +97,47 @@ provider boundary defectである。
 `transactionQuery query decoder`はcold `TransactionProgram<QueryResult<A>>`を記述する。
 `transaction pool program`を実行したときだけconnectionをcheckoutして`BEGIN`する。
 
+`TransactionProgram`は`Functor`、`Applicative`、`Monad`のinstanceを持つ。`do`で複数の文をつなぎ、
+前の文の結果を次の文で使える。
+
+```seseragi
+// 残高が足りるときだけ引き出し、引き出せたかを返す
+fn withdraw id: Int -> amount: Int -> postgres.TransactionProgram<Bool> = do {
+  found <- postgres.transactionQuery (selectBalance id) (postgres.int "balance")
+  match arrays.get 0 found.rows {
+    Just balance ->
+      if balance >= amount then
+        (\_ -> True) <$> postgres.transactionQuery (subtractBalance id amount) (pure ())
+      else
+        pure False
+    Nothing -> pure False
+  }
+}
+```
+
+- `pure value`は、文を実行せずに`value`を返す。
+- `flatMap f program`は、`program`が成功した後で`f`を呼び、その結果を同じtransactionで実行する。
+  `program`が失敗したら`f`を呼ばない。
+- `apply`は、左のprogramを先に実行する。
+- `f`の中でdefectが起きても`ROLLBACK`する。
+- 同じprogramを2回`transaction`に渡すと、2回実行する。
+
+programが`Left`や`Nothing`を値として返しても、それは成功であり、`COMMIT`する。前の文の変更は残る。
+条件を満たさないときに何も変えたくなければ、上の例のように、書き込む前に調べて書き込みをしない。
+
+`transaction`は次の規則に従う。
+
 - program successでは`COMMIT`後にconnectionをreleaseして成功値を返す。
 - typed failureでは`ROLLBACK`とreleaseを完了してから元のfailureを返す。`ROLLBACK`を送れないときは接続を
   閉じる。PostgreSQLは、接続が閉じたtransactionを取り消す。
 - `COMMIT`が失敗したときは、接続を閉じて`DriverFailure`を返す。
 - defectまたはcancellationでもmasked cleanupとして`ROLLBACK`とreleaseを行い、cancellationを
   `Error`へ変換しない。
+- programの文がtransactionを終わらせたとき（`COMMIT`、`ROLLBACK`、`COMMIT AND CHAIN`など）は、
+  `DriverFailure`とし、後の文を実行しない。その文が確定した変更は、失敗を返しても元に戻らない。
+  Poolはその後も使える。
+- programの文に`ROLLBACK AND CHAIN`を使ってはならない。`ROLLBACK TO SAVEPOINT`と区別できないため、
+  Providerは見つけられない。
 - commit / rollback / releaseは競合しても各transactionにつき一回だけ開始する。
 - pool cleanupは未完了transactionをrollbackしてからpoolを閉じる。
 

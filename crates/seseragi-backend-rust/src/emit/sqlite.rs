@@ -49,8 +49,9 @@ fn arity(operation: &str) -> Option<usize> {
 fn tags_literal(prefix: &str) -> String {
     let tag = |name: &str| quoted(&format!("{prefix}{name}"));
     format!(
-        "NativeSqliteTags {{ decoder: {}, decoded: {}, decode_failure: {}, missing_column: {}, unexpected_column_type: {}, int_outside_range: {}, busy_failure: {}, driver_failure: {}, row_decode_failure: {} }}",
+        "NativeSqliteTags {{ decoder: {}, transaction_program: {}, decoded: {}, decode_failure: {}, missing_column: {}, unexpected_column_type: {}, int_outside_range: {}, busy_failure: {}, driver_failure: {}, row_decode_failure: {} }}",
         tag("Decoder"),
+        tag("TransactionProgram"),
         tag("Decoded"),
         tag("DecodeFailure"),
         tag("MissingColumn"),

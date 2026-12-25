@@ -253,12 +253,14 @@ assert(
 )
 
 const transactionExecution = createEffectExecution()
-const neverCompletes: SqliteTransactionProgram<never> =
-  () => (_environment, context) =>
+const neverCompletes: SqliteTransactionProgram<never> = {
+  tag: "TransactionProgram",
+  value: () => (_environment, context) =>
     new Promise<never>(() => {
       trace.push("transaction-body-start")
       context?.onCancel(() => undefined)
-    })
+    }),
+}
 const cancelledTransaction = run(
   transaction(opened.value, neverCompletes),
   environment,
