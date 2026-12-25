@@ -284,6 +284,9 @@ struct NativeScheduler {
     hosted: std::collections::BTreeSet<usize>,
     // The tasks that sleep on a test clock.
     test_sleepers: std::collections::BTreeSet<usize>,
+    // A stdin or child wait began and no poll has seen it. Its input may be
+    // here already, and nothing would wake the scheduler for it.
+    unpolled: bool,
     test_sleeps: u64,
     sync_tickets: u64,
     roots: BTreeMap<usize, Rc<RefCell<NativeProcess>>>,
@@ -417,6 +420,9 @@ impl NativeScheduler {
         for process in self.roots.values() {
             process.borrow().force_if_expired(true);
         }
+        if self.unpolled {
+            return;
+        }
         let mut timeout = self.next_timer_wait();
         if self.roots.values().any(|process| process.borrow().active())
             || self
@@ -465,6 +471,7 @@ impl NativeScheduler {
         for request in native_http_server_tasks_to_cancel() {
             self.cancel(request);
         }
+        self.unpolled = false;
         self.poll_stdin();
         self.poll_children();
         self.poll_timers();
@@ -564,7 +571,10 @@ impl NativeScheduler {
             }
             NativeTurn::ChildProcess(operation, captures) => {
                 match NativeChildTask::start(operation, captures) {
-                    Ok(child) => task.child = Some(child),
+                    Ok(child) => {
+                        task.child = Some(child);
+                        self.unpolled = true;
+                    }
                     Err(exit) => {
                         task.machine.resume(Err(exit));
                         self.ready.push_back(id);
@@ -577,7 +587,10 @@ impl NativeScheduler {
                     operation,
                     &captures[0],
                 ) {
-                    Ok(stdin) => task.stdin = Some(stdin),
+                    Ok(stdin) => {
+                        task.stdin = Some(stdin);
+                        self.unpolled = true;
+                    }
                     Err(exit) => {
                         task.machine.resume(Err(exit));
                         self.ready.push_back(id);

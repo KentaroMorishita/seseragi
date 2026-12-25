@@ -576,6 +576,40 @@ mod stdin_tests {
         assert!(line(&input([], 1)).tagged("std/prelude::Nothing"));
     }
 
+    // Each park would last until the next look at the input, so a line that
+    // already arrived must reach the program without one.
+    #[test]
+    fn lines_that_already_arrived_are_read_without_a_park() {
+        fn drain() -> V {
+            V::bind(
+                native_stdin_operation("std/stdin::readLine", vec![V::Unit]),
+                V::fun(vec![], |_, line| {
+                    if line.tagged("std/prelude::Just") {
+                        drain()
+                    } else {
+                        stream_pure(V::Unit)
+                    }
+                }),
+            )
+        }
+        let cursor = input("line\n".repeat(100), NATIVE_STDIN_READ_SIZE);
+        let context = NativeContext {
+            stdin: cursor.clone(),
+            ..NativeContext::default()
+        };
+        let mut scheduler = NativeScheduler::default();
+        scheduler.spawn(context, drain());
+        let mut waits = 0;
+        while scheduler.tick(5_000).is_none() {
+            if scheduler.idle() {
+                assert!(scheduler.unpolled, "the scheduler would park");
+                waits += 1;
+            }
+        }
+        assert_eq!(cursor.borrow().offset, 500);
+        assert_eq!(waits, 101);
+    }
+
     #[test]
     fn read_line_limits_memory_drains_failed_line_and_reports_absolute_utf8_offset() {
         let mut data = vec![b'x'; 1024 * 1024 + 2];
