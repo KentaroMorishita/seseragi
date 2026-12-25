@@ -206,12 +206,19 @@ moduleはentryからimport / re-exportのsource順に依存を深さ優先でた
 module-level functionは、2.9のとおり `rec` groupなしで互いのbodyから参照できます。block内のlocal functionは3.2の宣言位置から始まるscopeを使い、module-levelのhoist規則を
 適用しません。
 
-top-level `let` は、それより前の `let` とすべての関数宣言だけを参照できます。後続の
-`let` は参照できません。effectはEffect内に閉じるため、module importだけでI/Oは発生しません。
+top-level `let` の初期化中に読めるのは、それより前の `let` とすべての関数宣言だけです。
+後続の`let`は、初期化が終わってから呼ばれる関数やlambdaの中でだけ参照できます。
+
+```seseragi
+let early = \u: Unit -> later + 1
+let later = 41
+```
+
+`early`を呼ぶのがmodule初期化の後なら`42`になります。effectはEffect内に閉じるため、module importだけでI/Oは発生しません。
 
 backendは同一moduleの関数runtime bindingをすべて確立してから、top-level `let` をsource順に
 評価します。`let` initializerが関数を直ちに呼び、その呼び出しchainが当該`let`自身または後続の
-`let`を読む場合は、初期化前参照として`SES-N0201`で停止します。関数bodyが後続の`let`を参照していても、
+`let`を読む場合は、初期化前参照として`SES-N0201`で停止します。関数やlambdaのbodyが後続の`let`を参照していても、
 module初期化中にその関数を呼ばない場合は遅延された参照として許可します。
 
 同じmoduleを複数箇所からimportしてもtop-level値は一度だけ作られます。名前を使用しないimportやtop-level値も、初期化で起こるDefectを省略してはなりません。entryからimportされないmoduleは初期化しません。
