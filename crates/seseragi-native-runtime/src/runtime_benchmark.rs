@@ -680,10 +680,7 @@ mod benchmark_tests {
         for _ in 0..2 {
             assert_eq!(
                 native_benchmark_invoke(&typed, &environment, &options(), &host),
-                Err(NativeBenchmarkFailure::new(
-                    "typed-failure",
-                    "雪\n\""
-                ))
+                Err(NativeBenchmarkFailure::new("typed-failure", "雪\n\""))
             );
         }
         let defect = V::leaf(vec![], |_, _| {
