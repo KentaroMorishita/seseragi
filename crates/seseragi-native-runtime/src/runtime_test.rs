@@ -1034,7 +1034,7 @@ mod native_test_tests {
             &[V::Int(lower), V::Int(upper)],
             &mut environment,
         )
-        .unwrap();
+        .unwrap_or_else(|_| panic!("expected Ok from native_test_random"));
         let V::Int(actual) = value else {
             panic!("expected Int");
         };
