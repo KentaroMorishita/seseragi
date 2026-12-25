@@ -456,3 +456,85 @@ fn filesystem_matches_std_wrapper_lexical_normalization_before_host_access() {
         );
     }
 }
+
+/// Relative paths start where the command runs, not in the directory that
+/// holds the generated files. A file of a package runs in that package.
+#[test]
+fn a_single_file_runs_in_the_directory_of_the_caller() {
+    const READ: &str = r#"import * as paths from "std/path"
+import * as files from "std/fs"
+
+pub effect fn main = do {
+  let path = match paths.parse "input.txt" {
+    Right value -> value
+    Left _ -> paths.current ()
+  }
+  text <- files.readTextUtf8 path |> mapError (\error -> show error)
+  println text |> mapError (\error -> show error)
+}
+"#;
+    const HOST: &str = "\nforeign \"typescript\" from \"./host.ts\" {\n  pure fn twice value: Int -> Int\n}\n\nlet four = twice 2\n";
+    let scratch = Scratch::new();
+    let caller = scratch.0.join("caller");
+    let sources = scratch.0.join("sources");
+    let package = scratch.0.join("package");
+    for directory in [&caller, &sources, &package] {
+        fs::create_dir(directory).unwrap();
+    }
+    fs::write(caller.join("input.txt"), "caller").unwrap();
+    fs::write(sources.join("input.txt"), "sources").unwrap();
+    fs::write(package.join("input.txt"), "package").unwrap();
+    fs::write(sources.join("plain.ssrg"), READ).unwrap();
+    fs::write(sources.join("foreign.ssrg"), format!("{READ}{HOST}")).unwrap();
+    fs::write(
+        sources.join("host.ts"),
+        "export const twice = (value: number) => value * 2\n",
+    )
+    .unwrap();
+    fs::create_dir(package.join("src")).unwrap();
+    fs::write(package.join("src/main.ssrg"), READ).unwrap();
+    fs::write(
+        package.join("seseragi.toml"),
+        "[package]\nname = \"fixture/cwd\"\nversion = \"0.1.0\"\nlanguage = \">=0.1.0 <0.2.0\"\n\n[run]\nentry = \"main\"\n",
+    )
+    .unwrap();
+    successful(
+        cli()
+            .args(["lock", "update"])
+            .current_dir(&package)
+            .output()
+            .unwrap(),
+    );
+
+    for (source, targets, expected) in [
+        (
+            sources.join("plain.ssrg"),
+            &["process", "native"][..],
+            "caller\n",
+        ),
+        (sources.join("foreign.ssrg"), &["process"], "caller\n"),
+        (
+            package.join("src/main.ssrg"),
+            &["process", "native"],
+            "package\n",
+        ),
+        (package.clone(), &["process"], "package\n"),
+    ] {
+        for target in targets {
+            let output = successful(
+                cli()
+                    .args(["run", "--target", target])
+                    .arg(&source)
+                    .current_dir(&caller)
+                    .output()
+                    .unwrap(),
+            );
+            assert_eq!(
+                String::from_utf8_lossy(&output.stdout),
+                expected,
+                "{target} {}",
+                source.display()
+            );
+        }
+    }
+}

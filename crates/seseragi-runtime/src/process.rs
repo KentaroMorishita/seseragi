@@ -234,22 +234,21 @@ fn stage_main_module(compiled: &CompiledModule, directory: &Path) -> Result<(), 
     crate::stage_typescript_package(directory)
 }
 
+/// Runs the staged entry in the application directory. A single source file
+/// has none and runs where the caller is, as its native executable does.
 pub(super) fn run_target(
     directory: &Path,
     application_directory: Option<&Path>,
     arguments: &[String],
 ) -> Result<RunOutcome, RunError> {
     let entry = directory.join("entry.ts");
-    let working_directory = application_directory.unwrap_or(directory);
     let mut command = Command::new("bun");
     // Bun passes everything after the entry file to the program unread.
-    command
-        .arg("run")
-        .arg(entry)
-        .args(arguments)
-        .current_dir(working_directory);
+    command.arg("run").arg(entry).args(arguments);
     if let Some(application_directory) = application_directory {
-        command.env("SESERAGI_APPLICATION_ROOT", application_directory);
+        command
+            .current_dir(application_directory)
+            .env("SESERAGI_APPLICATION_ROOT", application_directory);
     }
     let exit_code = run_program(&mut command)
         .map_err(|error| RunError::Host(format!("failed to launch Bun target adapter: {error}")))?
