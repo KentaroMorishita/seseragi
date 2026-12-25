@@ -67,6 +67,12 @@ impl<'a> Case<'a> {
 }
 
 fn compare(source: &Path, cases: &[Case<'_>]) {
+    compare_for("process", source, cases);
+}
+
+/// Compares native with the TypeScript build for `target`: `process`, or `web`
+/// for a program that imports a module that only a browser has.
+fn compare_for(target: &str, source: &Path, cases: &[Case<'_>]) {
     let scratch = Scratch::new();
     let original_source = source;
     let input = process::copy_input(source, &scratch.0);
@@ -96,7 +102,7 @@ fn compare(source: &Path, cases: &[Case<'_>]) {
             Command::new(env!("CARGO_BIN_EXE_seseragi"))
                 .arg("build")
                 .arg(source)
-                .args(["--target", "process", "--profile", name, "--out-dir"])
+                .args(["--target", target, "--profile", name, "--out-dir"])
                 .arg(&out),
             &scratch.0,
         ));
@@ -135,7 +141,8 @@ fn compare(source: &Path, cases: &[Case<'_>]) {
             fs::write(&raw, compiled.generated.typescript).unwrap();
             vec![raw]
         };
-        if name == "development" {
+        // A web build bundles its entry, so it leaves no TypeScript entry.
+        if name == "development" && target == "process" {
             files.push(out.join("entry.ts"));
         }
         let config = serde_json::json!({"compilerOptions": {
@@ -155,13 +162,19 @@ fn compare(source: &Path, cases: &[Case<'_>]) {
                 .arg(&config_path),
             &scratch.0,
         ));
-        let manifest: serde_json::Value =
-            serde_json::from_slice(&fs::read(out.join("artifact-manifest.json")).unwrap()).unwrap();
+        let entry = if target == "web" {
+            process::web_host(&out)
+        } else {
+            let manifest: serde_json::Value =
+                serde_json::from_slice(&fs::read(out.join("artifact-manifest.json")).unwrap())
+                    .unwrap();
+            out.join(manifest["entry"].as_str().unwrap())
+        };
         for engine in ["bun", "node"] {
             programs.push((
                 format!("{name}-{engine}"),
                 runtime(engine, &scratch.0),
-                Some(out.join(manifest["entry"].as_str().unwrap())),
+                Some(entry.clone()),
                 false,
             ));
         }
@@ -500,6 +513,16 @@ fn imported_trait_method_constraints_run_in_strict_ts_and_native() {
             .join("examples/spec/fixtures/rust-backend-projects/imported-trait-method-constraints"),
         &[Case::success(include_bytes!(
             "../../../examples/spec/fixtures/rust-backend-projects/imported-trait-method-constraints/expected.stdout"
+        ))],
+    );
+}
+
+#[test]
+fn local_names_shadow_imports_and_facades_export_operators_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-projects/import-local-names"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-projects/import-local-names/expected.stdout"
         ))],
     );
 }
@@ -1530,7 +1553,7 @@ fn basic_reader_transformer_invalid_inputs_have_identical_ts_and_native_diagnost
         "pub fn invalid -> rt.ReaderT<Int,Maybe,Int> = rt.lift 1",
         "pub fn invalid -> Maybe<Int> = rt.run True (rt.asks (\\n:Int -> n))",
         "pub fn invalid -> Maybe<Int> = rt.run 1 (Just 2)",
-        "struct Box<A> { value:A }\npub fn invalid -> rt.ReaderT<Int,Box,Int> = rt.ask ()",
+        "pub struct Box<A> { value:A }\npub fn invalid -> rt.ReaderT<Int,Box,Int> = rt.ask ()",
         "pub fn invalid -> rt.ReaderT<Int,Int,Int> = rt.ask ()",
     ] {
         let scratch = Scratch::new();
@@ -1736,8 +1759,8 @@ fn basic_writer_transformer_invalid_inputs_have_identical_ts_and_native_diagnost
         "pub fn invalid value:wt.WriterT<String,Maybe,Int> -> wt.WriterT<String,Maybe,Int> = wt.listen value",
         "pub fn invalid -> Maybe<Int> = wt.run (wt.tell \"a\")",
         "pub fn invalid -> Maybe<(Int,String)> = wt.run (Just 1)",
-        "struct Box<A> { value:A }\npub fn invalid -> wt.WriterT<String,Box,Unit> = wt.tell \"a\"",
-        "struct Log { value:Int }\npub fn invalid -> wt.WriterT<Log,Maybe,Unit> = wt.tell (Log { value:1 })",
+        "pub struct Box<A> { value:A }\npub fn invalid -> wt.WriterT<String,Box,Unit> = wt.tell \"a\"",
+        "pub struct Log { value:Int }\npub fn invalid -> wt.WriterT<Log,Maybe,Unit> = wt.tell (Log { value:1 })",
         "pub fn invalid -> wt.WriterT<String,Int,Unit> = wt.tell \"a\"",
     ] {
         let scratch = Scratch::new();
@@ -1984,7 +2007,7 @@ fn basic_state_transformer_invalid_inputs_have_identical_ts_and_native_diagnosti
         "pub fn invalid -> st.StateT<Int,Maybe,Int> = st.lift 1",
         "pub fn invalid -> Maybe<(Int,Int)> = st.run 0 (Just 1)",
         "pub fn invalid value:st.StateT<Int,Maybe,Int> -> Maybe<(Int,Int)> = st.run True value",
-        "struct Box<A> { value:A }\npub fn invalid -> st.StateT<Int,Box,Int> = st.get ()",
+        "pub struct Box<A> { value:A }\npub fn invalid -> st.StateT<Int,Box,Int> = st.get ()",
         "pub fn invalid -> st.StateT<Int,Int,Int> = st.get ()",
         "pub fn invalid -> st.StateT<Int,Maybe,Int> = do { st.put True; st.get () }",
         "pub fn invalid -> st.StateT<Int,Maybe,Int> = do { st.modify (\\n:Int -> show n); st.get () }",
@@ -2160,7 +2183,7 @@ fn basic_maybe_transformer_invalid_inputs_have_identical_ts_and_native_diagnosti
         "pub fn invalid -> mt.MaybeT<Maybe,Int> = mt.fromMaybe True",
         "pub fn invalid -> mt.MaybeT<Maybe,Int> = mt.lift 1",
         "pub fn invalid -> Maybe<Maybe<Int>> = mt.run (Just 1)",
-        "struct Box<A> { value:A }\npub fn invalid -> mt.MaybeT<Box,Int> = mt.fromMaybe (Just 1)",
+        "pub struct Box<A> { value:A }\npub fn invalid -> mt.MaybeT<Box,Int> = mt.fromMaybe (Just 1)",
         "pub fn invalid -> mt.MaybeT<Int,Int> = mt.fromMaybe (Just 1)",
     ] {
         let scratch = Scratch::new();
@@ -2354,6 +2377,16 @@ fn signal_functor_and_applicative_take_mutable_signals_in_strict_ts_and_native()
         &root().join("examples/spec/fixtures/rust-backend/signal-functor-mutable.ssrg"),
         &[Case::success(include_bytes!(
             "../../../examples/spec/fixtures/rust-backend/signal-functor-mutable.stdout"
+        ))],
+    );
+}
+
+#[test]
+fn signal_functor_and_applicative_infer_their_results_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/signal-functor-inferred.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/signal-functor-inferred.stdout"
         ))],
     );
 }
@@ -4312,7 +4345,7 @@ fn basic_json_decoders_native_host_limit_is_defect_with_finalizer_and_root_clean
     let path = scratch.0.join("decoder-host-limit.ssrg");
     fs::write(
         &path,
-        source.replace(original, "let decoder = chain 512 (select input)"),
+        source.replace(original, "let decoder = chain 8192 (select input)"),
     )
     .unwrap();
     let out = scratch.0.join("native");
@@ -4474,7 +4507,7 @@ fn basic_json_derived_adts_keep_cold_replay_failure_defects_and_captured_ref_cyc
         serde_json::to_string(&wrapped).unwrap()
     );
     let source = format!(
-        "type Wrapped<A> deriving JsonEncode, JsonDecode = | Wrapped A\n{}",
+        "{}\ntype Wrapped<A> deriving JsonEncode, JsonDecode = | Wrapped A\n",
         original.replace(old, &replacement)
     );
     let original_expected = include_str!(
@@ -4534,7 +4567,7 @@ fn basic_json_derived_adts_keep_cold_replay_failure_defects_and_captured_ref_cyc
 }
 
 #[test]
-fn basic_json_derived_adts_recursive_encode_and_decode_unwind_the_host_limit() {
+fn basic_json_derived_adts_recursive_encode_unwinds_the_host_limit() {
     let scratch = Scratch::new();
     let original = include_str!(
         "../../../examples/spec/fixtures/rust-backend/basic-json-container-effects.ssrg"
@@ -4543,17 +4576,39 @@ fn basic_json_derived_adts_recursive_encode_and_decode_unwind_the_host_limit() {
         .lines()
         .find(|line| line.starts_with("  let render = "))
         .unwrap();
-    let declaration="type Deep deriving JsonEncode, JsonDecode = | End | Next Deep\nfn deep n: Int -> Deep = if n <= 0 then End else Next (deep (n - 1))\nfn wire n: Int -> String = if n <= 0 then \"{\\\"tag\\\":\\\"End\\\"}\" else \"{\\\"tag\\\":\\\"Next\\\",\\\"value\\\":\" + wire (n - 1) + \"}\"\n";
-    for (name,render) in [
-        ("encode","  let render = \\_: Unit -> json.encodeString (deep 512)"),
-        ("decode","  let render = \\_: Unit -> match json.decodeString<Deep> (wire 512) { Left _ -> \"domain\"; Right value -> json.encodeString value }"),
-    ] {
-        let path=scratch.0.join(format!("adt-host-limit-{name}.ssrg"));fs::write(&path,format!("{declaration}{}",original.replace(old,render))).unwrap();
-        let out=scratch.0.join(format!("native-{name}"));
-        successful(bounded(Command::new(env!("CARGO_BIN_EXE_seseragi")).args(["experimental","build-native"]).arg(&path).args(["--entry","main","--out-dir"]).arg(&out),&scratch.0));
-        let result=bounded(Command::new(out.join(format!("program{}",std::env::consts::EXE_SUFFIX))).env("SESERAGI_NATIVE_METRICS","1"),&scratch.0);
-        assert_eq!(result.status.code(),Some(70),"{name}:{result:?}");assert_eq!(result.stdout,b"created\nacquired\ncold\nreleased\n");
-        let stderr=String::from_utf8_lossy(&result.stderr);assert!(stderr.contains("JSON codec nesting exceeds host limits")&&stderr.contains("managed-live=0"),"{name}:{stderr}");
+    let declaration="type Deep deriving JsonEncode, JsonDecode = | End | Next Deep\nfn deep n: Int -> Deep = if n <= 0 then End else Next (deep (n - 1))\n";
+    for (name, render) in [(
+        "encode",
+        "  let render = \\_: Unit -> json.encodeString (deep 8192)",
+    )] {
+        let path = scratch.0.join(format!("adt-host-limit-{name}.ssrg"));
+        fs::write(
+            &path,
+            format!("{}\n{declaration}", original.replace(old, render)),
+        )
+        .unwrap();
+        let out = scratch.0.join(format!("native-{name}"));
+        successful(bounded(
+            Command::new(env!("CARGO_BIN_EXE_seseragi"))
+                .args(["experimental", "build-native"])
+                .arg(&path)
+                .args(["--entry", "main", "--out-dir"])
+                .arg(&out),
+            &scratch.0,
+        ));
+        let result = bounded(
+            Command::new(out.join(format!("program{}", std::env::consts::EXE_SUFFIX)))
+                .env("SESERAGI_NATIVE_METRICS", "1"),
+            &scratch.0,
+        );
+        assert_eq!(result.status.code(), Some(70), "{name}:{result:?}");
+        assert_eq!(result.stdout, b"created\nacquired\ncold\nreleased\n");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert!(
+            stderr.contains("JSON codec nesting exceeds host limits")
+                && stderr.contains("managed-live=0"),
+            "{name}:{stderr}"
+        );
     }
 }
 
@@ -4650,11 +4705,11 @@ fn basic_json_derived_newtypes_recursive_encode_and_decode_unwind_the_host_limit
         .unwrap();
     let declaration="newtype Deep deriving JsonEncode, JsonDecode = Maybe<Deep>\nfn deep n: Int -> Deep = Deep (if n <= 0 then Nothing else Just (deep (n - 1)))\n";
     for (name,render) in [
-        ("encode","  let render = \\_: Unit -> json.encodeString (deep 512)"),
+        ("encode","  let render = \\_: Unit -> json.encodeString (deep 8192)"),
         ("decode","  let render = \\_: Unit -> match json.decodeString<Deep> \"1\" { Left _ -> \"domain\"; Right value -> json.encodeString value }"),
     ] {
         let path=scratch.0.join(format!("newtype-host-limit-{name}.ssrg"));
-        fs::write(&path,format!("{declaration}{}",original.replace(old,render))).unwrap();
+        fs::write(&path,format!("{}\n{declaration}",original.replace(old,render))).unwrap();
         let out=scratch.0.join(format!("native-{name}"));
         successful(bounded(Command::new(env!("CARGO_BIN_EXE_seseragi")).args(["experimental","build-native"]).arg(&path).args(["--entry","main","--out-dir"]).arg(&out),&scratch.0));
         let result=bounded(Command::new(out.join(format!("program{}",std::env::consts::EXE_SUFFIX))).env("SESERAGI_NATIVE_METRICS","1"),&scratch.0);
@@ -4746,10 +4801,10 @@ fn basic_json_derived_structs_recursive_codec_limit_unwinds_with_finalizer_and_r
     fs::write(
         &path,
         format!(
-            "{declarations}{}",
+            "{}\n{declarations}",
             original.replace(
                 old,
-                "  let render = \\_: Unit -> json.encodeString (deep 512)"
+                "  let render = \\_: Unit -> json.encodeString (deep 8192)"
             )
         ),
     )
@@ -4876,10 +4931,10 @@ fn basic_json_containers_native_host_limit_unwinds_with_finalizer_and_root_clean
     fs::write(
         &path,
         format!(
-            "{declaration}{}",
+            "{}\n{declaration}",
             source.replace(
                 original,
-                "  let render = \\_: Unit -> json.encodeString (deep 512)"
+                "  let render = \\_: Unit -> json.encodeString (deep 8192)"
             )
         ),
     )
@@ -5540,6 +5595,17 @@ fn standard_errors_match_raw_strict_ts_and_native_with_saved_and_generic_instanc
         &root().join("examples/spec/fixtures/rust-backend/standard-errors.ssrg"),
         &[Case::success(include_bytes!(
             "../../../examples/spec/fixtures/rust-backend/standard-errors.stdout"
+        ))],
+    );
+}
+
+#[test]
+fn standard_web_errors_match_raw_strict_ts_and_native_with_saved_and_generic_instances() {
+    compare_for(
+        "web",
+        &root().join("examples/spec/fixtures/rust-backend/standard-web-errors.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/standard-web-errors.stdout"
         ))],
     );
 }

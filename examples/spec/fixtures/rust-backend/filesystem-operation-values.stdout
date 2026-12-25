@@ -3,4 +3,4 @@
 move: FileNotFound
 0
 a
-FileAccessFailure FileSystemError { operation: MovePath, path: ".", otherPath: Nothing, kind: FileNotFound }
+FileAccessFailure FileSystemError { operation: MovePath, path: ., otherPath: Nothing, kind: FileNotFound }

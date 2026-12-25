@@ -68,7 +68,7 @@ test hostはsignal入力とmonotonic timeを決定的に制御できなければ
 
 `hash_seed` は `"entropy"` またはsigned 64-bit integerで、省略時は `"entropy"` です。entropy modeは
 hostのsecure entropyを要求します。integerは同じHash implementationで内部bucket配置を再現するための
-test・benchmark用設定で、production packageでの使用はtool warningの対象です。seedはMap / Setの反復順や
+test・benchmark用設定で、`release` profileの`build`で使うと警告（`SES-K0105`）の対象です。seedはMap / Setの反復順や
 serialized dataを変えないため、通常testは固定seedへ依存してはなりません。
 
 signalを持たないtargetで `forward` を選ぶこと、またはsignal / graceful shutdown capabilityを持たない
@@ -199,6 +199,7 @@ import { User } from "acme/http/model/user"
 export key `.` はpackage root、それ以外はmodule pathと同じ正規化規則を使います。export targetは
 source root内のmoduleだけに限ります。directory、test module、generated bindingを直接export
 できません。generated bindingを公開APIに使う場合は、source rootに手書きadapterを置きます。
+targetのmoduleがない場合や、fileとcaseが違う場合はmanifest errorです。
 
 export mapにないpackage内部pathは、fileが存在しても外部packageからimportできません。
 同じtargetを複数keyで公開することはできますが、module identityは一つです。
@@ -310,6 +311,17 @@ bindings = "seseragi.bindings.toml"
 foreign blockのbare specifierだけをこのresolverへ渡します。
 
 host lockfileがない、manifestと不一致、同じspecifierが複数の実体へ解決される場合はbuild errorです。
+
+`foreign` blockが裸のspecifierで使うhost packageについて、`bun.lock`と`package-lock.json`は中身も調べます。
+次のどれかならbuild errorです。
+
+- lockfileの構文が壊れている。
+- host manifestの依存とlockfileの、どちらか一方にでも載っていない。
+- lockfileに写された要求が、host manifestの要求と違う。
+- lockfileの名前と版が、インストールされたpackageと違う。directoryやgitのように版が決まらない依存では比べない。
+
+版が要求の範囲に入るかは、host package managerに任せます。ほかの形式のlockfileは、有無だけを調べます。
+
 foreign moduleのexact identityとdeclaration digestも `seseragi.lock` へ記録します。これにより
 `.d.ts` binding生成時とbuild時が同じhost moduleを参照していることを検証できます。
 

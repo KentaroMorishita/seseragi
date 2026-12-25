@@ -22,6 +22,10 @@
     ]
   },
   "exports": [
+    "Focused",
+    "Blurred",
+    "KeyPressed",
+    "ControlKey",
     "view",
     "taskView"
   ],

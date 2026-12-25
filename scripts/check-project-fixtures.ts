@@ -20,6 +20,7 @@ const productRunners = new Set([
   "cli-build",
   "cli-dts",
   "cli-doc",
+  "cli-lint",
   "cli-run",
   "cli-target",
   "cli-test",
@@ -222,6 +223,7 @@ function workspaceSettings(inventory: Inventory): string {
     .filter(([, fixture]) => fixture.availability === "contract-only")
     .map(([name]) => name)
     .sort()
+  if (contractOnly.length === 0) return "{}\n"
   const pattern = `examples/spec/fixtures/projects/{${contractOnly.join(",")}}/**/*.ssrg`
   return `${JSON.stringify(
     {

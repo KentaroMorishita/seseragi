@@ -1,5 +1,20 @@
 use super::*;
 
+/// The standard types that compare by constructor and by the `Eq` of the type
+/// arguments in the payload, each with the number of its type arguments.
+pub(super) fn generic_eq_type(identity: &str) -> Option<(&'static str, usize)> {
+    Some(match identity {
+        "std/validation::Eq" => ("std/validation::Validation", 2),
+        "std/sum::Eq" => ("std/prelude::Sum", 1),
+        "std/product::Eq" => ("std/prelude::Product", 1),
+        "std/collection::ReduceStep::Eq" => ("std/collection::ReduceStep", 1),
+        "std/effect::EffectExit::Eq" => ("std/effect::EffectExit", 2),
+        "std/effect::FiberExit::Eq" => ("std/effect::FiberExit", 2),
+        "std/web/dom::DomRuntimeError::Eq" => ("std/web/dom::DomRuntimeError", 1),
+        _ => return None,
+    })
+}
+
 impl Backend<'_> {
     pub(super) fn standard_value_dictionary(
         &mut self,
@@ -23,7 +38,16 @@ impl Backend<'_> {
             ("std/either", "Show" | "Debug") => ("std/prelude::Either", 2),
             ("std/map", "Show" | "Debug") => ("std/map::Map", 2),
             ("std/set", "Show" | "Debug") => ("std/set::Set", 1),
-            ("std/validation", "Show" | "Debug" | "Eq") => ("std/validation::Validation", 2),
+            (_, "Eq") => match generic_eq_type(identity) {
+                Some(owner) => owner,
+                None => return Ok(None),
+            },
+            ("std/validation", "Show" | "Debug") => ("std/validation::Validation", 2),
+            ("std/sum", "Show" | "Debug") => ("std/prelude::Sum", 1),
+            ("std/product", "Show" | "Debug") => ("std/prelude::Product", 1),
+            ("std/collection::ReduceStep", "Show" | "Debug") => ("std/collection::ReduceStep", 1),
+            ("std/effect::EffectExit", "Show" | "Debug") => ("std/effect::EffectExit", 2),
+            ("std/effect::FiberExit", "Show" | "Debug") => ("std/effect::FiberExit", 2),
             ("std/non-empty-list", "Show" | "Debug" | "Semigroup") => {
                 ("std/non-empty-list::NonEmptyList", 1)
             }
@@ -111,7 +135,15 @@ impl Backend<'_> {
         }
         let children = self.evidence(evidence_arguments, scope)?;
         Ok(Some(if class == "Eq" {
-            format!("native_validation_eq({children})")
+            match owner {
+                "std/validation::Validation" => format!("native_validation_eq({children})"),
+                // DomFailure holds a DomError, which is not a type argument.
+                "std/web/dom::DomRuntimeError" => format!(
+                    "native_standard_sum_eq_dictionary([{children}, vec![{}]].concat())",
+                    super::standard_errors::error_eq_dictionary("std/web/dom::DomError")
+                ),
+                _ => format!("native_standard_sum_eq_dictionary({children})"),
+            }
         } else if display {
             format!(
                 "native_standard_display_dictionary({}, {children}, {})",

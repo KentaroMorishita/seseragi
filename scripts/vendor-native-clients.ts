@@ -1,4 +1,4 @@
-// Packs the crates.io sources that the toolchain's native HTTP client needs,
+// Packs the crates.io sources that the toolchain's native clients need,
 // so that native programs build offline. Run it after changing the crate's
 // dependencies: bun scripts/vendor-native-clients.ts
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
@@ -41,7 +41,7 @@ const licenses = async (vendor: string) => {
     ([text, files]) => `${"=".repeat(72)}\n${files.join("\n")}\n\n${text}\n`
   )
   return `The seseragi command carries these crates and links them into native programs
-that use HttpClient. A crate without a text of its own is used under
+that use HttpClient or WebSocketClient. A crate without a text of its own is used under
 Apache-2.0, whose text is below.
 
 ${crates.join("\n")}

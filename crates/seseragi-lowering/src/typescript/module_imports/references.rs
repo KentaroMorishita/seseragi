@@ -117,7 +117,7 @@ fn collect_expr_value_symbols(expr: &CoreExpr, values: &mut BTreeSet<String>) {
         } => {
             for statement in statements {
                 match statement {
-                    CoreStatement::Effect { value }
+                    CoreStatement::Effect { value, .. }
                     | CoreStatement::PureLet { value, .. }
                     | CoreStatement::Bind { value, .. } => {
                         collect_expr_value_symbols(value, values);
@@ -430,7 +430,9 @@ fn collect_expr_type_names(expr: &CoreExpr, references: &mut ReferencedTypes) {
         } => {
             for statement in statements {
                 match statement {
-                    CoreStatement::Effect { value } => collect_expr_type_names(value, references),
+                    CoreStatement::Effect { value, .. } => {
+                        collect_expr_type_names(value, references)
+                    }
                     CoreStatement::PureLet {
                         type_ref, value, ..
                     }

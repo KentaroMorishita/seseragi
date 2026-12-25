@@ -104,10 +104,8 @@ effect fn races -> (Either<String, Int>, Either<String, Int>) = do {
   succeed (a, b)
 }
 
-fn raceServices u: Unit -> Effect<{
-  greeting: Int,
-  depth: Int
-}, Never, Int> = effects.race (greeting ()) (depth ())
+fn raceServices u: Unit -> Effect<{ greeting: Int, depth: Int }, Never, Int> =
+  effects.race (greeting ()) (depth ())
 
 effect fn streamCalls -> (Either<String, Array<Int>>, Array<Int>)
 with Console
@@ -120,10 +118,7 @@ fails ConsoleError =
     succeed (a, b)
   }
 
-fn streamServices u: Unit -> Effect<{
-  greeting: Int,
-  depth: Int
-}, Never, Array<Int>> =
+fn streamServices u: Unit -> Effect<{ greeting: Int, depth: Int }, Never, Array<Int>> =
   streams.concat (streams.fromEffect (greeting ())) (streams.fromEffect (depth ()))
   |> streams.runCollect
 
@@ -133,10 +128,7 @@ effect fn announce -> Unit with { label: String, console: Console } fails Consol
     println label
   }
 
-fn label environment: { console: Console } -> {
-  label: String,
-  console: Console
-} = {
+fn label environment: { console: Console } -> { label: String, console: Console } = {
   label: "forked",
   console: environment.console
 }

@@ -231,6 +231,7 @@ fn session(mut stream: TcpStream, received: &Mutex<String>) {
         _ => Vec::new(),
     };
     let _ = stream.write_all(&script);
+    let mut late = Vec::new();
     while let Some((opcode, payload)) = read_frame(&mut reader) {
         match opcode {
             8 => {
@@ -245,11 +246,13 @@ fn session(mut stream: TcpStream, received: &Mutex<String>) {
                         "empty".into()
                     };
                 }
+                let _ = stream.write_all(&late);
                 if !sent_close {
                     let _ = stream.write_all(&frame(8, true, &payload));
                 }
                 break;
             }
+            1 | 2 if path == "/late-echo" => late.extend(frame(opcode, true, &payload)),
             1 | 2 if path == "/echo" => {
                 let _ = stream.write_all(&frame(opcode, true, &payload));
             }
@@ -680,4 +683,50 @@ fn websocket_server_matches_bun_and_native() {
         .unwrap();
     assert!(metrics.contains("managed-live=0"), "{metrics}");
     assert_eq!(output, expected, "native");
+}
+
+/// The server's connections take the client's functions other than `connect`,
+/// and a program that only serves links no client.
+#[test]
+fn a_program_that_only_serves_uses_no_client() {
+    let scratch = tempfile::tempdir().unwrap();
+    let source = scratch.path().join("serve.ssrg");
+    fs::write(
+        &source,
+        r#"import * as effects from "std/effect"
+import * as streams from "std/stream"
+import * as websocket from "std/websocket"
+import * as server from "std/websocket/server"
+
+effect fn handle connection: websocket.WebSocketConnection -> Unit = do {
+  _ <- effects.attempt (websocket.messages connection |> streams.runCollect)
+  _ <- effects.attempt (websocket.sendText "bye" connection)
+  _ <- effects.attempt (websocket.closeConnection 1000 "" connection)
+  effects.succeed ()
+}
+
+pub effect fn main -> Unit with { webSocketServer: server.WebSocketServer } fails String = do {
+  capacity <- streams.bufferCapacity 4 |> effects.fromEither |> effects.mapError (\_ -> "capacity")
+  handle <- server.listen { hostname: "127.0.0.1", port: 0, path: "/", protocols: [], receiveBuffer: capacity, handler: handle }
+    |> effects.mapError websocket.errorMessage
+  server.closeServer handle
+}
+"#,
+    )
+    .unwrap();
+    let out = scratch.path().join("program.rs");
+    successful(bounded(
+        Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .args(["experimental", "emit-rust"])
+            .arg(&source)
+            .args(["--entry", "main", "--output"])
+            .arg(&out),
+        scratch.path(),
+    ));
+    let metadata: serde_json::Value =
+        serde_json::from_slice(&fs::read(out.with_extension("rust-backend.json")).unwrap())
+            .unwrap();
+    let capabilities = metadata["capabilities"].as_array().unwrap();
+    assert!(capabilities.contains(&"websocket-server".into()));
+    assert!(!capabilities.contains(&"websocket-client".into()));
 }

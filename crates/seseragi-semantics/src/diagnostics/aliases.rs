@@ -7,7 +7,13 @@ use seseragi_syntax::{
 use std::collections::{BTreeMap, BTreeSet};
 
 mod argument_kinds;
+mod environment_parameters;
+mod environments;
+mod private_exposure;
 mod service_requirements;
+
+pub(crate) use environment_parameters::EnvironmentParameters;
+pub(crate) use private_exposure::private_type_origins;
 
 pub(super) fn collect_alias_diagnostics(
     resolved: &ResolvedModule,
@@ -18,8 +24,10 @@ pub(super) fn collect_alias_diagnostics(
     diagnostics.extend(resolution.arity_mismatches().diagnostics.iter().cloned());
     collect_cycle_diagnostics(resolved, diagnostics);
     collect_newtype_cycle_diagnostics(resolved, diagnostics);
-    collect_private_exposure_diagnostics(resolved, diagnostics);
+    collect_supertrait_cycle_diagnostics(resolved, diagnostics);
+    private_exposure::collect(resolved, diagnostics);
     collect_requirement_merge_diagnostics(resolved, resolution, diagnostics);
+    environments::collect(resolved, resolution, diagnostics);
     service_requirements::collect(resolved, resolution, diagnostics);
 }
 
@@ -356,6 +364,53 @@ fn collect_cycle_diagnostics(resolved: &ResolvedModule, diagnostics: &mut Vec<Di
     }
 }
 
+/// An instance needs the instances of every supertrait, so a trait that reaches
+/// itself could have none.
+fn collect_supertrait_cycle_diagnostics(
+    resolved: &ResolvedModule,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let mut names = Vec::new();
+    let mut graph = BTreeMap::new();
+    for declaration in &resolved.declarations {
+        let SurfaceDecl::Trait {
+            name_span,
+            constraints,
+            ..
+        } = declaration
+        else {
+            continue;
+        };
+        let Some(owner) = resolved
+            .symbols
+            .iter()
+            .find(|symbol| symbol.kind == SymbolKind::Trait && symbol.origin == *name_span)
+        else {
+            continue;
+        };
+        let edges = constraints
+            .iter()
+            .filter_map(|constraint| {
+                resolved
+                    .references
+                    .iter()
+                    .find(|reference| {
+                        reference.namespace == SymbolNamespace::Trait
+                            && reference.origin == constraint.name_span
+                    })
+                    .and_then(|reference| reference.target)
+            })
+            .collect::<BTreeSet<_>>();
+        names.push((owner.id, *name_span));
+        graph.insert(owner.id, edges);
+    }
+    for (owner, name_span) in names {
+        if reaches(&graph, owner, owner, &mut BTreeSet::new()) {
+            diagnostics.push(error("SES-T0203", "trait.supertrait-cycle", name_span));
+        }
+    }
+}
+
 /// A newtype is erasable, so its representation must not contain the newtype
 /// again, directly or through an alias or another newtype (spec 2.18). Any
 /// other type around it, such as `Maybe<Chain>`, a tuple, a struct or an ADT,
@@ -419,26 +474,6 @@ fn collect_newtype_cycle_diagnostics(resolved: &ResolvedModule, diagnostics: &mu
     }
 }
 
-fn collect_private_exposure_diagnostics(
-    resolved: &ResolvedModule,
-    diagnostics: &mut Vec<Diagnostic>,
-) {
-    let aliases = local_aliases(resolved);
-    for declaration in aliases
-        .values()
-        .filter(|alias| alias.visibility == Visibility::Public)
-    {
-        if let Some(origin) = private_nominal_in(
-            resolved,
-            &aliases,
-            &declaration.target,
-            &mut BTreeSet::new(),
-        ) {
-            diagnostics.push(error("SES-T0603", "alias.private-type-exposure", origin));
-        }
-    }
-}
-
 #[derive(Clone, Copy)]
 struct LocalAlias<'a> {
     visibility: Visibility,
@@ -474,51 +509,6 @@ fn local_aliases(resolved: &ResolvedModule) -> BTreeMap<SymbolId, LocalAlias<'_>
             ))
         })
         .collect()
-}
-
-fn private_nominal_in(
-    resolved: &ResolvedModule,
-    aliases: &BTreeMap<SymbolId, LocalAlias<'_>>,
-    type_ref: &TypeRef,
-    visited: &mut BTreeSet<SymbolId>,
-) -> Option<ByteSpan> {
-    let mut found = None;
-    walk_type(type_ref, &mut |type_ref: &TypeRef| {
-        if found.is_some() {
-            return;
-        }
-        let TypeRef::Named { span, .. } = type_ref else {
-            return;
-        };
-        let Some(target) = type_target(resolved, *span) else {
-            return;
-        };
-        if let Some(alias) = aliases.get(&target) {
-            if visited.insert(target) {
-                found = private_nominal_in(resolved, aliases, alias.target, visited);
-                visited.remove(&target);
-            }
-            return;
-        }
-        let Some(symbol) = resolved.symbols.iter().find(|symbol| symbol.id == target) else {
-            return;
-        };
-        if symbol.origin.start == 0 && symbol.origin.end == 0 {
-            return;
-        }
-        if resolved.declarations.iter().any(|declaration| {
-            matches!(
-                declaration,
-                SurfaceDecl::Type { visibility: Visibility::Private, name_span, .. }
-                    | SurfaceDecl::Newtype { visibility: Visibility::Private, name_span, .. }
-                    | SurfaceDecl::Struct { visibility: Visibility::Private, name_span, .. }
-                    if *name_span == symbol.origin
-            )
-        }) {
-            found = Some(*span);
-        }
-    });
-    found
 }
 
 fn reaches(
@@ -752,6 +742,17 @@ trait TypeAnnotationVisitor {
     /// a constraint argument, an impl target or a struct literal's explicit
     /// type argument. `walk_type` visits the same node afterwards.
     fn visit_constructor_position(&mut self, _type_ref: &TypeRef) {}
+
+    /// The type arguments written after the name of a struct literal.
+    /// `walk_type` visits each of them afterwards.
+    fn visit_struct_type_arguments(&mut self, _name: ByteSpan, _arguments: &[TypeRef]) {}
+
+    /// The type arguments written after the name of a value, as in `f<Int>`.
+    /// Nothing else visits them.
+    fn visit_value_type_arguments(&mut self, _name: ByteSpan, _arguments: &[TypeRef]) {}
+
+    /// A function declared in a block.
+    fn visit_block_function(&mut self, _function: &SurfaceBlockItem) {}
 
     /// A part of a body whose types are worked out together: a statement, a
     /// final expression, a function body or a function signature.
@@ -1070,9 +1071,13 @@ fn walk_expression_types(expression: &SurfaceExpr, visit: &mut impl TypeAnnotati
             receiver,
             field,
             field_span,
-            ..
+            type_arguments,
+            span,
         } => {
             visit.visit_member_name(field, *field_span);
+            if let Some(type_arguments) = type_arguments {
+                visit.visit_value_type_arguments(*span, type_arguments);
+            }
             walk_expression_types(receiver, visit);
         }
         SurfaceExpr::Prefix {
@@ -1141,12 +1146,23 @@ fn walk_expression_types(expression: &SurfaceExpr, visit: &mut impl TypeAnnotati
                 walk_expression_types(item.value(), visit);
             }
         }
+        SurfaceExpr::Name {
+            type_arguments,
+            span,
+            ..
+        } => {
+            if let Some(type_arguments) = type_arguments {
+                visit.visit_value_type_arguments(*span, type_arguments);
+            }
+        }
         SurfaceExpr::Struct {
+            name_span,
             type_arguments,
             items,
             ..
         } => {
             if let Some(type_arguments) = type_arguments {
+                visit.visit_struct_type_arguments(*name_span, type_arguments);
                 for type_argument in type_arguments {
                     walk_constructor_position(type_argument, visit);
                 }
@@ -1223,7 +1239,7 @@ fn walk_expression_types(expression: &SurfaceExpr, visit: &mut impl TypeAnnotati
                         }
                         walk_expression_types(value, visit);
                     }
-                    SurfaceBlockItem::Function {
+                    function @ SurfaceBlockItem::Function {
                         type_parameters,
                         parameters,
                         return_type,
@@ -1234,6 +1250,7 @@ fn walk_expression_types(expression: &SurfaceExpr, visit: &mut impl TypeAnnotati
                         span,
                         ..
                     } => {
+                        visit.visit_block_function(function);
                         let inferred = effect.as_ref().is_some_and(|effect| effect.inferred);
                         visit_function_parts(*span, Some(value), inferred, visit);
                         visit.visit_type_parameters(type_parameters, *span);
@@ -1291,7 +1308,6 @@ fn walk_expression_types(expression: &SurfaceExpr, visit: &mut impl TypeAnnotati
         | SurfaceExpr::String { .. }
         | SurfaceExpr::Char { .. }
         | SurfaceExpr::Boolean { .. }
-        | SurfaceExpr::Name { .. }
         | SurfaceExpr::Error { .. } => {}
     }
 }
@@ -1334,7 +1350,7 @@ fn walk_type(type_ref: &TypeRef, visit: &mut impl TypeAnnotationVisitor) {
     }
 }
 
-fn error(code: &str, message_key: &str, span: ByteSpan) -> Diagnostic {
+pub(super) fn error(code: &str, message_key: &str, span: ByteSpan) -> Diagnostic {
     Diagnostic {
         type_difference: None,
         inference_conflict: None,

@@ -4,9 +4,9 @@ use crate::features::{self, DocumentState, SEMANTIC_TOKEN_TYPES};
 use crate::model::{
     CodeActionParams, DidChangeParams, DidChangeWatchedFilesParams,
     DidChangeWorkspaceFoldersParams, DidCloseParams, DidOpenParams, DocumentFormattingParams,
-    DocumentSymbolParams, InitializeParams, InlayHintParams, MarkupKind, ReferencesParams,
-    RenameParams, SelectionRangeParams, SemanticTokensParams, TextDocumentPositionParams,
-    WorkspaceSymbolParams,
+    DocumentSymbolParams, ExecuteCommandParams, ExplainDiagnosticArgument, InitializeParams,
+    InlayHintParams, MarkupKind, ReferencesParams, RenameParams, SelectionRangeParams,
+    SemanticTokensParams, TextDocumentPositionParams, WorkspaceSymbolParams,
 };
 use crate::protocol::{self, ProtocolError};
 use crate::workspace::{
@@ -58,6 +58,7 @@ impl From<LineIndexError> for ServerError {
 struct State {
     encoding: Option<PositionEncoding>,
     hover_markup: MarkupKind,
+    hierarchical_symbols: bool,
     completion_markup: MarkupKind,
     signature_markup: MarkupKind,
     workspace_folders: Vec<std::path::PathBuf>,
@@ -107,6 +108,11 @@ impl State {
                 let encoding =
                     negotiate_position_encoding(&params.capabilities.general.position_encodings);
                 self.encoding = Some(encoding);
+                self.hierarchical_symbols = params
+                    .capabilities
+                    .text_document
+                    .document_symbol
+                    .hierarchical_document_symbol_support;
                 self.hover_markup =
                     MarkupKind::negotiate(&params.capabilities.text_document.hover.content_format);
                 self.completion_markup = MarkupKind::negotiate(
@@ -151,6 +157,9 @@ impl State {
                             "workspaceSymbolProvider": true,
                             "documentSymbolProvider": true,
                             "codeActionProvider": true,
+                            "executeCommandProvider": {
+                                "commands": [features::EXPLAIN_DIAGNOSTIC]
+                            },
                             "documentFormattingProvider": true,
                             "documentRangeFormattingProvider": true,
                             "inlayHintProvider": true,
@@ -361,10 +370,14 @@ impl State {
                         self.documents
                             .get(&params.text_document.uri)
                             .map(|document| {
+                                let encoding = self.encoding.unwrap_or(PositionEncoding::Utf16);
+                                if self.hierarchical_symbols {
+                                    return features::document_outline(document, encoding);
+                                }
                                 features::document_symbols(
                                     document,
                                     &params.text_document.uri,
-                                    self.encoding.unwrap_or(PositionEncoding::Utf16),
+                                    encoding,
                                 )
                             })
                     })
@@ -386,6 +399,9 @@ impl State {
                     })
                     .unwrap_or_else(|| json!([]));
                 Ok(vec![response(id, result)])
+            }
+            Some("workspace/executeCommand") => {
+                Ok(vec![self.execute_command_response(id, &message)])
             }
             Some("textDocument/rangeFormatting") => {
                 let result = parse_params::<crate::model::DocumentRangeFormattingParams>(&message)
@@ -930,6 +946,43 @@ impl State {
         response(id, result)
     }
 
+    fn execute_command_response(&self, id: Option<Value>, message: &Value) -> Value {
+        let Some(params) = parse_params::<ExecuteCommandParams>(message) else {
+            return error_response(id, -32602, "invalid command parameters".to_owned());
+        };
+        if params.command != features::EXPLAIN_DIAGNOSTIC {
+            return error_response(id, -32602, format!("unknown command {}", params.command));
+        }
+        let Some(argument) = params
+            .arguments
+            .into_iter()
+            .next()
+            .and_then(|value| serde_json::from_value::<ExplainDiagnosticArgument>(value).ok())
+        else {
+            return error_response(
+                id,
+                -32602,
+                "expected the uri and the diagnostic id to explain".to_owned(),
+            );
+        };
+        let Some(document) = self.documents.get(&argument.uri) else {
+            return error_response(id, -32602, format!("{} is not open", argument.uri));
+        };
+        // The same id can be another diagnostic after an edit.
+        if argument.version.is_some() && argument.version != document.version {
+            return error_response(
+                id,
+                -32801,
+                "the document changed after the diagnostic was reported".to_owned(),
+            );
+        }
+        let encoding = self.encoding.unwrap_or(PositionEncoding::Utf16);
+        match features::explain_diagnostic(document, &argument, encoding) {
+            Ok(explanation) => response(id, explanation),
+            Err(reason) => error_response(id, -32803, reason),
+        }
+    }
+
     fn rename_response(&self, id: Option<Value>, message: &Value) -> Value {
         let Some(params) = parse_params::<RenameParams>(message) else {
             return response(id, Value::Null);
@@ -1005,8 +1058,10 @@ impl State {
             let edits = spans
                 .into_iter()
                 .filter_map(|span| {
+                    let (span, text) =
+                        features::rename_edit(candidate, span, &symbol.name, &params.new_name);
                     features::range_json(&candidate.source, span.start, span.end, encoding)
-                        .map(|range| json!({"range": range, "newText": params.new_name}))
+                        .map(|range| json!({"range": range, "newText": text}))
                 })
                 .collect::<Vec<_>>();
             if edits.is_empty() {

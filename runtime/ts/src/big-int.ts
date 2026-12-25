@@ -177,12 +177,12 @@ export const bigIntEq: Eq<BigInt> = /* @__PURE__ */ Object.freeze({
       left === right,
 })
 
-export const bigIntOrd: Ord<BigInt> & Eq<BigInt> =
-  /* @__PURE__ */ Object.freeze({
+export const bigIntOrd: Ord<BigInt> & Eq<BigInt> = /* @__PURE__ */ (() =>
+  Object.freeze({
     ...bigIntEq,
     compare: (left) => (right) =>
       left < right ? Less : left > right ? Greater : Equal,
-  })
+  }))()
 
 export const bigIntHash: Hash<BigInt> = /* @__PURE__ */ Object.freeze({
   hash: (value): number => {
@@ -328,7 +328,9 @@ function parseInteger(
       }
       value = value * radix + digit
     }
-    return Right(asBigInt(globalThis.BigInt(negative && value !== 0 ? -value : value)))
+    return Right(
+      asBigInt(globalThis.BigInt(negative && value !== 0 ? -value : value))
+    )
   }
   if (radix === 10) {
     for (; index < length; index += 1) {

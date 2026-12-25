@@ -4,6 +4,11 @@ pub fn native_derived_structural_dictionary(
     fields: Option<Vec<(&str, bool)>>,
 ) -> V {
     let record = fields.is_some();
+    let optional: Vec<bool> = fields
+        .iter()
+        .flatten()
+        .map(|(_, optional)| *optional)
+        .collect();
     let metadata = V::Array(Shared::new(
         fields
             .unwrap_or_default()
@@ -18,7 +23,17 @@ pub fn native_derived_structural_dictionary(
         vec![operation]
     } {
         let mut captures = vec![V::text(method), V::Bool(record), metadata.clone()];
-        captures.extend(children.iter().map(|child| child.field(method)));
+        captures.extend(children.iter().enumerate().map(|(index, child)| {
+            let field = child.field(method);
+            if matches!(method, "show" | "debug") && optional.get(index) == Some(&true) {
+                // The value of an optional field is shown as the payload of Just.
+                V::fun(vec![field, native_display_grouping(child)], |c, value| {
+                    V::text(&native_payload_text(&c[0], &c[1], value))
+                })
+            } else {
+                field
+            }
+        }));
         let unary = matches!(method, "show" | "debug" | "hash");
         let function = V::fun(captures, native_derived_structural_stage);
         // Unary and binary methods use the same metadata, with the left value

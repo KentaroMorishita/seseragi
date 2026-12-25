@@ -2038,6 +2038,300 @@
     {
       "trait": "Eq",
       "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "WebSocketError",
+      "typeConstructorCanonical": "std/websocket::WebSocketError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/websocket::WebSocketError>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "WebSocketError",
+      "typeConstructorCanonical": "std/websocket::WebSocketError",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/websocket::WebSocketError>"
+    },
+    {
+      "trait": "Debug",
+      "traitCanonical": "std/prelude::Debug",
+      "typeConstructor": "WebSocketError",
+      "typeConstructorCanonical": "std/websocket::WebSocketError",
+      "typeConstructorArity": 0,
+      "identity": "Debug<std/websocket::WebSocketError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "Sum",
+      "typeConstructorCanonical": "std/prelude::Sum",
+      "typeConstructorArity": 1,
+      "identity": "std/sum::Eq",
+      "constraints": [
+        {
+          "trait": "Eq",
+          "traitCanonical": "std/prelude::Eq",
+          "typeArgumentIndex": 0
+        }
+      ]
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "Sum",
+      "typeConstructorCanonical": "std/prelude::Sum",
+      "typeConstructorArity": 1,
+      "identity": "std/sum::Show",
+      "constraints": [
+        {
+          "trait": "Show",
+          "traitCanonical": "std/prelude::Show",
+          "typeArgumentIndex": 0
+        }
+      ]
+    },
+    {
+      "trait": "Debug",
+      "traitCanonical": "std/prelude::Debug",
+      "typeConstructor": "Sum",
+      "typeConstructorCanonical": "std/prelude::Sum",
+      "typeConstructorArity": 1,
+      "identity": "std/sum::Debug",
+      "constraints": [
+        {
+          "trait": "Debug",
+          "traitCanonical": "std/prelude::Debug",
+          "typeArgumentIndex": 0
+        }
+      ]
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "Product",
+      "typeConstructorCanonical": "std/prelude::Product",
+      "typeConstructorArity": 1,
+      "identity": "std/product::Eq",
+      "constraints": [
+        {
+          "trait": "Eq",
+          "traitCanonical": "std/prelude::Eq",
+          "typeArgumentIndex": 0
+        }
+      ]
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "Product",
+      "typeConstructorCanonical": "std/prelude::Product",
+      "typeConstructorArity": 1,
+      "identity": "std/product::Show",
+      "constraints": [
+        {
+          "trait": "Show",
+          "traitCanonical": "std/prelude::Show",
+          "typeArgumentIndex": 0
+        }
+      ]
+    },
+    {
+      "trait": "Debug",
+      "traitCanonical": "std/prelude::Debug",
+      "typeConstructor": "Product",
+      "typeConstructorCanonical": "std/prelude::Product",
+      "typeConstructorArity": 1,
+      "identity": "std/product::Debug",
+      "constraints": [
+        {
+          "trait": "Debug",
+          "traitCanonical": "std/prelude::Debug",
+          "typeArgumentIndex": 0
+        }
+      ]
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "ReduceStep",
+      "typeConstructorCanonical": "std/collection::ReduceStep",
+      "typeConstructorArity": 1,
+      "identity": "std/collection::ReduceStep::Eq",
+      "constraints": [
+        {
+          "trait": "Eq",
+          "traitCanonical": "std/prelude::Eq",
+          "typeArgumentIndex": 0
+        }
+      ]
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "ReduceStep",
+      "typeConstructorCanonical": "std/collection::ReduceStep",
+      "typeConstructorArity": 1,
+      "identity": "std/collection::ReduceStep::Show",
+      "constraints": [
+        {
+          "trait": "Show",
+          "traitCanonical": "std/prelude::Show",
+          "typeArgumentIndex": 0
+        }
+      ]
+    },
+    {
+      "trait": "Debug",
+      "traitCanonical": "std/prelude::Debug",
+      "typeConstructor": "ReduceStep",
+      "typeConstructorCanonical": "std/collection::ReduceStep",
+      "typeConstructorArity": 1,
+      "identity": "std/collection::ReduceStep::Debug",
+      "constraints": [
+        {
+          "trait": "Debug",
+          "traitCanonical": "std/prelude::Debug",
+          "typeArgumentIndex": 0
+        }
+      ]
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "EffectExit",
+      "typeConstructorCanonical": "std/effect::EffectExit",
+      "typeConstructorArity": 2,
+      "identity": "std/effect::EffectExit::Eq",
+      "constraints": [
+        {
+          "trait": "Eq",
+          "traitCanonical": "std/prelude::Eq",
+          "typeArgumentIndex": 0
+        },
+        {
+          "trait": "Eq",
+          "traitCanonical": "std/prelude::Eq",
+          "typeArgumentIndex": 1
+        }
+      ]
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "EffectExit",
+      "typeConstructorCanonical": "std/effect::EffectExit",
+      "typeConstructorArity": 2,
+      "identity": "std/effect::EffectExit::Show",
+      "constraints": [
+        {
+          "trait": "Show",
+          "traitCanonical": "std/prelude::Show",
+          "typeArgumentIndex": 0
+        },
+        {
+          "trait": "Show",
+          "traitCanonical": "std/prelude::Show",
+          "typeArgumentIndex": 1
+        }
+      ]
+    },
+    {
+      "trait": "Debug",
+      "traitCanonical": "std/prelude::Debug",
+      "typeConstructor": "EffectExit",
+      "typeConstructorCanonical": "std/effect::EffectExit",
+      "typeConstructorArity": 2,
+      "identity": "std/effect::EffectExit::Debug",
+      "constraints": [
+        {
+          "trait": "Debug",
+          "traitCanonical": "std/prelude::Debug",
+          "typeArgumentIndex": 0
+        },
+        {
+          "trait": "Debug",
+          "traitCanonical": "std/prelude::Debug",
+          "typeArgumentIndex": 1
+        }
+      ]
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "FiberExit",
+      "typeConstructorCanonical": "std/effect::FiberExit",
+      "typeConstructorArity": 2,
+      "identity": "std/effect::FiberExit::Eq",
+      "constraints": [
+        {
+          "trait": "Eq",
+          "traitCanonical": "std/prelude::Eq",
+          "typeArgumentIndex": 0
+        },
+        {
+          "trait": "Eq",
+          "traitCanonical": "std/prelude::Eq",
+          "typeArgumentIndex": 1
+        }
+      ]
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "FiberExit",
+      "typeConstructorCanonical": "std/effect::FiberExit",
+      "typeConstructorArity": 2,
+      "identity": "std/effect::FiberExit::Show",
+      "constraints": [
+        {
+          "trait": "Show",
+          "traitCanonical": "std/prelude::Show",
+          "typeArgumentIndex": 0
+        },
+        {
+          "trait": "Show",
+          "traitCanonical": "std/prelude::Show",
+          "typeArgumentIndex": 1
+        }
+      ]
+    },
+    {
+      "trait": "Debug",
+      "traitCanonical": "std/prelude::Debug",
+      "typeConstructor": "FiberExit",
+      "typeConstructorCanonical": "std/effect::FiberExit",
+      "typeConstructorArity": 2,
+      "identity": "std/effect::FiberExit::Debug",
+      "constraints": [
+        {
+          "trait": "Debug",
+          "traitCanonical": "std/prelude::Debug",
+          "typeArgumentIndex": 0
+        },
+        {
+          "trait": "Debug",
+          "traitCanonical": "std/prelude::Debug",
+          "typeArgumentIndex": 1
+        }
+      ]
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "DomRuntimeError",
+      "typeConstructorCanonical": "std/web/dom::DomRuntimeError",
+      "typeConstructorArity": 1,
+      "identity": "std/web/dom::DomRuntimeError::Eq",
+      "constraints": [
+        {
+          "trait": "Eq",
+          "traitCanonical": "std/prelude::Eq",
+          "typeArgumentIndex": 0
+        }
+      ]
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
       "typeConstructor": "Validation",
       "typeConstructorCanonical": "std/validation::Validation",
       "typeConstructorArity": 2,
@@ -3477,6 +3771,14 @@
       "identity": "Debug<std/web/storage::StorageError>"
     },
     {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "DomError",
+      "typeConstructorCanonical": "std/web/dom::DomError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/web/dom::DomError>"
+    },
+    {
       "trait": "Show",
       "traitCanonical": "std/prelude::Show",
       "typeConstructor": "DomError",
@@ -3491,6 +3793,54 @@
       "typeConstructorCanonical": "std/web/dom::DomError",
       "typeConstructorArity": 0,
       "identity": "Debug<std/web/dom::DomError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "HydrationMode",
+      "typeConstructorCanonical": "std/web/dom::HydrationMode",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/web/dom::HydrationMode>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "HydrationMode",
+      "typeConstructorCanonical": "std/web/dom::HydrationMode",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/web/dom::HydrationMode>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "CleanupMode",
+      "typeConstructorCanonical": "std/web/dom::CleanupMode",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/web/dom::CleanupMode>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "CleanupMode",
+      "typeConstructorCanonical": "std/web/dom::CleanupMode",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/web/dom::CleanupMode>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "DomOptions",
+      "typeConstructorCanonical": "std/web/dom::DomOptions",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/web/dom::DomOptions>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "DomOptions",
+      "typeConstructorCanonical": "std/web/dom::DomOptions",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/web/dom::DomOptions>"
     },
     {
       "trait": "Show",
@@ -3521,6 +3871,278 @@
           "typeArgumentIndex": 0
         }
       ]
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "Ordering",
+      "typeConstructorCanonical": "std/prelude::Ordering",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/prelude::Ordering>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "Ordering",
+      "typeConstructorCanonical": "std/prelude::Ordering",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/prelude::Ordering>"
+    },
+    {
+      "trait": "Debug",
+      "traitCanonical": "std/prelude::Debug",
+      "typeConstructor": "Ordering",
+      "typeConstructorCanonical": "std/prelude::Ordering",
+      "typeConstructorArity": 0,
+      "identity": "Debug<std/prelude::Ordering>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "LoopControl",
+      "typeConstructorCanonical": "std/effect::LoopControl",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/effect::LoopControl>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "LoopControl",
+      "typeConstructorCanonical": "std/effect::LoopControl",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/effect::LoopControl>"
+    },
+    {
+      "trait": "Debug",
+      "traitCanonical": "std/prelude::Debug",
+      "typeConstructor": "LoopControl",
+      "typeConstructorCanonical": "std/effect::LoopControl",
+      "typeConstructorArity": 0,
+      "identity": "Debug<std/effect::LoopControl>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "LogLevel",
+      "typeConstructorCanonical": "std/log::LogLevel",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/log::LogLevel>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "LogLevel",
+      "typeConstructorCanonical": "std/log::LogLevel",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/log::LogLevel>"
+    },
+    {
+      "trait": "Debug",
+      "traitCanonical": "std/prelude::Debug",
+      "typeConstructor": "LogLevel",
+      "typeConstructorCanonical": "std/log::LogLevel",
+      "typeConstructorArity": 0,
+      "identity": "Debug<std/log::LogLevel>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "LogValue",
+      "typeConstructorCanonical": "std/log::LogValue",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/log::LogValue>"
+    },
+    {
+      "trait": "Debug",
+      "traitCanonical": "std/prelude::Debug",
+      "typeConstructor": "LogValue",
+      "typeConstructorCanonical": "std/log::LogValue",
+      "typeConstructorArity": 0,
+      "identity": "Debug<std/log::LogValue>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "LogEvent",
+      "typeConstructorCanonical": "std/log::LogEvent",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/log::LogEvent>"
+    },
+    {
+      "trait": "Debug",
+      "traitCanonical": "std/prelude::Debug",
+      "typeConstructor": "LogEvent",
+      "typeConstructorCanonical": "std/log::LogEvent",
+      "typeConstructorArity": 0,
+      "identity": "Debug<std/log::LogEvent>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "SseBuildError",
+      "typeConstructorCanonical": "std/sse::SseBuildError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/sse::SseBuildError>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "SseBuildError",
+      "typeConstructorCanonical": "std/sse::SseBuildError",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/sse::SseBuildError>"
+    },
+    {
+      "trait": "Debug",
+      "traitCanonical": "std/prelude::Debug",
+      "typeConstructor": "SseBuildError",
+      "typeConstructorCanonical": "std/sse::SseBuildError",
+      "typeConstructorArity": 0,
+      "identity": "Debug<std/sse::SseBuildError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "SseParseError",
+      "typeConstructorCanonical": "std/sse::SseParseError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/sse::SseParseError>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "SseParseError",
+      "typeConstructorCanonical": "std/sse::SseParseError",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/sse::SseParseError>"
+    },
+    {
+      "trait": "Debug",
+      "traitCanonical": "std/prelude::Debug",
+      "typeConstructor": "SseParseError",
+      "typeConstructorCanonical": "std/sse::SseParseError",
+      "typeConstructorArity": 0,
+      "identity": "Debug<std/sse::SseParseError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "MultipartBuildError",
+      "typeConstructorCanonical": "std/http/multipart::MultipartBuildError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/http/multipart::MultipartBuildError>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "MultipartBuildError",
+      "typeConstructorCanonical": "std/http/multipart::MultipartBuildError",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/http/multipart::MultipartBuildError>"
+    },
+    {
+      "trait": "Debug",
+      "traitCanonical": "std/prelude::Debug",
+      "typeConstructor": "MultipartBuildError",
+      "typeConstructorCanonical": "std/http/multipart::MultipartBuildError",
+      "typeConstructorArity": 0,
+      "identity": "Debug<std/http/multipart::MultipartBuildError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "BlobBuildError",
+      "typeConstructorCanonical": "std/web/file::BlobBuildError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/web/file::BlobBuildError>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "BlobBuildError",
+      "typeConstructorCanonical": "std/web/file::BlobBuildError",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/web/file::BlobBuildError>"
+    },
+    {
+      "trait": "Debug",
+      "traitCanonical": "std/prelude::Debug",
+      "typeConstructor": "BlobBuildError",
+      "typeConstructorCanonical": "std/web/file::BlobBuildError",
+      "typeConstructorArity": 0,
+      "identity": "Debug<std/web/file::BlobBuildError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "BlobReadError",
+      "typeConstructorCanonical": "std/web/file::BlobReadError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/web/file::BlobReadError>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "BlobReadError",
+      "typeConstructorCanonical": "std/web/file::BlobReadError",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/web/file::BlobReadError>"
+    },
+    {
+      "trait": "Debug",
+      "traitCanonical": "std/prelude::Debug",
+      "typeConstructor": "BlobReadError",
+      "typeConstructorCanonical": "std/web/file::BlobReadError",
+      "typeConstructorArity": 0,
+      "identity": "Debug<std/web/file::BlobReadError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "UrlBuildError",
+      "typeConstructorCanonical": "std/web/navigation::UrlBuildError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/web/navigation::UrlBuildError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "NavigationError",
+      "typeConstructorCanonical": "std/web/navigation::NavigationError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/web/navigation::NavigationError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "StorageArea",
+      "typeConstructorCanonical": "std/web/storage::StorageArea",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/web/storage::StorageArea>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "StorageError",
+      "typeConstructorCanonical": "std/web/storage::StorageError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/web/storage::StorageError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "Json",
+      "typeConstructorCanonical": "std/json::Json",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/json::Json>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "HtmlBuildError",
+      "typeConstructorCanonical": "std/web/html::HtmlBuildError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/web/html::HtmlBuildError>"
     },
     {
       "trait": "Show",
@@ -5644,6 +6266,22 @@
       },
       {
         "trait": "Debug",
+        "head": "BlobBuildError",
+        "identity": "Debug<std/web/file::BlobBuildError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Debug",
+        "head": "BlobReadError",
+        "identity": "Debug<std/web/file::BlobReadError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Debug",
         "head": "Bool",
         "identity": "Debug<std/prelude::Bool>",
         "status": "specified-and-implemented",
@@ -5796,6 +6434,14 @@
       },
       {
         "trait": "Debug",
+        "head": "EffectExit",
+        "identity": "std/effect::EffectExit::Debug",
+        "status": "specified-and-implemented",
+        "classification": "conditional",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Debug",
         "head": "Either",
         "identity": "std/either::Debug",
         "status": "specified-and-implemented",
@@ -5816,6 +6462,14 @@
         "identity": "Debug<std/entropy::EntropyError>",
         "status": "specified-and-implemented",
         "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Debug",
+        "head": "FiberExit",
+        "identity": "std/effect::FiberExit::Debug",
+        "status": "specified-and-implemented",
+        "classification": "conditional",
         "spec": "9.11"
       },
       {
@@ -5940,6 +6594,38 @@
       },
       {
         "trait": "Debug",
+        "head": "LogEvent",
+        "identity": "Debug<std/log::LogEvent>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Debug",
+        "head": "LogLevel",
+        "identity": "Debug<std/log::LogLevel>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Debug",
+        "head": "LogValue",
+        "identity": "Debug<std/log::LogValue>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Debug",
+        "head": "LoopControl",
+        "identity": "Debug<std/effect::LoopControl>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Debug",
         "head": "Map",
         "identity": "std/map::Debug",
         "status": "specified-and-implemented",
@@ -5952,6 +6638,14 @@
         "identity": "std/maybe::Debug",
         "status": "specified-and-implemented",
         "classification": "conditional",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Debug",
+        "head": "MultipartBuildError",
+        "identity": "Debug<std/http/multipart::MultipartBuildError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
         "spec": "9.11"
       },
       {
@@ -5982,6 +6676,14 @@
         "trait": "Debug",
         "head": "NormalizationForm",
         "identity": "Debug<std/text/unicode::NormalizationForm>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Debug",
+        "head": "Ordering",
+        "identity": "Debug<std/prelude::Ordering>",
         "status": "specified-and-implemented",
         "classification": "dictionary",
         "spec": "9.11"
@@ -6020,6 +6722,14 @@
       },
       {
         "trait": "Debug",
+        "head": "Product",
+        "identity": "std/product::Debug",
+        "status": "specified-and-implemented",
+        "classification": "conditional",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Debug",
         "head": "QueueClosed",
         "identity": "Debug<std/queue::QueueClosed>",
         "status": "specified-and-implemented",
@@ -6054,6 +6764,14 @@
         "trait": "Debug",
         "head": "Range",
         "identity": "std/range::Debug",
+        "status": "specified-and-implemented",
+        "classification": "conditional",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Debug",
+        "head": "ReduceStep",
+        "identity": "std/collection::ReduceStep::Debug",
         "status": "specified-and-implemented",
         "classification": "conditional",
         "spec": "9.11"
@@ -6140,6 +6858,22 @@
       },
       {
         "trait": "Debug",
+        "head": "SseBuildError",
+        "identity": "Debug<std/sse::SseBuildError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Debug",
+        "head": "SseParseError",
+        "identity": "Debug<std/sse::SseParseError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Debug",
         "head": "StdinConfigError",
         "identity": "Debug<std/stdin::StdinConfigError>",
         "status": "specified-and-implemented",
@@ -6176,6 +6910,14 @@
         "identity": "Debug<std/prelude::String>",
         "status": "specified-and-implemented",
         "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Debug",
+        "head": "Sum",
+        "identity": "std/sum::Debug",
+        "status": "specified-and-implemented",
+        "classification": "conditional",
         "spec": "9.11"
       },
       {
@@ -6240,6 +6982,14 @@
         "identity": "std/validation::Debug",
         "status": "specified-and-implemented",
         "classification": "conditional",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Debug",
+        "head": "WebSocketError",
+        "identity": "Debug<std/websocket::WebSocketError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
         "spec": "9.11"
       },
       {
@@ -6349,6 +7099,22 @@
         "trait": "Eq",
         "head": "BigIntPowerError",
         "identity": "Eq<std/big-int::BigIntPowerError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "BlobBuildError",
+        "identity": "Eq<std/web/file::BlobBuildError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "BlobReadError",
+        "identity": "Eq<std/web/file::BlobReadError>",
         "status": "specified-and-implemented",
         "classification": "dictionary",
         "spec": "9.3 / 9.4"
@@ -6475,6 +7241,14 @@
       },
       {
         "trait": "Eq",
+        "head": "CleanupMode",
+        "identity": "Eq<std/web/dom::CleanupMode>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
         "head": "DateTimeError",
         "identity": "Eq<std/time::DateTimeError>",
         "status": "specified-and-implemented",
@@ -6547,6 +7321,30 @@
       },
       {
         "trait": "Eq",
+        "head": "DomError",
+        "identity": "Eq<std/web/dom::DomError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "DomOptions",
+        "identity": "Eq<std/web/dom::DomOptions>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "DomRuntimeError",
+        "identity": "std/web/dom::DomRuntimeError::Eq",
+        "status": "specified-and-implemented",
+        "classification": "conditional",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
         "head": "DropStrategy",
         "identity": "Eq<std/stream::DropStrategy>",
         "status": "specified-and-implemented",
@@ -6567,6 +7365,14 @@
         "identity": "Eq<std/time::DurationError>",
         "status": "specified-and-implemented",
         "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "EffectExit",
+        "identity": "std/effect::EffectExit::Eq",
+        "status": "specified-and-implemented",
+        "classification": "conditional",
         "spec": "9.3 / 9.4"
       },
       {
@@ -6599,6 +7405,14 @@
         "identity": "Eq<std/child-process::Executable>",
         "status": "specified-and-implemented",
         "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "FiberExit",
+        "identity": "std/effect::FiberExit::Eq",
+        "status": "specified-and-implemented",
+        "classification": "conditional",
         "spec": "9.3 / 9.4"
       },
       {
@@ -6698,6 +7512,14 @@
       },
       {
         "trait": "Eq",
+        "head": "HtmlBuildError",
+        "identity": "Eq<std/web/html::HtmlBuildError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
         "head": "HttpBuildError",
         "identity": "Eq<std/http::HttpBuildError>",
         "status": "specified-and-implemented",
@@ -6724,6 +7546,14 @@
         "trait": "Eq",
         "head": "HttpVersion",
         "identity": "Eq<std/http::HttpVersion>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "HydrationMode",
+        "identity": "Eq<std/web/dom::HydrationMode>",
         "status": "specified-and-implemented",
         "classification": "dictionary",
         "spec": "9.3 / 9.4"
@@ -6764,6 +7594,14 @@
         "trait": "Eq",
         "head": "IntPowerError",
         "identity": "Eq<std/int::IntPowerError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "Json",
+        "identity": "Eq<std/json::Json>",
         "status": "specified-and-implemented",
         "classification": "dictionary",
         "spec": "9.3 / 9.4"
@@ -6818,6 +7656,22 @@
       },
       {
         "trait": "Eq",
+        "head": "LogLevel",
+        "identity": "Eq<std/log::LogLevel>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "LoopControl",
+        "identity": "Eq<std/effect::LoopControl>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
         "head": "Map",
         "identity": "std/map::Eq",
         "status": "specified-and-implemented",
@@ -6834,6 +7688,22 @@
       },
       {
         "trait": "Eq",
+        "head": "MultipartBuildError",
+        "identity": "Eq<std/http/multipart::MultipartBuildError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "NavigationError",
+        "identity": "Eq<std/web/navigation::NavigationError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
         "head": "NonEmptyList",
         "identity": "std/non-empty-list::Eq",
         "status": "specified-and-implemented",
@@ -6844,6 +7714,14 @@
         "trait": "Eq",
         "head": "NormalizationForm",
         "identity": "Eq<std/text/unicode::NormalizationForm>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "Ordering",
+        "identity": "Eq<std/prelude::Ordering>",
         "status": "specified-and-implemented",
         "classification": "dictionary",
         "spec": "9.3 / 9.4"
@@ -6890,6 +7768,14 @@
       },
       {
         "trait": "Eq",
+        "head": "Product",
+        "identity": "std/product::Eq",
+        "status": "specified-and-implemented",
+        "classification": "conditional",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
         "head": "QueueClosed",
         "identity": "Eq<std/queue::QueueClosed>",
         "status": "specified-and-implemented",
@@ -6918,6 +7804,14 @@
         "identity": "Eq<std/random::RandomRangeError>",
         "status": "specified-and-implemented",
         "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "ReduceStep",
+        "identity": "std/collection::ReduceStep::Eq",
+        "status": "specified-and-implemented",
+        "classification": "conditional",
         "spec": "9.3 / 9.4"
       },
       {
@@ -7042,6 +7936,22 @@
       },
       {
         "trait": "Eq",
+        "head": "SseBuildError",
+        "identity": "Eq<std/sse::SseBuildError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "SseParseError",
+        "identity": "Eq<std/sse::SseParseError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
         "head": "Status",
         "identity": "Eq<std/http::Status>",
         "status": "specified-and-implemented",
@@ -7066,10 +7976,34 @@
       },
       {
         "trait": "Eq",
+        "head": "StorageArea",
+        "identity": "Eq<std/web/storage::StorageArea>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "StorageError",
+        "identity": "Eq<std/web/storage::StorageError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
         "head": "String",
         "identity": "std/string::Eq",
         "status": "specified-and-implemented",
         "classification": "operator-abi-with-dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "Sum",
+        "identity": "std/sum::Eq",
+        "status": "specified-and-implemented",
+        "classification": "conditional",
         "spec": "9.3 / 9.4"
       },
       {
@@ -7122,6 +8056,14 @@
       },
       {
         "trait": "Eq",
+        "head": "UrlBuildError",
+        "identity": "Eq<std/web/navigation::UrlBuildError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
         "head": "UtcOffset",
         "identity": "Eq<std/time::UtcOffset>",
         "status": "specified-and-implemented",
@@ -7142,6 +8084,14 @@
         "identity": "std/validation::Eq",
         "status": "specified-and-implemented",
         "classification": "conditional",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "WebSocketError",
+        "identity": "Eq<std/websocket::WebSocketError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
         "spec": "9.3 / 9.4"
       },
       {
@@ -8310,6 +9260,22 @@
       },
       {
         "trait": "Show",
+        "head": "BlobBuildError",
+        "identity": "Show<std/web/file::BlobBuildError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Show",
+        "head": "BlobReadError",
+        "identity": "Show<std/web/file::BlobReadError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Show",
         "head": "Bool",
         "identity": "Show<std/prelude::Bool>",
         "status": "specified-and-implemented",
@@ -8422,6 +9388,14 @@
       },
       {
         "trait": "Show",
+        "head": "CleanupMode",
+        "identity": "Show<std/web/dom::CleanupMode>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Show",
         "head": "ConsoleError",
         "identity": "Show<std/prelude::ConsoleError>",
         "status": "specified-and-implemented",
@@ -8510,6 +9484,14 @@
       },
       {
         "trait": "Show",
+        "head": "DomOptions",
+        "identity": "Show<std/web/dom::DomOptions>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Show",
         "head": "DomRuntimeError",
         "identity": "std/web/dom::DomRuntimeError::Show",
         "status": "specified-and-implemented",
@@ -8542,6 +9524,14 @@
       },
       {
         "trait": "Show",
+        "head": "EffectExit",
+        "identity": "std/effect::EffectExit::Show",
+        "status": "specified-and-implemented",
+        "classification": "conditional",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Show",
         "head": "Either",
         "identity": "std/either::Show",
         "status": "specified-and-implemented",
@@ -8570,6 +9560,14 @@
         "identity": "Show<std/child-process::Executable>",
         "status": "specified-and-implemented",
         "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Show",
+        "head": "FiberExit",
+        "identity": "std/effect::FiberExit::Show",
+        "status": "specified-and-implemented",
+        "classification": "conditional",
         "spec": "9.11"
       },
       {
@@ -8710,6 +9708,14 @@
       },
       {
         "trait": "Show",
+        "head": "HydrationMode",
+        "identity": "Show<std/web/dom::HydrationMode>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Show",
         "head": "Instant",
         "identity": "Show<std/time::Instant>",
         "status": "specified-and-implemented",
@@ -8814,6 +9820,38 @@
       },
       {
         "trait": "Show",
+        "head": "LogEvent",
+        "identity": "Show<std/log::LogEvent>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Show",
+        "head": "LogLevel",
+        "identity": "Show<std/log::LogLevel>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Show",
+        "head": "LogValue",
+        "identity": "Show<std/log::LogValue>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Show",
+        "head": "LoopControl",
+        "identity": "Show<std/effect::LoopControl>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Show",
         "head": "Map",
         "identity": "std/map::Show",
         "status": "specified-and-implemented",
@@ -8826,6 +9864,14 @@
         "identity": "std/maybe::Show",
         "status": "specified-and-implemented",
         "classification": "conditional",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Show",
+        "head": "MultipartBuildError",
+        "identity": "Show<std/http/multipart::MultipartBuildError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
         "spec": "9.11"
       },
       {
@@ -8856,6 +9902,14 @@
         "trait": "Show",
         "head": "NormalizationForm",
         "identity": "Show<std/text/unicode::NormalizationForm>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Show",
+        "head": "Ordering",
+        "identity": "Show<std/prelude::Ordering>",
         "status": "specified-and-implemented",
         "classification": "dictionary",
         "spec": "9.11"
@@ -8902,6 +9956,14 @@
       },
       {
         "trait": "Show",
+        "head": "Product",
+        "identity": "std/product::Show",
+        "status": "specified-and-implemented",
+        "classification": "conditional",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Show",
         "head": "QueueClosed",
         "identity": "Show<std/queue::QueueClosed>",
         "status": "specified-and-implemented",
@@ -8936,6 +9998,14 @@
         "trait": "Show",
         "head": "Range",
         "identity": "std/range::Show",
+        "status": "specified-and-implemented",
+        "classification": "conditional",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Show",
+        "head": "ReduceStep",
+        "identity": "std/collection::ReduceStep::Show",
         "status": "specified-and-implemented",
         "classification": "conditional",
         "spec": "9.11"
@@ -9062,6 +10132,22 @@
       },
       {
         "trait": "Show",
+        "head": "SseBuildError",
+        "identity": "Show<std/sse::SseBuildError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Show",
+        "head": "SseParseError",
+        "identity": "Show<std/sse::SseParseError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Show",
         "head": "Status",
         "identity": "Show<std/http::Status>",
         "status": "specified-and-implemented",
@@ -9106,6 +10192,14 @@
         "identity": "Show<std/prelude::String>",
         "status": "specified-and-implemented",
         "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Show",
+        "head": "Sum",
+        "identity": "std/sum::Show",
+        "status": "specified-and-implemented",
+        "classification": "conditional",
         "spec": "9.11"
       },
       {
@@ -9186,6 +10280,14 @@
         "identity": "std/validation::Show",
         "status": "specified-and-implemented",
         "classification": "conditional",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Show",
+        "head": "WebSocketError",
+        "identity": "Show<std/websocket::WebSocketError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
         "spec": "9.11"
       },
       {

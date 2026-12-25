@@ -22,6 +22,18 @@ impl<T> From<T> for NativeDiagnostic<T> {
         }
     }
 }
+impl NativeDiagnostic<String> {
+    /// The message after the position of the source that raised it.
+    fn located(&self) -> String {
+        match self.source {
+            Some(source) => format!(
+                "{}:{}:{}: {}",
+                source.file, source.line, source.column, self.value
+            ),
+            None => self.value.clone(),
+        }
+    }
+}
 impl From<&str> for NativeDiagnostic<String> {
     fn from(value: &str) -> Self {
         value.to_owned().into()
@@ -68,10 +80,11 @@ impl NativeExit {
 
 #[cold]
 #[inline(never)]
-fn native_defect_at(message: &'static str, source: Option<&'static NativeSource>) -> ! {
+fn native_defect_at(message: impl Into<String>, source: Option<&'static NativeSource>) -> ! {
+    let message = message.into();
     match source {
         Some(source) => std::panic::panic_any(NativeDiagnostic {
-            value: message.to_owned(),
+            value: message,
             source: Some(source),
         }),
         None => panic!("{message}"),

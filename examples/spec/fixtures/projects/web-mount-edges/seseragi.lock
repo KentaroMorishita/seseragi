@@ -1,0 +1,16 @@
+schema = 1
+language = "0.1.0"
+standard_library = "0.1.0"
+unicode = "17.0.0"
+timezone_database = "2025b"
+root = "fixture/web-mount-edges@0.0.0#workspace:."
+
+[[packages]]
+id = "fixture/web-mount-edges@0.0.0#workspace:."
+name = "fixture/web-mount-edges"
+version = "0.0.0"
+source_kind = "workspace"
+source = "."
+manifest_digest = "sha256:c49270ced9416a9775e8cad19e18dee0608233accd69ed15f22a70f7e430900e"
+content_digest = "sha256:9dae3549323a58e4aa4fcbbdf5c94f90e66446deb12d1e055cb8784907babf2a"
+dependencies = []

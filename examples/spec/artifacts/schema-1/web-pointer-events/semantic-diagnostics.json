@@ -10,15 +10,15 @@
       "messageKey": "name.unresolved",
       "message": "Name could not be resolved",
       "primary": {
-        "start": 143,
-        "end": 158
+        "start": 147,
+        "end": 162
       },
       "related": [
         {
           "message": "type name",
           "primary": {
-            "start": 143,
-            "end": 158
+            "start": 147,
+            "end": 162
           }
         }
       ],
@@ -26,8 +26,8 @@
         {
           "message": "type name",
           "primary": {
-            "start": 143,
-            "end": 158
+            "start": 147,
+            "end": 162
           }
         }
       ],
@@ -46,15 +46,15 @@
       "messageKey": "name.unresolved",
       "message": "Name could not be resolved",
       "primary": {
-        "start": 162,
-        "end": 186
+        "start": 166,
+        "end": 190
       },
       "related": [
         {
           "message": "type name",
           "primary": {
-            "start": 162,
-            "end": 186
+            "start": 166,
+            "end": 190
           }
         }
       ],
@@ -62,8 +62,8 @@
         {
           "message": "type name",
           "primary": {
-            "start": 162,
-            "end": 186
+            "start": 166,
+            "end": 190
           }
         }
       ],
@@ -82,15 +82,15 @@
       "messageKey": "name.unresolved",
       "message": "Name could not be resolved",
       "primary": {
-        "start": 191,
-        "end": 218
+        "start": 195,
+        "end": 222
       },
       "related": [
         {
           "message": "`html.DispatchPreventDefault` is not defined or imported here",
           "primary": {
-            "start": 191,
-            "end": 218
+            "start": 195,
+            "end": 222
           }
         }
       ],
@@ -98,8 +98,8 @@
         {
           "message": "`html.DispatchPreventDefault` is not defined or imported here",
           "primary": {
-            "start": 191,
-            "end": 218
+            "start": 195,
+            "end": 222
           }
         }
       ],
@@ -118,15 +118,15 @@
       "messageKey": "record.access-on-non-record",
       "message": "Record access on non record",
       "primary": {
-        "start": 232,
-        "end": 237
+        "start": 236,
+        "end": 241
       },
       "related": [
         {
           "message": "field access requires a record, received html.MouseEvent",
           "primary": {
-            "start": 121,
-            "end": 245
+            "start": 125,
+            "end": 249
           }
         }
       ],
@@ -134,8 +134,8 @@
         {
           "message": "field access requires a record, received html.MouseEvent",
           "primary": {
-            "start": 121,
-            "end": 245
+            "start": 125,
+            "end": 249
           }
         }
       ],
@@ -152,15 +152,15 @@
       "messageKey": "name.unresolved",
       "message": "Name could not be resolved",
       "primary": {
-        "start": 271,
-        "end": 288
+        "start": 275,
+        "end": 292
       },
       "related": [
         {
           "message": "type name",
           "primary": {
-            "start": 271,
-            "end": 288
+            "start": 275,
+            "end": 292
           }
         }
       ],
@@ -168,8 +168,8 @@
         {
           "message": "type name",
           "primary": {
-            "start": 271,
-            "end": 288
+            "start": 275,
+            "end": 292
           }
         }
       ],
@@ -188,15 +188,15 @@
       "messageKey": "name.unresolved",
       "message": "Name could not be resolved",
       "primary": {
-        "start": 292,
-        "end": 316
+        "start": 296,
+        "end": 320
       },
       "related": [
         {
           "message": "type name",
           "primary": {
-            "start": 292,
-            "end": 316
+            "start": 296,
+            "end": 320
           }
         }
       ],
@@ -204,8 +204,8 @@
         {
           "message": "type name",
           "primary": {
-            "start": 292,
-            "end": 316
+            "start": 296,
+            "end": 320
           }
         }
       ],
@@ -224,15 +224,15 @@
       "messageKey": "name.unresolved",
       "message": "Name could not be resolved",
       "primary": {
-        "start": 321,
-        "end": 349
+        "start": 325,
+        "end": 353
       },
       "related": [
         {
           "message": "`html.DispatchStopPropagation` is not defined or imported here",
           "primary": {
-            "start": 321,
-            "end": 349
+            "start": 325,
+            "end": 353
           }
         }
       ],
@@ -240,8 +240,8 @@
         {
           "message": "`html.DispatchStopPropagation` is not defined or imported here",
           "primary": {
-            "start": 321,
-            "end": 349
+            "start": 325,
+            "end": 353
           }
         }
       ],
@@ -260,15 +260,15 @@
       "messageKey": "record.access-on-non-record",
       "message": "Record access on non record",
       "primary": {
-        "start": 363,
-        "end": 368
+        "start": 367,
+        "end": 372
       },
       "related": [
         {
           "message": "field access requires a record, received html.PointerEvent",
           "primary": {
-            "start": 247,
-            "end": 381
+            "start": 251,
+            "end": 385
           }
         }
       ],
@@ -276,8 +276,8 @@
         {
           "message": "field access requires a record, received html.PointerEvent",
           "primary": {
-            "start": 247,
-            "end": 381
+            "start": 251,
+            "end": 385
           }
         }
       ],
@@ -294,15 +294,15 @@
       "messageKey": "name.unresolved",
       "message": "Name could not be resolved",
       "primary": {
-        "start": 406,
-        "end": 422
+        "start": 410,
+        "end": 426
       },
       "related": [
         {
           "message": "type name",
           "primary": {
-            "start": 406,
-            "end": 422
+            "start": 410,
+            "end": 426
           }
         }
       ],
@@ -310,8 +310,8 @@
         {
           "message": "type name",
           "primary": {
-            "start": 406,
-            "end": 422
+            "start": 410,
+            "end": 426
           }
         }
       ],
@@ -330,15 +330,15 @@
       "messageKey": "name.unresolved",
       "message": "Name could not be resolved",
       "primary": {
-        "start": 426,
-        "end": 450
+        "start": 430,
+        "end": 454
       },
       "related": [
         {
           "message": "type name",
           "primary": {
-            "start": 426,
-            "end": 450
+            "start": 430,
+            "end": 454
           }
         }
       ],
@@ -346,8 +346,8 @@
         {
           "message": "type name",
           "primary": {
-            "start": 426,
-            "end": 450
+            "start": 430,
+            "end": 454
           }
         }
       ],
@@ -366,15 +366,15 @@
       "messageKey": "name.unresolved",
       "message": "Name could not be resolved",
       "primary": {
-        "start": 455,
-        "end": 489
+        "start": 459,
+        "end": 493
       },
       "related": [
         {
           "message": "`html.DispatchPreventDefaultAndStop` is not defined or imported here",
           "primary": {
-            "start": 455,
-            "end": 489
+            "start": 459,
+            "end": 493
           }
         }
       ],
@@ -382,8 +382,8 @@
         {
           "message": "`html.DispatchPreventDefaultAndStop` is not defined or imported here",
           "primary": {
-            "start": 455,
-            "end": 489
+            "start": 459,
+            "end": 493
           }
         }
       ],
@@ -402,15 +402,15 @@
       "messageKey": "name.unresolved",
       "message": "Name could not be resolved",
       "primary": {
-        "start": 515,
-        "end": 532
+        "start": 519,
+        "end": 536
       },
       "related": [
         {
           "message": "type name",
           "primary": {
-            "start": 515,
-            "end": 532
+            "start": 519,
+            "end": 536
           }
         }
       ],
@@ -418,8 +418,8 @@
         {
           "message": "type name",
           "primary": {
-            "start": 515,
-            "end": 532
+            "start": 519,
+            "end": 536
           }
         }
       ],
@@ -438,15 +438,15 @@
       "messageKey": "name.unresolved",
       "message": "Name could not be resolved",
       "primary": {
-        "start": 537,
-        "end": 545
+        "start": 541,
+        "end": 549
       },
       "related": [
         {
           "message": "`html.div` is not defined or imported here",
           "primary": {
-            "start": 537,
-            "end": 545
+            "start": 541,
+            "end": 549
           }
         }
       ],
@@ -454,8 +454,8 @@
         {
           "message": "`html.div` is not defined or imported here",
           "primary": {
-            "start": 537,
-            "end": 545
+            "start": 541,
+            "end": 549
           }
         }
       ],

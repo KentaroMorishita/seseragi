@@ -1,0 +1,85 @@
+import * as dom from "std/web/dom"
+import * as html from "std/web/html"
+import * as signals from "std/signal"
+
+struct Form { value: String, extra: Bool, note: String }
+
+type Action =
+  | Choose String
+  | Extra
+  | Note
+
+fn options extra: Bool -> Array<String> = if extra then ["a", "b", "c"] else ["a", "b"]
+
+fn option name: String -> html.Html<Action> = html.option {
+  value: name,
+  children: name
+}
+
+fn picker form: Form -> key: String -> html.Html<Action> = html.div {
+  key: key,
+  children: [
+    html.select {
+      class: key,
+      value: form.value,
+      children: options form.extra |> map option
+    },
+    html.span { class: `${key}-note`, children: form.note }
+  ]
+}
+
+fn plain form: Form -> dom.DomContent<Action> =
+  dom.content (html.div { children: picker form "plain" }) []
+
+fn keyed form: Form -> dom.DomContent<Action> =
+  dom.content (html.fragment [picker form "keyed"]) []
+
+fn choices form: Form -> dom.DomContent<Action> =
+  dom.content (html.fragment (options form.extra |> map option)) []
+
+fn update form: signals.MutableSignal<Form> -> action: Action
+  -> Effect<{}, Never, Unit> =
+  do {
+    current <- *form
+    form := match action {
+      Choose value -> Form { ...current, value: value }
+      Extra -> Form { ...current, extra: True }
+      Note -> Form { ...current, note: "noted" }
+    }
+  }
+
+fn page form: signals.MutableSignal<Form> -> dom.DomContent<Action> = dom.content (
+  html.div {
+    children: [
+      html.div { id: "plain", children: html.fragment [] },
+      html.div { id: "keyed", children: html.fragment [] },
+      html.select { id: "own", class: "own", value: "b", children: html.fragment [] },
+      html.select {
+        id: "bound",
+        class: "bound",
+        value: "b",
+        children: html.fragment []
+      },
+      html.button { id: "note", onClick: Note, children: "note" },
+      html.button { id: "extra", onClick: Extra, children: "extra" },
+      html.button { id: "choose", onClick: Choose "c", children: "choose" }
+    ]
+  }
+) [
+  dom.bindRegion "#plain" (signals.map plain form),
+  dom.bindRegion "#keyed" (signals.map keyed form),
+  dom.bindRegion "#own" (signals.map choices form),
+  dom.bindRegion "#bound" (signals.map choices form),
+  dom.bindValue "#bound"
+    (signals.map (\form: Form -> if form.note == "" then
+      "b"
+    else
+      "a") form)
+]
+
+pub effect fn main -> Unit with dom: dom.Dom fails String = do {
+  root <- dom.query "#app" |> mapError (\_e: dom.DomError -> "missing #app")
+  form <- signals.make $ Form { value: "b", extra: False, note: "" }
+  dom.runContent (dom.defaultOptions ()) root (update form) (page form)
+    |> mapError (\_e: dom.DomRuntimeError<Never> -> "failed")
+}

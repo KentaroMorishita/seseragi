@@ -4,7 +4,7 @@ foreign "typescript" from "../host/lazy.mjs" {
   task fn loadCount -> Int
 }
 
-type AppError deriving Show =
+pub type AppError deriving Show =
   | ConsoleFailure ConsoleError
   | ForeignFailure Js.Error
 

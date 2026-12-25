@@ -24,7 +24,7 @@ cancelled then [text "again"]
 /other-protocol connect failed WebSocketConnectionFailed "WebSocket handshake failed"
 /unrequested-protocol connect failed WebSocketConnectionFailed "WebSocket handshake failed"
 /not-found connect failed WebSocketConnectionFailed "WebSocket handshake failed"
-/fragment connect failed WebSocketConnectionFailed "URL has fragment component ws://127.0.0.1:1/#part"
+/fragment connect failed WebSocketConnectionFailed "URL has fragment component"
 refused connect failed WebSocketConnectionFailed "WebSocket handshake failed"
 invalid connect failed InvalidWebSocketUrl "WebSocket URL is invalid"
 http connect failed InvalidWebSocketUrl "WebSocket URL must use ws or wss"

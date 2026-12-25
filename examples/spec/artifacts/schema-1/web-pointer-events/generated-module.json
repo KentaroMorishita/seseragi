@@ -25,6 +25,10 @@
     ]
   },
   "exports": [
+    "Clicked",
+    "MouseButton",
+    "PointerKind",
+    "Scrolled",
     "view"
   ],
   "outputs": {

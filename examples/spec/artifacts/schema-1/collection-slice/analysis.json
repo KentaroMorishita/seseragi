@@ -936,7 +936,7 @@
     {
       "range": {
         "start": 184,
-        "end": 194
+        "end": 189
       },
       "symbol": 15
     },
@@ -985,7 +985,7 @@
     {
       "range": {
         "start": 298,
-        "end": 308
+        "end": 303
       },
       "symbol": 22
     },
@@ -1027,7 +1027,7 @@
     {
       "range": {
         "start": 384,
-        "end": 393
+        "end": 388
       },
       "symbol": 26
     },
@@ -1076,7 +1076,7 @@
     {
       "range": {
         "start": 493,
-        "end": 506
+        "end": 498
       },
       "symbol": 22
     },
@@ -7539,9 +7539,10 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "fromEither<E, A> arg1: Either<E, A> -> Effect<{}, E, A>",
+      "signature": "fromEither<R, E, A> arg1: Either<E, A> -> Effect<R, E, A>",
       "description": "Lifts Either into Effect without performing an external operation.",
       "typeParameters": [
+        "R",
         "E",
         "A"
       ],
@@ -7567,9 +7568,10 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "fromMaybe<E, A> arg1: E -> arg2: Maybe<A> -> Effect<{}, E, A>",
+      "signature": "fromMaybe<R, E, A> arg1: E -> arg2: Maybe<A> -> Effect<R, E, A>",
       "description": "Lifts Maybe into Effect with an explicit missing-value error.",
       "typeParameters": [
+        "R",
         "E",
         "A"
       ],

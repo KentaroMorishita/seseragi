@@ -1,10 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::typed::semantic_types::{SemanticTypeKey, SemanticValueType};
-use crate::{TypedPattern, TypedRecordPatternField, TypedType};
+use crate::{TypedPattern, TypedRecordField, TypedRecordPatternField, TypedType};
 use seseragi_syntax::{ByteSpan, SurfaceRecordPatternField};
 
-use super::{invalid, type_pattern, CoveragePattern, PatternAnalysis};
+use super::{invalid, mismatch, type_pattern, unknown_parts, CoveragePattern, PatternAnalysis};
 use crate::typed::surface_expr::PureExpressionContext;
 
 pub(super) fn type_record_pattern(
@@ -17,7 +17,23 @@ pub(super) fn type_record_pattern(
         fields: available, ..
     } = &expected.type_ref
     else {
-        return invalid(span, "record pattern requires a record scrutinee");
+        let pattern = unknown_parts(TypedType::Record {
+            closed: true,
+            fields: fields
+                .iter()
+                .map(|field| TypedRecordField {
+                    name: field.name.clone(),
+                    optional: field.optional,
+                    type_ref: TypedType::Hole,
+                })
+                .collect(),
+        });
+        return mismatch(
+            span,
+            "record pattern requires a record scrutinee",
+            &pattern,
+            expected,
+        );
     };
 
     let mut seen = BTreeSet::new();

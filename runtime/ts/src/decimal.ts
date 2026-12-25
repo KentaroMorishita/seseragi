@@ -388,14 +388,14 @@ export const decimalEq: Eq<Decimal> = /* @__PURE__ */ Object.freeze({
       left.coefficient === right.coefficient && left.scale === right.scale,
 })
 
-export const decimalOrd: Ord<Decimal> & Eq<Decimal> =
-  /* @__PURE__ */ Object.freeze({
+export const decimalOrd: Ord<Decimal> & Eq<Decimal> = /* @__PURE__ */ (() =>
+  Object.freeze({
     ...decimalEq,
     compare: (left) => (right) => {
       const result = compareDecimal(left, right)
       return result < 0 ? Less : result > 0 ? Greater : Equal
     },
-  })
+  }))()
 
 export const decimalHash: Hash<Decimal> = /* @__PURE__ */ Object.freeze({
   hash: (value): number => {

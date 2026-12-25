@@ -54,6 +54,7 @@ pub(super) fn exports_from_type_decl(
             },
         );
         InterfaceExport {
+            environment_parameters: Vec::new(),
             symbol: format!("{module_name}::{}", variant.name),
             namespace: "value".to_owned(),
             name: variant.name.clone(),

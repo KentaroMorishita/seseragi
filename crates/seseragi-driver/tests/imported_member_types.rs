@@ -16,7 +16,7 @@ pub let made: Entry = Plain 1
 
 /// `Hidden` is private, but public declarations name it.
 const PRIVATE: &str = r#"
-struct Hidden deriving Show { value: Int }
+pub struct Hidden deriving Show { value: Int }
 alias Alias = Hidden
 pub type Entry deriving Show = | Direct Hidden | Aliased Alias
 pub newtype Wrapped deriving Show = Hidden
@@ -263,7 +263,7 @@ fn aliases_in_inherent_method_signatures_mean_their_target_in_another_package() 
 /// Public traits whose method signatures name the private `Hidden`, directly,
 /// through a private alias, inside another type, or as the result.
 const PRIVATE_TRAITS: &str = r#"
-struct Hidden deriving Show { value: Int }
+pub struct Hidden deriving Show { value: Int }
 alias Alias = Hidden
 pub trait Direct<A> { fn direct a: A -> hidden: Hidden -> Int }
 pub trait Aliased<A> { fn aliased a: A -> hidden: Alias -> Int }
@@ -311,7 +311,7 @@ fn private_types_in_public_trait_methods_keep_their_owner() {
 /// type.
 const CONSTRAINED_TRAITS: &str = r#"
 pub alias Shown<A> = Maybe<A>
-struct Hidden deriving Show { value: Int }
+pub struct Hidden deriving Show { value: Int }
 alias Alias = Hidden
 pub trait Public<T> { fn public<A> tag: T -> value: Maybe<A> -> String where Show<Shown<A>> }
 pub trait Direct<T> { fn direct tag: T -> String where Show<Hidden> }

@@ -969,6 +969,7 @@ const OPERATIONS: &[RuntimeProviderServiceOperation] = &[
     postgres_operation!("query", "query"),
     postgres_operation!("transactionQuery", "transaction.query"),
     postgres_operation!("transaction", "transaction.run"),
+    postgres_operation!("transactionEither", "transaction.run-either"),
     postgres_operation!("openCursor", "cursor.open"),
     postgres_operation!("fetch", "cursor.fetch"),
     postgres_operation!("closeCursor", "cursor.close"),
@@ -993,6 +994,7 @@ const OPERATIONS: &[RuntimeProviderServiceOperation] = &[
     sqlite_operation!("transactionExecute", "transaction.execute"),
     sqlite_operation!("transactionThen", "transaction.then"),
     sqlite_operation!("transaction", "transaction.run"),
+    sqlite_operation!("transactionEither", "transaction.run-either"),
     sqlite_operation!("close", "database.close"),
 ];
 
@@ -1001,6 +1003,7 @@ const OPERATIONS: &[RuntimeProviderServiceOperation] = &[
 /// instead of calling the export early. Checked against the runtime exports
 /// and the standard interface by `multi_stage_standard_operations_*` below.
 const SOURCE_ARITIES: &[(&str, usize)] = &[
+    ("std/console::printValue", 1),
     ("std/random::intBetween", 2),
     ("std/path::join", 2),
     ("std/path::child", 2),

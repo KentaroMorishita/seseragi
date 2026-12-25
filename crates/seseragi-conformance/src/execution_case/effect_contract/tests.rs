@@ -171,6 +171,7 @@ fn requires_unit_success_only_for_the_package_main_entry() {
         source: "main.ssrg".to_owned(),
         dependencies: Vec::new(),
         exports: vec![InterfaceExport {
+            environment_parameters: Vec::new(),
             symbol: "fixture/parse::parse".to_owned(),
             namespace: "value".to_owned(),
             name: "parse".to_owned(),
@@ -255,6 +256,7 @@ fn validates_an_in_memory_entry_with_the_callers_exact_module_specifier() {
         dependencies: Vec::new(),
         exports: vec![
             InterfaceExport {
+                environment_parameters: Vec::new(),
                 symbol: "fixture/game::main::AppError".to_owned(),
                 namespace: "type".to_owned(),
                 name: "AppError".to_owned(),
@@ -276,6 +278,7 @@ fn validates_an_in_memory_entry_with_the_callers_exact_module_specifier() {
                 representation: None,
             },
             InterfaceExport {
+                environment_parameters: Vec::new(),
                 symbol: "fixture/game::main::main".to_owned(),
                 namespace: "value".to_owned(),
                 name: "main".to_owned(),

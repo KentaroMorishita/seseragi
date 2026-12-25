@@ -17,6 +17,7 @@ pub(super) fn interface_method_from_surface(method: &SurfaceMethod) -> Interface
             type_ref: function_interface_type(&method.parameters, &method.return_type),
         },
         origin: method.span,
+        environment_parameters: Vec::new(),
     }
 }
 

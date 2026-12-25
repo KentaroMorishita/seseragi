@@ -1,6 +1,6 @@
 use super::{
-    entry_source, finish_run, prepare_directory, run_target, CapturedRunOutcome, ProcessRunOptions,
-    RunError, RunOutcome,
+    entry_source, finish_run, hold_interrupts, prepare_directory, run_target, CapturedRunOutcome,
+    ProcessRunOptions, RunError, RunOutcome,
 };
 use crate::{project_main_contract, validate_target, ExecutionTarget, HostService};
 use seseragi_driver::{
@@ -97,6 +97,7 @@ pub fn run_document_entry_in_directory(
                     random_seed: super::RandomSeed::Fixed(0),
                     ..ProcessRunOptions::default()
                 },
+                compiled.modules.values().any(super::calls_foreign),
             )
             .map_err(RunError::InvalidEntry)?,
         )
@@ -123,6 +124,7 @@ pub fn run_local_tests_in_directory(
     options: &TestRunOptions,
 ) -> Result<RunOutcome, RunError> {
     let application_directory = absolute_application_directory(application_directory)?;
+    hold_interrupts();
     let owned_directory = prepare_directory().map_err(RunError::Host)?;
     let directory = owned_directory.path();
     let result = (|| {
@@ -172,6 +174,7 @@ pub fn run_local_benchmarks_in_directory(
     options: &BenchmarkRunOptions,
 ) -> Result<RunOutcome, RunError> {
     let application_directory = absolute_application_directory(application_directory)?;
+    hold_interrupts();
     let owned_directory = prepare_directory().map_err(RunError::Host)?;
     let directory = owned_directory.path();
     let result = (|| {
@@ -180,7 +183,7 @@ pub fn run_local_benchmarks_in_directory(
             .map_err(RunError::Host)?;
         crate::stage_typescript_package(directory).map_err(RunError::Host)?;
         let mut source = String::from(
-            "import { runBenchmarkModules } from \"@seseragi/runtime/benchmark-host\";\ntry {\n",
+            "import { reportBenchmarkLoadFailure, runBenchmarkModules } from \"@seseragi/runtime/benchmark-host\";\ntry {\n",
         );
         let mut modules = Vec::new();
         for (index, entry) in project.benchmark_modules.iter().enumerate() {
@@ -200,7 +203,7 @@ pub fn run_local_benchmarks_in_directory(
         }
         let options =
             serde_json::to_string(options).map_err(|error| RunError::Host(error.to_string()))?;
-        source.push_str(&format!("process.exit(await runBenchmarkModules([{}], {options}));\n}} catch (error) {{ console.error('benchmark discovery:', error); process.exit(2); }}\n", modules.join(", ")));
+        source.push_str(&format!("process.exit(await runBenchmarkModules([{}], {options}));\n}} catch (error) {{ reportBenchmarkLoadFailure(error); process.exit(2); }}\n", modules.join(", ")));
         fs::write(directory.join("entry.ts"), source)
             .map_err(|error| RunError::Host(error.to_string()))?;
         run_target(directory, Some(&application_directory), &[])
@@ -214,7 +217,7 @@ fn test_entry_source(
 ) -> Result<String, RunError> {
     let mut source = String::from("import { runTestModules } from \"@seseragi/runtime/test\";\nimport { processHashSeed } from \"@seseragi/runtime/hash\";\nprocessHashSeed();\n");
     let mut modules = Vec::new();
-    for (index, test) in project.test_modules.iter().enumerate() {
+    for test in &project.test_modules {
         let module = project
             .compiled
             .modules
@@ -222,13 +225,9 @@ fn test_entry_source(
             .ok_or_else(|| RunError::Host(format!("compiled tests omitted {}", test.module_id)))?;
         let path = canonical_output_path(&module.generated.metadata.outputs.typescript)
             .map_err(RunError::Host)?;
-        source.push_str(&format!(
-            "const {{ tests: tests{index} }} = await import(\"./{}\");\n",
-            path.to_string_lossy()
-        ));
         modules.push(serde_json::json!({
             "name": test.name,
-            "binding": format!("tests{index}"),
+            "path": format!("./{}", path.to_string_lossy()),
         }));
     }
     let module_source = modules
@@ -236,8 +235,10 @@ fn test_entry_source(
         .map(|module| {
             let name =
                 serde_json::to_string(&module["name"]).expect("test module name is JSON encodable");
-            let binding = module["binding"].as_str().expect("binding is a string");
-            format!("{{ name: {name}, tests: {binding} }}")
+            let path = &module["path"];
+            // Loading a module builds its tests, which can fail like any
+            // other part of the discovery.
+            format!("{{ name: {name}, load: async () => (await import({path})).tests }}")
         })
         .collect::<Vec<_>>()
         .join(", ");
@@ -277,6 +278,7 @@ fn run_compiled_project(
 ) -> Result<RunOutcome, RunError> {
     let contract = project_main_contract(compiled, entry_module).map_err(RunError::InvalidEntry)?;
     validate_target(&contract, ExecutionTarget::Process).map_err(RunError::TargetMismatch)?;
+    hold_interrupts();
     let owned_directory = prepare_directory().map_err(RunError::Host)?;
     let directory = owned_directory.path();
     let result = run_in_directory(
@@ -313,6 +315,7 @@ fn run_in_directory(
         &entry_specifier,
         compiled.provider_resolution.as_ref(),
         options,
+        compiled.modules.values().any(super::calls_foreign),
     )
     .map_err(RunError::InvalidEntry)?;
     stage_project_modules(compiled, directory).map_err(RunError::Host)?;

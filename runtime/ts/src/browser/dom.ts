@@ -17,6 +17,8 @@ import {
 } from "../dom"
 import { type Unit, unit } from "../effect"
 import {
+  camelToKebab,
+  DOM_WRITTEN_ATTRIBUTE,
   type DomEventHandler,
   type DomEventResolution,
   type DomRender,
@@ -276,6 +278,34 @@ export const BROWSER_DOM_EVENT_BINDINGS = /* @__PURE__ */ Object.freeze([
   }),
 ] as const)
 
+/**
+ * The handlers that an event reaches, from its target outwards. An event that
+ * does not bubble, such as scroll, belongs to its target alone.
+ */
+function handlerPath<Action>(
+  mount: Element,
+  target: Element,
+  kind: DomEventHandler<Action>["kind"],
+  bubbles: boolean,
+  bindings: DomEventBindings<Action>
+): ReadonlyArray<{
+  readonly matched: HTMLElement
+  readonly handler: DomEventHandler<Action>
+}> {
+  const attribute = `data-ssrg-event-${kind}`
+  const selector = `[${attribute}]`
+  const path: { matched: HTMLElement; handler: DomEventHandler<Action> }[] = []
+  if (!bubbles && !target.matches(selector)) return path
+  let matched = target.closest<HTMLElement>(selector)
+  while (matched !== null && mount.contains(matched)) {
+    const handler = bindings.handler(matched.getAttribute(attribute) ?? "")
+    if (handler?.kind === kind) path.push({ matched, handler })
+    if (!bubbles) break
+    matched = matched.parentElement?.closest<HTMLElement>(selector) ?? null
+  }
+  return path
+}
+
 export function applyDomEventResolution<Action>(
   event: Pick<Event, "preventDefault" | "stopPropagation">,
   resolution: DomEventResolution<Action>,
@@ -300,8 +330,10 @@ type PointerLifecycle = Readonly<{
     resolution: DomEventResolution<unknown>
   ) => void
   readonly finish: (event: Event) => void
+  readonly endOutside: (event: Event) => void
   readonly loseCapture: (event: Event) => void
   readonly consumeCompatibilityClick: (event: Event) => boolean
+  readonly capturedWithin: (root: Element) => boolean
   readonly releaseWithin: (root: Element) => void
   readonly prune: () => void
   readonly clear: () => void
@@ -387,6 +419,14 @@ function createPointerLifecycle(
       }
       release(pointerId)
     },
+    endOutside(event) {
+      const pointerId = pointerIdOf(event)
+      if (pointerId === undefined) return
+      if (event.target instanceof document.defaultView!.Node) {
+        if (mount.contains(event.target)) return
+      }
+      forget(pointerId)
+    },
     loseCapture(event) {
       const pointerId = pointerIdOf(event)
       if (pointerId === undefined) return
@@ -403,6 +443,8 @@ function createPointerLifecycle(
       pendingClicks.delete(pointerId)
       return true
     },
+    capturedWithin: (root) =>
+      [...captures.values()].some((target) => root.contains(target)),
     releaseWithin(root) {
       for (const [pointerId, target] of [...captures]) {
         if (root === target || root.contains(target)) forget(pointerId)
@@ -454,6 +496,19 @@ export function createDomEventBindings<Action>(): DomEventBindings<Action> {
       return handlers.get(id)
     },
   })
+}
+
+const EVENT_PREFIXES = Symbol.for("seseragi.dom.eventPrefixes")
+
+/**
+ * A mount reads only its own event markers. Another mount inside it, which can
+ * belong to another program on the page, needs markers of its own.
+ */
+function nextEventPrefix(document: Document): string {
+  const counter = document as { [EVENT_PREFIXES]?: number }
+  const next = counter[EVENT_PREFIXES] ?? 0
+  counter[EVENT_PREFIXES] = next + 1
+  return `m${next}-`
 }
 
 export function createBrowserDom(
@@ -586,9 +641,11 @@ export function createBrowserDom(
       let settled = false
       let releaseCancellation: (() => void) | undefined
       let resolveCompletion!: (result: ServiceResult<Failure, Unit>) => void
+      let rejectCompletion!: (error: unknown) => void
       const completion = new Promise<ServiceResult<Failure, Unit>>(
-        (resolve) => {
+        (resolve, reject) => {
           resolveCompletion = resolve
+          rejectCompletion = reject
         }
       )
       let callbackQueue = Promise.resolve()
@@ -597,20 +654,28 @@ export function createBrowserDom(
         const entry = entries.find((candidate) => candidate.target === element)
         if (entry === undefined) return
         const snapshot = rectSnapshot(element.getBoundingClientRect())
-        callbackQueue = callbackQueue.then(async () => {
-          if (settled) return
-          const result = await callback(snapshot)
-          if (result.kind === "failure") finish(result)
-        })
+        callbackQueue = callbackQueue
+          .then(async () => {
+            if (settled) return
+            const result = await callback(snapshot)
+            if (result.kind === "failure") finish(result)
+          })
+          .catch((error) => {
+            // A cancelled callback ends after its observation has.
+            if (release()) rejectCompletion(error)
+          })
       })
-      const finish = (result: ServiceResult<Failure, Unit>): void => {
-        if (settled) return
+      const release = (): boolean => {
+        if (settled) return false
         settled = true
         observer.disconnect()
         releaseCancellation?.()
         releaseCancellation = undefined
         disposers.delete(dispose)
-        resolveCompletion(result)
+        return true
+      }
+      const finish = (result: ServiceResult<Failure, Unit>): void => {
+        if (release()) resolveCompletion(result)
       }
       const dispose = async (): Promise<void> => {
         finish(serviceSuccess(unit))
@@ -622,7 +687,8 @@ export function createBrowserDom(
         createDomObservation<Failure>(
           Object.freeze({
             awaitResult: () => completion,
-            disconnect: dispose,
+            // A callback can disconnect, so this does not wait for it.
+            disconnect: async () => finish(serviceSuccess(unit)),
             bindCancellation(release) {
               if (settled) {
                 release()
@@ -662,6 +728,7 @@ export function createBrowserDom(
       }
       activeTargets.add(element)
       const mountId = `mount-${nextMount}`
+      const eventPrefix = nextEventPrefix(document)
       nextMount += 1
 
       return new Promise<ServiceResult<DomError, DomMount<Failure>>>(
@@ -680,13 +747,18 @@ export function createBrowserDom(
           let reactiveCleanup: (() => Promise<void>) | undefined
           let settled = false
           let interactive = false
-          let releaseCancellation: (() => void) | undefined
+          let release: (() => void) | undefined
           let queuedEvents = 0
           let eventQueue = Promise.resolve()
           let deferredTree: Html<Action> | undefined
           const deferredLeafWrites = new Map<Element, () => void>()
-          let restoringFocus = false
-          let initialRender = true
+          // What a region renders into a control outlives the content that
+          // rendered it: the next one writes only what it changes.
+          const deferredControlWrites = new Map<Element, () => void>()
+          const selections = new WeakMap<Element, SelectChoice>()
+          // A render moves focus on its own; no Action comes from that.
+          let rendering = false
+          let rendered: RenderedTree | undefined
           let initialFailure: DomError | undefined
           let nextReactiveScope = 0
           let activeSubscriptions = 0
@@ -715,8 +787,8 @@ export function createBrowserDom(
             if (settled) return false
             settled = true
             interactive = false
-            releaseCancellation?.()
-            releaseCancellation = undefined
+            release?.()
+            release = undefined
             activeTargets.delete(element)
             disposers.delete(dispose)
             targetObserver.disconnect()
@@ -731,11 +803,12 @@ export function createBrowserDom(
               document.defaultView!.clearTimeout(timer)
             }
             imeTimers.clear()
+            deferredControlWrites.clear()
             deferredLeafWrites.clear()
             ime.reset()
             pointerLifecycle.clear()
-            for (const [kind, listener, capture] of listeners) {
-              element.removeEventListener(kind, listener, capture)
+            for (const [target, kind, listener, capture] of listeners) {
+              target.removeEventListener(kind, listener, capture)
             }
             listeners.length = 0
             activeListeners = 0
@@ -801,14 +874,18 @@ export function createBrowserDom(
               })
           }
 
-          const listeners: Array<readonly [string, EventListener, boolean]> = []
+          const listeners: Array<
+            readonly [EventTarget, string, EventListener, boolean]
+          > = []
           const listen = (
             kind: string,
             listener: EventListener,
-            capture = false
+            capture = false,
+            target: EventTarget = element
           ): void => {
-            element.addEventListener(kind, listener, capture)
-            listeners.push([kind, listener, capture])
+            // Browsers take a wheel listener on `body` as passive by default.
+            target.addEventListener(kind, listener, { capture, passive: false })
+            listeners.push([target, kind, listener, capture])
             activeListeners += 1
           }
 
@@ -816,12 +893,27 @@ export function createBrowserDom(
           listen("pointerup", pointerLifecycle.end, true)
           listen("pointercancel", pointerLifecycle.end, true)
           listen("lostpointercapture", pointerLifecycle.loseCapture, true)
+          // A pointer pressed here can be released anywhere on the page.
+          for (const kind of ["pointerup", "pointercancel"]) {
+            listen(kind, pointerLifecycle.endOutside, true, document)
+          }
           listen(
             "click",
             (event) => {
               if (!pointerLifecycle.consumeCompatibilityClick(event)) return
               event.preventDefault()
               event.stopImmediatePropagation()
+            },
+            true
+          )
+
+          listen(
+            "change",
+            ({ target }) => {
+              if ((target as Element).localName !== "select") return
+              const select = target as HTMLSelectElement
+              const selection = selectChoice(select, selections)
+              if (selection !== undefined) selection.chosen = select.value
             },
             true
           )
@@ -842,7 +934,11 @@ export function createBrowserDom(
               deferredTree = undefined
               render(tree)
             }
-            const writes = [...deferredLeafWrites.values()]
+            const writes = [
+              ...deferredControlWrites.values(),
+              ...deferredLeafWrites.values(),
+            ]
+            deferredControlWrites.clear()
             deferredLeafWrites.clear()
             for (const write of writes) write()
           }
@@ -899,45 +995,51 @@ export function createBrowserDom(
             capture,
           } of BROWSER_DOM_EVENT_BINDINGS) {
             const listener: EventListener = (event: Event): void => {
-              if (settled || !interactive) return
+              if (settled || !interactive || rendering) return
               const eventTarget = event.target
               if (!(eventTarget instanceof document.defaultView!.Element))
                 return
-              const matched = eventTarget.closest<HTMLElement>(
-                `[data-ssrg-event-${handlerKind}]`
+              const path = handlerPath(
+                element,
+                eventTarget,
+                handlerKind,
+                event.bubbles,
+                bindings
               )
-              if (matched === null || !element.contains(matched)) return
-              const id = matched.getAttribute(`data-ssrg-event-${handlerKind}`)
-              if (id === null) return
-              const handler = bindings.handler(id)
-              if (handler === undefined || handler.kind !== handlerKind) return
-              if (handlerKind === "focus" && restoringFocus) return
-              if (
-                handlerKind === "input" &&
-                !ime.input(matched, nativeInputIsComposing(event))
-              ) {
-                return
-              }
+              if (path.length === 0) return
               if (handlerKind === "submit" && ime.busy()) commitCompositions()
-              try {
-                const resolution = resolveDomEvent(handler, matched, event, {
-                  activePointerCount: pointerLifecycle.activeCount(),
-                })
-                applyDomEventResolution(
-                  event,
-                  resolution,
-                  (action) =>
-                    enqueue(
-                      action,
-                      handlerKind === "submit" ? flushDeferredRender : undefined
-                    ),
-                  (resolved) => {
-                    if (!handlerKind.startsWith("pointer")) return
-                    pointerLifecycle.applyControl(event, matched, resolved)
-                  }
-                )
-              } catch (error) {
-                void finishDefect(error)
+              for (const { matched, handler } of path) {
+                if (settled) return
+                if (
+                  handlerKind === "input" &&
+                  !ime.input(matched, nativeInputIsComposing(event))
+                ) {
+                  continue
+                }
+                try {
+                  const resolution = resolveDomEvent(handler, matched, event, {
+                    activePointerCount: pointerLifecycle.activeCount(),
+                  })
+                  applyDomEventResolution(
+                    event,
+                    resolution,
+                    (action) =>
+                      enqueue(
+                        action,
+                        handlerKind === "submit"
+                          ? flushDeferredRender
+                          : undefined
+                      ),
+                    (resolved) => {
+                      if (!handlerKind.startsWith("pointer")) return
+                      pointerLifecycle.applyControl(event, matched, resolved)
+                    }
+                  )
+                  if (resolution.stopPropagation) return
+                } catch (error) {
+                  void finishDefect(error)
+                  return
+                }
               }
             }
             listen(nativeKind, listener, capture)
@@ -997,19 +1099,31 @@ export function createBrowserDom(
               return
             }
             deferredTree = undefined
-            const focus = captureFocusedControl(element, document)
-            const snapshot = renderForDom(tree)
+            const snapshot = renderForDom(tree, eventPrefix, true)
+            const next = renderedTree(document, snapshot, element)
+            const previous = rendered
+            rendered = next
             bindings.replace(snapshot)
-            const expected = domFragment(document, snapshot, element)
-            if (initialRender) {
-              initialRender = false
-              if (options.hydration.tag === "FreshMount") {
+            rendering = true
+            try {
+              if (previous !== undefined) {
+                const focus = captureFocus(element, document)
+                patchTree(element, previous, next, {
+                  capturesPointer: pointerLifecycle.capturedWithin,
+                  beforeRemove: (node) =>
+                    pointerLifecycle.releaseWithin(node as Element),
+                })
+                restoreFocus(element, focus)
+              } else if (options.hydration.tag === "FreshMount") {
+                const focus = captureFocus(element, document)
                 pointerLifecycle.releaseWithin(element)
-                element.replaceChildren(expected.cloneNode(true))
+                element.replaceChildren(next.fragment.cloneNode(true))
+                showSelections(element, next)
+                restoreFocus(element, focus)
               } else {
                 const mismatch = firstDomMismatch(
                   element.childNodes,
-                  expected.childNodes,
+                  next.fragment.childNodes,
                   []
                 )
                 if (
@@ -1022,17 +1136,13 @@ export function createBrowserDom(
                   }
                   return
                 }
-                attachHydratedChildren(element, expected)
+                const focus = captureFocus(element, document)
+                attachHydratedChildren(element, next.fragment)
+                showSelections(element, next)
+                restoreFocus(element, focus)
               }
-            } else {
-              pointerLifecycle.releaseWithin(element)
-              element.replaceChildren(expected.cloneNode(true))
-            }
-            restoringFocus = true
-            try {
-              restoreFocusedControl(element, focus)
             } finally {
-              restoringFocus = false
+              rendering = false
             }
           }
 
@@ -1048,18 +1158,32 @@ export function createBrowserDom(
             const childCleanups = new Set<() => Promise<void>>()
             let disposed = false
             if (renderInitial) {
-              const snapshot = renderForDom(value.initial, `${scope}-`)
+              const snapshot = renderForDom(
+                value.initial,
+                `${eventPrefix}${scope}-`
+              )
               const expected = domFragment(document, snapshot, root)
               const beforeRemove = (node: Node): void => {
                 if (node.nodeType === 1) {
                   pointerLifecycle.releaseWithin(node as Element)
                 }
               }
+              const selects = renderedSelects(root)
+              const showRegionSelection = regionSelection(root, selections)
               const keyed = reconcileKeyedRegionChildren(
                 root,
                 expected,
                 beforeRemove,
-                scopeMutations
+                scopeMutations,
+                (control, write) => {
+                  if (ime.targets().includes(control as HTMLElement)) {
+                    deferredControlWrites.set(control, write)
+                  } else {
+                    deferredControlWrites.delete(control)
+                    write()
+                  }
+                },
+                pointerLifecycle.capturedWithin
               )
               if (!keyed) {
                 const mismatch = firstDomMismatch(
@@ -1084,6 +1208,13 @@ export function createBrowserDom(
                   root.replaceChildren(expected.cloneNode(true))
                 }
               }
+              // What the user chose stays unless the select changes.
+              for (const [select, rendered] of renderedSelects(root)) {
+                const next = select.getAttribute("value")
+                if (next === null || selects.get(select) === rendered) continue
+                selectValue(select, next)
+              }
+              showRegionSelection()
               bindings.set(scope, snapshot)
             }
 
@@ -1274,9 +1405,23 @@ export function createBrowserDom(
                     break
                   case "value": {
                     const control = valueControl(target, document)
+                    childCleanups.add(async () => {
+                      selections.delete(control)
+                    })
                     await watch(binding.source, (next) => {
-                      const write = () =>
-                        updateControlValue(control, next, document)
+                      const write = () => {
+                        const wrote = updateControlValue(
+                          control,
+                          next,
+                          document
+                        )
+                        selections.set(control, {
+                          bound: true,
+                          wanted: next,
+                          chosen: control.value === next ? next : undefined,
+                        })
+                        return wrote
+                      }
                       if (ime.targets().includes(control)) {
                         deferredLeafWrites.set(control, write)
                         return "deferred"
@@ -1297,19 +1442,17 @@ export function createBrowserDom(
                     break
                   }
                   case "style": {
-                    validateStyleBindingName(binding.name)
+                    const property = stylePropertyName(binding.name)
                     const styled = styleTarget(target, document)
                     await watch(binding.source, (next) => {
                       const value = next.tag === "Nothing" ? "" : next.value
-                      if (
-                        styled.style.getPropertyValue(binding.name) === value
-                      ) {
+                      if (styled.style.getPropertyValue(property) === value) {
                         return "none"
                       }
                       if (next.tag === "Nothing") {
-                        styled.style.removeProperty(binding.name)
+                        styled.style.removeProperty(property)
                       } else {
-                        styled.style.setProperty(binding.name, next.value)
+                        styled.style.setProperty(property, next.value)
                       }
                       return "style"
                     })
@@ -1413,13 +1556,9 @@ export function createBrowserDom(
                       unmount: async () => {
                         await finish(serviceSuccess(unit))
                       },
-                      bindCancellation(release) {
-                        if (settled) {
-                          release()
-                          return
-                        }
-                        releaseCancellation?.()
-                        releaseCancellation = release
+                      bindRelease(next) {
+                        if (settled) next()
+                        else release = next
                       },
                       async attachContent(value) {
                         if (reactiveCleanup !== undefined) {
@@ -1579,10 +1718,13 @@ function updateAttribute(
   return "attribute"
 }
 
-function validateStyleBindingName(name: string): void {
+/** Takes the names of `html.style` as well as those of CSS. */
+function stylePropertyName(name: string): string {
   if (!/^(?:--[A-Za-z0-9_-]+|[A-Za-z-][A-Za-z0-9-]*)$/.test(name)) {
     throw new Error(`invalid reactive DOM style property ${name}`)
   }
+  // CSS ignores case, so `COLOR` and `Background-Color` are its names already.
+  return /^[a-z]/.test(name) && !name.includes("-") ? camelToKebab(name) : name
 }
 
 type ValueControl = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
@@ -1707,7 +1849,9 @@ function reconcileKeyedRegionChildren(
   actual: Element,
   expected: DocumentFragment,
   beforeRemove: (node: Node) => void,
-  mutations?: MutableDomMutationSummary
+  mutations: MutableDomMutationSummary | undefined,
+  writeControl: ControlWriter,
+  capturesPointer: (element: Element) => boolean
 ): boolean {
   const expectedChildren = keyedRegionChildren(expected)
   if (expectedChildren === undefined) return false
@@ -1726,37 +1870,66 @@ function reconcileKeyedRegionChildren(
     actualByKey.set(key, element)
   }
 
-  const finalNodes = new Set<Node>()
-  let cursor = actual.firstChild
-  for (const { key, node: expectedChild } of expectedChildren) {
+  const retained = expectedChildren.map(({ key, node }) => {
     const candidate = actualByKey.get(key)
-    const retained =
-      candidate !== undefined && sameDomNodeKind(candidate, expectedChild)
-    const next = retained ? candidate : expectedChild.cloneNode(true)
-    actualByKey.delete(key)
-    if (retained) {
-      reconcileAttributes(candidate, expectedChild, mutations)
-      attachHydratedChildren(candidate, expectedChild, beforeRemove, mutations)
-    } else if (candidate !== undefined) {
-      if (mutations !== undefined) mutations.replaced += 1
-    }
-    if (next !== cursor) {
-      actual.insertBefore(next, cursor)
-      if (mutations !== undefined) {
-        if (retained) mutations.moved += 1
-        else mutations.inserted += 1
+    return candidate !== undefined && sameDomNodeKind(candidate, node)
+      ? candidate
+      : undefined
+  })
+  if (mutations !== undefined) {
+    expectedChildren.forEach(({ key }, index) => {
+      if (retained[index] === undefined && actualByKey.has(key)) {
+        mutations.replaced += 1
       }
-    }
-    finalNodes.add(next)
-    cursor = next.nextSibling
+    })
   }
-
+  const kept = new Set<Node | undefined>(retained)
+  // Removed first, so that what stays does not move over what goes.
   for (const child of [...actual.childNodes]) {
-    if (finalNodes.has(child)) continue
+    if (kept.has(child)) continue
     beforeRemove(child)
     child.remove()
     if (mutations !== undefined) mutations.removed += 1
   }
+
+  // Moving an element takes its pointer capture and its focus, so its
+  // siblings move instead. A drag comes first: it blurs what had the focus,
+  // unless it began inside it.
+  const active = actual.ownerDocument.activeElement
+  const fixed =
+    retained.find((node) => node !== undefined && capturesPointer(node)) ??
+    retained.find((node) => node?.contains(active))
+  let cursor = actual.firstChild
+  expectedChildren.forEach(({ node: expectedChild }, index) => {
+    const candidate = retained[index]
+    const next = candidate ?? expectedChild.cloneNode(true)
+    if (candidate !== undefined) {
+      reconcileElement(
+        candidate,
+        expectedChild,
+        beforeRemove,
+        mutations,
+        writeControl
+      )
+    }
+    if (next === fixed) {
+      let after = next.nextSibling
+      while (cursor !== null && cursor !== next) {
+        const sibling: ChildNode | null = cursor.nextSibling
+        actual.insertBefore(cursor, after)
+        if (mutations !== undefined) mutations.moved += 1
+        after = cursor.nextSibling
+        cursor = sibling
+      }
+    } else if (next !== cursor) {
+      actual.insertBefore(next, cursor)
+      if (mutations !== undefined) {
+        if (candidate !== undefined) mutations.moved += 1
+        else mutations.inserted += 1
+      }
+    }
+    cursor = next.nextSibling
+  })
   return true
 }
 
@@ -1868,7 +2041,8 @@ function attachHydratedChildren(
   actual: Node,
   expected: Node,
   beforeRemove: (node: Node) => void = () => {},
-  mutations?: MutableDomMutationSummary
+  mutations?: MutableDomMutationSummary,
+  writeControl: ControlWriter = (_control, write) => write()
 ): void {
   let index = 0
   while (index < expected.childNodes.length) {
@@ -1900,16 +2074,12 @@ function attachHydratedChildren(
       continue
     }
     if (actualChild.nodeType === 1 && expectedChild.nodeType === 1) {
-      reconcileAttributes(
+      reconcileElement(
         actualChild as Element,
         expectedChild as Element,
-        mutations
-      )
-      attachHydratedChildren(
-        actualChild,
-        expectedChild,
         beforeRemove,
-        mutations
+        mutations,
+        writeControl
       )
     }
     index += 1
@@ -1934,6 +2104,71 @@ function sameDomNodeKind(actual: Node, expected: Node): boolean {
   )
 }
 
+// Runs a write to what a control shows, now or once its composition ends.
+type ControlWriter = (control: Element, write: () => void) => void
+
+function reconcileElement(
+  actual: Element,
+  expected: Element,
+  beforeRemove: (node: Node) => void,
+  mutations: MutableDomMutationSummary | undefined,
+  writeControl: ControlWriter
+): void {
+  // Once a user has edited a control, its attributes and text no longer
+  // change what it shows. What the user edited stays unless these change.
+  const shown = renderedControlState(actual)
+  reconcileAttributes(actual, expected, mutations)
+  attachHydratedChildren(
+    actual,
+    expected,
+    beforeRemove,
+    mutations,
+    writeControl
+  )
+  const next = renderedControlState(expected)
+  if (shown === undefined || next === undefined || shown === next) return
+  writeControl(actual, () => showControlState(actual, next))
+}
+
+// The value, or whether it is chosen, that the rendered HTML gives a control.
+function renderedControlState(element: Element): string | boolean | undefined {
+  if (element.namespaceURI !== "http://www.w3.org/1999/xhtml") return undefined
+  switch (element.localName) {
+    case "textarea":
+      return element.textContent ?? ""
+    case "option":
+      return element.hasAttribute("selected")
+    case "input":
+      switch ((element as HTMLInputElement).type) {
+        case "checkbox":
+        case "radio":
+          return element.hasAttribute("checked")
+        case "file":
+          return undefined
+        default:
+          return element.getAttribute("value") ?? ""
+      }
+    default:
+      return undefined
+  }
+}
+
+function showControlState(element: Element, state: string | boolean): void {
+  if (typeof state === "string") {
+    updateControlValue(
+      element as HTMLInputElement | HTMLTextAreaElement,
+      state,
+      element.ownerDocument
+    )
+  } else if (element.localName === "option") {
+    const option = element as HTMLOptionElement
+    if (option.selected !== state) option.selected = state
+  } else {
+    const input = element as HTMLInputElement
+    if (input.checked !== state) input.checked = state
+  }
+}
+
 function reconcileAttributes(
   actual: Element,
   expected: Element,
@@ -1955,55 +2190,432 @@ function reconcileAttributes(
   }
 }
 
-type FocusedControl = Readonly<{
-  readonly id: string
-  readonly tagName: string
+/** A rendered Html tree, and the state it writes that its HTML cannot show. */
+type RenderedTree = Readonly<{
+  readonly fragment: DocumentFragment
+  readonly written: ReadonlyMap<Element, string>
+}>
+
+function renderedTree<Action>(
+  document: Document,
+  render: DomRender<Action>,
+  context: Element
+): RenderedTree {
+  const fragment = domFragment(document, render, context)
+  const written = new Map<Element, string>()
+  for (const element of fragment.querySelectorAll(
+    `[${DOM_WRITTEN_ATTRIBUTE}]`
+  )) {
+    written.set(element, element.getAttribute(DOM_WRITTEN_ATTRIBUTE)!)
+    element.removeAttribute(DOM_WRITTEN_ATTRIBUTE)
+  }
+  return Object.freeze({ fragment, written })
+}
+
+function writesState(
+  tree: RenderedTree,
+  element: Element,
+  name: string
+): boolean {
+  return element.hasAttribute(name) || tree.written.get(element) === name
+}
+
+type TreePatch = Readonly<{
+  readonly previous: RenderedTree
+  readonly next: RenderedTree
+  readonly capturesPointer: (element: Element) => boolean
+  readonly beforeRemove: (node: Node) => void
+  /** State to show once every element, attribute and option is in place. */
+  readonly states: Array<() => void>
+}>
+
+/**
+ * Turn what `previous` rendered into `next`, keeping each element that both
+ * have. Attributes that neither writes belong to the browser or the user.
+ */
+function patchTree(
+  root: Element,
+  previous: RenderedTree,
+  next: RenderedTree,
+  pointer: Pick<TreePatch, "capturesPointer" | "beforeRemove">
+): void {
+  const patch: TreePatch = { previous, next, ...pointer, states: [] }
+  patchChildren(root, previous.fragment, next.fragment, patch)
+  for (const show of patch.states) show()
+}
+
+function patchChildren(
+  actual: Node,
+  previous: Node,
+  next: Node,
+  patch: TreePatch
+): void {
+  const actualChildren = [...actual.childNodes]
+  const previousChildren = [...previous.childNodes]
+  const nextChildren = [...next.childNodes]
+  // Something else changed these children, so none of them can be trusted.
+  const intact =
+    actualChildren.length === previousChildren.length &&
+    actualChildren.every((child, index) =>
+      sameDomNodeKind(child, previousChildren[index]!)
+    )
+  // By key where all siblings have their own key, and by position elsewhere.
+  const previousKeys = siblingKeys(previousChildren)
+  const byKey = siblingKeys(nextChildren) !== undefined
+  const matches = nextChildren.map((child, index) => {
+    if (!intact) return -1
+    const match =
+      byKey && previousKeys !== undefined
+        ? (previousKeys.get(domKey(child)!) ?? -1)
+        : index
+    const candidate = previousChildren[match]
+    return candidate !== undefined && keepsNode(candidate, child) ? match : -1
+  })
+
+  const kept = new Set(matches)
+  actualChildren.forEach((child, index) => {
+    if (kept.has(index)) return
+    patch.beforeRemove(child)
+    child.remove()
+  })
+
+  // Moving an element takes its pointer capture and its focus, so its
+  // siblings move instead.
+  const retained = matches.map((match) => actualChildren[match])
+  const active = actual.ownerDocument?.activeElement ?? null
+  const fixed =
+    retained.find(
+      (node) => node?.nodeType === 1 && patch.capturesPointer(node as Element)
+    ) ??
+    (active === null
+      ? undefined
+      : retained.find((node) => node?.contains(active)))
+  let cursor = actual.firstChild
+  nextChildren.forEach((nextChild, index) => {
+    const candidate = retained[index]
+    const node = candidate ?? nextChild.cloneNode(true)
+    if (candidate === undefined) {
+      if (nextChild.nodeType === 1) {
+        showInsertedSelections(node as Element, nextChild as Element, patch)
+      }
+    } else {
+      patchNode(candidate, previousChildren[matches[index]!]!, nextChild, patch)
+    }
+    if (node === fixed) {
+      let after = node.nextSibling
+      while (cursor !== null && cursor !== node) {
+        const sibling: ChildNode | null = cursor.nextSibling
+        actual.insertBefore(cursor, after)
+        after = cursor.nextSibling
+        cursor = sibling
+      }
+    } else if (node !== cursor) {
+      actual.insertBefore(node, cursor)
+    }
+    cursor = node.nextSibling
+  })
+}
+
+function domKey(node: Node): string | null {
+  return node.nodeType === 1
+    ? (node as Element).getAttribute(DOM_KEY_ATTRIBUTE)
+    : null
+}
+
+function siblingKeys(
+  siblings: readonly Node[]
+): ReadonlyMap<string, number> | undefined {
+  const keys = new Map<string, number>()
+  for (const [index, sibling] of siblings.entries()) {
+    const key = domKey(sibling)
+    if (key === null || keys.has(key)) return undefined
+    keys.set(key, index)
+  }
+  return keys
+}
+
+/** Whether the node on the page for `previous` goes on as `next`. */
+function keepsNode(previous: Node, next: Node): boolean {
+  if (!sameDomNodeKind(previous, next)) return false
+  if (previous.nodeType !== 1) return true
+  const before = previous as Element
+  const after = next as Element
+  // The children of a template are not among its child nodes.
+  if (after.localName === "template") return false
+  return (
+    domKey(before) === domKey(after) &&
+    before.getAttribute("id") === after.getAttribute("id") &&
+    (after.localName !== "input" ||
+      before.getAttribute("type") === after.getAttribute("type"))
+  )
+}
+
+function patchNode(
+  actual: Node,
+  previous: Node,
+  next: Node,
+  patch: TreePatch
+): void {
+  if (next.nodeType !== 1) {
+    if (actual.nodeValue !== next.nodeValue) actual.nodeValue = next.nodeValue
+    return
+  }
+  const element = actual as Element
+  const before = previous as Element
+  const after = next as Element
+  for (const attribute of [...after.attributes]) {
+    if (before.getAttribute(attribute.name) !== attribute.value) {
+      element.setAttributeNode(attribute.cloneNode() as Attr)
+    }
+  }
+  for (const { name } of [...before.attributes]) {
+    if (!after.hasAttribute(name)) element.removeAttribute(name)
+  }
+  patchChildren(element, before, after, patch)
+  patch.states.push(() => showWrittenState(element, before, after, patch))
+}
+
+/** Undo what the user did to state that the program writes. */
+function showWrittenState(
+  actual: Element,
+  before: Element,
+  after: Element,
+  { previous, next }: TreePatch
+): void {
+  if (after.namespaceURI !== "http://www.w3.org/1999/xhtml") return
+  const wrote = (name: string) => writesState(previous, before, name)
+  const writes = (name: string) => writesState(next, after, name)
+  switch (after.localName) {
+    case "details":
+    case "dialog":
+      if (writes("open")) {
+        const open = after.hasAttribute("open")
+        if (actual.hasAttribute("open") !== open) {
+          actual.toggleAttribute("open", open)
+        }
+      }
+      return
+    case "textarea":
+      if (writes("value") || wrote("value")) {
+        showControlState(actual, after.textContent ?? "")
+      }
+      return
+    case "select":
+      showSelection(actual as HTMLSelectElement, after, next)
+      return
+    case "input":
+      switch ((after as HTMLInputElement).type) {
+        case "checkbox":
+        case "radio":
+          if (writes("checked") || wrote("checked")) {
+            showControlState(actual, after.hasAttribute("checked"))
+          }
+          return
+        // Their value is only the attribute.
+        case "button":
+        case "file":
+        case "hidden":
+        case "image":
+        case "reset":
+        case "submit":
+          return
+        default:
+          if (writes("value") || wrote("value")) {
+            showControlState(actual, after.getAttribute("value") ?? "")
+          }
+      }
+  }
+}
+
+function showSelection(
+  actual: HTMLSelectElement,
+  after: Element,
+  tree: RenderedTree
+): void {
+  const options = [...actual.options]
+  const value = after.getAttribute("value")
+  if (value !== null) {
+    selectValue(actual, value)
+    return
+  }
+  const rendered = [...after.querySelectorAll("option")]
+  if (rendered.length !== options.length) return
+  if (actual.multiple) {
+    rendered.forEach((option, index) => {
+      if (writesState(tree, option, "selected")) {
+        showControlState(options[index]!, option.hasAttribute("selected"))
+      }
+    })
+    return
+  }
+  // The last selected option wins, as when the browser reads the HTML.
+  const selected = rendered
+    .filter((option) => option.hasAttribute("selected"))
+    .at(-1)
+  if (selected !== undefined) {
+    showControlState(options[rendered.indexOf(selected)]!, true)
+    return
+  }
+  const shown = rendered[actual.selectedIndex]
+  if (shown === undefined || !writesState(tree, shown, "selected")) return
+  actual.selectedIndex =
+    actual.size > 1 ? -1 : options.findIndex((option) => !option.disabled)
+}
+
+function selectValue(select: HTMLSelectElement, value: string): void {
+  if (
+    select.value !== value &&
+    [...select.options].some((option) => option.value === value)
+  ) {
+    select.value = value
+  }
+}
+
+type SelectChoice = {
+  /** Whether `wanted` comes from a binding. */
+  readonly bound: boolean
+  /** The value of the binding, or else the `value` that the content writes. */
+  readonly wanted: string
+  /** What the user chose, or `wanted` once the select shows it. */
+  chosen: string | undefined
+}
+
+/** What `select` shows; a written `value` that changed starts a new choice. */
+function selectChoice(
+  select: HTMLSelectElement,
+  selections: WeakMap<Element, SelectChoice>
+): SelectChoice | undefined {
+  const known = selections.get(select)
+  const written = select.getAttribute("value")
+  if (known?.bound || known?.wanted === (written ?? undefined)) return known
+  if (written === null) {
+    selections.delete(select)
+    return undefined
+  }
+  const choice: SelectChoice = {
+    bound: false,
+    wanted: written,
+    chosen:
+      known === undefined && select.value === written ? written : undefined,
+  }
+  selections.set(select, choice)
+  return choice
+}
+
+/**
+ * For a region that owns the options of a select. A choice stays while the
+ * new options have it. Without one, the select shows `wanted` as soon as it is
+ * among the options; the option that the browser picks meanwhile is no choice.
+ */
+function regionSelection(
+  root: Element,
+  selections: WeakMap<Element, SelectChoice>
+): () => void {
+  const select = root.closest("select")
+  if (select === null) return () => {}
+  const shown = select.selectedIndex === -1 ? undefined : select.value
+  const selection = selectChoice(select, selections)
+  if (selection === undefined) return () => {}
+  if (shown !== undefined && select.multiple) return () => {}
+  return () => {
+    // The options may be gone by now when the content around them is new.
+    const kept =
+      selection.chosen === undefined ? undefined : (shown ?? selection.chosen)
+    if (kept !== undefined) {
+      selectValue(select, kept)
+      if (select.value === kept) return
+    }
+    selectValue(select, selection.wanted)
+    selection.chosen =
+      select.value === selection.wanted ? selection.wanted : undefined
+  }
+}
+
+/** The HTML that decides what each select under `root` shows. */
+function renderedSelects(
+  root: Element
+): ReadonlyMap<HTMLSelectElement, string> {
+  return new Map(
+    [...root.querySelectorAll("select")].map((select) => [
+      select,
+      JSON.stringify([select.getAttribute("value"), select.innerHTML]),
+    ])
+  )
+}
+
+/** A `value` on `select` is not HTML, so the browser does not read it. */
+function showSelections(actual: ParentNode, tree: RenderedTree): void {
+  const rendered = tree.fragment.querySelectorAll("select")
+  actual.querySelectorAll("select").forEach((select, index) => {
+    const after = rendered.item(index)
+    if (after !== null) showSelection(select, after, tree)
+  })
+}
+
+function showInsertedSelections(
+  inserted: Element,
+  rendered: Element,
+  patch: TreePatch
+): void {
+  const selects = (element: Element) =>
+    element.localName === "select"
+      ? [element]
+      : [...element.querySelectorAll("select")]
+  const after = selects(rendered)
+  selects(inserted).forEach((select, index) => {
+    patch.states.push(() =>
+      showSelection(select as HTMLSelectElement, after[index]!, patch.next)
+    )
+  })
+}
+
+type CapturedFocus = Readonly<{
+  readonly element: HTMLElement
   readonly selectionStart: number | null
   readonly selectionEnd: number | null
   readonly selectionDirection: "forward" | "backward" | "none" | null
 }>
 
-function captureFocusedControl(
+function captureFocus(
   root: Element,
   document: Document
-): FocusedControl | undefined {
-  const active = document.activeElement
-  if (
-    active === null ||
-    !root.contains(active) ||
-    (active.tagName !== "INPUT" && active.tagName !== "TEXTAREA") ||
-    active.id === ""
-  ) {
+): CapturedFocus | undefined {
+  const active = document.activeElement as HTMLElement | null
+  if (active === null || active === root || !root.contains(active)) {
     return undefined
   }
-  const control = active as HTMLInputElement | HTMLTextAreaElement
+  const control = isTextControl(active) ? active : undefined
   return Object.freeze({
-    id: control.id,
-    tagName: control.tagName,
-    selectionStart: control.selectionStart,
-    selectionEnd: control.selectionEnd,
-    selectionDirection: control.selectionDirection,
+    element: active,
+    selectionStart: control?.selectionStart ?? null,
+    selectionEnd: control?.selectionEnd ?? null,
+    selectionDirection: control?.selectionDirection ?? null,
   })
 }
 
-function restoreFocusedControl(
-  root: Element,
-  focus: FocusedControl | undefined
-): void {
+function isTextControl(
+  element: Element
+): element is HTMLInputElement | HTMLTextAreaElement {
+  return element.tagName === "INPUT" || element.tagName === "TEXTAREA"
+}
+
+/** An element that was moved, or an input made again under the same `id`. */
+function restoreFocus(root: Element, focus: CapturedFocus | undefined): void {
   if (focus === undefined) return
-  const control = [
-    ...root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
-      "input, textarea"
-    ),
-  ].find(
-    (candidate) =>
-      candidate.id === focus.id && candidate.tagName === focus.tagName
-  )
-  if (control === undefined) return
-  control.focus({ preventScroll: true })
+  const { element } = focus
+  if (root.ownerDocument.activeElement === element) return
+  const target = root.contains(element)
+    ? element
+    : isTextControl(element) && element.id !== ""
+      ? [...root.querySelectorAll<HTMLElement>("input, textarea")].find(
+          ({ id, tagName }) => id === element.id && tagName === element.tagName
+        )
+      : undefined
+  if (target === undefined) return
+  target.focus({ preventScroll: true })
   if (focus.selectionStart === null || focus.selectionEnd === null) return
   try {
-    control.setSelectionRange(
+    ;(target as HTMLInputElement | HTMLTextAreaElement).setSelectionRange(
       focus.selectionStart,
       focus.selectionEnd,
       focus.selectionDirection ?? undefined

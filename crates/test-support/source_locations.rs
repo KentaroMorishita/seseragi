@@ -22,7 +22,7 @@ pub fn canonical_typescript(
         let prefix = &source[..origin.start];
         let line = prefix.bytes().filter(|byte| *byte == b'\n').count() + 1;
         let column = prefix.rsplit('\n').next().unwrap().chars().count() + 1;
-        let uri = format!("seseragi://{}", compiled.typescript_ir.module);
+        let uri = &compiled.generated.source_map.sources[0];
         let function = origin
             .function
             .as_ref()

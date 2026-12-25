@@ -438,7 +438,7 @@ fn rebuild_target(
         return rebuild(project, output, builds, target.and_then(Target::project));
     }
     let started = Instant::now();
-    crate::experimental::build_native(project, output, ProjectCommand::Dev, Default::default())?;
+    crate::experimental::build_native(project, output, ProjectCommand::Dev, None)?;
     println!("Built native app ({})", elapsed(started));
     Ok(true)
 }

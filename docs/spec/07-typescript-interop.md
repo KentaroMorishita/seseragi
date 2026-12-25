@@ -150,7 +150,7 @@ pure fn clamp value: Float -> min: Float -> max: Float -> Float
 
 binding authorは、対象が同期的・決定的・非throw・外部状態を観測も変更もしないことを
 保証します。戻り値がStringやIntなどへ安全に変換できることも保証に含みます。違反は
-binding defectです。pure関数がPromiseを返す宣言は不正です。
+binding defectです。戻り値の型を `Js.Promise<A>` にすると `SES-F0001` です。
 
 ### task
 
@@ -159,7 +159,8 @@ task fn readFile path: String -> String
 task fn fetchJson url: String -> Js.Unknown
 ```
 
-宣言された最後の型はsuccess値です。Seseragiから見える型は自動的に次へなります。
+宣言された最後の型はsuccess値です。hostが返すPromiseは待つので、`Js.Promise<A>` ではなく `A` と書きます。
+`Js.Promise<A>` と書くと `SES-F0001` です。Seseragiから見える型は自動的に次へなります。
 
 ```text
 readFile  : String -> Effect<{}, Js.Error, String>
@@ -247,7 +248,7 @@ BytesとUint8Arrayは10.8の規則により両方向でcopyし、mutable viewを
 
 ## 7.7 collectionとrecord
 
-- `Array<A>` は境界で `ReadonlyArray<Ts(A)>` と相互変換する。
+- `Array<A>` は境界で `ReadonlyArray<Ts(A)>` と相互変換する。hostの配列の穴は `undefined` として検査する。
 - `Bytes` は境界で `Uint8Array` と相互変換し、必ずsnapshot copyする。
 - `List<A>` は自動変換しない。`Array` を経由する明示関数を使う。
 - tupleは同じ長さのreadonly tupleへ変換する。
@@ -546,6 +547,9 @@ generated flagを持つmachine-readable formをdiagnostic JSONへ出せます。
 
 source mapが欠落・破損していても元errorを隠さず、unmapped frameとsource-map warningを出します。path traversalを
 含むsource URI、artifact外のsourcesContent読込、network source map取得は行いません。
+source mapは、hostのファイルの `sourceMappingURL` が指すdata URLか、同じpackageの中のファイルから読みます。
+`sourceMappingURL` がなければ、JS locationのまま警告も出しません。警告は通常の文字表示だけに出します。JSON診断は
+形を変えず、JS locationを持つframeをそのまま出します。
 host stackにabsolute pathが含まれる場合、known package root内はpackage-relative URIへ変換し、それ以外はbasename
 だけを既定表示します。machine path全体をdiagnostic artifactへ保存するには明示debug optionを要求します。
 known package root内のhost source URIは `package://<package-name>/<relative-path>`、外部host packageは

@@ -271,7 +271,7 @@ impl Flow {
                 let mut functions = BTreeMap::new();
                 for (index, statement) in statements.iter().enumerate() {
                     match statement {
-                        CoreStatement::Effect { value } => {
+                        CoreStatement::Effect { value, .. } => {
                             self.expr(value, &env, owner);
                         }
                         CoreStatement::PureLet { name, value, .. }

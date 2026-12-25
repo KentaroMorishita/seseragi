@@ -206,18 +206,61 @@ fn rejects_unsupported_dom_before_single_file_and_project_builds() {
         assert_eq!(String::from_utf8_lossy(&output.stdout), "");
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(stderr.contains("SES-K0203 provider.target-mismatch"));
-        if index == 0 {
-            assert!(stderr.contains("target mismatch before execution"));
-            assert!(stderr.contains("required capabilities: dom"));
-            assert!(stderr.contains("selected target: process"));
-            assert!(stderr.contains("available target contracts: browser"));
-        } else {
-            assert!(stderr.contains("standard module `std/web/dom`"));
-            assert!(stderr.contains("target: bun-process"));
-            assert!(stderr.contains("compatible targets: browser"));
-        }
+        assert!(stderr.contains("standard module `std/web/dom`"));
+        assert!(stderr.contains("target: bun-process"));
+        assert!(stderr.contains("compatible targets: browser"));
         assert!(!stderr.contains("runtime defect"));
         assert!(!output_directory.exists());
+    }
+    fs::remove_dir_all(directory).unwrap();
+}
+
+/// `main` needs no browser service here, so only the import shows the target.
+#[test]
+fn a_browser_only_import_decides_the_target_of_a_single_file() {
+    let directory = test_directory("single-file-browser-import");
+    for (module, body) in [
+        ("std/web/file", "web.fromBytes Nothing (bytes.empty ())"),
+        ("std/web/storage", "web.get web.Local \"key\""),
+    ] {
+        let source = directory.join("browser.ssrg");
+        let first = "import * as bytes from \"std/bytes\"\n";
+        fs::write(
+            &source,
+            format!(
+                "{first}import * as web from \"{module}\"\n\nlet value = {body}\n\npub effect fn main -> Unit = succeed ()\n"
+            ),
+        )
+        .unwrap();
+        let seseragi = |arguments: &[&str]| {
+            Command::new(env!("CARGO_BIN_EXE_seseragi"))
+                .args(arguments)
+                .arg(&source)
+                .output()
+                .unwrap()
+        };
+        let artifact = directory.join("artifact");
+        let artifact = artifact.to_str().unwrap();
+        for arguments in [
+            &["run"][..],
+            &["build", "--target", "process", "--out-dir", artifact],
+        ] {
+            let output = seseragi(arguments);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert_eq!(output.status.code(), Some(2), "{arguments:?}: {stderr}");
+            assert!(
+                stderr.contains(&format!(
+                    "SES-K0203 provider.target-mismatch: standard module `{module}` is not available"
+                )),
+                "{stderr}"
+            );
+            let origin = format!("browser.ssrg:{}..", first.len());
+            assert!(stderr.contains(&origin), "{stderr}");
+        }
+        assert!(!Path::new(artifact).exists());
+        let output = seseragi(&["build", "--emit", "none"]);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(0), "{stderr}");
     }
     fs::remove_dir_all(directory).unwrap();
 }

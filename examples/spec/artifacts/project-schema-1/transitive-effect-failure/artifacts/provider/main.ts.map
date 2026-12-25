@@ -3,7 +3,7 @@
   "file": "dist/transitive-effect-failure/provider.ts",
   "sourceRoot": "",
   "sources": [
-    "seseragi://fixture/transitive-effect-failure::provider"
+    "seseragi://fixture/transitive-effect-failure/provider"
   ],
   "sourcesContent": [
     "pub type InputError deriving Show =\n  | InvalidInput String\n\npub effect fn reject input: String =\n  fail (InvalidInput input)\n"

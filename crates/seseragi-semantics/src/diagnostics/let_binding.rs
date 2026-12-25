@@ -1,6 +1,7 @@
 use crate::typed::{
-    analyze_resolved_expression, inferred_type_from_expr, semantic_values_are_compatible,
-    typed_type_contains_hole, PureExpressionContext, TypedResolution,
+    analyze_resolved_expression, binding_value_rule, explain_value, inferred_type_from_expr,
+    record_expected_source, record_pattern_source, semantic_values_are_compatible, type_ref_span,
+    typed_type_contains_hole, ExplainedTypes, PureExpressionContext, TypeSource, TypedResolution,
 };
 use seseragi_syntax::{
     ByteRange, ByteSpan, Diagnostic, DiagnosticSeverity, RelatedDiagnostic, SurfaceExpr,
@@ -8,6 +9,7 @@ use seseragi_syntax::{
 };
 
 use super::{
+    inference::{explained_conflict, Side},
     type_difference::type_difference,
     type_labels::{type_label_pair, TypeScope},
 };
@@ -28,7 +30,11 @@ pub(super) fn collect_let_binding_diagnostics(
         annotation.map(|annotation| resolution.semantic_value_from_type_ref(annotation)),
     );
     let context = context.with_let_expectation(body);
-    let analysis = analyze_resolved_expression(body, &context);
+    let mut analysis = analyze_resolved_expression(body, &context);
+    let source = annotation.map_or(TypeSource::Value(body.span()), |annotation| {
+        TypeSource::Annotation(type_ref_span(annotation))
+    });
+    record_expected_source(&mut analysis, body, source.clone());
     if analysis.array_issue.is_some()
         || analysis.range_issue.is_some()
         || analysis.conditional_issue.is_some()
@@ -44,8 +50,9 @@ pub(super) fn collect_let_binding_diagnostics(
             diagnostics,
         );
         super::range::collect_range_diagnostic(
-            analysis.range_issue.as_ref(),
+            analysis.range_issue.as_deref(),
             declaration,
+            scope,
             diagnostics,
         );
         super::record::collect_record_diagnostic(
@@ -55,7 +62,7 @@ pub(super) fn collect_let_binding_diagnostics(
             diagnostics,
         );
         super::conditional::collect_conditional_diagnostics(
-            analysis.conditional_issue.as_ref(),
+            analysis.conditional_issue.as_deref(),
             declaration,
             scope,
             diagnostics,
@@ -81,7 +88,8 @@ pub(super) fn collect_let_binding_diagnostics(
     let input = annotation
         .map(|annotation| resolution.semantic_value_from_type_ref(annotation))
         .unwrap_or_else(|| resolution.semantic_value_from_typed_type(&actual));
-    let pattern_analysis = crate::typed::type_pattern(pattern, &input, &context);
+    let mut pattern_analysis = crate::typed::type_pattern(pattern, &input, &context);
+    record_pattern_source(&mut pattern_analysis.issues, pattern.span(), source);
     super::match_expression::collect_match_diagnostics(
         &pattern_analysis.issues,
         scope,
@@ -115,8 +123,19 @@ pub(super) fn collect_let_binding_diagnostics(
         return;
     }
 
+    let mut explained = ExplainedTypes::new(&expected_value, &actual_value);
+    explain_value(&mut explained, body, &actual_value, &context);
     diagnostics.push(Diagnostic {
-        inference_conflict: None,
+        inference_conflict: Some(explained_conflict(
+            Side::new(
+                "annotation",
+                type_ref_span(annotation),
+                explained.expected(),
+            ),
+            Side::new(binding_value_rule(body), body.span(), explained.actual()),
+            explained.uses(),
+            scope,
+        )),
         type_difference: type_difference(&expected, &actual, scope),
         id: String::new(),
         code: "SES-T0101".to_owned(),

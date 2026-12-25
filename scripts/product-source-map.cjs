@@ -1,6 +1,9 @@
 // Installed-product assertion for the composed O02 JS -> Seseragi source map.
 function assertOriginalSourceMap(map, module, source) {
-  const index = map.sources.indexOf(`seseragi://${module}`)
+  // The URI has no package version: `<package>@<version>::<module>` in the
+  // build manifest is `seseragi://<package>/<module>` in the map.
+  const uri = `seseragi://${module.replace(/(@[^:]*)?::/, "/")}`
+  const index = map.sources.indexOf(uri)
   if (map.version !== 3 || index < 0 || map.sourcesContent[index] !== source) {
     throw new Error(
       "production source map does not preserve original Seseragi source"

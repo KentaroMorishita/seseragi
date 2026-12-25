@@ -273,9 +273,10 @@
       "evidence": ["crates/seseragi-cli/tests/run.rs"]
     },
     "imported-derived-show-debug": {
-      "availability": "contract-only",
+      "availability": "current",
       "phase": "run",
-      "runners": ["planned-conformance"]
+      "runners": ["cli-run"],
+      "evidence": ["crates/seseragi-cli/tests/project_fixtures.rs"]
     },
     "imported-derived-structural": {
       "availability": "current",
@@ -338,19 +339,22 @@
       "evidence": ["apps/playground/tests/playground.integration.test.ts"]
     },
     "modules-cycle": {
-      "availability": "contract-only",
+      "availability": "current",
       "phase": "diagnostic",
-      "runners": ["planned-conformance"]
+      "runners": ["cli-lint"],
+      "evidence": ["crates/seseragi-cli/tests/project_fixtures.rs"]
     },
     "modules-private-access": {
-      "availability": "contract-only",
+      "availability": "current",
       "phase": "diagnostic",
-      "runners": ["planned-conformance"]
+      "runners": ["cli-lint"],
+      "evidence": ["crates/seseragi-cli/tests/project_fixtures.rs"]
     },
     "modules-reexport-run": {
-      "availability": "contract-only",
+      "availability": "current",
       "phase": "run",
-      "runners": ["planned-conformance"]
+      "runners": ["cli-run"],
+      "evidence": ["crates/seseragi-cli/tests/project_fixtures.rs"]
     },
     "monoid-wrappers": {
       "availability": "current",
@@ -377,9 +381,10 @@
       "evidence": ["crates/seseragi-cli/tests/run.rs"]
     },
     "package-invalid-manifest": {
-      "availability": "contract-only",
+      "availability": "current",
       "phase": "diagnostic",
-      "runners": ["planned-conformance"]
+      "runners": ["cli-lint"],
+      "evidence": ["crates/seseragi-cli/tests/project_fixtures.rs"]
     },
     "package-path-dependency": {
       "availability": "current",
@@ -406,9 +411,10 @@
       "evidence": ["crates/seseragi-project/src/lockfile/tests.rs"]
     },
     "package-undeclared-dependency": {
-      "availability": "contract-only",
+      "availability": "current",
       "phase": "diagnostic",
-      "runners": ["planned-conformance"]
+      "runners": ["cli-lint"],
+      "evidence": ["crates/seseragi-cli/tests/project_fixtures.rs"]
     },
     "performance-profile-equivalence": {
       "availability": "current",
@@ -498,9 +504,10 @@
       ]
     },
     "signal-transaction-lifetime": {
-      "availability": "contract-only",
+      "availability": "current",
       "phase": "run",
-      "runners": ["planned-conformance"]
+      "runners": ["cli-run"],
+      "evidence": ["crates/seseragi-cli/tests/project_fixtures.rs"]
     },
     "source-map-rejection": {
       "availability": "current",
@@ -630,11 +637,43 @@
         "crates/seseragi-cli/tests/dev.rs"
       ]
     },
+    "web-kept-elements": {
+      "availability": "current",
+      "phase": "compile",
+      "runners": ["cli-build"],
+      "evidence": ["apps/playground/tests/web-kept-elements-browser.test.ts"]
+    },
+    "web-mount-edges": {
+      "availability": "current",
+      "phase": "compile",
+      "runners": ["cli-build"],
+      "evidence": ["apps/playground/tests/web-mount-edges-browser.test.ts"]
+    },
+    "web-nested-handlers": {
+      "availability": "current",
+      "phase": "compile",
+      "runners": ["cli-build"],
+      "evidence": ["apps/playground/tests/web-nested-handlers-browser.test.ts"]
+    },
+    "web-nested-scroll": {
+      "availability": "current",
+      "phase": "compile",
+      "runners": ["cli-build"],
+      "evidence": ["apps/playground/tests/web-nested-scroll-browser.test.ts"]
+    },
+    "web-region-select": {
+      "availability": "current",
+      "phase": "compile",
+      "runners": ["cli-build"],
+      "evidence": ["apps/playground/tests/web-region-select-browser.test.ts"]
+    },
     "web-scene-interaction": {
       "availability": "current",
       "phase": "compile",
       "runners": ["cli-build"],
-      "evidence": ["apps/playground/tests/web-scene-interaction-browser.test.ts"]
+      "evidence": [
+        "apps/playground/tests/web-scene-interaction-browser.test.ts"
+      ]
     }
   }
 }

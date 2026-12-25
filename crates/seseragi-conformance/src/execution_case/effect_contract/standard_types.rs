@@ -205,6 +205,7 @@ mod tests {
 
     fn type_export(name: &str) -> InterfaceExport {
         InterfaceExport {
+            environment_parameters: Vec::new(),
             symbol: format!("artifact/main::{name}"),
             namespace: "type".to_owned(),
             name: name.to_owned(),

@@ -518,7 +518,9 @@ fn should_join(
     // describing the same items.
     if enclosing.is_some_and(|open| {
         delimiters.contains_comment(open)
-            && (previous == open || previous_token.kind == TokenKind::PunctuationComma)
+            && (previous == open
+                || previous_token.kind == TokenKind::PunctuationComma
+                    && !delimiters.separates_type_arguments(previous))
     }) {
         return false;
     }
@@ -593,6 +595,12 @@ fn should_join(
             TokenKind::KeywordThen | TokenKind::KeywordElse
         )
         || following_token.raw == "where"
+    {
+        return true;
+    }
+
+    if angles.contains(&previous) && previous_token.raw == "<"
+        || angles.contains(&following) && following_token.raw == ">"
     {
         return true;
     }
@@ -961,7 +969,8 @@ fn format_logical_line(
             {
                 Some(base_indent)
             } else if signature_needs_breaking
-                && token.kind == TokenKind::OperatorArrow
+                && (token.kind == TokenKind::OperatorArrow
+                    || starts_signature_item(position, indices, tokens, angles, delimiters))
                 && in_signature
                 && writer.projected_width_by(
                     signature_arrow_segment_width(
@@ -970,6 +979,7 @@ fn format_logical_line(
                         indices,
                         tokens,
                         angles,
+                        delimiters,
                         &expanded,
                     ),
                     index,
@@ -1090,7 +1100,9 @@ fn format_logical_line(
         } else if is_close_delimiter(token.kind) && !angles.contains(&index) {
             stack.pop();
             writer.open_delimiters.pop();
-        } else if token.kind == TokenKind::PunctuationComma {
+        } else if token.kind == TokenKind::PunctuationComma
+            && !delimiters.separates_type_arguments(index)
+        {
             if let Some((open, child_indent)) = stack.last() {
                 if expanded.contains(open) {
                     writer.break_line(*child_indent);
@@ -1323,6 +1335,12 @@ fn mark_expanded_groups(
     line_width: usize,
     expanded: &mut HashSet<usize>,
 ) {
+    // A header that fits up to its `=` keeps its groups on that line, however
+    // long the right side is.
+    let fitting_header = top_level_equals(indices, tokens, angles).filter(|equals| {
+        display_width(&render_flat(&indices[..=*equals], tokens, angles)) + base_indent * 2
+            <= line_width
+    });
     for position in 0..indices.len() {
         let local_close = local.matching_position(position);
         let global_open = indices[position];
@@ -1358,6 +1376,7 @@ fn mark_expanded_groups(
             continue;
         };
         if close <= position
+            || !member_body && fitting_header.is_some_and(|equals| close < equals)
             || (!record_like
                 && !member_body
                 && !application_group
@@ -1399,6 +1418,14 @@ fn group_line_width(
     if tokens[indices[open]].kind == TokenKind::PunctuationBraceLeft
         && is_record_like_brace(indices[open], tokens, angles)
     {
+        // The body of a struct belongs to the whole header before it.
+        if local.depth(open) == 0
+            && indices[..open]
+                .iter()
+                .any(|index| tokens[*index].raw == "struct")
+        {
+            return display_width(&render_flat(&indices[..=close], tokens, angles));
+        }
         let mut start = open;
         while start > 0
             && matches!(
@@ -1628,6 +1655,37 @@ fn is_callable_header(indices: &[usize], tokens: &[Token]) -> bool {
             .is_some_and(|index| tokens[*index].raw == "operator")
 }
 
+/// Whether the top-level token at `position` of a signature starts a parameter
+/// that follows another one without `->`, or an item after the first of a
+/// `with` or `where` clause.
+fn starts_signature_item(
+    position: usize,
+    indices: &[usize],
+    tokens: &[Token],
+    angles: &HashSet<usize>,
+    delimiters: &Delimiters,
+) -> bool {
+    let Some(previous) = position.checked_sub(1).map(|previous| indices[previous]) else {
+        return false;
+    };
+    if tokens[previous].kind == TokenKind::PunctuationComma {
+        return !delimiters.separates_type_arguments(previous);
+    }
+    let names_a_parameter = |at: usize| {
+        indices
+            .get(at + 1)
+            .is_some_and(|next| tokens[*next].kind == TokenKind::PunctuationColon)
+    };
+    let ends_a_type = ends_application_atom(tokens[previous].kind)
+        || angles.contains(&previous) && tokens[previous].raw == ">";
+    ends_a_type
+        && names_a_parameter(position)
+        // The first parameter stays with the name of the function.
+        && indices[..position]
+            .iter()
+            .any(|index| tokens[*index].kind == TokenKind::PunctuationColon)
+}
+
 /// Width of the signature segment starting at a top-level `->` up to the next
 /// top-level signature break point (`->`, `with`, `fails`, `where`) or the end
 /// of the signature (including `=` when present). Stops at an expanded group's
@@ -1638,6 +1696,7 @@ fn signature_arrow_segment_width(
     indices: &[usize],
     tokens: &[Token],
     angles: &HashSet<usize>,
+    delimiters: &Delimiters,
     expanded: &HashSet<usize>,
 ) -> usize {
     let mut depth = 0usize;
@@ -1659,7 +1718,8 @@ fn signature_arrow_segment_width(
         } else if depth == 0
             && (kind == TokenKind::OperatorArrow
                 || matches!(kind, TokenKind::KeywordWith | TokenKind::KeywordFails)
-                || tokens[index].raw == "where")
+                || tokens[index].raw == "where"
+                || starts_signature_item(at, indices, tokens, angles, delimiters))
         {
             end = at;
             break;
@@ -1857,7 +1917,7 @@ fn render_flat(indices: &[usize], tokens: &[Token], angles: &HashSet<usize>) -> 
 fn needs_space(previous: usize, current: usize, tokens: &[Token], angles: &HashSet<usize>) -> bool {
     let left = &tokens[previous];
     let right = &tokens[current];
-    if starts_index(left, right) {
+    if starts_index(left, right) || marks_optional_field(current, tokens) {
         return false;
     }
     if is_operator(left.kind) && is_operator(right.kind) && left.end == right.start {
@@ -1919,6 +1979,49 @@ fn needs_space(previous: usize, current: usize, tokens: &[Token], angles: &HashS
         return true;
     }
     true
+}
+
+/// Whether the token is the `?` or `?:` after a field name of a record type or
+/// pattern. `?:` can also be a custom operator between two values.
+fn marks_optional_field(index: usize, tokens: &[Token]) -> bool {
+    if !matches!(tokens[index].raw.as_str(), "?" | "?:") {
+        return false;
+    }
+    let mut code = tokens[..index]
+        .iter()
+        .rev()
+        .filter(|token| !is_trivia(token.kind));
+    let field = code
+        .next()
+        .is_some_and(|token| token.kind == TokenKind::IdentifierLower);
+    if !field {
+        return false;
+    }
+    let mut code = code.peekable();
+    if code.peek().is_none_or(|token| {
+        !matches!(
+            token.kind,
+            TokenKind::PunctuationBraceLeft | TokenKind::PunctuationComma
+        )
+    }) {
+        return false;
+    }
+    let mut depth = 0usize;
+    for token in code {
+        match token.kind {
+            TokenKind::PunctuationParenRight
+            | TokenKind::PunctuationSquareRight
+            | TokenKind::PunctuationBraceRight => depth += 1,
+            kind if is_open_delimiter(kind) => {
+                if depth == 0 {
+                    return kind == TokenKind::PunctuationBraceLeft;
+                }
+                depth -= 1;
+            }
+            _ => {}
+        }
+    }
+    false
 }
 
 /// Whether both tokens belong to `during-call` or `until-settled` in front of
@@ -2126,6 +2229,8 @@ pub(super) struct Delimiters {
     enclosing: Vec<Option<usize>>,
     /// Opening delimiters with a comment anywhere before their closer.
     commented: HashSet<usize>,
+    /// The commas directly inside `<` and `>`, which are no delimiters.
+    type_argument_commas: HashSet<usize>,
 }
 
 impl Delimiters {
@@ -2133,9 +2238,23 @@ impl Delimiters {
         let mut matching = vec![None; tokens.len()];
         let mut enclosing = vec![None; tokens.len()];
         let mut commented = HashSet::new();
+        let mut type_argument_commas = HashSet::new();
         let mut stack: Vec<usize> = Vec::new();
+        // The delimiters around each `<` that is still open.
+        let mut open_angles: Vec<usize> = Vec::new();
         for (index, token) in tokens.iter().enumerate() {
             enclosing[index] = stack.last().copied();
+            if angles.contains(&index) {
+                if token.raw == "<" {
+                    open_angles.push(stack.len());
+                } else {
+                    open_angles.pop();
+                }
+            } else if token.kind == TokenKind::PunctuationComma
+                && open_angles.last() == Some(&stack.len())
+            {
+                type_argument_commas.insert(index);
+            }
             if token.kind == TokenKind::TriviaComment {
                 commented.extend(stack.iter().copied());
             } else if is_open_delimiter(token.kind) {
@@ -2203,7 +2322,12 @@ impl Delimiters {
             branch_depth,
             enclosing,
             commented,
+            type_argument_commas,
         }
+    }
+
+    fn separates_type_arguments(&self, comma: usize) -> bool {
+        self.type_argument_commas.contains(&comma)
     }
 
     pub fn matching(&self, index: usize) -> Option<usize> {

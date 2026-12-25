@@ -12,7 +12,7 @@ type RequestError =
   | InvalidRequestJson
   | RouteNotFound
 
-type AppError deriving Show =
+pub type AppError deriving Show =
   | ServerFailure String
 
 fn serverFailure error: http.HttpServerError -> AppError =

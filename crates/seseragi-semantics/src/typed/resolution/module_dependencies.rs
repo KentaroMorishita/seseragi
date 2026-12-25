@@ -214,6 +214,7 @@ mod tests {
             origin: ByteSpan { start: 9, end: 13 },
             in_scope,
             export: InterfaceExport {
+                environment_parameters: Vec::new(),
                 symbol: "fixture/game::domain::increment".to_owned(),
                 namespace: "value".to_owned(),
                 name: "increment".to_owned(),

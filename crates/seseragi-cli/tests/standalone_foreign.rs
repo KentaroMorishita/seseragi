@@ -31,7 +31,7 @@ fn task_source(specifier: &str, call: bool) -> String {
 foreign "typescript" from "{specifier}" {{
   task fn read value: String -> String
 }}
-type AppError deriving Show =
+pub type AppError deriving Show =
   | ConsoleFailure ConsoleError
   | ForeignFailure Js.Error
 pub effect fn main -> Unit with Console fails AppError = do {{

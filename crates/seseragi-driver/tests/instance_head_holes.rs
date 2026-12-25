@@ -1,6 +1,6 @@
 use seseragi_driver::{compile_module, CompileInput};
 
-const TAGGED: &str = "type Tagged<T, A> = | Tagged (T, A)
+const TAGGED: &str = "pub type Tagged<T, A> = | Tagged (T, A)
 alias Named<A> = Tagged<String, A>
 ";
 
@@ -101,7 +101,7 @@ fn a_hole_inside_another_constructor_is_matched_the_same_way() {
         "Lift<Either<E>>",
     ] {
         let source = format!(
-            "newtype Lift<F<_>, A> = F<A>
+            "pub newtype Lift<F<_>, A> = F<A>
 instance<E> Functor<{head}> {{
   fn map<A, B> f: (A -> B) -> value: Lift<Either<E, _>, A> -> Lift<Either<E, _>, B> = match value {{
     Lift inner -> Lift (map f inner)

@@ -258,6 +258,17 @@ fn emit_body(
         output.push_str("use seseragi_native_runtime::*;\nuse std::{cell::{Cell, RefCell}, collections::BTreeMap};\n");
     }
     let mut initialization = String::new();
+    if !module.bindings.is_empty() {
+        let names = module
+            .bindings
+            .iter()
+            .map(|binding| {
+                let symbol = binding.symbol.as_str();
+                quoted(symbol.rsplit_once("::").map_or(symbol, |(_, name)| name))
+            })
+            .collect::<Vec<_>>();
+        initialization.push_str(&format!("name_globals(&[{}]);\n", names.join(", ")));
+    }
     for (index, binding) in module.bindings.iter().enumerate() {
         backend.owner = &owners[&binding.symbol];
         let mut scope = Scope::new();
@@ -1720,13 +1731,28 @@ impl<'a> Backend<'a> {
                     quoted(name),
                     self.expr(value, scope)?
                 )),
-                CoreRecordValueItem::Spread { value, .. } => {
+                CoreRecordValueItem::Spread { value, visible, .. } => {
+                    // The value may hold fields that its type does not show.
+                    let visible = match visible {
+                        Some(CoreType::Record { fields, .. }) if fields.is_empty() => {
+                            ".filter(|_| false)".to_owned()
+                        }
+                        Some(CoreType::Record { fields, .. }) => format!(
+                            ".filter(|(key, _)| matches!(&***key, {}))",
+                            fields
+                                .iter()
+                                .map(|field| quoted(&field.name))
+                                .collect::<Vec<_>>()
+                                .join(" | ")
+                        ),
+                        _ => String::new(),
+                    };
                     let spread = self.fresh();
                     let value = self.expr(value, scope)?;
                     if ordered {
-                        output.push_str(&format!("{{ let {spread} = {value}; {record}.extend({spread}.style_fields().into_iter().map(|(key, value)| (key.clone(), value.clone()))); }}"));
+                        output.push_str(&format!("{{ let {spread} = {value}; {record}.extend({spread}.style_fields().into_iter(){visible}.map(|(key, value)| (key.clone(), value.clone()))); }}"));
                     } else {
-                        output.push_str(&format!("{{ let V::Record({spread}) = {value} else {{ panic!(\"Rust ABI: expected record\") }}; {record}.extend({spread}.get().iter().map(|(key, value)| (key.clone(), value.clone()))); }}"));
+                        output.push_str(&format!("{{ let {spread} = {value}; let V::Record({spread}) = {spread} else {{ panic!(\"Rust ABI: expected record\") }}; {record}.extend({spread}.get().iter(){visible}.map(|(key, value)| (key.clone(), value.clone()))); }}"));
                     }
                 }
             }
@@ -1854,7 +1880,7 @@ impl<'a> Backend<'a> {
             CoreStatement::Bind { name, value, .. } => {
                 self.effect_step(name, value, rest, result, scope)
             }
-            CoreStatement::Effect { value } => {
+            CoreStatement::Effect { value, .. } => {
                 let unused = self.fresh();
                 self.effect_step(&unused, value, rest, result, scope)
             }

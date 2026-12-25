@@ -62,20 +62,23 @@ pub(crate) fn emit_library(
 pub(crate) fn emit_tests(
     modules: &[&CoreModule],
     tests: &[(String, String)],
+    sources: std::collections::BTreeMap<String, crate::RustSourceFile>,
 ) -> Result<RustArtifact, RustBackendError> {
-    emit_tool(modules, tests, false)
+    emit_tool(modules, tests, sources, false)
 }
 
 pub(crate) fn emit_benchmarks(
     modules: &[&CoreModule],
     benchmarks: &[(String, String)],
+    sources: std::collections::BTreeMap<String, crate::RustSourceFile>,
 ) -> Result<RustArtifact, RustBackendError> {
-    emit_tool(modules, benchmarks, true)
+    emit_tool(modules, benchmarks, sources, true)
 }
 
 fn emit_tool(
     modules: &[&CoreModule],
     bindings: &[(String, String)],
+    sources: std::collections::BTreeMap<String, crate::RustSourceFile>,
     benchmark: bool,
 ) -> Result<RustArtifact, RustBackendError> {
     let root = CoreModule {
@@ -119,7 +122,10 @@ fn emit_tool(
         &graph,
         &root.module,
         None,
-        &crate::RustTargetOptions::default(),
+        &crate::RustTargetOptions {
+            sources,
+            ..Default::default()
+        },
         Some((bindings, benchmark)),
     )?;
     artifact

@@ -96,12 +96,23 @@ pub(super) fn lower_module_imports(
                 continue;
             }
             if let Some(exported) = &import.reexported_as {
-                if matches!(import.namespace.as_str(), "value" | "type") {
+                // An operator has the same emitted name in every module.
+                let names = match import.namespace.as_str() {
+                    "value" | "type" => {
+                        Some((safe_identifier(&import.imported), safe_identifier(exported)))
+                    }
+                    "operator" => {
+                        let name = module_value_name(&dependency.module, &import.canonical);
+                        Some((name.clone(), name))
+                    }
+                    _ => None,
+                };
+                if let Some((imported, local)) = names {
                     push_reexport(
                         group,
                         TypeScriptSourceImportBinding {
-                            imported: safe_identifier(&import.imported),
-                            local: safe_identifier(exported),
+                            imported,
+                            local,
                             source_local: import.local.clone(),
                             canonical: import.canonical.clone(),
                             type_only: import.namespace == "type",
@@ -111,19 +122,15 @@ pub(super) fn lower_module_imports(
                 }
             }
             match import.namespace.as_str() {
-                "value"
-                    if referenced_values.contains(&import.canonical)
-                        || referenced_values.contains(&import.local) =>
-                {
+                // A use of the import carries its canonical name. The local
+                // spelling alone may be a parameter or `let` that shadows it.
+                "value" if referenced_values.contains(&import.canonical) => {
                     let local = value_names
                         .entry(import.canonical.clone())
                         .or_insert_with(|| {
                             fresh_name(&safe_identifier(&import.local), &used_values)
                         })
                         .clone();
-                    value_names
-                        .entry(import.local.clone())
-                        .or_insert_with(|| local.clone());
                     used_values.insert(local.clone());
                     push_value_binding(
                         group,

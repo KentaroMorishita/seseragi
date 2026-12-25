@@ -3,14 +3,14 @@ import {
   isEffectCancellation,
   run,
 } from "@seseragi/runtime/effect"
+import {
+  type PostgresTransactionProgram,
+  transaction,
+} from "@seseragi/runtime/postgres"
 import { ProviderBoundaryDefect } from "@seseragi/runtime/provider"
 import { assertProviderConformanceCase } from "@seseragi/runtime/provider-conformance"
 import { ProviderPackageLoader } from "@seseragi/runtime/provider-package"
 import { createProviderPostgres } from "@seseragi/runtime/provider-postgres"
-import {
-  transaction,
-  type PostgresTransactionProgram,
-} from "@seseragi/runtime/postgres"
 import {
   createPostgresProvider,
   type DriverPool,
@@ -61,6 +61,7 @@ const driver: PostgresDriver = Object.freeze({
       },
       async connect() {
         return {
+          inTransaction: () => true,
           async query(text) {
             trace.push(text.toLowerCase())
             if (text === "COMMIT" && failCommit) {
@@ -75,8 +76,8 @@ const driver: PostgresDriver = Object.freeze({
             }
             return { rows, rowCount: rows.length, command: text }
           },
-          release() {
-            trace.push("client-release")
+          release(discard) {
+            trace.push(discard === true ? "client-discard" : "client-release")
           },
         }
       },
@@ -94,6 +95,7 @@ const driver: PostgresDriver = Object.freeze({
         offset += chunk.length
         return chunk
       },
+      failed: () => false,
       async close() {
         trace.push("cursor-close")
       },
@@ -187,8 +189,8 @@ failCommit = false
 assert(commitFailed.kind === "failure", "commit failure must stay typed")
 assert(
   commitFailed.error.tag === "DriverFailure" &&
-    trace.slice(-3).join(",") === "commit,rollback,client-release",
-  "failed commit must rollback before releasing the client"
+    trace.slice(-2).join(",") === "commit,client-discard",
+  "failed commit must close the connection without a rollback"
 )
 const rolledBack = await run(
   transactionFixture(opened.value, "fail"),
@@ -202,12 +204,14 @@ assert(
 )
 
 const transactionExecution = createEffectExecution()
-const neverCompletes: PostgresTransactionProgram<never> =
-  () => (_environment, context) =>
+const neverCompletes: PostgresTransactionProgram<never> = {
+  tag: "TransactionProgram",
+  value: () => (_environment, context) =>
     new Promise<never>(() => {
       trace.push("transaction-body-start")
       context?.onCancel(() => undefined)
-    })
+    }),
+}
 const cancelledTransaction = run(
   transaction(opened.value, neverCompletes),
   environment,

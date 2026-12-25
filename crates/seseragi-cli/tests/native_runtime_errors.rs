@@ -163,6 +163,59 @@ fn native_defects_keep_the_innermost_source_position_and_ts_exit_contract() {
     compare_with_initialization("import * as effects from \"std/effect\"\nlet broken: Int = 1 / 0\npub effect fn main -> Unit = effects.succeed ()\n", "1 / 0", "Seseragi Int division by zero", true, true);
 }
 
+const EARLY_READ: &str = r#"struct Box { f: Int -> String }
+fn label x: Int -> String = `雪${x}${later'}`
+let box = Box { f: \x: Int -> label x }
+let early = box.f 1
+let later' = "end"
+pub effect fn main = println early
+"#;
+
+#[test]
+fn a_value_read_before_it_is_initialized_is_named_on_both_targets() {
+    let message = "`later'` is read before it is initialized";
+    compare_with_initialization(EARLY_READ, "later'}", message, true, true);
+    // The callee of a call is a read too, and a read that happens in time
+    // keeps its value.
+    let callee = r#"struct Box { f: Int -> Int }
+let box = Box { f: \x: Int -> if x == 0 then 0 else later x }
+let first = box.f 0
+let second = box.f 1
+let later = \x: Int -> x + 1
+pub effect fn main = println $ show (first, second)
+"#;
+    let message = "`later` is read before it is initialized";
+    compare_with_initialization(callee, "later x", message, true, true);
+}
+
+/// A bundler turns `const` into `var` and can inline a value, so the check
+/// must not depend on either.
+#[test]
+fn built_programs_stop_at_a_value_that_is_not_initialized() {
+    let scratch = Scratch::new();
+    fs::write(scratch.0.join("early.ssrg"), EARLY_READ).unwrap();
+    for profile in ["development", "release"] {
+        successful(bounded(
+            Command::new(env!("CARGO_BIN_EXE_seseragi"))
+                .arg("build")
+                .arg(scratch.0.join("early.ssrg"))
+                .args(["--profile", profile, "--out-dir"])
+                .arg(scratch.0.join(profile)),
+            &scratch.0,
+        ));
+        let output = bounded(
+            Command::new("bun").arg(scratch.0.join(profile).join("entry.js")),
+            &scratch.0,
+        );
+        assert_eq!(output.status.code(), Some(70), "{profile} {output:?}");
+        assert_eq!(
+            String::from_utf8(output.stderr).unwrap(),
+            "early.ssrg:2:37: Seseragi Defect: `later'` is read before it is initialized (during module initialization)\n",
+            "{profile}"
+        );
+    }
+}
+
 #[test]
 fn duration_projection_uses_the_same_int_overflow_defect_on_ts_and_native() {
     for expression in [
@@ -210,8 +263,8 @@ pub effect fn main -> Unit fails String = do {{
 #[test]
 fn unhandled_native_errors_use_user_and_standard_show_instances() {
     compare("import * as effects from \"std/effect\"\npub effect fn main -> Unit fails String = effects.fail \"first\\nsecond\\n\"\n", "effects.fail", "first\nsecond\n", false);
-    compare("import * as effects from \"std/effect\"\nstruct Problem { code: Int }\ninstance Show<Problem> {\n  fn show value: Problem -> String = \"problem \" + show value.code\n}\npub effect fn main -> Unit fails Problem = effects.fail (Problem { code: 7 })\n", "effects.fail (Problem", "problem 7", false);
-    compare("import * as effects from \"std/effect\"\nimport * as paths from \"std/path\"\npub effect fn main -> Unit fails paths.PathError = effects.fail (paths.InvalidPathSegment \"a/b\")\n", "effects.fail (paths", "InvalidPathSegment \"a/b\"", false);
+    compare("import * as effects from \"std/effect\"\npub struct Problem { code: Int }\ninstance Show<Problem> {\n  fn show value: Problem -> String = \"problem \" + show value.code\n}\npub effect fn main -> Unit fails Problem = effects.fail (Problem { code: 7 })\n", "effects.fail (Problem", "problem 7", false);
+    compare("import * as effects from \"std/effect\"\nimport * as paths from \"std/path\"\npub effect fn main -> Unit fails paths.PathError = effects.fail (paths.InvalidPathSegment \"a/b\")\n", "effects.fail (paths", "InvalidPathSegment a/b", false);
 }
 
 #[test]
@@ -227,7 +280,7 @@ fn rendered_benchmark_failure_preserves_ts_message_and_exit_kind() {
 #[test]
 fn unhandled_native_sequence_failures_keep_the_declared_show_instance() {
     compare(
-        "import * as effects from \"std/effect\"\nstruct Problem { code: Int }\ninstance Show<Problem> {\n  fn show value: Problem -> String = \"problem \" + show value.code\n}\npub effect fn main -> Unit fails Problem = do {\n  _result <- effects.fail (Problem { code: 7 })\n  effects.succeed ()\n}\n",
+        "import * as effects from \"std/effect\"\npub struct Problem { code: Int }\ninstance Show<Problem> {\n  fn show value: Problem -> String = \"problem \" + show value.code\n}\npub effect fn main -> Unit fails Problem = do {\n  _result <- effects.fail (Problem { code: 7 })\n  effects.succeed ()\n}\n",
         "effects.fail (Problem",
         "problem 7",
         false,
@@ -322,4 +375,90 @@ fn path_dependencies_use_their_own_package_relative_runtime_paths() {
         true,
         false,
     );
+}
+
+/// Runs `main` with `source` on both targets, which must print the same text.
+fn defect_output(name: &str, source: &str) -> String {
+    let scratch = Scratch::new();
+    let file = scratch.0.join(format!("{name}.ssrg"));
+    fs::write(&file, source).unwrap();
+    let outputs = ["process", "native"].map(|target| {
+        let output = bounded(
+            Command::new(env!("CARGO_BIN_EXE_seseragi"))
+                .args(["run", "--target", target])
+                .arg(&file),
+            &scratch.0,
+        );
+        assert_eq!(output.status.code(), Some(70), "{target}: {output:?}");
+        String::from_utf8(output.stderr).unwrap()
+    });
+    assert_eq!(outputs[0], outputs[1], "{name}");
+    outputs[0].clone()
+}
+
+#[test]
+fn a_defect_in_cleanup_follows_the_defect_that_ended_the_scope() {
+    let prelude = r#"import * as e from "std/effect"
+
+fn fail divide: Bool -> Effect<{}, Never, Unit> = e.defer (
+  \_u: Unit -> if (if divide then 1 / 0 else 1 % 0) == 0 then e.succeed () else e.succeed ()
+)
+
+effect fn acquired -> Int = e.succeed 1
+
+effect fn resource -> Int = e.acquireRelease (acquired ()) (\_n: Int -> fail True)
+
+effect fn both -> Unit = do {
+  _resource <- resource ()
+  fail False
+}
+
+effect fn typed -> Unit fails String = do {
+  _resource <- resource ()
+  e.fail "typed"
+}
+"#;
+    let cases = [
+        ("root", "pub effect fn main -> Unit = both ()", true),
+        (
+            "scoped",
+            "pub effect fn main -> Unit = e.scoped (both ())",
+            true,
+        ),
+        (
+            "fiber",
+            "pub effect fn main -> Unit = do {\n  fiber <- e.fork (both ())\n  e.join fiber\n}",
+            true,
+        ),
+        (
+            "typed",
+            "pub effect fn main -> Unit fails String = e.scoped (typed ())",
+            false,
+        ),
+    ];
+    let outputs = std::thread::scope(|scope| {
+        cases
+            .map(|(name, main, _)| {
+                scope.spawn(move || defect_output(name, &format!("{prelude}\n{main}\n")))
+            })
+            .map(|thread| thread.join().unwrap())
+    });
+    for ((name, _, both), output) in cases.iter().zip(outputs) {
+        let cleanup = "Defect: Seseragi Int division by zero";
+        let lines = output.lines().collect::<Vec<_>>();
+        if *both {
+            assert_eq!(lines.len(), 2, "{name}: {output}");
+            assert!(
+                lines[0].ends_with("Seseragi Defect: Seseragi Int remainder by zero"),
+                "{name}: {output}"
+            );
+            assert!(
+                lines[1].ends_with(&format!("Seseragi suppressed {cleanup}")),
+                "{name}: {output}"
+            );
+        } else {
+            assert_eq!(lines.len(), 1, "{name}: {output}");
+            assert!(lines[0].ends_with(cleanup), "{name}: {output}");
+        }
+    }
 }

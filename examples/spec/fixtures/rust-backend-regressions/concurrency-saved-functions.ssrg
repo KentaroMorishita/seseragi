@@ -3,7 +3,7 @@ import * as queues from "std/queue"
 import * as semaphores from "std/semaphore"
 import * as streams from "std/stream"
 
-type Failure deriving Show =
+pub type Failure deriving Show =
   | Closed queues.QueueClosed
   | Create queues.QueueCreateError
   | Permits semaphores.SemaphoreCreateError

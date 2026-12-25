@@ -45,6 +45,7 @@
     "src/host-embedding-dts.ts": "pure-helper",
     "src/host-embedding.ts": "provider-resource-bootstrap",
     "src/host-library.ts": "pure-helper",
+    "src/host-source-map.ts": "pure-helper",
     "src/host-value.ts": "pure-helper",
     "src/html.ts": "pure-helper",
     "src/http-client.ts": "pure-helper",

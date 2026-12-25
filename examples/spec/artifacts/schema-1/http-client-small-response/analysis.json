@@ -17,8 +17,8 @@
       "namespace": "type",
       "kind": "type",
       "definition": {
-        "start": 145,
-        "end": 153
+        "start": 149,
+        "end": 157
       },
       "typeName": "AppError"
     },
@@ -30,8 +30,8 @@
       "namespace": "value",
       "kind": "constructor",
       "definition": {
-        "start": 174,
-        "end": 186
+        "start": 178,
+        "end": 190
       },
       "typeName": "http.HttpBuildError -> AppError",
       "callable": {
@@ -59,8 +59,8 @@
       "namespace": "value",
       "kind": "constructor",
       "definition": {
-        "start": 211,
-        "end": 223
+        "start": 215,
+        "end": 227
       },
       "typeName": "bytes.ByteError -> AppError",
       "callable": {
@@ -88,8 +88,8 @@
       "namespace": "value",
       "kind": "constructor",
       "definition": {
-        "start": 244,
-        "end": 255
+        "start": 248,
+        "end": 259
       },
       "typeName": "http.HttpError -> AppError",
       "callable": {
@@ -117,8 +117,8 @@
       "namespace": "value",
       "kind": "constructor",
       "definition": {
-        "start": 275,
-        "end": 286
+        "start": 279,
+        "end": 290
       },
       "typeName": "text.Utf8DecodeError -> AppError",
       "callable": {
@@ -146,8 +146,8 @@
       "namespace": "value",
       "kind": "effect-function",
       "definition": {
-        "start": 323,
-        "end": 328
+        "start": 327,
+        "end": 332
       },
       "typeName": "String -> Effect<{ httpClient: HttpClient }, AppError, String>",
       "callable": {
@@ -1744,8 +1744,8 @@
       "namespace": "value",
       "kind": "parameter",
       "definition": {
-        "start": 329,
-        "end": 336
+        "start": 333,
+        "end": 340
       },
       "typeName": "String"
     },
@@ -1799,12 +1799,13 @@
         "start": 47,
         "end": 54
       },
-      "typeName": "Either<E, A> -> Effect<{}, E, A>",
+      "typeName": "Either<E, A> -> Effect<R, E, A>",
       "callable": {
         "identity": "std/effect::fromEither",
         "name": "fromEither",
         "module": "std/effect",
         "typeParameters": [
+          "R",
           "E",
           "A"
         ],
@@ -1814,9 +1815,9 @@
             "type": "Either<E, A>"
           }
         ],
-        "result": "Effect<{}, E, A>",
+        "result": "Effect<R, E, A>",
         "constraints": [],
-        "signature": "fromEither<E, A> arg1: Either<E, A> -> Effect<{}, E, A>",
+        "signature": "fromEither<R, E, A> arg1: Either<E, A> -> Effect<R, E, A>",
         "remainingParameters": []
       },
       "description": "Lifts Either into Effect without performing an external operation."
@@ -1859,8 +1860,8 @@
       "namespace": "value",
       "kind": "pattern-binding",
       "definition": {
-        "start": 399,
-        "end": 402
+        "start": 403,
+        "end": 406
       },
       "typeName": "HttpUrl"
     },
@@ -1956,8 +1957,8 @@
       "namespace": "value",
       "kind": "pattern-binding",
       "definition": {
-        "start": 509,
-        "end": 516
+        "start": 513,
+        "end": 520
       },
       "typeName": "Request"
     },
@@ -1999,8 +2000,8 @@
       "namespace": "value",
       "kind": "pattern-binding",
       "definition": {
-        "start": 704,
-        "end": 708
+        "start": 708,
+        "end": 712
       },
       "typeName": "Bytes"
     },
@@ -2079,8 +2080,8 @@
       "namespace": "value",
       "kind": "pattern-binding",
       "definition": {
-        "start": 848,
-        "end": 856
+        "start": 852,
+        "end": 860
       },
       "typeName": "Response"
     },
@@ -2148,43 +2149,43 @@
   "symbolOccurrences": [
     {
       "range": {
-        "start": 145,
-        "end": 153
+        "start": 149,
+        "end": 157
       },
       "symbol": 0
     },
     {
       "range": {
-        "start": 174,
-        "end": 186
+        "start": 178,
+        "end": 190
       },
       "symbol": 1
     },
     {
       "range": {
-        "start": 211,
-        "end": 223
+        "start": 215,
+        "end": 227
       },
       "symbol": 2
     },
     {
       "range": {
-        "start": 244,
-        "end": 255
+        "start": 248,
+        "end": 259
       },
       "symbol": 3
     },
     {
       "range": {
-        "start": 275,
-        "end": 286
+        "start": 279,
+        "end": 290
       },
       "symbol": 4
     },
     {
       "range": {
-        "start": 323,
-        "end": 328
+        "start": 327,
+        "end": 332
       },
       "symbol": 5
     },
@@ -2218,281 +2219,281 @@
     },
     {
       "range": {
-        "start": 329,
-        "end": 336
+        "start": 333,
+        "end": 340
       },
       "symbol": 92
     },
     {
       "range": {
-        "start": 399,
-        "end": 402
+        "start": 403,
+        "end": 406
       },
       "symbol": 96
     },
     {
       "range": {
-        "start": 509,
-        "end": 516
+        "start": 513,
+        "end": 520
       },
       "symbol": 100
     },
     {
       "range": {
-        "start": 704,
-        "end": 708
+        "start": 708,
+        "end": 712
       },
       "symbol": 102
     },
     {
       "range": {
-        "start": 848,
-        "end": 856
+        "start": 852,
+        "end": 860
       },
       "symbol": 105
     },
     {
       "range": {
-        "start": 187,
-        "end": 206
+        "start": 191,
+        "end": 210
       },
       "symbol": 66
     },
     {
       "range": {
-        "start": 224,
-        "end": 239
+        "start": 228,
+        "end": 243
       },
       "symbol": 9
     },
     {
       "range": {
-        "start": 256,
-        "end": 270
+        "start": 260,
+        "end": 274
       },
       "symbol": 77
     },
     {
       "range": {
-        "start": 287,
-        "end": 307
+        "start": 291,
+        "end": 311
       },
       "symbol": 87
     },
     {
       "range": {
-        "start": 338,
-        "end": 344
+        "start": 342,
+        "end": 348
       },
       "symbol": 91
     },
     {
       "range": {
-        "start": 348,
-        "end": 354
+        "start": 352,
+        "end": 358
       },
       "symbol": 91
     },
     {
       "range": {
-        "start": 377,
-        "end": 385
+        "start": 381,
+        "end": 389
       },
       "symbol": 0
     },
     {
       "range": {
-        "start": 475,
-        "end": 491
+        "start": 479,
+        "end": 495
       },
       "symbol": 93
     },
     {
       "range": {
-        "start": 492,
-        "end": 504
+        "start": 496,
+        "end": 508
       },
       "symbol": 1
     },
     {
       "range": {
-        "start": 445,
-        "end": 463
+        "start": 449,
+        "end": 467
       },
       "symbol": 94
     },
     {
       "range": {
-        "start": 412,
-        "end": 425
+        "start": 416,
+        "end": 429
       },
       "symbol": 95
     },
     {
       "range": {
-        "start": 426,
-        "end": 433
+        "start": 430,
+        "end": 437
       },
       "symbol": 92
     },
     {
       "range": {
-        "start": 670,
-        "end": 686
+        "start": 674,
+        "end": 690
       },
       "symbol": 93
     },
     {
       "range": {
-        "start": 687,
-        "end": 699
+        "start": 691,
+        "end": 703
       },
       "symbol": 1
     },
     {
       "range": {
-        "start": 640,
-        "end": 658
+        "start": 644,
+        "end": 662
       },
       "symbol": 94
     },
     {
       "range": {
-        "start": 564,
-        "end": 586
+        "start": 568,
+        "end": 590
       },
       "symbol": 97
     },
     {
       "range": {
-        "start": 526,
-        "end": 538
+        "start": 530,
+        "end": 542
       },
       "symbol": 98
     },
     {
       "range": {
-        "start": 539,
-        "end": 548
+        "start": 543,
+        "end": 552
       },
       "symbol": 99
     },
     {
       "range": {
-        "start": 549,
-        "end": 552
+        "start": 553,
+        "end": 556
       },
       "symbol": 96
     },
     {
       "range": {
-        "start": 814,
-        "end": 830
+        "start": 818,
+        "end": 834
       },
       "symbol": 93
     },
     {
       "range": {
-        "start": 831,
-        "end": 843
+        "start": 835,
+        "end": 847
       },
       "symbol": 2
     },
     {
       "range": {
-        "start": 784,
-        "end": 802
+        "start": 788,
+        "end": 806
       },
       "symbol": 94
     },
     {
       "range": {
-        "start": 718,
-        "end": 732
+        "start": 722,
+        "end": 736
       },
       "symbol": 101
     },
     {
       "range": {
-        "start": 932,
-        "end": 948
+        "start": 936,
+        "end": 952
       },
       "symbol": 93
     },
     {
       "range": {
-        "start": 949,
-        "end": 960
+        "start": 953,
+        "end": 964
       },
       "symbol": 3
     },
     {
       "range": {
-        "start": 866,
-        "end": 880
+        "start": 870,
+        "end": 884
       },
       "symbol": 103
     },
     {
       "range": {
-        "start": 882,
-        "end": 903
+        "start": 886,
+        "end": 907
       },
       "symbol": 104
     },
     {
       "range": {
-        "start": 908,
-        "end": 912
+        "start": 912,
+        "end": 916
       },
       "symbol": 102
     },
     {
       "range": {
-        "start": 913,
-        "end": 920
+        "start": 917,
+        "end": 924
       },
       "symbol": 100
     },
     {
       "range": {
-        "start": 1054,
-        "end": 1070
+        "start": 1058,
+        "end": 1074
       },
       "symbol": 93
     },
     {
       "range": {
-        "start": 1071,
-        "end": 1082
+        "start": 1075,
+        "end": 1086
       },
       "symbol": 4
     },
     {
       "range": {
-        "start": 1026,
-        "end": 1044
+        "start": 1030,
+        "end": 1048
       },
       "symbol": 94
     },
     {
       "range": {
-        "start": 1001,
-        "end": 1016
+        "start": 1005,
+        "end": 1020
       },
       "symbol": 106
     },
     {
       "range": {
-        "start": 965,
-        "end": 982
+        "start": 969,
+        "end": 986
       },
       "symbol": 107
     },
     {
       "range": {
-        "start": 983,
-        "end": 991
+        "start": 987,
+        "end": 995
       },
       "symbol": 105
     }
@@ -2500,308 +2501,301 @@
   "typeOccurrences": [
     {
       "range": {
-        "start": 145,
-        "end": 153
+        "start": 149,
+        "end": 157
       },
       "type": "AppError"
     },
     {
       "range": {
-        "start": 174,
-        "end": 186
+        "start": 178,
+        "end": 190
       },
       "type": "http.HttpBuildError -> AppError"
     },
     {
       "range": {
-        "start": 211,
-        "end": 223
+        "start": 215,
+        "end": 227
       },
       "type": "bytes.ByteError -> AppError"
     },
     {
       "range": {
-        "start": 244,
-        "end": 255
+        "start": 248,
+        "end": 259
       },
       "type": "http.HttpError -> AppError"
     },
     {
       "range": {
-        "start": 275,
-        "end": 286
+        "start": 279,
+        "end": 290
       },
       "type": "text.Utf8DecodeError -> AppError"
     },
     {
       "range": {
-        "start": 323,
-        "end": 328
+        "start": 327,
+        "end": 332
       },
       "type": "String -> Effect<{ httpClient: HttpClient }, AppError, String>"
     },
     {
       "range": {
-        "start": 329,
-        "end": 336
+        "start": 333,
+        "end": 340
       },
       "type": "String"
     },
     {
       "range": {
-        "start": 377,
-        "end": 385
+        "start": 381,
+        "end": 389
       },
       "type": "AppError"
     },
     {
       "range": {
-        "start": 390,
-        "end": 1086
+        "start": 394,
+        "end": 1090
       },
       "type": "Effect<{}, AppError, String>"
     },
     {
       "range": {
-        "start": 399,
-        "end": 402
+        "start": 403,
+        "end": 406
       },
       "type": "HttpUrl"
     },
     {
       "range": {
-        "start": 412,
-        "end": 425
+        "start": 416,
+        "end": 429
       },
       "type": "String -> Either<HttpBuildError, HttpUrl>"
     },
     {
       "range": {
-        "start": 412,
-        "end": 433
+        "start": 416,
+        "end": 437
       },
       "type": "Either<http.HttpBuildError, HttpUrl>"
     },
     {
       "range": {
-        "start": 412,
-        "end": 463
+        "start": 416,
+        "end": 467
       },
       "type": "Effect<{}, http.HttpBuildError, HttpUrl>"
     },
     {
       "range": {
-        "start": 412,
-        "end": 504
+        "start": 416,
+        "end": 508
       },
       "type": "Effect<{}, AppError, HttpUrl>"
     },
     {
       "range": {
-        "start": 426,
-        "end": 433
+        "start": 430,
+        "end": 437
       },
       "type": "String"
     },
     {
       "range": {
-        "start": 445,
-        "end": 463
+        "start": 449,
+        "end": 467
       },
-      "type": "Either<E, A> -> Effect<{}, E, A>"
+      "type": "Either<E, A> -> Effect<R, E, A>"
     },
     {
       "range": {
-        "start": 475,
-        "end": 491
+        "start": 479,
+        "end": 495
       },
       "type": "(E -> F) -> Effect<R, E, A> -> Effect<R, F, A>"
     },
     {
       "range": {
-        "start": 492,
-        "end": 504
+        "start": 496,
+        "end": 508
       },
       "type": "http.HttpBuildError -> AppError"
     },
     {
       "range": {
-        "start": 509,
-        "end": 516
+        "start": 513,
+        "end": 520
       },
       "type": "Request"
     },
     {
       "range": {
-        "start": 526,
-        "end": 538
+        "start": 530,
+        "end": 542
       },
       "type": "Method -> HttpUrl -> Request"
     },
     {
       "range": {
-        "start": 526,
-        "end": 552
+        "start": 530,
+        "end": 556
       },
       "type": "Request"
     },
     {
       "range": {
-        "start": 526,
-        "end": 628
+        "start": 530,
+        "end": 632
       },
       "type": "Either<http.HttpBuildError, Request>"
     },
     {
       "range": {
-        "start": 526,
-        "end": 658
+        "start": 530,
+        "end": 662
       },
       "type": "Effect<{}, http.HttpBuildError, Request>"
     },
     {
       "range": {
-        "start": 526,
-        "end": 699
+        "start": 530,
+        "end": 703
       },
       "type": "Effect<{}, AppError, Request>"
     },
     {
       "range": {
-        "start": 539,
-        "end": 548
+        "start": 543,
+        "end": 552
       },
       "type": "Method"
     },
     {
       "range": {
-        "start": 549,
-        "end": 552
+        "start": 553,
+        "end": 556
       },
       "type": "HttpUrl"
     },
     {
       "range": {
-        "start": 564,
-        "end": 586
+        "start": 568,
+        "end": 590
       },
       "type": "String -> String -> Request -> Either<HttpBuildError, Request>"
     },
     {
       "range": {
-        "start": 587,
-        "end": 601
+        "start": 591,
+        "end": 605
       },
       "type": "String"
     },
     {
       "range": {
-        "start": 602,
-        "end": 628
+        "start": 606,
+        "end": 632
       },
       "type": "String"
     },
     {
       "range": {
-        "start": 640,
-        "end": 658
+        "start": 644,
+        "end": 662
       },
-      "type": "Either<E, A> -> Effect<{}, E, A>"
+      "type": "Either<E, A> -> Effect<R, E, A>"
     },
     {
       "range": {
-        "start": 670,
-        "end": 686
+        "start": 674,
+        "end": 690
       },
       "type": "(E -> F) -> Effect<R, E, A> -> Effect<R, F, A>"
     },
     {
       "range": {
-        "start": 687,
-        "end": 699
+        "start": 691,
+        "end": 703
       },
       "type": "http.HttpBuildError -> AppError"
     },
     {
       "range": {
-        "start": 704,
-        "end": 708
+        "start": 708,
+        "end": 712
       },
       "type": "Bytes"
     },
     {
       "range": {
-        "start": 718,
-        "end": 732
+        "start": 722,
+        "end": 736
       },
       "type": "Array<Int> -> Either<ByteError, Bytes>"
     },
     {
       "range": {
-        "start": 718,
-        "end": 772
+        "start": 722,
+        "end": 776
       },
       "type": "Either<bytes.ByteError, Bytes>"
     },
     {
       "range": {
-        "start": 718,
-        "end": 802
+        "start": 722,
+        "end": 806
       },
       "type": "Effect<{}, bytes.ByteError, Bytes>"
     },
     {
       "range": {
-        "start": 718,
-        "end": 843
+        "start": 722,
+        "end": 847
       },
       "type": "Effect<{}, AppError, Bytes>"
     },
     {
       "range": {
-        "start": 733,
-        "end": 772
+        "start": 737,
+        "end": 776
       },
       "type": "Array<Int>"
     },
     {
       "range": {
-        "start": 734,
-        "end": 737
+        "start": 738,
+        "end": 741
       },
       "type": "Int"
     },
     {
       "range": {
-        "start": 739,
-        "end": 742
+        "start": 743,
+        "end": 746
       },
       "type": "Int"
     },
     {
       "range": {
-        "start": 744,
-        "end": 747
+        "start": 748,
+        "end": 751
       },
       "type": "Int"
     },
     {
       "range": {
-        "start": 749,
-        "end": 752
+        "start": 753,
+        "end": 756
       },
       "type": "Int"
     },
     {
       "range": {
-        "start": 754,
-        "end": 757
-      },
-      "type": "Int"
-    },
-    {
-      "range": {
-        "start": 759,
+        "start": 758,
         "end": 761
       },
       "type": "Int"
@@ -2809,182 +2803,189 @@
     {
       "range": {
         "start": 763,
-        "end": 766
+        "end": 765
       },
       "type": "Int"
     },
     {
       "range": {
-        "start": 768,
-        "end": 771
+        "start": 767,
+        "end": 770
       },
       "type": "Int"
     },
     {
       "range": {
-        "start": 784,
-        "end": 802
+        "start": 772,
+        "end": 775
       },
-      "type": "Either<E, A> -> Effect<{}, E, A>"
+      "type": "Int"
     },
     {
       "range": {
-        "start": 814,
-        "end": 830
+        "start": 788,
+        "end": 806
+      },
+      "type": "Either<E, A> -> Effect<R, E, A>"
+    },
+    {
+      "range": {
+        "start": 818,
+        "end": 834
       },
       "type": "(E -> F) -> Effect<R, E, A> -> Effect<R, F, A>"
     },
     {
       "range": {
-        "start": 831,
-        "end": 843
+        "start": 835,
+        "end": 847
       },
       "type": "bytes.ByteError -> AppError"
     },
     {
       "range": {
-        "start": 848,
-        "end": 856
+        "start": 852,
+        "end": 860
       },
       "type": "Response"
     },
     {
       "range": {
-        "start": 866,
-        "end": 880
+        "start": 870,
+        "end": 884
       },
       "type": "HttpBodyLimit -> Bytes -> Request -> Effect<{ httpClient: HttpClient }, HttpError, Response>"
     },
     {
       "range": {
-        "start": 866,
-        "end": 920
+        "start": 870,
+        "end": 924
       },
       "type": "Effect<{ httpClient: HttpClient }, http.HttpError, Response>"
     },
     {
       "range": {
-        "start": 866,
-        "end": 960
+        "start": 870,
+        "end": 964
       },
       "type": "Effect<{ httpClient: HttpClient }, AppError, Response>"
     },
     {
       "range": {
-        "start": 882,
-        "end": 903
+        "start": 886,
+        "end": 907
       },
       "type": "Unit -> HttpBodyLimit"
     },
     {
       "range": {
-        "start": 882,
-        "end": 906
+        "start": 886,
+        "end": 910
       },
       "type": "HttpBodyLimit"
     },
     {
       "range": {
-        "start": 904,
-        "end": 906
+        "start": 908,
+        "end": 910
       },
       "type": "Unit"
     },
     {
       "range": {
-        "start": 908,
-        "end": 912
+        "start": 912,
+        "end": 916
       },
       "type": "Bytes"
     },
     {
       "range": {
-        "start": 913,
-        "end": 920
+        "start": 917,
+        "end": 924
       },
       "type": "Request"
     },
     {
       "range": {
-        "start": 932,
-        "end": 948
+        "start": 936,
+        "end": 952
       },
       "type": "(E -> F) -> Effect<R, E, A> -> Effect<R, F, A>"
     },
     {
       "range": {
-        "start": 949,
-        "end": 960
+        "start": 953,
+        "end": 964
       },
       "type": "http.HttpError -> AppError"
     },
     {
       "range": {
-        "start": 965,
-        "end": 982
+        "start": 969,
+        "end": 986
       },
       "type": "Response -> Bytes"
     },
     {
       "range": {
-        "start": 965,
-        "end": 991
+        "start": 969,
+        "end": 995
       },
       "type": "Bytes"
     },
     {
       "range": {
-        "start": 965,
-        "end": 1016
+        "start": 969,
+        "end": 1020
       },
       "type": "Either<text.Utf8DecodeError, String>"
     },
     {
       "range": {
-        "start": 965,
-        "end": 1044
+        "start": 969,
+        "end": 1048
       },
       "type": "Effect<{}, text.Utf8DecodeError, String>"
     },
     {
       "range": {
-        "start": 965,
-        "end": 1082
+        "start": 969,
+        "end": 1086
       },
       "type": "Effect<{}, AppError, String>"
     },
     {
       "range": {
-        "start": 983,
-        "end": 991
+        "start": 987,
+        "end": 995
       },
       "type": "Response"
     },
     {
       "range": {
-        "start": 1001,
-        "end": 1016
+        "start": 1005,
+        "end": 1020
       },
       "type": "Bytes -> Either<Utf8DecodeError, String>"
     },
     {
       "range": {
-        "start": 1026,
-        "end": 1044
+        "start": 1030,
+        "end": 1048
       },
-      "type": "Either<E, A> -> Effect<{}, E, A>"
+      "type": "Either<E, A> -> Effect<R, E, A>"
     },
     {
       "range": {
-        "start": 1054,
-        "end": 1070
+        "start": 1058,
+        "end": 1074
       },
       "type": "(E -> F) -> Effect<R, E, A> -> Effect<R, F, A>"
     },
     {
       "range": {
-        "start": 1071,
-        "end": 1082
+        "start": 1075,
+        "end": 1086
       },
       "type": "text.Utf8DecodeError -> AppError"
     }
@@ -2992,8 +2993,8 @@
   "callableOccurrences": [
     {
       "range": {
-        "start": 174,
-        "end": 186
+        "start": 178,
+        "end": 190
       },
       "callable": {
         "identity": "artifact/http-client-small-response::BuildFailure",
@@ -3014,8 +3015,8 @@
     },
     {
       "range": {
-        "start": 211,
-        "end": 223
+        "start": 215,
+        "end": 227
       },
       "callable": {
         "identity": "artifact/http-client-small-response::BytesFailure",
@@ -3036,8 +3037,8 @@
     },
     {
       "range": {
-        "start": 244,
-        "end": 255
+        "start": 248,
+        "end": 259
       },
       "callable": {
         "identity": "artifact/http-client-small-response::HttpFailure",
@@ -3058,8 +3059,8 @@
     },
     {
       "range": {
-        "start": 275,
-        "end": 286
+        "start": 279,
+        "end": 290
       },
       "callable": {
         "identity": "artifact/http-client-small-response::TextFailure",
@@ -3080,8 +3081,8 @@
     },
     {
       "range": {
-        "start": 323,
-        "end": 328
+        "start": 327,
+        "end": 332
       },
       "callable": {
         "identity": "artifact/http-client-small-response::fetch",
@@ -3102,8 +3103,8 @@
     },
     {
       "range": {
-        "start": 475,
-        "end": 491
+        "start": 479,
+        "end": 495
       },
       "callable": {
         "identity": "std/effect::mapError",
@@ -3133,8 +3134,8 @@
     },
     {
       "range": {
-        "start": 492,
-        "end": 504
+        "start": 496,
+        "end": 508
       },
       "callable": {
         "identity": "artifact/http-client-small-response::BuildFailure",
@@ -3155,14 +3156,15 @@
     },
     {
       "range": {
-        "start": 445,
-        "end": 463
+        "start": 449,
+        "end": 467
       },
       "callable": {
         "identity": "std/effect::fromEither",
         "name": "fromEither",
         "module": "std/effect",
         "typeParameters": [
+          "R",
           "E",
           "A"
         ],
@@ -3172,16 +3174,16 @@
             "type": "Either<E, A>"
           }
         ],
-        "result": "Effect<{}, E, A>",
+        "result": "Effect<R, E, A>",
         "constraints": [],
-        "signature": "fromEither<E, A> arg1: Either<E, A> -> Effect<{}, E, A>",
+        "signature": "fromEither<R, E, A> arg1: Either<E, A> -> Effect<R, E, A>",
         "remainingParameters": []
       }
     },
     {
       "range": {
-        "start": 412,
-        "end": 425
+        "start": 416,
+        "end": 429
       },
       "callable": {
         "identity": "std/http::parseUrl",
@@ -3202,8 +3204,8 @@
     },
     {
       "range": {
-        "start": 670,
-        "end": 686
+        "start": 674,
+        "end": 690
       },
       "callable": {
         "identity": "std/effect::mapError",
@@ -3233,8 +3235,8 @@
     },
     {
       "range": {
-        "start": 687,
-        "end": 699
+        "start": 691,
+        "end": 703
       },
       "callable": {
         "identity": "artifact/http-client-small-response::BuildFailure",
@@ -3255,14 +3257,15 @@
     },
     {
       "range": {
-        "start": 640,
-        "end": 658
+        "start": 644,
+        "end": 662
       },
       "callable": {
         "identity": "std/effect::fromEither",
         "name": "fromEither",
         "module": "std/effect",
         "typeParameters": [
+          "R",
           "E",
           "A"
         ],
@@ -3272,16 +3275,16 @@
             "type": "Either<E, A>"
           }
         ],
-        "result": "Effect<{}, E, A>",
+        "result": "Effect<R, E, A>",
         "constraints": [],
-        "signature": "fromEither<E, A> arg1: Either<E, A> -> Effect<{}, E, A>",
+        "signature": "fromEither<R, E, A> arg1: Either<E, A> -> Effect<R, E, A>",
         "remainingParameters": []
       }
     },
     {
       "range": {
-        "start": 564,
-        "end": 586
+        "start": 568,
+        "end": 590
       },
       "callable": {
         "identity": "std/http::withRequestHeader",
@@ -3310,8 +3313,8 @@
     },
     {
       "range": {
-        "start": 526,
-        "end": 538
+        "start": 530,
+        "end": 542
       },
       "callable": {
         "identity": "std/http::request",
@@ -3336,8 +3339,8 @@
     },
     {
       "range": {
-        "start": 814,
-        "end": 830
+        "start": 818,
+        "end": 834
       },
       "callable": {
         "identity": "std/effect::mapError",
@@ -3367,8 +3370,8 @@
     },
     {
       "range": {
-        "start": 831,
-        "end": 843
+        "start": 835,
+        "end": 847
       },
       "callable": {
         "identity": "artifact/http-client-small-response::BytesFailure",
@@ -3389,14 +3392,15 @@
     },
     {
       "range": {
-        "start": 784,
-        "end": 802
+        "start": 788,
+        "end": 806
       },
       "callable": {
         "identity": "std/effect::fromEither",
         "name": "fromEither",
         "module": "std/effect",
         "typeParameters": [
+          "R",
           "E",
           "A"
         ],
@@ -3406,16 +3410,16 @@
             "type": "Either<E, A>"
           }
         ],
-        "result": "Effect<{}, E, A>",
+        "result": "Effect<R, E, A>",
         "constraints": [],
-        "signature": "fromEither<E, A> arg1: Either<E, A> -> Effect<{}, E, A>",
+        "signature": "fromEither<R, E, A> arg1: Either<E, A> -> Effect<R, E, A>",
         "remainingParameters": []
       }
     },
     {
       "range": {
-        "start": 718,
-        "end": 732
+        "start": 722,
+        "end": 736
       },
       "callable": {
         "identity": "std/bytes::fromInts",
@@ -3436,8 +3440,8 @@
     },
     {
       "range": {
-        "start": 932,
-        "end": 948
+        "start": 936,
+        "end": 952
       },
       "callable": {
         "identity": "std/effect::mapError",
@@ -3467,8 +3471,8 @@
     },
     {
       "range": {
-        "start": 949,
-        "end": 960
+        "start": 953,
+        "end": 964
       },
       "callable": {
         "identity": "artifact/http-client-small-response::HttpFailure",
@@ -3489,8 +3493,8 @@
     },
     {
       "range": {
-        "start": 866,
-        "end": 880
+        "start": 870,
+        "end": 884
       },
       "callable": {
         "identity": "std/http::sendBytes",
@@ -3519,8 +3523,8 @@
     },
     {
       "range": {
-        "start": 882,
-        "end": 903
+        "start": 886,
+        "end": 907
       },
       "callable": {
         "identity": "std/http::defaultBodyLimit",
@@ -3541,8 +3545,8 @@
     },
     {
       "range": {
-        "start": 1054,
-        "end": 1070
+        "start": 1058,
+        "end": 1074
       },
       "callable": {
         "identity": "std/effect::mapError",
@@ -3572,8 +3576,8 @@
     },
     {
       "range": {
-        "start": 1071,
-        "end": 1082
+        "start": 1075,
+        "end": 1086
       },
       "callable": {
         "identity": "artifact/http-client-small-response::TextFailure",
@@ -3594,14 +3598,15 @@
     },
     {
       "range": {
-        "start": 1026,
-        "end": 1044
+        "start": 1030,
+        "end": 1048
       },
       "callable": {
         "identity": "std/effect::fromEither",
         "name": "fromEither",
         "module": "std/effect",
         "typeParameters": [
+          "R",
           "E",
           "A"
         ],
@@ -3611,16 +3616,16 @@
             "type": "Either<E, A>"
           }
         ],
-        "result": "Effect<{}, E, A>",
+        "result": "Effect<R, E, A>",
         "constraints": [],
-        "signature": "fromEither<E, A> arg1: Either<E, A> -> Effect<{}, E, A>",
+        "signature": "fromEither<R, E, A> arg1: Either<E, A> -> Effect<R, E, A>",
         "remainingParameters": []
       }
     },
     {
       "range": {
-        "start": 1001,
-        "end": 1016
+        "start": 1005,
+        "end": 1020
       },
       "callable": {
         "identity": "std/text::decodeUtf8",
@@ -3641,8 +3646,8 @@
     },
     {
       "range": {
-        "start": 965,
-        "end": 982
+        "start": 969,
+        "end": 986
       },
       "callable": {
         "identity": "std/http::responseBody",
@@ -3663,8 +3668,8 @@
     },
     {
       "range": {
-        "start": 412,
-        "end": 504
+        "start": 416,
+        "end": 508
       },
       "callable": {
         "identity": "std/effect::mapError",
@@ -3694,14 +3699,15 @@
     },
     {
       "range": {
-        "start": 412,
-        "end": 463
+        "start": 416,
+        "end": 467
       },
       "callable": {
         "identity": "std/effect::fromEither",
         "name": "fromEither",
         "module": "std/effect",
         "typeParameters": [
+          "R",
           "E",
           "A"
         ],
@@ -3711,16 +3717,16 @@
             "type": "Either<E, A>"
           }
         ],
-        "result": "Effect<{}, E, A>",
+        "result": "Effect<R, E, A>",
         "constraints": [],
-        "signature": "fromEither<E, A> arg1: Either<E, A> -> Effect<{}, E, A>",
+        "signature": "fromEither<R, E, A> arg1: Either<E, A> -> Effect<R, E, A>",
         "remainingParameters": []
       }
     },
     {
       "range": {
-        "start": 412,
-        "end": 433
+        "start": 416,
+        "end": 437
       },
       "callable": {
         "identity": "std/http::parseUrl",
@@ -3741,8 +3747,8 @@
     },
     {
       "range": {
-        "start": 526,
-        "end": 699
+        "start": 530,
+        "end": 703
       },
       "callable": {
         "identity": "std/effect::mapError",
@@ -3772,14 +3778,15 @@
     },
     {
       "range": {
-        "start": 526,
-        "end": 658
+        "start": 530,
+        "end": 662
       },
       "callable": {
         "identity": "std/effect::fromEither",
         "name": "fromEither",
         "module": "std/effect",
         "typeParameters": [
+          "R",
           "E",
           "A"
         ],
@@ -3789,16 +3796,16 @@
             "type": "Either<E, A>"
           }
         ],
-        "result": "Effect<{}, E, A>",
+        "result": "Effect<R, E, A>",
         "constraints": [],
-        "signature": "fromEither<E, A> arg1: Either<E, A> -> Effect<{}, E, A>",
+        "signature": "fromEither<R, E, A> arg1: Either<E, A> -> Effect<R, E, A>",
         "remainingParameters": []
       }
     },
     {
       "range": {
-        "start": 526,
-        "end": 628
+        "start": 530,
+        "end": 632
       },
       "callable": {
         "identity": "std/http::withRequestHeader",
@@ -3827,8 +3834,8 @@
     },
     {
       "range": {
-        "start": 526,
-        "end": 552
+        "start": 530,
+        "end": 556
       },
       "callable": {
         "identity": "std/http::request",
@@ -3853,8 +3860,8 @@
     },
     {
       "range": {
-        "start": 718,
-        "end": 843
+        "start": 722,
+        "end": 847
       },
       "callable": {
         "identity": "std/effect::mapError",
@@ -3884,14 +3891,15 @@
     },
     {
       "range": {
-        "start": 718,
-        "end": 802
+        "start": 722,
+        "end": 806
       },
       "callable": {
         "identity": "std/effect::fromEither",
         "name": "fromEither",
         "module": "std/effect",
         "typeParameters": [
+          "R",
           "E",
           "A"
         ],
@@ -3901,16 +3909,16 @@
             "type": "Either<E, A>"
           }
         ],
-        "result": "Effect<{}, E, A>",
+        "result": "Effect<R, E, A>",
         "constraints": [],
-        "signature": "fromEither<E, A> arg1: Either<E, A> -> Effect<{}, E, A>",
+        "signature": "fromEither<R, E, A> arg1: Either<E, A> -> Effect<R, E, A>",
         "remainingParameters": []
       }
     },
     {
       "range": {
-        "start": 718,
-        "end": 772
+        "start": 722,
+        "end": 776
       },
       "callable": {
         "identity": "std/bytes::fromInts",
@@ -3931,8 +3939,8 @@
     },
     {
       "range": {
-        "start": 866,
-        "end": 960
+        "start": 870,
+        "end": 964
       },
       "callable": {
         "identity": "std/effect::mapError",
@@ -3962,8 +3970,8 @@
     },
     {
       "range": {
-        "start": 866,
-        "end": 920
+        "start": 870,
+        "end": 924
       },
       "callable": {
         "identity": "std/http::sendBytes",
@@ -3992,8 +4000,8 @@
     },
     {
       "range": {
-        "start": 882,
-        "end": 906
+        "start": 886,
+        "end": 910
       },
       "callable": {
         "identity": "std/http::defaultBodyLimit",
@@ -4014,8 +4022,8 @@
     },
     {
       "range": {
-        "start": 965,
-        "end": 1082
+        "start": 969,
+        "end": 1086
       },
       "callable": {
         "identity": "std/effect::mapError",
@@ -4045,14 +4053,15 @@
     },
     {
       "range": {
-        "start": 965,
-        "end": 1044
+        "start": 969,
+        "end": 1048
       },
       "callable": {
         "identity": "std/effect::fromEither",
         "name": "fromEither",
         "module": "std/effect",
         "typeParameters": [
+          "R",
           "E",
           "A"
         ],
@@ -4062,16 +4071,16 @@
             "type": "Either<E, A>"
           }
         ],
-        "result": "Effect<{}, E, A>",
+        "result": "Effect<R, E, A>",
         "constraints": [],
-        "signature": "fromEither<E, A> arg1: Either<E, A> -> Effect<{}, E, A>",
+        "signature": "fromEither<R, E, A> arg1: Either<E, A> -> Effect<R, E, A>",
         "remainingParameters": []
       }
     },
     {
       "range": {
-        "start": 965,
-        "end": 1016
+        "start": 969,
+        "end": 1020
       },
       "callable": {
         "identity": "std/text::decodeUtf8",
@@ -4092,8 +4101,8 @@
     },
     {
       "range": {
-        "start": 965,
-        "end": 991
+        "start": 969,
+        "end": 995
       },
       "callable": {
         "identity": "std/http::responseBody",
@@ -7157,9 +7166,10 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "fromEither<E, A> arg1: Either<E, A> -> Effect<{}, E, A>",
+      "signature": "fromEither<R, E, A> arg1: Either<E, A> -> Effect<R, E, A>",
       "description": "Lifts Either into Effect without performing an external operation.",
       "typeParameters": [
+        "R",
         "E",
         "A"
       ],
@@ -7185,9 +7195,10 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "fromMaybe<E, A> arg1: E -> arg2: Maybe<A> -> Effect<{}, E, A>",
+      "signature": "fromMaybe<R, E, A> arg1: E -> arg2: Maybe<A> -> Effect<R, E, A>",
       "description": "Lifts Maybe into Effect with an explicit missing-value error.",
       "typeParameters": [
+        "R",
         "E",
         "A"
       ],

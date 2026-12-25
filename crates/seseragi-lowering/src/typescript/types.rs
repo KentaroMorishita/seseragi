@@ -19,6 +19,7 @@ pub(super) struct TypeScriptTypeContext {
     runtime_sources: Arc<Mutex<BTreeMap<usize, super::TypeScriptRuntimeSource>>>,
     /// The source name of the function being lowered, for runtime failures.
     function: Option<String>,
+    initialization_reads: Arc<super::initialization_reads::InitializationReads>,
     retain_runtime_sources: bool,
     imported_names: Arc<BTreeMap<String, String>>,
     polymorphic_bindings: BTreeSet<String>,
@@ -53,6 +54,7 @@ impl From<BTreeMap<String, String>> for TypeScriptTypeContext {
             origin: None,
             runtime_sources: Default::default(),
             function: None,
+            initialization_reads: Default::default(),
             retain_runtime_sources: false,
             imported_names: Arc::new(imported_names),
             polymorphic_bindings: Default::default(),
@@ -91,6 +93,25 @@ impl TypeScriptTypeContext {
 
     pub(super) fn function(&self) -> Option<String> {
         self.function.clone()
+    }
+
+    pub(super) fn with_initialization_reads(
+        mut self,
+        reads: super::initialization_reads::InitializationReads,
+    ) -> Self {
+        self.initialization_reads = Arc::new(reads);
+        self
+    }
+
+    /// Whether the read of `name` at `origin` can come before the top-level
+    /// value it names is initialized.
+    pub(super) fn reads_before_initialization(
+        &self,
+        name: &str,
+        origin: &crate::SourceSpan,
+    ) -> bool {
+        self.initialization_reads
+            .contains(&(origin.start, name.to_owned()))
     }
 
     pub(super) fn with_runtime_sources(mut self, enabled: bool) -> Self {

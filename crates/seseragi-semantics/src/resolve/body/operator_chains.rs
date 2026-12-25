@@ -28,7 +28,13 @@ enum OperatorMeaning {
         method_operand_sources: [usize; 2],
     },
     Custom,
+    /// A unary `-`, `!` or `*` in front of an operand.
+    Prefix,
 }
+
+/// The rank of the unary operators, between a custom operator of precedence 8
+/// and `**`.
+const PREFIX_RANK: i32 = 14;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct OperatorSpec {
@@ -360,8 +366,17 @@ fn associate_chain(
     custom: &BTreeMap<String, OperatorSpec>,
     issues: &mut Vec<ResolveIssue>,
 ) -> SurfaceExpr {
-    let mut values = vec![first];
+    // The parser attaches a unary operator to its operand. Only a custom
+    // operator of precedence 8 binds tighter, and takes the operand from it.
+    let detach_prefixes = steps.iter().any(|step| {
+        builtin_operator_spec(&step.operator).is_none()
+            && custom
+                .get(&step.operator)
+                .is_some_and(|spec| spec.fixity.rank > PREFIX_RANK)
+    });
+    let mut values = Vec::new();
     let mut operators: Vec<PendingOperator> = Vec::new();
+    push_operand(first, detach_prefixes, &mut values, &mut operators);
 
     for step in steps {
         let spec =
@@ -382,7 +397,12 @@ fn associate_chain(
             return SurfaceExpr::Error { span };
         };
         while let Some(previous) = operators.last() {
-            match reduction_at_boundary(previous.spec.fixity, spec.fixity) {
+            let reduction = if previous.spec.meaning == OperatorMeaning::Prefix {
+                Ok(spec.fixity.rank <= PREFIX_RANK)
+            } else {
+                reduction_at_boundary(previous.spec.fixity, spec.fixity)
+            };
+            match reduction {
                 Ok(true) => reduce_once(&mut values, &mut operators),
                 Ok(false) => break,
                 Err(()) => {
@@ -409,7 +429,7 @@ fn associate_chain(
             span: step.operator_span,
             spec,
         });
-        values.push(step.operand);
+        push_operand(step.operand, detach_prefixes, &mut values, &mut operators);
     }
     while !operators.is_empty() {
         reduce_once(&mut values, &mut operators);
@@ -417,6 +437,38 @@ fn associate_chain(
     values
         .pop()
         .expect("a surface infix chain always contains its first operand")
+}
+
+fn push_operand(
+    mut operand: SurfaceExpr,
+    detach_prefixes: bool,
+    values: &mut Vec<SurfaceExpr>,
+    operators: &mut Vec<PendingOperator>,
+) {
+    while detach_prefixes {
+        let SurfaceExpr::Prefix {
+            operator,
+            operator_span,
+            operand: inner,
+            ..
+        } = operand
+        else {
+            break;
+        };
+        operators.push(PendingOperator {
+            spelling: operator,
+            span: operator_span,
+            spec: OperatorSpec {
+                fixity: Fixity {
+                    rank: PREFIX_RANK,
+                    associativity: Associativity::Right,
+                },
+                meaning: OperatorMeaning::Prefix,
+            },
+        });
+        operand = *inner;
+    }
+    values.push(operand);
 }
 
 fn is_comparison_spelling(spelling: &str) -> bool {
@@ -441,6 +493,18 @@ fn reduce_once(values: &mut Vec<SurfaceExpr>, operators: &mut Vec<PendingOperato
     let right = values
         .pop()
         .expect("operator reduction requires a right operand");
+    if operator.spec.meaning == OperatorMeaning::Prefix {
+        values.push(SurfaceExpr::Prefix {
+            span: ByteSpan {
+                start: operator.span.start,
+                end: right.span().end,
+            },
+            operator: operator.spelling,
+            operator_span: operator.span,
+            operand: Box::new(right),
+        });
+        return;
+    }
     let left = values
         .pop()
         .expect("operator reduction requires a left operand");
@@ -485,6 +549,7 @@ fn apply_operator(operator: PendingOperator, left: SurfaceExpr, right: SurfaceEx
         OperatorMeaning::Custom => {
             custom_operator_application(operator.spelling, operator.span, left, right, span)
         }
+        OperatorMeaning::Prefix => unreachable!("a unary operator is applied to one operand"),
     }
 }
 
@@ -630,6 +695,52 @@ mod tests {
         assert_eq!(operator, "*");
         assert!(is_custom_call(left, "<+>"));
         assert!(is_custom_call(right, "<+>"));
+    }
+
+    #[test]
+    fn precedence_eight_binds_tighter_than_a_unary_operator() {
+        fn spelled(expression: &SurfaceExpr) -> String {
+            match expression {
+                SurfaceExpr::Integer { raw, .. } => raw.clone(),
+                SurfaceExpr::Name { name, .. } => name.clone(),
+                SurfaceExpr::Prefix {
+                    operator, operand, ..
+                } => format!("{operator}{}", spelled(operand)),
+                SurfaceExpr::Binary {
+                    operator,
+                    left,
+                    right,
+                    ..
+                } => format!("({} {operator} {})", spelled(left), spelled(right)),
+                SurfaceExpr::Application {
+                    function, argument, ..
+                } => format!("({} {})", spelled(function), spelled(argument)),
+                SurfaceExpr::Grouped { value, .. } => format!("[{}]", spelled(value)),
+                other => panic!("unexpected expression: {other:?}"),
+            }
+        }
+        for (precedence, source, expected) in [
+            (8, "-5 <+> 1", "-((<+> 5) 1)"),
+            (8, "-(-5) <+> 1", "-((<+> [-5]) 1)"),
+            (8, "(-5) <+> 1", "((<+> [-5]) 1)"),
+            (8, "5 <+> -1 <+> 2", "((<+> 5) -((<+> 1) 2))"),
+            (8, "2 * -5 <+> 1 + 3", "((2 * -((<+> 5) 1)) + 3)"),
+            (8, "-2 ** 2 <+> 1", "(-2 ** ((<+> 2) 1))"),
+            (7, "-5 <+> 1", "((<+> -5) 1)"),
+        ] {
+            let (declarations, issues) = normalized(&format!(
+                "operator infixl {precedence} <+> left: Int -> right: Int -> Int = left\n\
+                 let result: Int = {source}\n"
+            ));
+            assert!(issues.is_empty(), "{source}: {issues:#?}");
+            let SurfaceDecl::Let {
+                body: Some(body), ..
+            } = &declarations[1]
+            else {
+                panic!("expected a value: {source}");
+            };
+            assert_eq!(spelled(body), expected, "{source}");
+        }
     }
 
     #[test]

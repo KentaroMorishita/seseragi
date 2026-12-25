@@ -1,0 +1,21 @@
+<textarea>
+
+a</textarea>
+<textarea>a
+</textarea>
+<pre>
+
+
+a</pre>
+<pre>
+
+a</pre>
+<pre><span>
+a</span></pre>
+<pre></pre>
+<pre>&#13;
+a</pre>
+<p title="x&#13;
+y">
+a&#13;
+b</p>

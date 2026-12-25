@@ -367,6 +367,7 @@ impl Resolver {
                 let mut type_parameters = trait_export.scheme.type_parameters.clone();
                 type_parameters.extend(method.scheme.type_parameters.clone());
                 let export = InterfaceExport {
+                    environment_parameters: Vec::new(),
                     symbol: canonical,
                     namespace: "method".to_owned(),
                     name: method.name.clone(),

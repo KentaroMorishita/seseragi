@@ -3,6 +3,7 @@ import { createPreviewDocument } from "../src/preview-document"
 import {
   createPreviewLinkOpener,
   externalPreviewLink,
+  installPreviewEscapeBridge,
   installPreviewLinkBridge,
   previewLinkAction,
   staticPreviewLinkScript,
@@ -181,6 +182,31 @@ describe("preview link opener", () => {
     opener.open({ href: "https://github.com/" })
     expect(opened).toEqual([])
     expect(assigned).toEqual([])
+  })
+})
+
+describe("preview escape bridge", () => {
+  test("forwards only an Escape that the user pressed and nobody handled", () => {
+    const target = fakeWindow()
+    let sent = 0
+    installPreviewEscapeBridge(target, () => {
+      sent += 1
+    })
+    const press = (event: Record<string, unknown>) =>
+      target.listeners.get("keydown")!({
+        key: "Escape",
+        isTrusted: true,
+        defaultPrevented: false,
+        isComposing: false,
+        ...event,
+      } as unknown as Event)
+    press({ key: "a" })
+    press({ isTrusted: false })
+    press({ defaultPrevented: true })
+    press({ isComposing: true })
+    expect(sent).toBe(0)
+    press({})
+    expect(sent).toBe(1)
   })
 })
 

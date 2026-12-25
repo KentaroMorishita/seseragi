@@ -9,3 +9,7 @@ item0:7:2.5:2
 missing-col:decode:missing:nonexistent
 wrong-type:decode:type:id
 overflow-int:decode:range:id
+tx-copied:1
+tx-many:10000
+tx-either:0:1
+tx-either:refused, accepted

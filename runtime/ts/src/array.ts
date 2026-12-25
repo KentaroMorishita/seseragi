@@ -172,10 +172,11 @@ export const arraySemigroup = /* @__PURE__ */ Object.freeze({
 })
 
 /** Runtime dictionary for the standard `Monoid<Array<A>>` instance. */
-export const arrayMonoid = /* @__PURE__ */ Object.freeze({
-  ...arraySemigroup,
-  empty: <A>(_unit: Unit): ReadonlyArray<A> => [],
-})
+export const arrayMonoid = /* @__PURE__ */ (() =>
+  Object.freeze({
+    ...arraySemigroup,
+    empty: <A>(_unit: Unit): ReadonlyArray<A> => [],
+  }))()
 
 /** Runtime implementation of the standard `Reducible<Array<A>, A>` instance. */
 export function reduce<A, B>(
@@ -364,40 +365,43 @@ export const arrayFunctor = /* @__PURE__ */ Object.freeze({
       values.map(f),
 })
 
-export const arrayApplicative = /* @__PURE__ */ Object.freeze({
-  ...arrayFunctor,
-  pure: <Value>(value: Value): ReadonlyArray<Value> => [value],
-  apply:
-    <Value, Result>(functions: ReadonlyArray<(value: Value) => Result>) =>
-    (values: ReadonlyArray<Value>): ReadonlyArray<Result> => {
-      const result: Result[] = []
-      for (const f of functions) {
-        for (const value of values) {
-          result.push(f(value))
+export const arrayApplicative = /* @__PURE__ */ (() =>
+  Object.freeze({
+    ...arrayFunctor,
+    pure: <Value>(value: Value): ReadonlyArray<Value> => [value],
+    apply:
+      <Value, Result>(functions: ReadonlyArray<(value: Value) => Result>) =>
+      (values: ReadonlyArray<Value>): ReadonlyArray<Result> => {
+        const result: Result[] = []
+        for (const f of functions) {
+          for (const value of values) {
+            result.push(f(value))
+          }
         }
-      }
-      return result
-    },
-})
+        return result
+      },
+  }))()
 
-export const arrayMonad = /* @__PURE__ */ Object.freeze({
-  ...arrayApplicative,
-  flatMap:
-    <Value, Result>(f: (value: Value) => ReadonlyArray<Result>) =>
-    (values: ReadonlyArray<Value>): ReadonlyArray<Result> =>
-      flatMap(f, values),
-})
+export const arrayMonad = /* @__PURE__ */ (() =>
+  Object.freeze({
+    ...arrayApplicative,
+    flatMap:
+      <Value, Result>(f: (value: Value) => ReadonlyArray<Result>) =>
+      (values: ReadonlyArray<Value>): ReadonlyArray<Result> =>
+        flatMap(f, values),
+  }))()
 
-export const arrayTraversable = /* @__PURE__ */ Object.freeze({
-  ...arrayFunctor,
-  traverse:
-    <Value, Result>(f: (value: Value) => unknown) =>
-    (values: ReadonlyArray<Value>) =>
-    (applicativeEvidence: RuntimeDictionary) =>
-      traverseValues<Value, Result, ReadonlyArray<Result>>(
-        values,
-        f,
-        applicativeEvidence,
-        (results) => results
-      ),
-})
+export const arrayTraversable = /* @__PURE__ */ (() =>
+  Object.freeze({
+    ...arrayFunctor,
+    traverse:
+      <Value, Result>(f: (value: Value) => unknown) =>
+      (values: ReadonlyArray<Value>) =>
+      (applicativeEvidence: RuntimeDictionary) =>
+        traverseValues<Value, Result, ReadonlyArray<Result>>(
+          values,
+          f,
+          applicativeEvidence,
+          (results) => results
+        ),
+  }))()

@@ -420,7 +420,7 @@ test("discovery uses Unicode whitespace at the edges and forbids C0 and DEL anyw
     "a\u001fb",
     "a\u007fb",
   ]) {
-    expect(() => discover(name)).toThrow("case name is not canonical")
+    expect(() => discover(name)).toThrow("is not allowed")
   }
   const name = "\ufeff雪 🙂\ufeff"
   expect(discover(name)[0]?.name).toBe(`main::${name}`)

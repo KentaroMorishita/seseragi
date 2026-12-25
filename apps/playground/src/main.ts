@@ -263,6 +263,7 @@ const previewLinks = connectPreviewLinks({
   frame: htmlPreview,
   notice: requiredElement("#preview-link-notice", HTMLElement),
   createDocument: createPreviewDocument,
+  onEscape: () => previewFullscreen.exitFallback(),
 })
 const showTextOutputButton = requiredElement(
   "#show-text-output-button",
@@ -321,7 +322,10 @@ const sampleGuide = connectSampleGuide({
     "",
   locale: localeController.current,
 })
-connectPreviewFullscreen(outputSection, fullscreenPreviewButton)
+const previewFullscreen = connectPreviewFullscreen(
+  outputSection,
+  fullscreenPreviewButton
+)
 
 // 最初の例（#1350 の全体設計 2）。type・match・|> が一度に見え、開いたときに一度だけ動く
 const defaultSample = samples.find((sample) => sample.id === "weather-advice")
@@ -1714,6 +1718,7 @@ async function prepareIsolatedExecution(
       signal: preparation.signal,
       onDomMounted,
       onOpenLink: previewLinks.openLink,
+      onEscape: previewFullscreen.exitFallback,
       onNetworkBlocked: () => networkGate.blocked(),
       networkAllowed: runNetworkAllowed,
     })

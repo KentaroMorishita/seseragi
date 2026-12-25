@@ -155,6 +155,89 @@ fn root_manifest_profile_is_overridden_without_rewriting_the_lock() {
     assert!(String::from_utf8_lossy(&invalid.stderr).contains("unknown profile"));
 }
 
+/// The outputs of `build` with the manifest's `release` profile and with
+/// `--profile development` over it.
+fn build_with_manifest_and_override(package: &Path, target: &str) -> [PathBuf; 2] {
+    [
+        ("manifest", &[][..]),
+        ("override", &["--profile", "development"]),
+    ]
+    .map(|(name, options)| {
+        let output = package.join("dist").join(name);
+        let mut args = vec!["build", ".", "--target", target, "--out-dir"];
+        args.push(output.to_str().unwrap());
+        args.extend(options);
+        success(cli(&args, package));
+        output
+    })
+}
+
+#[test]
+fn native_builds_use_the_manifest_profile() {
+    let temporary = Temporary::new();
+    fs::create_dir(temporary.0.join("src")).unwrap();
+    fs::write(
+        temporary.0.join("src/main.ssrg"),
+        "pub effect fn main = println \"profile\"\n",
+    )
+    .unwrap();
+    fs::write(temporary.0.join("seseragi.toml"), "[package]\nname = \"fixture/profile\"\nversion = \"0.0.0\"\nlanguage = \">=0.1.0\"\n[run]\nentry = \"main\"\ntarget = \"process\"\n[build]\nprofile = \"release\"\n").unwrap();
+    success(cli(&["lock", "update", "."], &temporary.0));
+    let [release, development] = build_with_manifest_and_override(&temporary.0, "native")
+        .map(|output| program_size(&output));
+    // Cargo's development profile keeps the unoptimized runtime.
+    assert!(release < development / 2, "{release} {development}");
+}
+
+fn program_size(output: &Path) -> u64 {
+    let program = output.join(if cfg!(windows) {
+        "program.exe"
+    } else {
+        "program"
+    });
+    fs::metadata(program).unwrap().len()
+}
+
+/// The calculation module of a web app has the profile of its UI: release
+/// passes a newtype as its payload.
+#[test]
+fn web_programs_use_the_manifest_profile() {
+    let temporary = Temporary::new();
+    copy_tree(
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/spec/fixtures/rust-backend-projects/program-wasm-package"),
+        &temporary.0,
+    );
+    let calculation = temporary.0.join("src/calculation.ssrg");
+    let source = fs::read_to_string(&calculation).unwrap();
+    fs::write(
+        &calculation,
+        format!(
+            "{source}\npub newtype Score = Int\n\npub fn score value: Int -> Score = Score value\n"
+        ),
+    )
+    .unwrap();
+    let manifest = temporary.0.join("seseragi.toml");
+    let source = fs::read_to_string(&manifest)
+        .unwrap()
+        .replace("\"deep\"]", "\"deep\", \"score\"]");
+    fs::write(
+        &manifest,
+        format!("{source}\n[build]\nprofile = \"release\"\n"),
+    )
+    .unwrap();
+    success(cli(&["lock", "update", "."], &temporary.0));
+    let [release, development] =
+        build_with_manifest_and_override(&temporary.0, "web").map(|output| {
+            fs::read_to_string(output.join("programs/calculation/program.d.mts")).unwrap()
+        });
+    assert!(
+        development.contains("'Score'") || development.contains("\"Score\""),
+        "{development}"
+    );
+    assert_ne!(release, development);
+}
+
 fn copy_tree(source: &Path, destination: &Path) {
     fs::create_dir_all(destination).unwrap();
     for entry in fs::read_dir(source).unwrap() {

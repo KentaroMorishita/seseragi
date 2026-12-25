@@ -68,6 +68,20 @@ impl ActionTypes {
         checked_or_named(service, type_ref, resolution)
     }
 
+    /// The service `field` that `action` needs, or the type that the field
+    /// names when no action is given.
+    pub(crate) fn service_field(
+        &self,
+        action: Option<ByteSpan>,
+        field: &crate::TypedRecordField,
+        resolution: &TypedResolution<'_>,
+    ) -> SemanticValueType {
+        match action {
+            Some(action) => self.service(action, &field.name, &field.type_ref, resolution),
+            None => resolution.semantic_value_from_typed_type(&field.type_ref),
+        }
+    }
+
     /// The failure of `action`, whose typed expression names it `type_ref`.
     pub(crate) fn failure(
         &self,
@@ -509,7 +523,19 @@ fn type_effect_expression_inner(
         // Value-taking operations retain their checked source arguments,
         // including the intrinsic Unit value and its canonical result type.
         // Runtime call adaptation belongs to the target lowering boundary.
-        let effect = operation_effect(operation, &arguments, &resolution.prelude_never());
+        let mut effect = operation_effect(operation, &arguments, &resolution.prelude_never());
+        // `fail` succeeds with any type, so it is the argument of a function
+        // that takes an Effect succeeding with `Int`.
+        if operation.surface_name == "fail" {
+            if let Some(success) = context
+                .expected()
+                .and_then(|expected| effect_from_value_type(&expected.type_ref))
+                .map(|expected| expected.success)
+                .filter(|success| !typed_type_contains_hole(success))
+            {
+                effect.success = success;
+            }
+        }
         let success_semantic = success_semantic.or_else(|| {
             (operation.success_type_arguments.is_empty()
                 && matches!(
@@ -570,6 +596,7 @@ fn type_effect_expression_inner(
                 &analysis.value,
                 result.is_some(),
                 context,
+                resolution,
                 &issues.action_types,
             ) {
                 issues.monad_dos.push(issue);
@@ -662,7 +689,14 @@ fn effect_application(
     Option<SemanticValueType>,
 )> {
     let (callee, argument_nodes) = flatten_application(expression);
-    let SurfaceExpr::Name { span, .. } = callee else {
+    // Written type arguments instantiate the declared signature, as in a call
+    // of any other function.
+    let SurfaceExpr::Name {
+        span,
+        type_arguments: None,
+        ..
+    } = callee
+    else {
         return None;
     };
     let target = resolution.target(*span, SymbolNamespace::Value)?;
@@ -671,7 +705,12 @@ fn effect_application(
         return None;
     }
     let mut operation = known_effect_operation_by_surface(&symbol.spelling)?;
-    if operation.surface_name == "readLine" && argument_nodes.is_empty() {
+    // The name alone is a function value where a function is expected, as in
+    // `forEach printValue values`.
+    let expects_function = context
+        .expected()
+        .is_some_and(|expected| matches!(expected.type_ref, crate::TypedType::Function { .. }));
+    if argument_nodes.is_empty() && (expects_function || operation.surface_name == "readLine") {
         return None;
     }
     if matches!(operation.surface_name, "print" | "println") {
@@ -697,6 +736,9 @@ fn effect_application(
         return None;
     }
     let mut print_value_semantic = None;
+    let argument_span = argument_nodes
+        .first()
+        .map_or(*span, |argument| argument.span());
     let mut success_semantic = None;
     let mut arguments = if operation.surface_name == "printValue" && argument_nodes.len() == 1 {
         let analysis = analyze_resolved_expression(argument_nodes[0], &context.without_expected());
@@ -716,6 +758,19 @@ fn effect_application(
             type_ref: inferred_type_from_expr(&analysis.value),
             key: analysis.semantic_type.clone(),
         });
+        vec![finish_expression_analysis(analysis, issues)]
+    } else if operation.surface_name == "fromEither" && argument_nodes.len() == 1 {
+        let argument = argument_nodes[0];
+        let expected = constructor_argument(operation, context);
+        let mut analysis = analyze_resolved_expression(argument, &context.with_expected(expected));
+        // `Right 1` can have any failure, so its Effect fails with nothing.
+        if let Some(expected) = application::either_without_failure(&analysis, context) {
+            let retyped =
+                analyze_resolved_expression(argument, &context.with_expected(Some(expected)));
+            if !retyped.has_issues() {
+                analysis = retyped;
+            }
+        }
         vec![finish_expression_analysis(analysis, issues)]
     } else if operation.surface_name == "mapError" {
         // The source Effect fixes the failure the mapping function receives,
@@ -761,17 +816,19 @@ fn effect_application(
         if let [value] = arguments.as_slice() {
             let value_semantic =
                 print_value_semantic.expect("single printValue argument was analyzed");
-            let (trait_identity, evidence) = match context.select_show_evidence(value_semantic) {
-                Ok((trait_identity, evidence)) => (trait_identity, Some(evidence)),
-                Err(constraint) => {
-                    issues.calls.push(PureCallIssue::MissingInstance {
-                        callee: *span,
-                        constraint,
-                        unfixed_arguments: false,
-                    });
-                    ("std/prelude::Show".to_owned(), None)
-                }
-            };
+            let (trait_identity, evidence) =
+                match context.select_show_evidence(value_semantic.clone()) {
+                    Ok((trait_identity, evidence)) => (trait_identity, Some(evidence)),
+                    Err(constraint) => {
+                        issues.calls.push(super::surface_expr::missing_instance_of(
+                            &[(argument_span, &value_semantic)],
+                            *span,
+                            constraint,
+                            context,
+                        ));
+                        ("std/prelude::Show".to_owned(), None)
+                    }
+                };
             arguments = vec![TypedExpr::Template {
                 parts: vec![TypedTemplatePart::Interpolation {
                     value: Box::new(value.clone()),
@@ -922,9 +979,15 @@ fn type_do_block(
                         &analysis.value,
                     ))
                 });
+                let bound = value.span();
                 let value = analysis.value;
-                let pattern_analysis =
+                let mut pattern_analysis =
                     super::surface_expr::pattern::type_pattern(pattern, &input, &context);
+                super::record_pattern_source(
+                    &mut pattern_analysis.issues,
+                    pattern.span(),
+                    super::TypeSource::Value(bound),
+                );
                 if pattern_analysis.is_refutable() {
                     issues.calls.push(PureCallIssue::RefutableBindingPattern {
                         pattern: pattern.span(),
@@ -961,7 +1024,7 @@ fn type_do_block(
                     issues.calls.push(issue);
                 }
                 if let Some(issue) = binding.expression.conditional_issue.clone() {
-                    issues.conditionals.push(issue);
+                    issues.conditionals.push(*issue);
                 }
                 if let Some(issue) = binding.expression.pure_call_issue.clone() {
                     issues.calls.push(issue);
@@ -976,7 +1039,7 @@ fn type_do_block(
                     issues.records.push(issue);
                 }
                 if let Some(issue) = binding.expression.range_issue.clone() {
-                    issues.ranges.push(issue);
+                    issues.ranges.push(*issue);
                 }
                 if binding.pattern.is_refutable() {
                     issues.calls.push(PureCallIssue::RefutableBindingPattern {
@@ -1088,11 +1151,13 @@ fn block_actions(block: &TypedExpr) -> impl Iterator<Item = &TypedExpr> {
 }
 
 /// The first action of a do block inside an Effect body that is no Effect, or
-/// that fails with another type than the actions before it (spec 5.6).
+/// that fails (spec 5.6) or needs a service (spec 5.4) with another type than
+/// the actions before it.
 fn nested_block_issue(
     block: &TypedExpr,
     has_result: bool,
     context: &PureExpressionContext<'_>,
+    resolution: &TypedResolution<'_>,
     action_types: &ActionTypes,
 ) -> Option<MonadDoIssue> {
     let TypedExpr::DoBlock { origin, .. } = block else {
@@ -1102,7 +1167,8 @@ fn nested_block_issue(
         return Some(MonadDoIssue::MissingFinalExpression { do_block: *origin });
     }
     let Some(action) = block_actions(block).find(|action| !is_effect_expression(action)) else {
-        return mixed_failure_issue(block, context, action_types);
+        return mixed_failure_issue(block, context, action_types)
+            .or_else(|| mixed_service_issue(block, resolution, action_types));
     };
     let actual = inferred_type_from_expr(action);
     // An action without a type has its own error.
@@ -1114,6 +1180,21 @@ fn nested_block_issue(
         expected: with_open_success(&application_argument_type_from_expr(block))?,
         actual,
     })
+}
+
+fn mixed_service_issue(
+    block: &TypedExpr,
+    resolution: &TypedResolution<'_>,
+    action_types: &ActionTypes,
+) -> Option<MonadDoIssue> {
+    let environments = block_actions(block).filter_map(|action| {
+        let effect = effect_from_value_type(&application_argument_type_from_expr(action))?;
+        Some((expression_origin(action), effect.environment))
+    });
+    super::service_conflict::service_type_conflict(environments, |origin, service| {
+        action_types.service_field(origin, service, resolution)
+    })
+    .map(MonadDoIssue::ServiceTypeConflict)
 }
 
 fn mixed_failure_issue(
@@ -1199,7 +1280,7 @@ fn finish_expression_analysis(
     issues: &mut EffectBodyIssues,
 ) -> TypedExpr {
     if let Some(issue) = analysis.conditional_issue {
-        issues.conditionals.push(issue);
+        issues.conditionals.push(*issue);
     }
     if let Some(issue) = analysis.array_issue {
         issues.arrays.push(issue);
@@ -1208,7 +1289,7 @@ fn finish_expression_analysis(
         issues.records.push(issue);
     }
     if let Some(issue) = analysis.range_issue {
-        issues.ranges.push(issue);
+        issues.ranges.push(*issue);
     }
     if let Some(issue) = analysis.pure_call_issue {
         issues.calls.push(issue);
