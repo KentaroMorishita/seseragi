@@ -1,4 +1,5 @@
 import {
+  awaitHost,
   createEffectExecution,
   type Effect,
   type EffectContext,
@@ -57,7 +58,7 @@ export function serviceEffect<Environment, Failure, Success>(
     context: EffectContext
   ) => ServiceOperation<Failure, Success>
 ): Effect<Environment, Failure, Success> {
-  return liftService(operation, true)
+  return liftService(operation, true, true)
 }
 
 /**
@@ -70,7 +71,17 @@ export function serviceRead<Environment, Failure, Success>(
     context: EffectContext
   ) => ServiceOperation<Failure, Success>
 ): Effect<Environment, Failure, Success> {
-  return liftService(operation, false)
+  return liftService(operation, false, true)
+}
+
+/** `serviceEffect` for a sleep, which a test clock ends by itself. */
+export function serviceSleep<Environment, Failure, Success>(
+  operation: (
+    environment: Environment,
+    context: EffectContext
+  ) => ServiceOperation<Failure, Success>
+): Effect<Environment, Failure, Success> {
+  return liftService(operation, true, false)
 }
 
 function liftService<Environment, Failure, Success>(
@@ -78,12 +89,16 @@ function liftService<Environment, Failure, Success>(
     environment: Environment,
     context: EffectContext
   ) => ServiceOperation<Failure, Success>,
-  checkpoint: boolean
+  checkpoint: boolean,
+  hosted: boolean
 ): Effect<Environment, Failure, Success> {
   return async (environment, context) => {
     const activeContext = context ?? createEffectExecution().context
     throwIfCancelled(activeContext)
-    const result: unknown = await operation(environment, activeContext)
+    const pending = operation(environment, activeContext)
+    const result: unknown = await (hosted
+      ? awaitHost(pending, activeContext)
+      : pending)
     throwIfCancelled(activeContext)
     if (checkpoint) passCheckpoint(activeContext)
     if (isRecord(result) && result.kind === "success" && "value" in result) {
