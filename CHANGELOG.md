@@ -1,5 +1,14 @@
 # Change Log
 
+## [0.89.1] - 2026-12-26
+
+### Fixed
+
+- With `--target native`, `readLine` and a child process no longer sleep for up to 10 milliseconds before they look at input that has already arrived. Reading many lines is much faster (#2296).
+- With `--target native`, `parseUrl` accepts hosts written in Persian, Urdu and other languages that use the Arabic script, and Hebrew hosts with vowel points (#2297).
+- A type that an `effect fn` names without importing it is reported once, with the import that it needs. A mismatch between two types that look the same used to appear instead (#2300).
+- For a name that needs no import, such as `map` in `arrays.map`, the error says so instead of pointing at another module's function (#2300).
+
 ## [0.89.0] - 2026-12-26
 
 ### Changed
