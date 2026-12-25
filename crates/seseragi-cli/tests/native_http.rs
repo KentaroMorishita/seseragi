@@ -660,6 +660,29 @@ fn native_http_server_speaks_http1() {
         exchange(port, b"HEAD /stream HTTP/1.1\r\nHost: x\r\n\r\n", None),
         streamed
     );
+    // A status without a body ends after its head.
+    assert_eq!(
+        exchange(port, b"GET /none HTTP/1.1\r\nHost: x\r\n\r\n", None),
+        format!("HTTP/1.1 204 No Content\r\n{close}")
+    );
+    // A body that is not sent is not read, so one that never ends is released.
+    assert_eq!(
+        exchange(port, b"HEAD /endless HTTP/1.1\r\nHost: x\r\n\r\n", None),
+        format!("HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n{close}")
+    );
+    assert_eq!(
+        exchange(port, b"GET /endless-none HTTP/1.1\r\nHost: x\r\n\r\n", None),
+        format!("HTTP/1.1 204 No Content\r\n{close}")
+    );
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while !exchange(port, b"GET /released HTTP/1.1\r\nHost: x\r\n\r\n", None).ends_with("\r\n\r\n2")
+    {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "a body was not released"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
     let echoed = |method: &str, body: &str| {
         format!(
             "HTTP/1.1 200 OK\r\nx-method: {method}\r\ncontent-length: {}\r\n{close}{body}",
@@ -673,6 +696,11 @@ fn native_http_server_speaks_http1() {
             None
         ),
         echoed("POST", "abc")
+    );
+    // HTTP/1.0 requests may leave the host out.
+    assert_eq!(
+        exchange(port, b"GET /echo HTTP/1.0\r\n\r\n", None),
+        echoed("GET", "")
     );
     // Fetch upper-cases the standard methods, and only those.
     assert_eq!(
@@ -726,6 +754,7 @@ fn native_http_server_speaks_http1() {
         b"GET /echo HTTP/2.0\r\nHost: x\r\n\r\n",
         b"GET /echo HTTP/1.1\r\nHost: x\r\nContent-Length: 1\r\nTransfer-Encoding: chunked\r\n\r\n",
         b"GET /echo HTTP/1.1\r\nHost: a/b\r\n\r\n",
+        b"GET /echo HTTP/1.1\r\n\r\n",
     ] {
         assert_eq!(
             exchange(port, request, None),

@@ -78,6 +78,8 @@ struct NativeHttpServerEntry {
 
 struct NativeHttpServerRequest {
     server: i64,
+    // Whether the method is HEAD, whose responses have no body.
+    head: bool,
     replies: std::sync::mpsc::Sender<NativeHttpServerReply>,
     progress: std::sync::Arc<NativeHttpServerProgress>,
     sent: u64,
@@ -137,7 +139,8 @@ fn native_http_server_reason(status: u16) -> &'static str {
 }
 
 // The head of a response. The connection closes after each response, so the
-// framing headers are the server's own.
+// framing headers are the server's own. A header value has no character above
+// U+00FF, and each one is written as one byte, as request values are read.
 fn native_http_server_head(
     status: u16,
     headers: &[(String, String)],
@@ -154,13 +157,14 @@ fn native_http_server_head(
         ) {
             continue;
         }
+        let value = value.trim_matches([' ', '\t']);
         head.push_str(&format!("{name}: {value}\r\n"));
     }
     if let Some(framing) = framing {
         head.push_str(&framing);
     }
     head.push_str("connection: close\r\n\r\n");
-    head.into_bytes()
+    head.chars().map(|c| c as u32 as u8).collect()
 }
 
 // A status without a body.
@@ -281,7 +285,9 @@ fn native_http_server_read(
             Err(_) => return NativeHttpServerRead::Invalid,
         }
     }
-    if native_http_framing(&headers).is_err() {
+    if native_http_framing(&headers).is_err()
+        || (*version == "HTTP/1.1" && !headers.iter().any(|(name, _)| name == "host"))
+    {
         return NativeHttpServerRead::Invalid;
     }
     let chunked = match headers.iter().find(|(name, _)| name == "transfer-encoding") {
@@ -353,13 +359,14 @@ fn native_http_server_url(target: &str, headers: &[(String, String)]) -> Option<
 }
 
 // Request headers as Fetch lists them: lowercase names in order, each name
-// once with its values joined, except `set-cookie`.
+// once with its values joined, except `set-cookie`. Cookies are joined with
+// `; `, which separates the pairs of one `cookie` value.
 fn native_http_server_fetch_headers(headers: Vec<(String, String)>) -> Vec<(String, String)> {
     let mut listed: Vec<(String, String)> = Vec::new();
     for (name, value) in headers {
         if name != "set-cookie" {
             if let Some((_, joined)) = listed.iter_mut().find(|(other, _)| *other == name) {
-                joined.push_str(", ");
+                joined.push_str(if name == "cookie" { "; " } else { ", " });
                 joined.push_str(&value);
                 continue;
             }
@@ -469,6 +476,8 @@ fn native_http_server_connection(
             .store(true, std::sync::atomic::Ordering::Release);
         shared.runtime.unpark();
     };
+    // A response without a body has no last chunk.
+    let mut silent = head;
     while let Ok(reply) = received.recv() {
         match reply {
             NativeHttpServerReply::Response {
@@ -493,20 +502,21 @@ fn native_http_server_connection(
                 let framing = (!native_http_server_bodiless(status))
                     .then(|| "transfer-encoding: chunked\r\n".to_owned());
                 let response = native_http_server_head(status, &headers, framing);
+                silent |= native_http_server_bodiless(status);
                 if stream.write_all(&response).is_err() {
                     fail(&progress);
                     break;
                 }
             }
             NativeHttpServerReply::Chunk(bytes) => {
-                if !head && native_http_server_chunk(&mut stream, &bytes).is_err() {
+                if native_http_server_chunk(&mut stream, &bytes).is_err() {
                     fail(&progress);
                     break;
                 }
                 advance(&progress);
             }
             NativeHttpServerReply::End => {
-                if !head
+                if !silent
                     && stream
                         .write_all(b"0\r\n\r\n")
                         .and_then(|()| stream.flush())
@@ -743,12 +753,14 @@ fn native_http_server_take(id: i64) -> Option<NativeHttpServerTaken> {
             entry.claimed = true;
             entry.running += 1;
             let request = native_http_server_request_value(&incoming);
+            let head = incoming.method == "HEAD";
             let rid = host.next;
             host.next += 1;
             host.requests.insert(
                 rid,
                 NativeHttpServerRequest {
                     server: id,
+                    head,
                     replies: incoming.replies,
                     progress: incoming.progress,
                     sent: 0,
@@ -1032,28 +1044,25 @@ fn native_http_server_rid(value: &V) -> i64 {
 }
 
 // Captures: the request and the cursor of its body.
+// Ends a streamed response and waits for the connection to write the end.
+fn native_http_server_end(rid: V) -> V {
+    V::bind(
+        V::leaf(vec![rid.clone()], |c, _| {
+            native_http_server_send(native_http_server_rid(&c[0]), NativeHttpServerReply::End);
+            Ok(V::Unit)
+        }),
+        V::fun(vec![rid], |c, _| {
+            native_http_server_wait(NATIVE_HTTP_SERVER_ACKNOWLEDGE, c[0].clone(), V::Unit)
+        }),
+    )
+}
+
 fn native_http_server_pump(c: &[V]) -> V {
     V::bind(
         stream_pull(&c[1]),
         V::fun(c.to_vec(), |c, next| {
-            let rid = native_http_server_rid(&c[0]);
             if next.tagged("std/prelude::Nothing") {
-                return V::bind(
-                    V::leaf(vec![c[0].clone()], |c, _| {
-                        native_http_server_send(
-                            native_http_server_rid(&c[0]),
-                            NativeHttpServerReply::End,
-                        );
-                        Ok(V::Unit)
-                    }),
-                    V::fun(vec![V::Int(rid)], |c, _| {
-                        native_http_server_wait(
-                            NATIVE_HTTP_SERVER_ACKNOWLEDGE,
-                            c[0].clone(),
-                            V::Unit,
-                        )
-                    }),
-                );
+                return native_http_server_end(c[0].clone());
             }
             V::bind(
                 V::leaf(vec![c[0].clone(), next.payload()], |c, _| {
@@ -1096,18 +1105,27 @@ fn native_http_server_request_plan(rid: i64, request: V, handler: V) -> V {
             if matches!(stream, V::Unit) {
                 return stream_pure(response);
             }
+            let rid = native_http_server_rid(&c[0]);
             native_http_server_send(
-                native_http_server_rid(&c[0]),
+                rid,
                 NativeHttpServerReply::Response {
                     status,
                     headers,
                     body: None,
                 },
             );
-            V::bind(
-                native_http_server_pump(&[c[0].clone(), stream]),
-                V::fun(vec![], |_, _| stream_pure(V::Unit)),
-            )
+            // Nothing reads a body that is not sent, and the stream may never
+            // end, so it is not pulled. The request scope releases it.
+            let bodiless = native_http_server_bodiless(status)
+                || native_http_server_host(|host| {
+                    host.requests.get(&rid).is_some_and(|request| request.head)
+                });
+            let body = if bodiless {
+                native_http_server_end(c[0].clone())
+            } else {
+                native_http_server_pump(&[c[0].clone(), stream])
+            };
+            V::bind(body, V::fun(vec![], |_, _| stream_pure(V::Unit)))
         }),
     );
     V::bind(
@@ -1606,6 +1624,14 @@ mod http_server_tests {
     }
 
     #[test]
+    fn response_header_values_are_trimmed_and_written_as_one_byte_a_character() {
+        assert_eq!(
+            native_http_server_head(200, &headers(&[("x-a", " \té b\t ")]), None),
+            b"HTTP/1.1 200 OK\r\nx-a: \xe9 b\r\nconnection: close\r\n\r\n"
+        );
+    }
+
+    #[test]
     fn request_headers_are_listed_as_fetch_lists_them() {
         assert_eq!(
             native_http_server_fetch_headers(headers(&[
@@ -1614,8 +1640,11 @@ mod http_server_tests {
                 ("x-a", "2"),
                 ("x-b", "3"),
                 ("set-cookie", "b=2"),
+                ("cookie", "c=3"),
+                ("cookie", "d=4"),
             ])),
             headers(&[
+                ("cookie", "c=3; d=4"),
                 ("set-cookie", "a=1"),
                 ("set-cookie", "b=2"),
                 ("x-a", "2"),
