@@ -41,7 +41,7 @@ const fn option_default(
 const PROFILE: OptionHelp = option_default(
     "--profile development|release",
     "Build profile. release removes development checks.",
-    "the package manifest's profile, else development",
+    "the manifest's [build].profile, else development",
 );
 const LOCKED: OptionHelp = option(
     "--locked",
@@ -104,17 +104,17 @@ const COMMANDS: &[CommandHelp] = &[
             option_default(
                 "--signal-mode cancel|forward",
                 "cancel turns a termination signal into cancellation; forward hands it to std/process.signals.",
-                "cancel",
+                "the manifest's [run].signal_mode, else cancel",
             ),
             option_default(
                 "--shutdown-grace-ms ms",
                 "How long cancellation may take after a signal (cancel mode only).",
-                "10000",
+                "the manifest's [run].shutdown_grace_ms, else 10000",
             ),
             option_default(
                 "--hash-seed entropy|int",
                 "Seed for hash ordering.",
-                "entropy",
+                "the manifest's [run].hash_seed, else entropy",
             ),
             option_default(
                 "--random-seed entropy|int",
@@ -189,7 +189,7 @@ const COMMANDS: &[CommandHelp] = &[
             option_default(
                 "--target web|wasm|native",
                 "web serves the app; native and wasm rebuild their output under .seseragi.",
-                "web",
+                "the manifest's [run].target, else web",
             ),
             option_default("--host address", "The address to listen on (web only).", "127.0.0.1"),
             option_default("--port number", "The port to listen on (web only).", "3000"),
@@ -233,9 +233,9 @@ const COMMANDS: &[CommandHelp] = &[
             ),
             option("--filter text", "Run only cases whose id contains text."),
             option("--exact module::suite::case", "Run only the case with this id."),
-            option_default("--warmup n", "Unreported runs before measuring.", "10"),
-            option_default("--samples n", "Measured samples per case (at least 3).", "50"),
-            option_default("--minimum-sample-ms ms", "Shortest duration of one sample.", "100"),
+            option_default("--warmup n", "Unreported runs before measuring.", "the manifest's [benchmark].warmup, else 10"),
+            option_default("--samples n", "Measured samples per case (at least 3).", "the manifest's [benchmark].samples, else 50"),
+            option_default("--minimum-sample-ms ms", "Shortest duration of one sample.", "the manifest's [benchmark].minimum_sample_ms, else 100"),
             option_default("--timeout-ms ms", "Time limit for each body and measuring phase.", "30000"),
             option_default("--cleanup-grace-ms ms", "Time allowed for cleanup.", "5000"),
             option_default("--seed int", "Seed for randomized benchmarks.", "0"),
@@ -245,7 +245,7 @@ const COMMANDS: &[CommandHelp] = &[
             option_default(
                 "--regression-threshold-percent n",
                 "How much slower than the baseline counts as a regression.",
-                "5.0",
+                "the manifest's [benchmark].regression_threshold_percent, else 5.0",
             ),
         ],
         examples: &["seseragi benchmark --save-baseline bench.json"],
@@ -496,6 +496,18 @@ pub(crate) fn documented_flags() -> Vec<(&'static str, Vec<&'static str>)> {
             (command.name, flags)
         })
         .collect()
+}
+
+/// The default a command's help page gives for a flag, for the schema's tests.
+#[cfg(test)]
+pub(crate) fn documented_default(page: &str, flag: &str) -> Option<&'static str> {
+    COMMANDS
+        .iter()
+        .find(|command| command.name == page)?
+        .options
+        .iter()
+        .find(|option| option.flag.split(' ').next() == Some(flag))?
+        .default
 }
 
 #[cfg(test)]

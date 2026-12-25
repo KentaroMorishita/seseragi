@@ -30,7 +30,7 @@
 - モジュール、パッケージ、ロックファイル
 - TypeScript の関数を呼ぶ `foreign` と、`.d.ts` からの binding 生成
 
-仕様10章の標準モジュールは、TypeScript ターゲットで使えます。仕様と実装の細かなずれは、[#1274](https://github.com/KentaroMorishita/seseragi/issues/1274) の子 Issue で追っています。
+仕様10章の標準モジュールは、TypeScript ターゲットで使えます。仕様と実装のずれは、見つけるたびに Issue を作って直しています。
 
 ## ネイティブターゲット
 
@@ -87,7 +87,7 @@ TypeScript ターゲットと同じプログラムを、Bun や Node.js なし�
 | ツール | 状況 |
 | --- | --- |
 | CLI | `new`・`run`・`build`・`dev`・`lock update`・`test`・`benchmark`・`format`・`lint`・`doc --test`・`dts convert` |
-| LSP | 同じコンパイラー本体で、エディター上にエラーを表示します |
+| LSP | 同じコンパイラー本体で、エラーの表示、補完、定義への移動、名前の変更、整形などができます |
 | フォーマッター | `seseragi format` で整形できます。スタイルの設定はありません |
 | VS Code 拡張 | GitHub Releases の VSIX からインストールできます。LSP を同梱しています |
 | Playground | コンパイラーを WASM にしてブラウザで動かしています。Tour と公式サンプルを開けます |

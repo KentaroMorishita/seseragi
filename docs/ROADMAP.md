@@ -19,14 +19,12 @@ TypeScript ターゲットで使える言語機能と標準ライブラリを、
 | --- | --- | --- |
 | [M1 言語機能と公式サンプル](https://github.com/KentaroMorishita/seseragi/milestone/1) | Web UI 以外の公式サンプルがすべてネイティブで動き、`seseragi run --target native` が使える | 完了 |
 | [M2 CLI ツールが書ける](https://github.com/KentaroMorishita/seseragi/milestone/2) | ファイル・プロセス・テキスト・正規表現・日時・テストなどがネイティブで使える | 全 Issue 完了 |
-| [M3 サーバーと並行処理](https://github.com/KentaroMorishita/seseragi/milestone/3) | HTTP・WebSocket・Effect の並行処理・Stream がネイティブで使える | 全 Issue 完了。既定のクライアントの TLS 対応は別途進行中 |
+| [M3 サーバーと並行処理](https://github.com/KentaroMorishita/seseragi/milestone/3) | HTTP・WebSocket・Effect の並行処理・Stream がネイティブで使える | 全 Issue 完了 |
 | [M4 WASM と外部連携](https://github.com/KentaroMorishita/seseragi/milestone/4) | Seseragi プログラムを WASM で動かせる範囲を広げ、ネイティブで外部関数やデータベースを使えるようにする | 全 Issue 完了 |
 
 ## 現在の作業
 
 [開発状況](./STATUS.md)に、ネイティブで使える機能と試験例をまとめています。
-
-[HTTPS・WSS クライアントの対応（#1438）](https://github.com/KentaroMorishita/seseragi/issues/1438)では、ツールチェーンに同梱する公式プロバイダーで TLS を扱います。既定の実装を切り替える前に、Rust ABI で HTTP の値と送信本文を受け渡せるようにします。
 
 ### 完了した分野別の取りまとめ
 
@@ -43,7 +41,7 @@ TypeScript ターゲットで使える言語機能と標準ライブラリを、
 
 ネイティブの作業と並行して、TypeScript ターゲットでも次を進めます。
 
-- 点検で見つかった、診断・標準ライブラリ・文書の改善（[#1274](https://github.com/KentaroMorishita/seseragi/issues/1274)）
+- 仕様と実装・文書のずれの点検と、見つかったずれの修正
 - TypeScript の既存コードや npm パッケージとの連携の拡充
 
 ## 進め方
