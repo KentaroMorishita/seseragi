@@ -1,5 +1,43 @@
 # Change Log
 
+## [0.87.0] - 2026-12-25
+
+### Changed
+
+- `seseragi build` and `seseragi lock update` stop when the `provider.json` of a direct dependency is broken, even if no provider of it is selected (#2222).
+- `seseragi build --emit embedding` uses the choices in `[providers]`. It used to ignore them without a message (#2222).
+- `seseragi dts convert` keeps `Promise` and optional parameters in the type of a callback, so `Js.Callback<String, String>` can become `Js.Callback<String, Js.Promise<String>>`. The same holds for a callback approved as `during-call` and `sync`. To migrate, change the adapters that pass such a callback (#2236, #2239).
+- `seseragi dts convert` stops with `SES-F0101` at a callback with a rest parameter, such as `(...values: string[]) => void`. To migrate, approve `Js.Unknown` for it in `parameters`, or bind it with a hand-written adapter (#2236).
+- In the binding settings, `symbols."Foo"` always names the function when an interface and a function are both called `Foo`. To migrate, write `symbols."Foo#type"` for the type. A namespace is `symbols."Foo#namespace"` (#2239).
+- A `pure fn` or `task fn` in a `foreign` block whose result is `Js.Promise<A>` is `SES-F0001`. Every call of it used to fail. To migrate, declare `task fn` with the result `A` (#2248).
+- `seseragi dts convert` stops with `SES-F0102` when `callbacks` approves a callback without parameters. To migrate, use an adapter on the host side that calls `callback(undefined)` (#2248).
+- `seseragi dts convert` stops with `SES-F0101` at a function that takes or returns a type with a `union` setting. The binding did not compile. To migrate, approve `Js.Unknown` for that parameter or result, or bind it with a hand-written adapter (#2248).
+- `seseragi format` also breaks a long `struct` with `deriving`, arguments separated by spaces, and the lists after `with` and `where` at 88 columns. Formatting a file again can change its layout, but not its meaning (#2243).
+
+### Added
+
+- `[providers]` can select a TypeScript provider that a direct dependency contains, for the `process` target. `docs/PROVIDER_AUTHORING.md` shows how to write one (#2222).
+- `styleTarget` and `bindStyle` accept a name such as `backgroundColor`, as `html.style` does (#2233).
+
+### Fixed
+
+- A `mount` inside another one no longer triggers unrelated handlers of the outer one (#2233).
+- A `select` whose options are replaced by a region keeps the value that was written or chosen, whatever the order of the bindings (#2233).
+- `DispatchPreventDefault` from `onWheel` stops the scroll also when the program is mounted on `body` (#2233).
+- `seseragi dts convert` converts a rest parameter after an optional one, a namespace that shares its name with a function or class, and a nested namespace without `export` (#2236, #2239).
+- `seseragi dts convert` writes bindings that compile when names collide, are reserved or cannot be written, and for classes in a namespace. It warns about each declaration that it renames (#2236, #2239).
+- A defect in `seseragi test` and `seseragi benchmark` shows `file:line:column`, as in `seseragi run` (#2231).
+- A failed benchmark shows the text given to `fail` instead of internal JSON, also in `detail` of `--json`, with the console and log output of the case (#2231).
+- An invalid test or benchmark name is reported with its module, the name and the rule that it breaks (#2231).
+- When both the use of a resource and its cleanup end in a defect, both are shown. The second one is a `suppressed Defect` (#2237).
+- The TypeScript runtime does not keep a waiter of `Deferred` that was already cancelled, and `createByteStdin` refuses an invalid `initialOffset` (#2241, #2245).
+- On Node, writing to standard output or the log after the reader has closed the pipe, as in `| head`, fails with `ConsoleError` or `LogError`. It used to end the program with an uncaught exception (#2247).
+- A hole in an array from the host is checked as `undefined`, so `Array<Int>` no longer contains `undefined` (#2248).
+- A value that is not an `Error` and that the host throws becomes a `Js.Error` with a readable message (#2248).
+- When a scope ends while a program is closing a database, a pool, a cursor or an HTTP server, it waits until the close has finished (#2256).
+- Escape closes the full view of the Playground and the Tour also when the focus is inside the preview. In the explorer, the right arrow key on an empty folder keeps the selection (#2250).
+- `seseragi format` does not break a line inside the type arguments of `Either<A, B>` in a broken tuple or record, and keeps a record in a type annotation on one line when the declaration fits up to `=` (#2243).
+
 ## [0.86.0] - 2026-12-25
 
 ### Changed
