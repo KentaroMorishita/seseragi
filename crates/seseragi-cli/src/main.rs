@@ -9,6 +9,7 @@ mod experimental;
 mod format;
 mod help;
 mod host_embedding;
+mod library;
 mod lint;
 mod local_project;
 mod lock;

@@ -211,6 +211,10 @@
       "types": "./src/provider.ts",
       "default": "./src/provider.ts"
     },
+    "./host-library": {
+      "types": "./src/host-library.ts",
+      "default": "./src/host-library.ts"
+    },
     "./host-embedding": {
       "types": "./src/host-embedding.ts",
       "default": "./src/host-embedding.ts"

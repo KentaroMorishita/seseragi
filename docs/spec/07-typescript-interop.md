@@ -433,6 +433,54 @@ wrapperはInt引数へfinite / integral / safe integer検査とnegative-zero正�
 environment requirementが残る `Effect<R, E, A>` はTypeScriptへ直接exportできません。
 Seseragi側の公開wrapperでenvironmentをprovideし、Taskへ変換してからexportします。
 
+### 出力の作り方
+
+`seseragi build --emit library` は、`[exports]` に書いた module ごとに `<module>.js` と `<module>.d.ts` を出力します。
+`[exports]` があり `[run]` がない package では、`seseragi build` だけで同じ出力になります。
+
+```toml
+[exports]
+"." = "api"
+```
+
+```typescript
+import { add } from "./dist/api.js"
+
+add(1, 2) // 3
+```
+
+- 複数の名前が同じ module を指すときは、一つにまとめます。
+- module が二つ以上あるときは、型の宣言を `library-types.d.ts` にまとめます。どの module から受け取った値も、同じ型として渡せます。
+- 出力するファイルが、package のほかの出力と同じ名前になるときは、上書きせずに build を止めます。
+- `pub import { … }` で再公開した package 内の関数も、その module の関数として出力します（6.7）。
+- 型は、出力する関数が参照するものだけを宣言します。`impl` の method は出力しません。
+- `Unit` だけを受け取る関数は、引数のない関数になります。
+- 失敗しない `Effect` は、`Task` と同じ `Promise<A>` になります。
+
+### 呼び出しの失敗
+
+| 起きたこと | 同期の関数 | `Promise` を返す関数 |
+| --- | --- | --- |
+| 引数の個数や値が型に合わない | `HostValueError` を throw する | `HostValueError` で reject する |
+| `Effect` の失敗 | - | `Left` で resolve する |
+| defect や取り消し | throw する | reject する |
+
+`HostValueError` の message は、合わなかった場所を示します。渡された値は載せません。
+
+### 出力できない公開宣言
+
+次の公開宣言があると、`SES-F0104` で build を止め、何も出力しません。
+
+- environment が残る関数
+- trait 制約を持つ関数（7.14）
+- 引数か結果に関数の値を含む関数
+- TypeScript が引数から型引数を推論できない関数
+- 演算子
+- `pub let` の値
+- `pub import * as` で名前空間ごと再公開した値
+- `pub foreign` の関数と値。型だけの block は止めません
+- 標準ライブラリや foreign の値の再公開
+
 ## 7.13 ABI安定性
 
 生成物内部のclosure、dictionary、ADT layoutはbackend実装詳細です。外部から利用できるのは
