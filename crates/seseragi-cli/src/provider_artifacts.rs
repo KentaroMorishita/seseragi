@@ -108,12 +108,19 @@ fn check_entry(package: &LocalPackageManifest, manifest: &ProviderManifest) -> R
                 "provider module {shown} must be a file in {directory}/, not a symbolic link"
             ));
         }
-        if !seen.insert(real.clone())
-            || !real
-                .extension()
-                .is_some_and(|extension| extension == "js" || extension == "mjs")
-        {
+        if !seen.insert(real.clone()) {
             continue;
+        }
+        match real.extension().and_then(|extension| extension.to_str()) {
+            Some("js" | "mjs") => {}
+            // Data has no imports.
+            Some("json") => continue,
+            // The checks below would not see what another file imports.
+            _ => {
+                return Err(format!(
+                    "provider module {shown} must be a .js, .mjs or .json file"
+                ))
+            }
         }
         let source = std::fs::read_to_string(&real)
             .map_err(|error| format!("provider module {shown}: {error}"))?;

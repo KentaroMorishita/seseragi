@@ -114,7 +114,8 @@ export const provider = defineProviderPackage({
 ```
 
 - entryは`.js`か`.mjs`にします。TypeScriptで書く場合は、変換した結果を同梱します。
-- entryがimportするfileは、entryと同じ、package直下のdirectoryに置きます。
+- entryがimportするfileは、entryと同じ、package直下のdirectoryに置きます。使えるのは`.js`、`.mjs`、`.json`です。
+- buildした結果をNodeでも動かす場合は、`bun`と`bun:`で始まるmoduleを使わず、`node:`のmoduleを使います。
 - npm packageを使う場合は、名前と版の範囲を`requires.hostPackages`に書き、packageの`[foreign.typescript]`に
   `package.json`とlockfileを指定します。
 - applicationは、`[providers]`に`"std/clock::Clock" = "acme/clock#clock"`と書いて選びます。書かなければ、

@@ -198,7 +198,15 @@ fn a_broken_artifact_stops_without_a_selection() {
             "provider module",
         ),
     ];
-    for (path, text, expected) in cases {
+    // A file between the entry and a package must not hide the import.
+    let helpers = ["helper.ts", "helper.cjs", "helper"].map(|name| {
+        (
+            entry,
+            format!("import \"./{name}\"\n{PROVIDER}"),
+            "must be a .js, .mjs or .json file",
+        )
+    });
+    for (path, text, expected) in cases.into_iter().chain(helpers) {
         let scratch = tempfile::tempdir().unwrap();
         let root = scratch.path();
         // The program does not select the provider.
@@ -206,6 +214,13 @@ fn a_broken_artifact_stops_without_a_selection() {
         stdout(&seseragi(root, &["lock", "update", "."]));
         let lock = fs::read_to_string(root.join("seseragi.lock")).unwrap();
         write(root, path, &text);
+        for name in ["helper.ts", "helper.cjs", "helper"] {
+            write(
+                root,
+                &format!("vendor/clock/provider/{name}"),
+                "import \"left-pad\"\n",
+            );
+        }
         let stderr = refused(&seseragi(root, &["lock", "update", "."]));
         assert!(stderr.contains(expected), "{expected}: {stderr}");
         assert_eq!(

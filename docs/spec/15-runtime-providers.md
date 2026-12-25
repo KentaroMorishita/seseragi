@@ -284,6 +284,7 @@ moduleをeager loadしたり、operationをPromiseと推測したりしません
 - 拡張子は`.js`か`.mjs`で、省略できない。TypeScriptのsourceは、Bunでだけ動くproviderを作らないため受け付けない。
 - package直下のdirectory（例では`provider`）の中のfileを指す。buildはこのdirectoryを出力へcopyする。
 - entryと、entryがimportするfileは、そのdirectoryの外にあるfileやsymbolic linkであってはならない。
+- importするfileは`.js`、`.mjs`、`.json`だけで、`.ts`や`.cjs`は使えない。
 - importできるhost packageは、`@seseragi/runtime`と、`requires.hostPackages`に書いたものだけである。
 
 `requires.hostPackages`は、provider package自身の`[foreign.typescript]`（11.9）のmanifestとlockfileで解決します。
