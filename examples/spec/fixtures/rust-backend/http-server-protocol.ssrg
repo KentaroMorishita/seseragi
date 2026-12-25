@@ -22,6 +22,7 @@ effect fn route stop: deferred.Deferred<Never, Unit> -> request: server.HttpServ
     "/status" -> effects.succeed (server.textResponse 700 [] "status")
     "/header" -> effects.succeed (server.textResponse 200 [server.header "a\nb" "x"] "header")
     "/chunk" -> server.streamResponse 200 [] (chunks ["ab", ""])
+    "/none" -> server.streamResponse 204 [] (chunks ["ab"])
     "/stream" -> server.streamResponse 200 [server.header "content-type" "text/plain"] (chunks ["ab", "cd"])
     _ -> effects.succeed (server.bytesResponse 200 [server.header "x-method" (server.requestMethod request)] (server.requestBody request))
   }
