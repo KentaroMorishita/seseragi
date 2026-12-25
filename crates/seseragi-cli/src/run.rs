@@ -157,6 +157,7 @@ fn run_file(invocation: &Invocation) -> Result<i32, String> {
             return Ok(2);
         }
     };
+    crate::local_project::validate_file_target(&source_name, &source, ProjectTarget::Process)?;
     let preflight = seseragi_runtime::validate_main_process_entry(&compiled);
     if let Err(seseragi_runtime::RunError::InvalidEntry(message)) = &preflight {
         if format == DiagnosticFormat::Json {

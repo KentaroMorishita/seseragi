@@ -241,44 +241,53 @@ fn validate_standard_module_targets(
     inputs: &BTreeMap<String, ProjectModuleInput>,
     configuration: &ProjectProviderConfiguration,
 ) -> Result<(), ProjectProviderDiagnostic> {
-    let family = standard_target_family(&configuration.context.target);
+    inputs
+        .values()
+        .try_for_each(|input| validate_module_targets(input, &configuration.context.target))
+}
+
+/// Rejects the first import of a standard module that `target` does not have.
+/// A program without a package has no provider configuration, so its callers
+/// check its one module here.
+pub fn validate_module_targets(
+    input: &ProjectModuleInput,
+    target: &str,
+) -> Result<(), ProjectProviderDiagnostic> {
+    let family = standard_target_family(target);
     let registry = standard_module_registry_surface();
-    let modules = registry
-        .modules
-        .iter()
-        .map(|module| (module.specifier, module))
-        .collect::<BTreeMap<_, _>>();
-    for input in inputs.values() {
-        let surface = parse_surface_ast(&input.source_name, &input.source);
-        for import in surface.imports {
-            let Some(module) = modules.get(import.specifier.as_str()) else {
-                continue;
-            };
-            if module.targets.contains(&family) {
-                continue;
-            }
-            return Err(ProjectProviderDiagnostic {
-                code: "SES-K0203".to_owned(),
-                label: "provider.target-mismatch".to_owned(),
-                message: format!(
-                    "standard module `{}` is not available for target `{}`",
-                    module.specifier, configuration.context.target
-                ),
-                trace: Some(trace(input, import.span)),
-                details: ProviderDiagnosticDetails {
-                    target: Some(configuration.context.target.clone()),
-                    compatible_targets: module
-                        .targets
-                        .iter()
-                        .map(|target| (*target).to_owned())
-                        .collect(),
-                    required: vec![module.specifier.to_owned()],
-                    actual: vec![family.to_owned()],
-                    reasons: vec!["standard-module-target".to_owned()],
-                    ..ProviderDiagnosticDetails::default()
-                },
-            });
+    let surface = parse_surface_ast(&input.source_name, &input.source);
+    for import in surface.imports {
+        let Some(module) = registry
+            .modules
+            .iter()
+            .find(|module| module.specifier == import.specifier)
+        else {
+            continue;
+        };
+        if module.targets.contains(&family) {
+            continue;
         }
+        return Err(ProjectProviderDiagnostic {
+            code: "SES-K0203".to_owned(),
+            label: "provider.target-mismatch".to_owned(),
+            message: format!(
+                "standard module `{}` is not available for target `{target}`",
+                module.specifier
+            ),
+            trace: Some(trace(input, import.span)),
+            details: ProviderDiagnosticDetails {
+                target: Some(target.to_owned()),
+                compatible_targets: module
+                    .targets
+                    .iter()
+                    .map(|target| (*target).to_owned())
+                    .collect(),
+                required: vec![module.specifier.to_owned()],
+                actual: vec![family.to_owned()],
+                reasons: vec!["standard-module-target".to_owned()],
+                ..ProviderDiagnosticDetails::default()
+            },
+        });
     }
     Ok(())
 }
