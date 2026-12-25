@@ -935,3 +935,249 @@ fn the_native_target_has_no_other_host_output() {
         assert!(error.contains(message), "{error}");
     }
 }
+
+const SHARED: &str = r#"import { Clock, sleep } from "std/clock"
+import * as effects from "std/effect"
+import * as time from "std/time"
+import * as text from "std/text"
+
+pub struct Point { x: Int, y: Float }
+pub newtype UserId = Int
+pub type Shape =
+  | Dot
+  | Circle Float
+  | Named { at: Point, label?: String }
+
+pub fn total values: Array<Int> -> Int = sum values
+pub fn divide left: Int -> right: Int -> (Int, Int) = (left / right, left % right)
+pub fn scale left: Float -> right: Float -> Float = left * right
+pub fn quotient left: Float -> right: Float -> Float = left / right
+pub fn shout value: String -> String = `${text.toUpper value}!`
+pub fn letter value: Char -> Char = value
+pub fn nothing -> Unit = ()
+pub fn point x: Int -> Point = Point { x: x, y: 0.5 }
+pub fn move shape: Shape -> Shape = match shape {
+  Dot -> Dot
+  Circle radius -> Circle (radius * 2.0)
+  Named named -> Named ({ ...named, at: Point { ...named.at, x: named.at.x + 1 } })
+}
+pub fn find ids: Array<UserId> -> Maybe<UserId> = match ids {
+  [first, ...rest] -> Just first
+  _ -> Nothing
+}
+pub fn choose value: Int -> Either<String, Int> =
+  if value < 0 then Left "negative" else Right value
+
+pub effect fn check value: Int -> Int fails Shape =
+  if value < 0 then effects.fail (Circle 1.5) else effects.succeed value
+
+pub effect fn pause milliseconds: Int -> Unit with Clock fails String = do {
+  duration <- time.milliseconds milliseconds |> effects.fromEither |> effects.mapError (\_ -> "duration")
+  sleep duration
+}
+"#;
+
+/// Prints a float by its bits, so that `-0.0` and the last digit count.
+const SHARED_RUST_HOST: &str = r#"use seseragi_fixture_shared::{
+    create, types::{Point, Shape, UserId}, HostInvokeError, HostOutcome,
+};
+
+fn float(value: f64) -> String {
+    format!("{:016x}", value.to_bits())
+}
+fn shape(value: Shape) -> String {
+    match value {
+        Shape::Dot => "Dot".into(),
+        Shape::Circle(radius) => format!("Circle {}", float(radius)),
+        Shape::Named { at, label } => {
+            format!("Named {} {} {}", at.x, float(at.y), label.unwrap_or("-".into()))
+        }
+    }
+}
+fn show<T, E>(
+    outcome: Result<HostOutcome<T, E>, HostInvokeError>,
+    value: impl Fn(T) -> String,
+    error: impl Fn(E) -> String,
+) {
+    println!("{}", match outcome {
+        Ok(HostOutcome::Success(result)) => format!("success {}", value(result)),
+        Ok(HostOutcome::Failure(failure)) => format!("failure {}", error(failure)),
+        Ok(HostOutcome::Cancelled) => "cancelled".into(),
+        Ok(HostOutcome::Defect(_)) => "defect".into(),
+        Err(_) => "refused".into(),
+    });
+}
+
+fn main() {
+    let runtime = create().unwrap();
+    let call = runtime.invoke();
+    // A JavaScript host refuses these.
+    assert!(matches!(call.scale(f64::NAN, 1.0).wait(), Ok(HostOutcome::Success(value)) if value.is_nan()));
+    assert_eq!(call.quotient(1.0, 0.0).wait(), Ok(HostOutcome::Success(f64::INFINITY)));
+    macro_rules! pure {
+        ($outcome:expr, $value:expr) => { show($outcome.wait(), $value, |never| match never {}) };
+    }
+    for values in [vec![], vec![1, 2, 3], vec![9007199254740991], vec![9007199254740991, 1], vec![9007199254740992]] {
+        pure!(call.total(values), |value| value.to_string());
+    }
+    for (left, right) in [(7, 2), (-7, 2), (7, -2), (0, -5), (1, 0)] {
+        pure!(call.divide(left, right), |(quotient, rest)| format!("{quotient} {rest}"));
+    }
+    for (left, right) in [(0.1, 3.0), (-0.0, 1.0), (1e300, 0.1), (5e-324, 0.5)] {
+        pure!(call.scale(left, right), float);
+        pure!(call.quotient(left, right), float);
+    }
+    for value in ["", "ada", "stra\u{df}e \u{1f600}"] {
+        pure!(call.shout(value.into()), |value| value);
+    }
+    pure!(call.letter('\u{1f600}'), |value| value.to_string());
+    pure!(call.nothing(), |()| "unit".into());
+    let Ok(HostOutcome::Success(at)) = call.point(1).wait() else { panic!() };
+    assert_eq!(at, Point { x: 1, y: 0.5 });
+    let named = |label| Shape::Named { at: at.clone(), label };
+    for value in [Shape::Dot, Shape::Circle(0.1), named(None), named(Some("a".into()))] {
+        pure!(call.r#move(value), shape);
+    }
+    for ids in [vec![], vec![UserId(4), UserId(5)]] {
+        pure!(call.find(ids), |found| found.map_or("none".into(), |UserId(id)| id.to_string()));
+    }
+    for value in [-1, 1] {
+        pure!(call.choose(value), |chosen| match chosen {
+            Ok(value) => format!("right {value}"),
+            Err(error) => format!("left {error}"),
+        });
+        show(call.check(value).wait(), |value| value.to_string(), shape);
+    }
+    show(call.pause(1).wait(), |()| "unit".into(), |error| error);
+    show(call.pause(-1).wait(), |()| "unit".into(), |error| error);
+    let long = call.pause(600_000);
+    long.canceller().cancel();
+    show(long.wait(), |()| "unit".into(), |error| error);
+    let long = call.pause(600_000);
+    runtime.close().wait().unwrap();
+    show(long.wait(), |()| "unit".into(), |error| error);
+    pure!(call.nothing(), |()| "unit".into());
+}
+"#;
+
+const SHARED_JAVASCRIPT_HOST: &str = r#"import { create } from "./dist/host-embedding.js"
+
+const float = (value) => {
+  const view = new DataView(new ArrayBuffer(8))
+  view.setFloat64(0, value)
+  return view.getBigUint64(0).toString(16).padStart(16, "0")
+}
+const shape = (value) => {
+  if (value.tag === "Dot") return "Dot"
+  if (value.tag === "Circle") return `Circle ${float(value.value)}`
+  const { at, label } = value.value
+  return `Named ${at.x} ${float(at.y)} ${label ?? "-"}`
+}
+const unit = (value) => (value === undefined ? "unit" : "not unit")
+const text = (value) => value
+const show = async (outcome, value, error = text) => {
+  const result = await outcome.catch(() => ({ kind: "refused" }))
+  if (result.kind === "success") console.log(`success ${value(result.value)}`)
+  else if (result.kind === "failure") console.log(`failure ${error(result.error)}`)
+  else console.log(result.kind)
+}
+
+const runtime = await create()
+const call = (name, ...input) => runtime.invoke(name, input)
+for (const values of [[], [1, 2, 3], [9007199254740991], [9007199254740991, 1], [9007199254740992]]) {
+  await show(call("total", values), String)
+}
+for (const pair of [[7, 2], [-7, 2], [7, -2], [0, -5], [1, 0]]) {
+  await show(call("divide", ...pair), ([quotient, rest]) => `${quotient} ${rest}`)
+}
+for (const pair of [[0.1, 3], [-0, 1], [1e300, 0.1], [5e-324, 0.5]]) {
+  await show(call("scale", ...pair), float)
+  await show(call("quotient", ...pair), float)
+}
+for (const value of ["", "ada", "stra\u{df}e \u{1f600}"]) await show(call("shout", value), text)
+await show(call("letter", "\u{1f600}"), text)
+await show(call("nothing"), unit)
+// This host can only pass a struct that the program returned.
+const at = (await call("point", 1)).value
+const named = (label) => ({ tag: "Named", value: { at, ...label } })
+for (const value of [{ tag: "Dot" }, { tag: "Circle", value: 0.1 }, named({}), named({ label: "a" })]) {
+  await show(call("move", value), shape)
+}
+const id = (value) => ({ tag: "UserId", value })
+for (const ids of [[], [id(4), id(5)]]) {
+  await show(call("find", ids), (found) => (found.tag === "Nothing" ? "none" : String(found.value.value)))
+}
+for (const value of [-1, 1]) {
+  await show(call("choose", value), (chosen) => `${chosen.tag.toLowerCase()} ${chosen.value}`)
+  await show(call("check", value), String, shape)
+}
+await show(call("pause", 1), unit)
+await show(call("pause", -1), unit)
+const controller = new AbortController()
+const cancelled = runtime.invoke("pause", [600_000], { signal: controller.signal })
+controller.abort()
+await show(cancelled, unit)
+const long = call("pause", 600_000)
+await runtime.close()
+await show(long, unit)
+await show(call("nothing"), unit)
+"#;
+
+/// The two hosts print the outcomes of the same calls.
+#[test]
+fn a_rust_host_and_a_javascript_host_get_the_same_outcomes() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("package");
+    let host = directory.path().join("host");
+    package(
+        &root,
+        "fixture/shared",
+        r#"["total", "divide", "scale", "quotient", "shout", "letter", "nothing", "point", "move", "find", "choose", "check", "pause"]"#,
+        SHARED,
+    );
+    let built = embed(&root, &host.join("generated"));
+    assert!(built.status.success(), "{built:?}");
+    let native = run_host(
+        &host,
+        "seseragi-fixture_shared = { path = \"generated\" }\n",
+        "",
+        SHARED_RUST_HOST,
+    );
+    assert!(native.status.success(), "{native:?}");
+
+    let script = directory.path().join("javascript");
+    let dist = script.join("dist");
+    let built = seseragi(
+        &root,
+        &[
+            "build",
+            ".",
+            "--emit",
+            "embedding",
+            "--out-dir",
+            dist.to_str().unwrap(),
+        ],
+    );
+    assert!(built.status.success(), "{built:?}");
+    fs::write(script.join("host.mjs"), SHARED_JAVASCRIPT_HOST).unwrap();
+    let javascript = Command::new("bun")
+        .arg("host.mjs")
+        .current_dir(&script)
+        .output()
+        .unwrap();
+    assert!(javascript.status.success(), "{javascript:?}");
+
+    let native = String::from_utf8(native.stdout).unwrap();
+    let javascript = String::from_utf8(javascript.stdout).unwrap();
+    assert_eq!(
+        native.lines().collect::<Vec<_>>(),
+        javascript.lines().collect::<Vec<_>>()
+    );
+    // Every kind of outcome took part in the comparison.
+    for kind in ["success ", "failure ", "cancelled", "defect", "refused"] {
+        assert!(
+            native.lines().any(|line| line.starts_with(kind)),
+            "{native}"
+        );
+    }
+}

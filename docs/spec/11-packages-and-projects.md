@@ -810,6 +810,7 @@ runtime.close().await?;
 | `newtype` | 値を一つ持つ `struct` |
 | ADT | 同じ名前の `enum` |
 
+- `Float` は NaN と無限大もそのまま渡します。JavaScript のホストと違い、有限かどうかを検査しません。
 - 失敗の型が `Never` なら、`std::convert::Infallible` になります。
 - `struct`、`newtype`、ADT は、公開関数が使うものだけを crate の module `types` に宣言します。どれも `Clone`、`Debug`、`PartialEq` を実装します。型 parameter はそのまま Rust の型 parameter になります。
 - 名前の付け方は method と同じです。違う module に同じ名前の型があれば、後のものに `_2` からの番号を付けます。
