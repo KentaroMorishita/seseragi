@@ -39,50 +39,34 @@ export const liveConsole: Console = {
   },
 }
 
-function writeStdout(value: string): ServiceOperation<ConsoleError, Unit> {
-  return new Promise((resolve, reject) => {
-    try {
-      stdout.write(value, (error) => {
-        resolve(
-          error === null || error === undefined
-            ? serviceSuccess(unit)
-            : serviceFailure(consoleError(error))
-        )
-      })
-    } catch (error) {
-      if (error instanceof Error) {
-        resolve(serviceFailure(consoleError(error)))
-        return
-      }
-      reject(error)
-    }
-  })
-}
+const stdoutWriteState = { pending: 0 }
+const stderrWriteState = { pending: 0 }
 
-let pendingStderrWrites = 0
-
-function handleStderrWriteError() {
+function handleStreamWriteError() {
   // The write callback reports this failure as ConsoleError.
 }
 
-function releaseStderrWrite() {
-  if (--pendingStderrWrites === 0) {
-    stderr.off("error", handleStderrWriteError)
-  }
-}
-
-function writeStderr(value: string): ServiceOperation<ConsoleError, Unit> {
+function writeStream(
+  stream: NodeJS.WriteStream,
+  value: string,
+  state: { pending: number }
+): ServiceOperation<ConsoleError, Unit> {
   return new Promise((resolve, reject) => {
-    if (pendingStderrWrites++ === 0) {
-      stderr.on("error", handleStderrWriteError)
+    if (state.pending++ === 0) {
+      stream.on("error", handleStreamWriteError)
+    }
+    const release = () => {
+      if (--state.pending === 0) {
+        stream.off("error", handleStreamWriteError)
+      }
     }
     try {
-      stderr.write(value, (writeError) => {
+      stream.write(value, (writeError) => {
         if (writeError === null || writeError === undefined) {
-          releaseStderrWrite()
+          release()
         } else {
           // Node emits the stream error after the write callback.
-          queueMicrotask(releaseStderrWrite)
+          queueMicrotask(release)
         }
         resolve(
           writeError === null || writeError === undefined
@@ -91,7 +75,7 @@ function writeStderr(value: string): ServiceOperation<ConsoleError, Unit> {
         )
       })
     } catch (writeError) {
-      releaseStderrWrite()
+      release()
       if (writeError instanceof Error) {
         resolve(serviceFailure(consoleError(writeError)))
         return
@@ -99,6 +83,14 @@ function writeStderr(value: string): ServiceOperation<ConsoleError, Unit> {
       reject(writeError)
     }
   })
+}
+
+function writeStdout(value: string): ServiceOperation<ConsoleError, Unit> {
+  return writeStream(stdout, value, stdoutWriteState)
+}
+
+function writeStderr(value: string): ServiceOperation<ConsoleError, Unit> {
+  return writeStream(stderr, value, stderrWriteState)
 }
 
 function consoleError(error: Error): ConsoleError {
