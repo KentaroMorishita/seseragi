@@ -32,6 +32,7 @@ pub(crate) fn declaration_diagnostics(tokens: &[Token], module: &SurfaceModule) 
         })
         .chain(parser.lowercase_type_parameters());
     diagnostics.extend(misspelled.map(|span| error("parser.invalid-declaration-name", span)));
+    parser.report_header_parts(&mut diagnostics);
     diagnostics
 }
 
@@ -305,7 +306,7 @@ impl SurfaceParser<'_> {
                 && !matches!(declaration, Some(SurfaceDecl::Operator { .. }))
             {
                 diagnostics.push(error(
-                    "parser.operator-signature-required",
+                    self.custom_operator_error(keyword, header_end),
                     self.declaration_span(keyword, header_end)
                         .expect("operator header"),
                 ));
@@ -710,6 +711,31 @@ impl SurfaceParser<'_> {
                 .is_some_and(|colon| self.kind_at(colon) == Some(TokenKind::PunctuationColon))
     }
 
+    /// Why a top-level `operator` does not parse. The lexer reads `//` as a
+    /// comment and `->` as an arrow, so neither reaches the check of the
+    /// symbol.
+    fn custom_operator_error(&self, keyword: usize, header_end: usize) -> &'static str {
+        let symbol = (keyword + 1..header_end).find(|index| {
+            !matches!(self.kind_at(*index), Some(TokenKind::TriviaSpace))
+                && !matches!(self.raw_at(*index), Some("infixl" | "infixr" | "infix"))
+                && self.kind_at(*index) != Some(TokenKind::LiteralInteger)
+        });
+        let Some(symbol) = symbol else {
+            return "parser.custom-operator-signature-required";
+        };
+        if self.kind_at(symbol) == Some(TokenKind::OperatorArrow) {
+            return "operator.reserved-spelling";
+        }
+        let after = self
+            .operator_spelling(symbol)
+            .map_or(symbol, |(_, after)| after);
+        if self.kind_at(after) == Some(TokenKind::TriviaComment) {
+            "operator.invalid-spelling"
+        } else {
+            "parser.custom-operator-signature-required"
+        }
+    }
+
     /// Why an `operator` in an `impl` does not parse. The impl target gives
     /// `self` its type, so `self: Box` is the mistake to point at; any other
     /// one is reported for the whole header.
@@ -1015,7 +1041,13 @@ impl SurfaceParser<'_> {
                     .is_some_and(|next| self.kind_at(next) == Some(TokenKind::KeywordFn)),
                 _ => false,
             };
-            if function {
+            let modifier = matches!(self.raw_at(first), Some("pub" | "deprecated"));
+            if modifier {
+                diagnostics.extend(
+                    self.byte_span(first)
+                        .map(|span| error("parser.rec-member-modifier", span)),
+                );
+            } else if function {
                 self.validate_declaration(first, member_end, module, diagnostics);
             } else {
                 self.unexpected_statement(first, member_end, diagnostics);
@@ -1145,7 +1177,7 @@ pub(super) fn is_reserved(name: &str) -> bool {
     )
 }
 
-fn error(message_key: &str, span: ByteSpan) -> Diagnostic {
+pub(super) fn error(message_key: &str, span: ByteSpan) -> Diagnostic {
     Diagnostic {
         id: String::new(),
         code: "SES-P0001".to_owned(),

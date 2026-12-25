@@ -109,7 +109,7 @@ pub fn load_package(root: impl AsRef<Path>) -> Result<LoadedPackage, PackageLoad
                 canonical_path,
             });
         }
-        let source = fs::read_to_string(&canonical_path)
+        let source = seseragi_syntax::read_source(&canonical_path)
             .map_err(|error| PackageLoadError::io("read module", canonical_path.clone(), error))?;
         let unlinked = parse_unlinked_module_interface(
             canonical_path.to_string_lossy(),

@@ -600,7 +600,7 @@ fn native_ws_server_close_effect(handle: V) -> V {
             // and waits for the handlers, which end meanwhile.
             let drained = match NATIVE_EXTERNAL_WEBSOCKET_SERVER.get() {
                 Some(start) => V::bind(
-                    native_external_effect(*start, vec![V::text("closeServer"), c[0].clone()]),
+                    native_external_effect(start, vec![V::text("closeServer"), c[0].clone()]),
                     V::fun(vec![c[0].clone()], |c, _| {
                         native_ws_server_wait(
                             NativeWebSocketOperation::ServerDrained,
@@ -635,7 +635,7 @@ fn native_ws_server_close_effect(handle: V) -> V {
 // server when it ends.
 fn native_ws_server_listen_effect(options: V) -> V {
     let listen = match NATIVE_EXTERNAL_WEBSOCKET_SERVER.get() {
-        Some(start) => native_external_effect(*start, vec![V::text("listen"), options.clone()]),
+        Some(start) => native_external_effect(start, vec![V::text("listen"), options.clone()]),
         None => V::leaf(vec![options.clone()], native_ws_server_listen),
     };
     let acquire = V::bind(

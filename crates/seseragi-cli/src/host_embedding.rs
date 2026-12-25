@@ -12,6 +12,8 @@ use std::path::Path;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum HostOutput {
     Embedding(HostTarget),
+    /// A Rust crate, for `--target native`.
+    NativeEmbedding,
     Declarations,
     Interface,
 }
@@ -47,6 +49,7 @@ impl HostOutput {
     fn file_name(self) -> &'static str {
         match self {
             Self::Embedding(_) => "host-embedding.js",
+            Self::NativeEmbedding => "Cargo.toml",
             Self::Declarations => "host-embedding.d.ts",
             Self::Interface => "host-embedding.json",
         }
@@ -153,9 +156,32 @@ pub(crate) fn build(
             Ok(interface) => interface,
             Err(error) => return report_error(&error, &project, &manifest_path, format),
         };
+    if output == HostOutput::NativeEmbedding {
+        let mut embedding = match crate::experimental::native_host_embedding(
+            &project, &checked, &interface, &exports,
+        )? {
+            Ok(embedding) => embedding,
+            Err(error) => return report_error(&error, &project, &manifest_path, format),
+        };
+        if warned && deny_warnings {
+            return Ok(1);
+        }
+        replace_crates(output_directory, &mut embedding.files)?;
+        for (name, content) in &embedding.files {
+            let destination = output_directory.join(name);
+            let directory = destination.parent().expect("a file has a directory");
+            let file = destination.file_name().and_then(|name| name.to_str());
+            write(directory, file.expect("a generated name"), content)
+                .map_err(|error| format!("failed to write {}: {error}", destination.display()))?;
+        }
+        println!("Built {} -> {}", path.display(), output_directory.display());
+        return Ok(0);
+    }
     let content = match output {
         HostOutput::Interface => Ok(interface.to_json()),
-        HostOutput::Embedding(_) | HostOutput::Declarations => interface.declarations(),
+        HostOutput::Embedding(_) | HostOutput::NativeEmbedding | HostOutput::Declarations => {
+            interface.declarations()
+        }
     };
     let content = match content {
         Ok(content) => content,
@@ -200,7 +226,7 @@ pub(crate) fn build(
         return Ok(1);
     }
     let destination = output_directory.join(output.file_name());
-    write(output_directory, output.file_name(), &content)
+    write(output_directory, output.file_name(), content.as_bytes())
         .map_err(|error| format!("failed to write {}: {error}", destination.display()))?;
     println!("Built {} -> {}", path.display(), destination.display());
     Ok(0)
@@ -344,7 +370,7 @@ fn report_retained(
     ))
 }
 
-fn report_error(
+pub(crate) fn report_error(
     error: &RustBackendError,
     project: &LoadedLocalProject,
     manifest_path: &Path,
@@ -368,8 +394,70 @@ fn report_error(
     Ok(2)
 }
 
+/// The files under `crates/` that the last build wrote, one path a line.
+const WRITTEN_CRATES: &str = "crates/.seseragi-files";
+
+/// Removes the provider crates of the last build, whose files Cargo could
+/// still find, such as a `build.rs`, and lists those of this one. Only listed
+/// files are removed: the directory can hold the host's own files.
+fn replace_crates(
+    output_directory: &Path,
+    files: &mut Vec<(String, Vec<u8>)>,
+) -> Result<(), String> {
+    let list = output_directory.join(WRITTEN_CRATES);
+    let written = match std::fs::read_to_string(&list) {
+        Ok(written) => Some(written),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(format!("{}: {error}", list.display())),
+    };
+    let crates = files
+        .iter()
+        .map(|(name, _)| name.as_str())
+        .filter(|name| name.starts_with("crates/"))
+        .collect::<Vec<_>>();
+    let directory = output_directory.join("crates");
+    if written.is_none() && !crates.is_empty() && directory.exists() {
+        return Err(format!(
+            "{} exists and was not written by seseragi; choose another --out-dir",
+            directory.display()
+        ));
+    }
+    for name in written.iter().flat_map(|written| written.lines()) {
+        let inside = name.starts_with("crates/")
+            && Path::new(name)
+                .components()
+                .all(|part| matches!(part, std::path::Component::Normal(_)));
+        if !inside || crates.contains(&name) {
+            continue;
+        }
+        let path = output_directory.join(name);
+        match std::fs::remove_file(&path) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Err(format!("failed to remove {}: {error}", path.display()));
+            }
+            _ => {}
+        }
+        // A directory that still has files stays.
+        for parent in path.ancestors().skip(1) {
+            if parent == directory || std::fs::remove_dir(parent).is_err() {
+                break;
+            }
+        }
+    }
+    if !crates.is_empty() {
+        let list = crates.join("\n") + "\n";
+        // First, so that a build cut off here leaves no unlisted file.
+        files.insert(0, (WRITTEN_CRATES.to_owned(), list.into_bytes()));
+    } else if written.is_some() {
+        std::fs::remove_file(&list)
+            .map_err(|error| format!("failed to remove {}: {error}", list.display()))?;
+        let _ = std::fs::remove_dir(&directory);
+    }
+    Ok(())
+}
+
 /// Replaces the file in one step, so a failed write leaves the previous one.
-fn write(directory: &Path, name: &str, content: &str) -> std::io::Result<()> {
+pub(crate) fn write(directory: &Path, name: &str, content: &[u8]) -> std::io::Result<()> {
     std::fs::create_dir_all(directory)?;
     let staged = directory.join(format!(".{name}.{}", std::process::id()));
     std::fs::write(&staged, content)

@@ -201,7 +201,16 @@ pub(crate) fn external_glue(external: &NativeExternalProvider, used: &[&str]) ->
 
 /// The calls through the ABI bridge that every external provider's glue
 /// uses; emitted once.
-pub(crate) const BRIDGE_GLUE: &str = include_str!("provider_bridge_glue.rs.in");
+pub(crate) fn bridge_glue(host: bool) -> String {
+    include_str!("provider_bridge_glue.rs.in").replace(
+        "__SSRG_START__",
+        if host {
+            include_str!("provider_start_host_glue.rs.in")
+        } else {
+            include_str!("provider_start_main_glue.rs.in")
+        },
+    )
+}
 
 /// The glue of an external Entropy, Random, or ChildProcesses provider.
 /// `used` names the operations of the service the program uses.

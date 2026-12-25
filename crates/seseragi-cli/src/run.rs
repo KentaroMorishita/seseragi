@@ -133,7 +133,7 @@ fn run_file(invocation: &Invocation) -> Result<i32, String> {
     }
     select_project_target(ProjectCommand::Run, invocation.target(), None, None)
         .map_err(|error| error.to_string())?;
-    let source = std::fs::read_to_string(path)
+    let source = seseragi_source::read_source(path)
         .map_err(|error| format!("failed to read {}: {error}", path.display()))?;
     let source_name = path.to_string_lossy();
     let format = invocation.diagnostic_format();

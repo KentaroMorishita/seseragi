@@ -862,6 +862,62 @@
         "end": 723
       },
       "symbol": 21
+    },
+    {
+      "range": {
+        "start": 411,
+        "end": 417
+      },
+      "symbol": 4
+    },
+    {
+      "range": {
+        "start": 459,
+        "end": 464
+      },
+      "symbol": 5
+    },
+    {
+      "range": {
+        "start": 497,
+        "end": 503
+      },
+      "symbol": 4
+    },
+    {
+      "range": {
+        "start": 548,
+        "end": 553
+      },
+      "symbol": 5
+    },
+    {
+      "range": {
+        "start": 595,
+        "end": 601
+      },
+      "symbol": 4
+    },
+    {
+      "range": {
+        "start": 636,
+        "end": 641
+      },
+      "symbol": 5
+    },
+    {
+      "range": {
+        "start": 678,
+        "end": 684
+      },
+      "symbol": 4
+    },
+    {
+      "range": {
+        "start": 711,
+        "end": 716
+      },
+      "symbol": 5
     }
   ],
   "typeOccurrences": [
@@ -7869,6 +7925,17 @@
         "A",
         "B"
       ],
+      "constraints": []
+    },
+    {
+      "identity": "std/json::fromUnknown",
+      "name": "fromUnknown",
+      "module": "std/json",
+      "category": "JSON",
+      "kind": "function",
+      "signature": "fromUnknown arg1: Js.Unknown -> Effect<{}, DecodeError, Json>",
+      "description": "Copies an unchecked TypeScript value into Json when it runs, and fails with the path of a value that JSON cannot hold.",
+      "typeParameters": [],
       "constraints": []
     },
     {

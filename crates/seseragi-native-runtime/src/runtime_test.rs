@@ -314,10 +314,8 @@ fn native_test_random(
                     ]))),
                 )));
             }
-            let width = (*upper as f64 - *lower as f64) as u64;
-            Ok(V::Int(
-                (*lower as f64 + (random.next() % width) as f64) as i64,
-            ))
+            let width = (*upper - *lower) as u64;
+            Ok(V::Int(*lower + (random.next() % width) as i64))
         }
         ("std/random::chance", [V::Float(probability)]) => {
             if !(0.0..=1.0).contains(probability) {
@@ -1029,6 +1027,25 @@ mod native_test_tests {
                 .err()
                 .unwrap();
         assert_eq!(duplicate, "duplicate test name module::case");
+        finish();
+    }
+
+    #[test]
+    fn int_between_keeps_exact_integer_bounds_above_2_53() {
+        let mut environment = NativeTestEnvironment::new(8_718_358_761_069_700_960);
+        let lower = -4_503_599_627_370_496_i64;
+        let upper = 4_503_599_627_370_499_i64;
+        let value = native_test_random(
+            "std/random::intBetween",
+            &[V::Int(lower), V::Int(upper)],
+            &mut environment,
+        )
+        .unwrap_or_else(|_| panic!("expected Ok from native_test_random"));
+        let V::Int(actual) = value else {
+            panic!("expected Int");
+        };
+        assert_eq!(actual, lower);
+        assert!(actual >= lower && actual < upper);
         finish();
     }
 }

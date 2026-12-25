@@ -180,6 +180,14 @@ pub(super) fn json_interface() -> ModuleInterface {
         ),
         function_export(
             module,
+            "fromUnknown",
+            [],
+            Vec::new(),
+            vec![named("Js.Unknown")],
+            effect(record([]), decode_error.clone(), json.clone()),
+        ),
+        function_export(
+            module,
             "encodeString",
             ["A"],
             vec![InterfaceConstraint {

@@ -58,6 +58,15 @@ impl ExplicitSelections {
             .find(|external| external.candidate.manifest.identity == identity)
     }
 
+    /// Selects the provider that resolution chose for a Host Embedding's
+    /// environment. The emitter compiles every function, so it applies to the
+    /// functions that the host cannot call too.
+    pub(crate) fn select(&mut self, service: &str, provider: &str) {
+        self.providers
+            .entry(service.to_owned())
+            .or_insert_with(|| provider.to_owned());
+    }
+
     /// The provider crates a program with these target options links, each
     /// once even when it implements several services.
     pub(crate) fn linked(
@@ -287,6 +296,29 @@ fn unavailable(
 /// Chooses the Clock host the generated program uses. When resolution failed,
 /// the emitter still runs first so that its source diagnostics take
 /// precedence; the resolution diagnostic is reported after it.
+/// Whether a native Host Embedding can serve `service`.
+/// The process, its signals and its standard input belong to the host
+/// program.
+pub(crate) fn embedded_service(service: &str) -> bool {
+    [
+        CLOCK,
+        "std/prelude::Console",
+        "std/log::Logger",
+        seseragi_backend_rust::ENTROPY_SERVICE,
+        seseragi_backend_rust::RANDOM_SERVICE,
+        seseragi_backend_rust::CHILD_PROCESSES_SERVICE,
+        seseragi_backend_rust::FILESYSTEM_SERVICE,
+        seseragi_backend_rust::TIMEZONES_SERVICE,
+        seseragi_backend_rust::HTTP_SERVER_SERVICE,
+        seseragi_backend_rust::WEBSOCKET_SERVER_SERVICE,
+        seseragi_backend_rust::HTTP_CLIENT_SERVICE,
+        seseragi_backend_rust::WEBSOCKET_CLIENT_SERVICE,
+        seseragi_backend_rust::SQLITE_SERVICE,
+        seseragi_backend_rust::POSTGRES_SERVICE,
+    ]
+    .contains(&service)
+}
+
 pub(crate) fn target_options(
     explicit: &ExplicitSelections,
     resolution: Option<Result<&ProviderResolution, &ProjectProviderDiagnostic>>,

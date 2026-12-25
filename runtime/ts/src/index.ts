@@ -356,6 +356,13 @@ export type {
   HostExportSignature,
 } from "./host-embedding-dts"
 export { renderHostEmbeddingDeclaration } from "./host-embedding-dts"
+export type {
+  LibraryCallback,
+  LibraryDictionary,
+  LibraryEffect,
+  LibraryFunction,
+} from "./host-library"
+export { libraryEffect, libraryFunction } from "./host-library"
 export type { HostValueField, HostValueShape } from "./host-value"
 export { HostValueError, hostInput, hostOutput } from "./host-value"
 export type {

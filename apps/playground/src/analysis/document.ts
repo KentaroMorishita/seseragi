@@ -26,6 +26,11 @@ export function queryAnalysisAt(
     symbolOccurrence === undefined
       ? undefined
       : analysis.symbols[symbolOccurrence.symbol]
+  // `arrays` in `arrays.length` is a module; the type and the callable around it
+  // belong to the member.
+  if (symbol?.namespace === "module") {
+    return { symbol, range: symbolOccurrence?.range }
+  }
   const typeOccurrence = smallestContaining(
     analysis.typeOccurrences,
     bytePosition,

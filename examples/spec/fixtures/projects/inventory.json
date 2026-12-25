@@ -617,14 +617,16 @@
       ]
     },
     "typescript-abi-constrained": {
-      "availability": "contract-only",
+      "availability": "current",
       "phase": "diagnostic",
-      "runners": ["planned-tooling"]
+      "runners": ["cli-build"],
+      "evidence": ["crates/seseragi-cli/tests/library.rs"]
     },
     "typescript-abi-generic": {
-      "availability": "contract-only",
+      "availability": "current",
       "phase": "tooling",
-      "runners": ["planned-tooling"]
+      "runners": ["cli-build"],
+      "evidence": ["crates/seseragi-cli/tests/library.rs"]
     },
     "web-assets": {
       "availability": "current",

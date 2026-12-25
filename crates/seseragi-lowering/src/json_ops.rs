@@ -54,6 +54,7 @@ const OPERATIONS: &[RuntimeJsonOperation] = &[
     json_operation!("JsonDecodeFailure", "json.read.decode-failure"),
     json_operation!("parse", "json.parse"),
     json_operation!("stringify", "json.stringify"),
+    json_operation!("fromUnknown", "json.from-unknown"),
     json_operation!("encodeString", "json.encode-string"),
     json_operation!("decodeString", "json.decode-string"),
     json_operation!("field", "json.decoder.field"),

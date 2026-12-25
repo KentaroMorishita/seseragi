@@ -9,6 +9,7 @@ mod experimental;
 mod format;
 mod help;
 mod host_embedding;
+mod library;
 mod lint;
 mod local_project;
 mod lock;
@@ -18,6 +19,7 @@ mod provider_artifacts;
 mod run;
 mod target;
 mod test;
+mod trait_settings;
 mod upgrade;
 
 /// The error of a command that already wrote its diagnostics to stderr.

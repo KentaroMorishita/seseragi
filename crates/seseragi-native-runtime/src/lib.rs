@@ -122,3 +122,4 @@ include!("timezone_data.rs");
 include!("runtime_timezones.rs");
 include!("runtime_sqlite.rs");
 include!("runtime_postgres.rs");
+include!("runtime_embedding.rs");

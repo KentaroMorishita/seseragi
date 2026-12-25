@@ -68,8 +68,8 @@ pub fn logical_module_id(module: &ModuleIdentity) -> String {
     )
 }
 pub use link::{
-    link_module, link_module_with_type_providers, LinkError, LinkTargetError, LinkedDependency,
-    LinkedImport, LinkedModule, ModuleLinkTarget,
+    link_module, link_module_recovering, link_module_with_type_providers, LinkError,
+    LinkTargetError, LinkedDependency, LinkedImport, LinkedModule, ModuleLinkTarget,
 };
 pub use loader::{
     load_package, LoadedModule, LoadedPackage, PackageLoadError, IMPLEMENTED_LANGUAGE_VERSION,

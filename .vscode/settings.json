@@ -1,8 +1,1 @@
-{
-  "files.associations": {
-    "examples/spec/fixtures/projects/{typescript-abi-constrained,typescript-abi-generic}/**/*.ssrg": "plaintext"
-  },
-  "files.watcherExclude": {
-    "examples/spec/fixtures/projects/{typescript-abi-constrained,typescript-abi-generic}/**/*.ssrg": true
-  }
-}
+{}

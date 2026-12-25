@@ -12,6 +12,7 @@ mod directory_tests;
 mod entry;
 mod host_embedding;
 mod interrupt;
+mod library;
 mod local_package;
 mod source_file;
 pub use source_file::SourceFileContext;
@@ -32,6 +33,7 @@ pub use host_embedding::{
     build_host_embedding, host_embedding_service, HostEmbedding, HostEmbeddingField,
 };
 pub use interrupt::{hold_interrupts, interrupted, run_program};
+pub use library::{build_library, library_types_import, LibraryBuild, LibraryModule};
 pub use local_package::{
     run_document_entry_in_directory, run_local_benchmarks_in_directory, run_local_package,
     run_local_package_with_options, run_local_project, run_local_project_in_directory_with_options,

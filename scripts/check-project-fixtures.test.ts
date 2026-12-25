@@ -13,18 +13,28 @@ describe("project fixture inventory", () => {
 
     expect(result.status).toBe(0)
     expect(result.stderr).toBe("")
-    expect(result.stdout).toContain("94 project fixture roles")
-    expect(result.stdout).toContain("84 current, 10 contract-only")
-
-    const settings = await Bun.file(join(root, ".vscode/settings.json")).json()
-    const [contractOnlyPattern] = Object.keys(settings["files.associations"])
-    expect(contractOnlyPattern).toContain("modules-cycle")
-    expect(contractOnlyPattern).not.toContain("dom-hydration-mismatch")
-    expect(contractOnlyPattern).not.toContain("http-stream-events")
-    expect(contractOnlyPattern).not.toContain("entry-rooted-runtime")
-    expect(settings["files.associations"][contractOnlyPattern]).toBe(
-      "plaintext"
+    const { fixtures } = (await Bun.file(
+      join(root, "examples/spec/fixtures/projects/inventory.json")
+    ).json()) as { fixtures: Record<string, { availability: string }> }
+    const names = Object.keys(fixtures)
+    const contractOnly = names
+      .filter((name) => fixtures[name]?.availability === "contract-only")
+      .sort()
+    expect(result.stdout).toContain(`${names.length} project fixture roles`)
+    expect(result.stdout).toContain(
+      `${names.length - contractOnly.length} current, ${contractOnly.length} contract-only`
     )
-    expect(settings["files.watcherExclude"][contractOnlyPattern]).toBe(true)
+
+    // Only the sources the compiler cannot take yet are left out of the editor.
+    const settings = await Bun.file(join(root, ".vscode/settings.json")).json()
+    const pattern = `examples/spec/fixtures/projects/{${contractOnly.join(",")}}/**/*.ssrg`
+    expect(settings).toEqual(
+      contractOnly.length === 0
+        ? {}
+        : {
+            "files.associations": { [pattern]: "plaintext" },
+            "files.watcherExclude": { [pattern]: true },
+          }
+    )
   })
 })

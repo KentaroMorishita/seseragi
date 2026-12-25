@@ -1366,6 +1366,118 @@
         "end": 1194
       },
       "symbol": 37
+    },
+    {
+      "range": {
+        "start": 528,
+        "end": 534
+      },
+      "symbol": 6
+    },
+    {
+      "range": {
+        "start": 572,
+        "end": 578
+      },
+      "symbol": 6
+    },
+    {
+      "range": {
+        "start": 620,
+        "end": 626
+      },
+      "symbol": 6
+    },
+    {
+      "range": {
+        "start": 667,
+        "end": 673
+      },
+      "symbol": 6
+    },
+    {
+      "range": {
+        "start": 708,
+        "end": 714
+      },
+      "symbol": 6
+    },
+    {
+      "range": {
+        "start": 750,
+        "end": 756
+      },
+      "symbol": 6
+    },
+    {
+      "range": {
+        "start": 797,
+        "end": 803
+      },
+      "symbol": 6
+    },
+    {
+      "range": {
+        "start": 838,
+        "end": 844
+      },
+      "symbol": 6
+    },
+    {
+      "range": {
+        "start": 880,
+        "end": 885
+      },
+      "symbol": 7
+    },
+    {
+      "range": {
+        "start": 924,
+        "end": 929
+      },
+      "symbol": 7
+    },
+    {
+      "range": {
+        "start": 971,
+        "end": 976
+      },
+      "symbol": 7
+    },
+    {
+      "range": {
+        "start": 1017,
+        "end": 1022
+      },
+      "symbol": 7
+    },
+    {
+      "range": {
+        "start": 1057,
+        "end": 1062
+      },
+      "symbol": 7
+    },
+    {
+      "range": {
+        "start": 1098,
+        "end": 1103
+      },
+      "symbol": 7
+    },
+    {
+      "range": {
+        "start": 1144,
+        "end": 1149
+      },
+      "symbol": 7
+    },
+    {
+      "range": {
+        "start": 1184,
+        "end": 1189
+      },
+      "symbol": 7
     }
   ],
   "typeOccurrences": [
@@ -10016,6 +10128,17 @@
         "A",
         "B"
       ],
+      "constraints": []
+    },
+    {
+      "identity": "std/json::fromUnknown",
+      "name": "fromUnknown",
+      "module": "std/json",
+      "category": "JSON",
+      "kind": "function",
+      "signature": "fromUnknown arg1: Js.Unknown -> Effect<{}, DecodeError, Json>",
+      "description": "Copies an unchecked TypeScript value into Json when it runs, and fails with the path of a value that JSON cannot hold.",
+      "typeParameters": [],
       "constraints": []
     },
     {

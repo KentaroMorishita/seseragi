@@ -1,0 +1,163 @@
+use crate::lex;
+
+/// The message keys, with the source text each one points at.
+fn findings(source: &str) -> Vec<(String, &str)> {
+    let stream = lex("main.ssrg", source);
+    let module = super::parse_surface_ast_from_tokens(&stream);
+    super::validation::declaration_diagnostics(&stream.tokens, &module)
+        .into_iter()
+        .map(|diagnostic| {
+            let range = diagnostic.primary;
+            (diagnostic.message_key, &source[range.start..range.end])
+        })
+        .collect()
+}
+
+#[test]
+fn a_header_part_the_grammar_does_not_have_is_reported_where_it_is() {
+    for (source, key, text) in [
+        ("trait T {}\n", "parser.trait-type-parameter-required", "T"),
+        ("trait T<> {}\n", "parser.empty-type-parameters", "<>"),
+        (
+            "fn f<> x: Int -> Int = x\n",
+            "parser.empty-type-parameters",
+            "<>",
+        ),
+        ("impl<> S {}\n", "parser.empty-type-parameters", "<>"),
+        (
+            "fn f x: Int -> Int where = x\n",
+            "parser.empty-clause",
+            "where",
+        ),
+        (
+            "effect fn f u: Unit -> Unit with = g ()\n",
+            "parser.empty-clause",
+            "with",
+        ),
+        (
+            "effect fn f -> Unit with Console, fails = g ()\n",
+            "parser.empty-clause",
+            "fails",
+        ),
+        (
+            "struct S deriving { a: Int }\n",
+            "parser.empty-clause",
+            "deriving",
+        ),
+        (
+            "effect fn f -> Unit with A with B = g ()\n",
+            "parser.duplicate-clause",
+            "with",
+        ),
+        (
+            "effect fn f -> Unit fails A fails B = g ()\n",
+            "parser.duplicate-clause",
+            "fails",
+        ),
+        (
+            "fn f<A> x: A -> A where Eq<A> where Show<A> = x\n",
+            "parser.duplicate-clause",
+            "where",
+        ),
+        (
+            "operator<A> infix 4 <=> a: A -> b: A -> Bool where Eq<A> where Show<A> = c\n",
+            "parser.duplicate-clause",
+            "where",
+        ),
+        (
+            "trait T<A> where Eq<A> where Show<A> {}\n",
+            "parser.duplicate-clause",
+            "where",
+        ),
+        (
+            "struct S deriving Eq deriving Show { a: Int }\n",
+            "parser.duplicate-clause",
+            "deriving",
+        ),
+        (
+            "let a = {\n  fn f<> x: Int -> Int = x\n  f 1\n}\n",
+            "parser.empty-type-parameters",
+            "<>",
+        ),
+        (
+            "import {,} from \"a\"\n",
+            "parser.invalid-import-declaration",
+            ",",
+        ),
+        (
+            "rec {\n  pub fn f x: Int -> Int = x\n}\n",
+            "parser.rec-member-modifier",
+            "pub",
+        ),
+        (
+            "rec {\n  deprecated \"a\" fn f x: Int -> Int = x\n}\n",
+            "parser.rec-member-modifier",
+            "deprecated",
+        ),
+    ] {
+        assert_eq!(findings(source), [(key.to_owned(), text)], "{source}");
+    }
+}
+
+#[test]
+fn an_operator_named_with_empty_angles_is_not_a_parameter_list() {
+    let keys = |source| {
+        findings(source)
+            .into_iter()
+            .map(|(key, _)| key)
+            .collect::<Vec<_>>()
+    };
+    let named = keys("operator <> a: Int -> b: Int -> Int = a\n");
+    assert!(!named.is_empty());
+    assert!(!named.contains(&"parser.empty-type-parameters".to_owned()));
+    assert_eq!(
+        findings("operator<> infixl 5 <+> a: Int -> b: Int -> Int = a\n"),
+        [("parser.empty-type-parameters".to_owned(), "<>")]
+    );
+}
+
+#[test]
+fn clauses_of_different_declarations_are_apart() {
+    for source in [
+        "effect fn f -> Unit where Eq<A> fails { a: Int } with { b: Int } = g ()\neffect fn h -> Unit with C = g ()\n",
+        "trait T<A> where Eq<A> {\n  fn m x: A -> Int where Show<A>\n  fn n x: A -> Int where Show<A>\n}\n",
+        "struct S deriving Eq {}\nstruct R deriving Eq {}\n",
+        "rec {\n  fn f<A> x: A -> A where Eq<A> = x\n  fn g<A> x: A -> A where Eq<A> = x\n}\n",
+        "import { a, } from \"a\"\nimport {} from \"b\"\n",
+        "fn f x: Int -> Int = match x {\n  y when y > 0 -> 1\n  _ -> 2\n}\n",
+    ] {
+        assert_eq!(findings(source), [], "{source}");
+    }
+}
+
+/// Forms that Appendix A lists apart from the plain ones.
+#[test]
+fn the_forms_of_the_appendix_parse() {
+    for source in [
+        "import { a, } from \"a\"\n",
+        "let a = [1, 2,]\nlet b = `[1, 2,]\n",
+        "let a: { x: Int, } = { x: 1 }\nlet b: Array<Int,> = []\n",
+        "fn f<A,> x: A -> A where Eq<A,>, = x\n",
+        "trait T<F<_, _>> {\n  fn m x: F<Int, Int> -> Int\n}\n",
+        "alias Run = EitherT<String, Effect<{}, Never, _,>, Int>\n",
+        "fn f x: Maybe<Int> -> Maybe<Int> = do {\n  let y: Int = 1\n  x\n}\n",
+        "let a = Just 1 >>= \\x -> Just x\nlet b = 1 + if c then 1 else 2\n",
+        "let a = 1 + match 1 {\n  _ -> 2\n}\nlet b = f $ for x <- xs {\n  g x\n}\n",
+        "let a = match x {\n  Just (Just y) -> y\n  Just -1 -> 1\n  (z) -> 2\n}\n",
+        "let a = match xs {\n  [x, ..._,] -> x\n  [...rest,] -> 1\n  [x, y,] -> 2\n}\n",
+        "let f: Int -> Int = \\_ -> 1\n",
+        "type T =\n  | A Int -> Int\n",
+    ] {
+        let diagnostics = crate::parse_diagnostics("main.ssrg", source).diagnostics;
+        assert!(diagnostics.is_empty(), "{source}{diagnostics:#?}");
+    }
+    for source in [
+        "let a = (1, 2,)\n",
+        "let a: (Int, Int,) = b\n",
+        "let a = match x {\n  (y, z,) -> y\n}\n",
+        "struct S deriving Eq, { a: Int }\n",
+    ] {
+        let diagnostics = crate::parse_diagnostics("main.ssrg", source).diagnostics;
+        assert!(!diagnostics.is_empty(), "{source}");
+    }
+}

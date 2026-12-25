@@ -4696,6 +4696,405 @@
         "end": 3140
       },
       "symbol": 143
+    },
+    {
+      "range": {
+        "start": 387,
+        "end": 389
+      },
+      "symbol": 58
+    },
+    {
+      "range": {
+        "start": 424,
+        "end": 426
+      },
+      "symbol": 58
+    },
+    {
+      "range": {
+        "start": 479,
+        "end": 481
+      },
+      "symbol": 62
+    },
+    {
+      "range": {
+        "start": 520,
+        "end": 522
+      },
+      "symbol": 62
+    },
+    {
+      "range": {
+        "start": 644,
+        "end": 647
+      },
+      "symbol": 29
+    },
+    {
+      "range": {
+        "start": 896,
+        "end": 898
+      },
+      "symbol": 58
+    },
+    {
+      "range": {
+        "start": 943,
+        "end": 945
+      },
+      "symbol": 58
+    },
+    {
+      "range": {
+        "start": 989,
+        "end": 991
+      },
+      "symbol": 67
+    },
+    {
+      "range": {
+        "start": 1022,
+        "end": 1024
+      },
+      "symbol": 67
+    },
+    {
+      "range": {
+        "start": 1058,
+        "end": 1060
+      },
+      "symbol": 62
+    },
+    {
+      "range": {
+        "start": 1114,
+        "end": 1116
+      },
+      "symbol": 62
+    },
+    {
+      "range": {
+        "start": 1144,
+        "end": 1146
+      },
+      "symbol": 62
+    },
+    {
+      "range": {
+        "start": 1191,
+        "end": 1193
+      },
+      "symbol": 72
+    },
+    {
+      "range": {
+        "start": 1220,
+        "end": 1222
+      },
+      "symbol": 72
+    },
+    {
+      "range": {
+        "start": 1242,
+        "end": 1244
+      },
+      "symbol": 77
+    },
+    {
+      "range": {
+        "start": 1276,
+        "end": 1278
+      },
+      "symbol": 77
+    },
+    {
+      "range": {
+        "start": 1306,
+        "end": 1308
+      },
+      "symbol": 72
+    },
+    {
+      "range": {
+        "start": 1356,
+        "end": 1358
+      },
+      "symbol": 72
+    },
+    {
+      "range": {
+        "start": 1378,
+        "end": 1380
+      },
+      "symbol": 58
+    },
+    {
+      "range": {
+        "start": 1450,
+        "end": 1452
+      },
+      "symbol": 58
+    },
+    {
+      "range": {
+        "start": 1520,
+        "end": 1522
+      },
+      "symbol": 58
+    },
+    {
+      "range": {
+        "start": 1598,
+        "end": 1600
+      },
+      "symbol": 72
+    },
+    {
+      "range": {
+        "start": 1628,
+        "end": 1630
+      },
+      "symbol": 72
+    },
+    {
+      "range": {
+        "start": 1672,
+        "end": 1674
+      },
+      "symbol": 72
+    },
+    {
+      "range": {
+        "start": 1720,
+        "end": 1722
+      },
+      "symbol": 72
+    },
+    {
+      "range": {
+        "start": 1743,
+        "end": 1745
+      },
+      "symbol": 77
+    },
+    {
+      "range": {
+        "start": 1777,
+        "end": 1779
+      },
+      "symbol": 77
+    },
+    {
+      "range": {
+        "start": 1806,
+        "end": 1808
+      },
+      "symbol": 77
+    },
+    {
+      "range": {
+        "start": 1840,
+        "end": 1842
+      },
+      "symbol": 77
+    },
+    {
+      "range": {
+        "start": 1870,
+        "end": 1872
+      },
+      "symbol": 77
+    },
+    {
+      "range": {
+        "start": 1948,
+        "end": 1950
+      },
+      "symbol": 58
+    },
+    {
+      "range": {
+        "start": 1958,
+        "end": 1960
+      },
+      "symbol": 72
+    },
+    {
+      "range": {
+        "start": 1991,
+        "end": 1993
+      },
+      "symbol": 58
+    },
+    {
+      "range": {
+        "start": 2023,
+        "end": 2025
+      },
+      "symbol": 58
+    },
+    {
+      "range": {
+        "start": 2089,
+        "end": 2091
+      },
+      "symbol": 58
+    },
+    {
+      "range": {
+        "start": 2122,
+        "end": 2124
+      },
+      "symbol": 58
+    },
+    {
+      "range": {
+        "start": 2236,
+        "end": 2238
+      },
+      "symbol": 77
+    },
+    {
+      "range": {
+        "start": 2267,
+        "end": 2269
+      },
+      "symbol": 77
+    },
+    {
+      "range": {
+        "start": 2313,
+        "end": 2315
+      },
+      "symbol": 77
+    },
+    {
+      "range": {
+        "start": 2344,
+        "end": 2346
+      },
+      "symbol": 77
+    },
+    {
+      "range": {
+        "start": 2384,
+        "end": 2386
+      },
+      "symbol": 77
+    },
+    {
+      "range": {
+        "start": 2482,
+        "end": 2484
+      },
+      "symbol": 77
+    },
+    {
+      "range": {
+        "start": 2602,
+        "end": 2604
+      },
+      "symbol": 58
+    },
+    {
+      "range": {
+        "start": 2635,
+        "end": 2637
+      },
+      "symbol": 67
+    },
+    {
+      "range": {
+        "start": 2668,
+        "end": 2670
+      },
+      "symbol": 62
+    },
+    {
+      "range": {
+        "start": 2702,
+        "end": 2704
+      },
+      "symbol": 62
+    },
+    {
+      "range": {
+        "start": 2771,
+        "end": 2773
+      },
+      "symbol": 77
+    },
+    {
+      "range": {
+        "start": 2804,
+        "end": 2806
+      },
+      "symbol": 58
+    },
+    {
+      "range": {
+        "start": 2837,
+        "end": 2839
+      },
+      "symbol": 58
+    },
+    {
+      "range": {
+        "start": 2871,
+        "end": 2873
+      },
+      "symbol": 58
+    },
+    {
+      "range": {
+        "start": 2903,
+        "end": 2905
+      },
+      "symbol": 72
+    },
+    {
+      "range": {
+        "start": 2941,
+        "end": 2943
+      },
+      "symbol": 77
+    },
+    {
+      "range": {
+        "start": 2949,
+        "end": 2951
+      },
+      "symbol": 77
+    },
+    {
+      "range": {
+        "start": 2987,
+        "end": 2989
+      },
+      "symbol": 72
+    },
+    {
+      "range": {
+        "start": 2997,
+        "end": 2999
+      },
+      "symbol": 58
+    },
+    {
+      "range": {
+        "start": 3060,
+        "end": 3062
+      },
+      "symbol": 58
+    },
+    {
+      "range": {
+        "start": 3104,
+        "end": 3106
+      },
+      "symbol": 58
     }
   ],
   "typeOccurrences": [
@@ -16424,6 +16823,17 @@
         "A",
         "B"
       ],
+      "constraints": []
+    },
+    {
+      "identity": "std/json::fromUnknown",
+      "name": "fromUnknown",
+      "module": "std/json",
+      "category": "JSON",
+      "kind": "function",
+      "signature": "fromUnknown arg1: Js.Unknown -> Effect<{}, DecodeError, Json>",
+      "description": "Copies an unchecked TypeScript value into Json when it runs, and fails with the path of a value that JSON cannot hold.",
+      "typeParameters": [],
       "constraints": []
     },
     {

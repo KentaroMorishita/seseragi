@@ -864,3 +864,84 @@ fn a_binding_with_rest_parameters_and_replaced_names_compiles() {
     ));
     assert!(compiled.is_ok(), "{:?}\n{source}", compiled.err());
 }
+
+#[test]
+fn a_converted_binding_takes_optional_values_and_its_unknown_result_is_decoded() {
+    let directory = tempfile::tempdir().unwrap();
+    let package = directory.path().join("package");
+    copy_directory(&fixture("dts-namespace-runtime"), &package);
+    fs::write(
+        package.join("host/index.d.ts"),
+        "export declare function greet(name?: string, title?: string | null): string;\n\
+         export declare function find(key: string): string | null;\n\
+         export declare function load(): unknown;\n\
+         export declare function later(): object;\n",
+    )
+    .unwrap();
+    fs::write(
+        package.join("host/node_modules/analytics/index.mjs"),
+        "export const greet = (name = \"nobody\", title) => `${title ?? \"-\"} ${name}`;\n\
+         export const find = (key) => key === \"a\" ? \"found\" : null;\n\
+         export const load = () => ({ id: 7, tags: [\"x\"], skip: undefined });\n\
+         export const later = async () => ({ ok: true });\n",
+    )
+    .unwrap();
+    let converted = run(&["dts", "convert", package.to_str().unwrap()]);
+    assert!(
+        converted.status.success(),
+        "{}",
+        String::from_utf8_lossy(&converted.stderr)
+    );
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as api from "gen/analytics"
+import * as effects from "std/effect"
+import * as json from "std/json"
+
+effect fn lines -> Array<String> fails Js.Error = do {
+  let absent: Maybe<String> = Nothing
+  let title = Js.maybeToUndefinedOr (Just (Js.maybeToNullOr (Just "Dr")))
+  named <- api.greet (Js.maybeToUndefinedOr (Just "Aki")) title
+  unnamed <- api.greet (Js.maybeToUndefinedOr absent) (Js.maybeToUndefinedOr Nothing)
+  found <- api.find "a"
+  missing <- api.find "b"
+  raw <- api.load ()
+  _ <- api.later ()
+  read <- effects.attempt (json.fromUnknown raw)
+  let data = match read {
+    Right value -> json.stringify value
+    Left error -> show error
+  }
+  succeed [
+    named,
+    unnamed,
+    show (Js.nullOrToMaybe found),
+    show (Js.nullOrToMaybe missing),
+    data
+  ]
+}
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  result <- effects.attempt (lines ())
+  match result {
+    Right values -> println (join "\n" values)
+    Left error -> println (show error)
+  }
+}
+"#,
+    )
+    .unwrap();
+    let updated = run(&["lock", "update", package.to_str().unwrap()]);
+    assert!(
+        updated.status.success(),
+        "{}",
+        String::from_utf8_lossy(&updated.stderr)
+    );
+    let output = run(&["run", package.to_str().unwrap()]);
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "Dr Aki\n- nobody\nJust found\nNothing\n{\"id\":7,\"tags\":[\"x\"]}\n",
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}

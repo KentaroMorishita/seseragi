@@ -3,7 +3,7 @@
 このfileは `inventory.json` から生成します。directoryの存在だけを実装済みの根拠にせず、
 `current` は通常product routeのtest evidenceを持つfixtureだけを表します。
 
-## Current product-route fixtures (97)
+## Current product-route fixtures (99)
 
 | Fixture | Phase | Runner | Evidence |
 | --- | --- | --- | --- |
@@ -97,6 +97,8 @@
 | `timezones-dst` | `run` | `cli-run` | `crates/seseragi-cli/tests/run.rs` |
 | `transformers` | `run` | `cli-run`, `wasm-project` | `crates/seseragi-cli/tests/run.rs`<br>`apps/playground/tests/playground.integration.test.ts` |
 | `typeclass-operator-parity` | `run` | `cli-run`, `wasm-project` | `crates/seseragi-cli/tests/run.rs`<br>`apps/playground/tests/playground.integration.test.ts` |
+| `typescript-abi-constrained` | `diagnostic` | `cli-build` | `crates/seseragi-cli/tests/library.rs` |
+| `typescript-abi-generic` | `tooling` | `cli-build` | `crates/seseragi-cli/tests/library.rs` |
 | `web-assets` | `run` | `cli-build` | `crates/seseragi-cli/tests/build.rs`<br>`crates/seseragi-cli/tests/dev.rs` |
 | `web-kept-elements` | `compile` | `cli-build` | `apps/playground/tests/web-kept-elements-browser.test.ts` |
 | `web-mount-edges` | `compile` | `cli-build` | `apps/playground/tests/web-mount-edges-browser.test.ts` |
@@ -105,12 +107,10 @@
 | `web-region-select` | `compile` | `cli-build` | `apps/playground/tests/web-region-select-browser.test.ts` |
 | `web-scene-interaction` | `compile` | `cli-build` | `apps/playground/tests/web-scene-interaction-browser.test.ts` |
 
-## Contract-only fixtures (2)
+## Contract-only fixtures (0)
 
 | Fixture | Phase | Runner | Evidence |
 | --- | --- | --- | --- |
-| `typescript-abi-constrained` | `diagnostic` | `planned-tooling` | - |
-| `typescript-abi-generic` | `tooling` | `planned-tooling` | - |
 
 ## Promotion rule
 

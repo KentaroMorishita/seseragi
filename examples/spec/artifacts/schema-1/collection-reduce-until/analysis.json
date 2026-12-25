@@ -3680,6 +3680,195 @@
         "end": 3257
       },
       "symbol": 10
+    },
+    {
+      "range": {
+        "start": 779,
+        "end": 790
+      },
+      "symbol": 12
+    },
+    {
+      "range": {
+        "start": 851,
+        "end": 862
+      },
+      "symbol": 12
+    },
+    {
+      "range": {
+        "start": 889,
+        "end": 900
+      },
+      "symbol": 12
+    },
+    {
+      "range": {
+        "start": 993,
+        "end": 1004
+      },
+      "symbol": 12
+    },
+    {
+      "range": {
+        "start": 1062,
+        "end": 1073
+      },
+      "symbol": 12
+    },
+    {
+      "range": {
+        "start": 1106,
+        "end": 1117
+      },
+      "symbol": 12
+    },
+    {
+      "range": {
+        "start": 1280,
+        "end": 1291
+      },
+      "symbol": 12
+    },
+    {
+      "range": {
+        "start": 1354,
+        "end": 1365
+      },
+      "symbol": 12
+    },
+    {
+      "range": {
+        "start": 1419,
+        "end": 1430
+      },
+      "symbol": 12
+    },
+    {
+      "range": {
+        "start": 1468,
+        "end": 1479
+      },
+      "symbol": 12
+    },
+    {
+      "range": {
+        "start": 1504,
+        "end": 1515
+      },
+      "symbol": 12
+    },
+    {
+      "range": {
+        "start": 1607,
+        "end": 1618
+      },
+      "symbol": 12
+    },
+    {
+      "range": {
+        "start": 1663,
+        "end": 1674
+      },
+      "symbol": 12
+    },
+    {
+      "range": {
+        "start": 1715,
+        "end": 1726
+      },
+      "symbol": 12
+    },
+    {
+      "range": {
+        "start": 1835,
+        "end": 1846
+      },
+      "symbol": 12
+    },
+    {
+      "range": {
+        "start": 2004,
+        "end": 2015
+      },
+      "symbol": 12
+    },
+    {
+      "range": {
+        "start": 2084,
+        "end": 2095
+      },
+      "symbol": 12
+    },
+    {
+      "range": {
+        "start": 2120,
+        "end": 2131
+      },
+      "symbol": 12
+    },
+    {
+      "range": {
+        "start": 2176,
+        "end": 2187
+      },
+      "symbol": 12
+    },
+    {
+      "range": {
+        "start": 2684,
+        "end": 2690
+      },
+      "symbol": 19
+    },
+    {
+      "range": {
+        "start": 2722,
+        "end": 2733
+      },
+      "symbol": 12
+    },
+    {
+      "range": {
+        "start": 2764,
+        "end": 2775
+      },
+      "symbol": 12
+    },
+    {
+      "range": {
+        "start": 2833,
+        "end": 2844
+      },
+      "symbol": 12
+    },
+    {
+      "range": {
+        "start": 3014,
+        "end": 3025
+      },
+      "symbol": 12
+    },
+    {
+      "range": {
+        "start": 3066,
+        "end": 3077
+      },
+      "symbol": 12
+    },
+    {
+      "range": {
+        "start": 3164,
+        "end": 3175
+      },
+      "symbol": 12
+    },
+    {
+      "range": {
+        "start": 3193,
+        "end": 3204
+      },
+      "symbol": 12
     }
   ],
   "typeOccurrences": [
@@ -14779,6 +14968,17 @@
         "A",
         "B"
       ],
+      "constraints": []
+    },
+    {
+      "identity": "std/json::fromUnknown",
+      "name": "fromUnknown",
+      "module": "std/json",
+      "category": "JSON",
+      "kind": "function",
+      "signature": "fromUnknown arg1: Js.Unknown -> Effect<{}, DecodeError, Json>",
+      "description": "Copies an unchecked TypeScript value into Json when it runs, and fails with the path of a value that JSON cannot hold.",
+      "typeParameters": [],
       "constraints": []
     },
     {

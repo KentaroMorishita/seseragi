@@ -425,7 +425,7 @@ struct Boxed { v: Int };\n\
 alias A = Int; alias B = String\n\
 type T = | T1 | T2;\n\
 type U = | U1 Int | U2 { a: Int };\n\
-trait Showable {\n\
+trait Showable<A> {\n\
   fn render self: Self -> String;\n\
   fn show_more self: Self -> String where Show<Self>;\n\
 };\n\

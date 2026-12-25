@@ -12,7 +12,7 @@ pub(crate) struct DiagnosticDocument<'a> {
 /// and column, read from that file.
 pub(crate) fn render_text(artifact: &DiagnosticArtifact, source: &str) -> String {
     seseragi_driver::render_terminal_diagnostics_with_sources(artifact, source, |path| {
-        std::fs::read_to_string(path).ok()
+        seseragi_source::read_source(path).ok()
     })
 }
 

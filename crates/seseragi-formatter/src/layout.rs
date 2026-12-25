@@ -525,6 +525,16 @@ fn should_join(
         return false;
     }
 
+    // Type arguments always continue, also inside a group that keeps its
+    // lines, as in `{ x: Either<Int,` before `Bool> }`.
+    let type_arguments_continue = delimiters.separates_type_arguments(previous)
+        || delimiters.separates_type_arguments(following)
+        || angles.contains(&previous) && previous_token.raw == "<"
+        || angles.contains(&following) && matches!(following_token.raw.as_str(), "<" | ">");
+    if type_arguments_continue {
+        return true;
+    }
+
     if let Some(open) = current.iter().rev().find(|index| {
         is_open_delimiter(tokens[**index].kind)
             && delimiters
@@ -595,12 +605,6 @@ fn should_join(
             TokenKind::KeywordThen | TokenKind::KeywordElse
         )
         || following_token.raw == "where"
-    {
-        return true;
-    }
-
-    if angles.contains(&previous) && previous_token.raw == "<"
-        || angles.contains(&following) && following_token.raw == ">"
     {
         return true;
     }
@@ -1145,9 +1149,8 @@ struct Splits {
 }
 
 /// A brace whose lines a later run reads as separate logical lines: a block,
-/// a member body, or a record a single field keeps from reading as one. A
-/// newline directly inside a block ends a statement, so only a line break at
-/// the brace itself keeps the block's meaning.
+/// or a member body. A newline directly inside a block ends a statement, so
+/// only a line break at the brace itself keeps the block's meaning.
 fn is_block_brace(index: usize, tokens: &[Token], delimiters: &Delimiters) -> bool {
     tokens[index].kind == TokenKind::PunctuationBraceLeft
         && !delimiters.joinable_open(index)
@@ -1375,11 +1378,23 @@ fn mark_expanded_groups(
         let Some(close) = local_close else {
             continue;
         };
+        let opens_lone_field = delimiters.lone_field_open(indices[position])
+            && lone_field_opens(
+                position,
+                close,
+                indices,
+                tokens,
+                angles,
+                local,
+                base_indent,
+                line_width,
+            );
         if close <= position
             || !member_body && fitting_header.is_some_and(|equals| close < equals)
             || (!record_like
                 && !member_body
                 && !application_group
+                && !opens_lone_field
                 && !local.has_direct_comma(position, close, indices, tokens, angles))
         {
             continue;
@@ -1405,6 +1420,59 @@ fn mark_expanded_groups(
             expanded.insert(position);
         }
     }
+}
+
+/// Whether a record of one field without a type name may open. It does when it
+/// does not fit a line of its own, together with the names no line break can
+/// follow, and when nothing before it can break. Otherwise the line breaks
+/// around it.
+#[allow(clippy::too_many_arguments)]
+fn lone_field_opens(
+    position: usize,
+    close: usize,
+    indices: &[usize],
+    tokens: &[Token],
+    angles: &HashSet<usize>,
+    local: &LocalDelimiters,
+    base_indent: usize,
+    line_width: usize,
+) -> bool {
+    let kind = |position: usize| tokens[indices[position]].kind;
+    let mut start = position;
+    while start > 0
+        && matches!(
+            kind(start - 1),
+            TokenKind::IdentifierLower
+                | TokenKind::IdentifierUpper
+                | TokenKind::PunctuationDot
+                | TokenKind::PunctuationColon
+        )
+    {
+        start -= 1;
+    }
+    // No line break follows the arrow of a lambda or a match arm.
+    if start > 0 && kind(start - 1) == TokenKind::OperatorArrow {
+        let depth = local.depth(position);
+        let lambda = (0..start).rev().find(|current| {
+            tokens[indices[*current]].raw == "\\" && local.depth(*current) == depth
+        });
+        let signature = indices[..start]
+            .iter()
+            .any(|index| tokens[*index].raw == "fn");
+        match lambda {
+            Some(lambda) => start = lambda,
+            None if !signature => start = 0,
+            None => {}
+        }
+    }
+    let own_line = display_width(&render_flat(&indices[start..=close], tokens, angles))
+        + (base_indent + local.depth(position).max(1)) * 2;
+    // A line break after `=` comes before a call, not before a record or a
+    // lambda.
+    let follows_equals = start > 0
+        && kind(start - 1) == TokenKind::OperatorEquals
+        && (start == position || tokens[indices[start]].raw == "\\");
+    follows_equals || own_line > line_width
 }
 
 fn group_line_width(
@@ -2148,75 +2216,109 @@ fn top_level_equals(indices: &[usize], tokens: &[Token], angles: &HashSet<usize>
     None
 }
 
+/// The `<` and `>` that enclose type parameters or type arguments. Every other
+/// `<` and `>` compares.
 fn angle_tokens(tokens: &[Token]) -> HashSet<usize> {
     // A comment may follow the `<`, so the tokens around it are code.
     let significant: Vec<_> = (0..tokens.len())
         .filter(|index| is_code(&tokens[*index]))
         .collect();
-    let mut stack = Vec::new();
     let mut angles = HashSet::new();
     for (position, index) in significant.iter().copied().enumerate() {
-        let token = &tokens[index];
-        if token.raw == "<" {
-            let previous = position
-                .checked_sub(1)
-                .and_then(|position| significant.get(position))
-                .map(|index| &tokens[*index]);
-            let next = significant.get(position + 1).map(|index| &tokens[*index]);
-            let tight = previous.is_some_and(|previous| previous.end == token.start);
-            let qualified_argument =
-                tight && qualified_type_argument(tokens, &significant, position + 1);
-            // `defer<{}, E, A>`: a record type argument; a tight `<` before a
-            // brace never compares, since records have no ordering.
-            let record_argument =
-                tight && next.is_some_and(|token| token.kind == TokenKind::PunctuationBraceLeft);
-            let type_like = previous
-                .is_some_and(|token| token.kind == TokenKind::IdentifierUpper || token.raw == ">")
-                || qualified_argument
-                || record_argument
-                || next.is_some_and(|token| {
-                    matches!(
-                        token.kind,
-                        TokenKind::IdentifierUpper
-                            | TokenKind::Wildcard
-                            | TokenKind::PunctuationParenLeft
-                    )
-                });
-            if type_like {
-                stack.push(index);
+        if tokens[index].raw != "<" {
+            continue;
+        }
+        if let Some(close) = type_list_close(position, tokens, &significant) {
+            if encloses_types(position, close, tokens, &significant) {
                 angles.insert(index);
+                angles.insert(significant[close]);
             }
-        } else if token.raw == ">" && stack.pop().is_some() {
-            angles.insert(index);
         }
     }
     angles
 }
 
-fn qualified_type_argument(tokens: &[Token], significant: &[usize], mut at: usize) -> bool {
-    // A namespace starts with a lower identifier; the qualified type ends
-    // with an upper identifier. The caller also requires the source's tight
-    // application '<', so spaced comparisons keep their original role.
-    if significant
-        .get(at)
-        .is_none_or(|index| tokens[*index].kind != TokenKind::IdentifierLower)
-    {
+/// The position of the `>` that closes the types after the `<` at `open`, or
+/// `None` when something that no type holds comes first.
+fn type_list_close(open: usize, tokens: &[Token], significant: &[usize]) -> Option<usize> {
+    // `<.>` and `<:>` are operator symbols.
+    let first = &tokens[*significant.get(open + 1)?];
+    if !matches!(
+        first.kind,
+        TokenKind::IdentifierLower
+            | TokenKind::IdentifierUpper
+            | TokenKind::Wildcard
+            | TokenKind::PunctuationParenLeft
+            | TokenKind::PunctuationBraceLeft
+    ) {
+        return None;
+    }
+    let mut angle_depth = 0usize;
+    let mut groups = 0usize;
+    for (position, index) in significant.iter().copied().enumerate().skip(open) {
+        let token = &tokens[index];
+        match token.kind {
+            TokenKind::OperatorComparison if token.raw == "<" => angle_depth += 1,
+            TokenKind::OperatorComparison if token.raw == ">" => {
+                angle_depth -= 1;
+                if angle_depth == 0 {
+                    return (groups == 0).then_some(position);
+                }
+            }
+            TokenKind::PunctuationParenLeft | TokenKind::PunctuationBraceLeft => groups += 1,
+            TokenKind::PunctuationParenRight | TokenKind::PunctuationBraceRight => {
+                groups = groups.checked_sub(1)?;
+            }
+            TokenKind::IdentifierLower
+            | TokenKind::IdentifierUpper
+            | TokenKind::Wildcard
+            | TokenKind::OperatorArrow
+            | TokenKind::PunctuationColon
+            | TokenKind::PunctuationComma
+            | TokenKind::PunctuationDot => {}
+            // The lexer reads the `?:` of an optional field as one symbol.
+            _ if matches!(token.raw.as_str(), "&" | "?" | "?:") => {}
+            _ => return None,
+        }
+    }
+    None
+}
+
+/// Whether the `<` at `open` starts types. In an expression a type argument
+/// touches its name, so `f<Int>` applies and `a < B` compares. A declared name
+/// and a type may have a space before the `<`.
+fn encloses_types(open: usize, close: usize, tokens: &[Token], significant: &[usize]) -> bool {
+    let code = |position: usize| significant.get(position).map(|index| &tokens[*index]);
+    let Some(previous) = open.checked_sub(1).and_then(code) else {
         return false;
+    };
+    if previous.end == tokens[significant[open]].start {
+        return true;
     }
-    loop {
-        if significant
-            .get(at + 1)
-            .is_none_or(|index| tokens[*index].kind != TokenKind::PunctuationDot)
-        {
-            return false;
-        }
-        at += 2;
-        match significant.get(at).map(|index| tokens[*index].kind) {
-            Some(TokenKind::IdentifierUpper) => return true,
-            Some(TokenKind::IdentifierLower) => {}
-            _ => return false,
-        }
+    let declares = matches!(previous.raw.as_str(), "impl" | "instance")
+        || open
+            .checked_sub(2)
+            .and_then(code)
+            .is_some_and(|keyword| keyword.kind == TokenKind::KeywordFn)
+        || (2..=4).any(|back| {
+            open.checked_sub(back)
+                .and_then(code)
+                .is_some_and(|keyword| keyword.raw == "operator")
+        });
+    if declares {
+        return true;
     }
+    // `(A < B, C > d)` holds two comparisons: no value follows a type on the
+    // same line, but a body or a clause can.
+    let same_line_value = significant.get(close + 1).is_some_and(|next| {
+        starts_application_atom(&tokens[*next])
+            && tokens[*next].kind != TokenKind::PunctuationBraceLeft
+            && !matches!(tokens[*next].raw.as_str(), "where" | "deriving")
+            && !tokens[significant[close]..*next]
+                .iter()
+                .any(|token| token.kind == TokenKind::TriviaNewline)
+    });
+    previous.kind == TokenKind::IdentifierUpper && !same_line_value
 }
 
 #[derive(Default)]
@@ -2225,6 +2327,8 @@ pub(super) struct Delimiters {
     joinable: HashSet<usize>,
     match_bodies: HashSet<usize>,
     branch_depth: Vec<usize>,
+    /// Braces of records with one field and no type name before them.
+    lone_fields: HashSet<usize>,
     /// The innermost delimiter open around each token.
     enclosing: Vec<Option<usize>>,
     /// Opening delimiters with a comment anywhere before their closer.
@@ -2270,6 +2374,7 @@ impl Delimiters {
             }
         }
 
+        let lone_fields = lone_field_braces(tokens, &matching, angles, match_body_braces);
         let mut joinable = HashSet::new();
         for (open, close) in matching.iter().enumerate().filter_map(|(open, close)| {
             close
@@ -2280,6 +2385,7 @@ impl Delimiters {
             if !match_body_braces.contains(&open)
                 && (!matches!(kind, TokenKind::PunctuationBraceLeft)
                     || has_direct_comma_in_range(open, close, tokens, &matching, angles)
+                    || lone_fields.contains(&open)
                     || is_record_like_brace(open, tokens, angles))
             {
                 joinable.insert(open);
@@ -2318,6 +2424,7 @@ impl Delimiters {
         Self {
             matching,
             joinable,
+            lone_fields,
             match_bodies: match_body_braces.clone(),
             branch_depth,
             enclosing,
@@ -2346,6 +2453,10 @@ impl Delimiters {
         self.joinable.contains(&index)
     }
 
+    fn lone_field_open(&self, index: usize) -> bool {
+        self.lone_fields.contains(&index)
+    }
+
     fn match_body_open(&self, index: usize) -> bool {
         self.match_bodies.contains(&index)
     }
@@ -2353,6 +2464,73 @@ impl Delimiters {
     fn branch_depth(&self, index: usize) -> usize {
         self.branch_depth.get(index).copied().unwrap_or_default()
     }
+}
+
+/// The braces that hold one field and have no type name before them. A record
+/// around a block, a `match` or a `do` is left out: a newline inside those ends
+/// a statement or an arm, so its lines are not one logical line.
+fn lone_field_braces(
+    tokens: &[Token],
+    matching: &[Option<usize>],
+    angles: &HashSet<usize>,
+    match_body_braces: &HashSet<usize>,
+) -> HashSet<usize> {
+    let mut lone_fields = HashSet::new();
+    let mut ends_statements = Vec::new();
+    // From the inside out: whether a brace is a block decides for the braces
+    // around it.
+    for open in (0..tokens.len()).rev() {
+        if matches!(
+            tokens[open].kind,
+            TokenKind::KeywordMatch | TokenKind::KeywordDo
+        ) {
+            ends_statements.push(open);
+            continue;
+        }
+        if tokens[open].kind != TokenKind::PunctuationBraceLeft {
+            continue;
+        }
+        let Some(close) = matching[open] else {
+            continue;
+        };
+        let empty = tokens[open + 1..close]
+            .iter()
+            .all(|token| is_trivia(token.kind));
+        if empty
+            || has_direct_comma_in_range(open, close, tokens, matching, angles)
+            || is_record_like_brace(open, tokens, angles)
+        {
+            continue;
+        }
+        let after_do = tokens[..open]
+            .iter()
+            .rfind(|token| !is_trivia(token.kind))
+            .is_some_and(|token| token.kind == TokenKind::KeywordDo);
+        if !after_do && !match_body_braces.contains(&open) && starts_with_field(open, tokens) {
+            if !ends_statements.iter().any(|index| *index < close) {
+                lone_fields.insert(open);
+            }
+        } else {
+            ends_statements.push(open);
+        }
+    }
+    lone_fields
+}
+
+/// Whether an opening brace is followed by `name:` or `name?:`.
+fn starts_with_field(open: usize, tokens: &[Token]) -> bool {
+    let mut inside = tokens[open + 1..]
+        .iter()
+        .filter(|token| !is_trivia(token.kind));
+    let named = inside.next().is_some_and(|token| {
+        token
+            .raw
+            .starts_with(|first: char| first == '_' || first.is_alphabetic())
+    });
+    named
+        && inside
+            .find(|token| token.raw != "?")
+            .is_some_and(|token| matches!(token.raw.as_str(), ":" | "?:"))
 }
 
 fn is_record_like_brace(open: usize, tokens: &[Token], angles: &HashSet<usize>) -> bool {

@@ -760,6 +760,8 @@ pub fn analysis_document_with_source(
             symbol: target.0,
         })
     }));
+    let aliases = alias_occurrences(&resolved, &name_ranges, &symbols, &symbol_occurrences);
+    symbol_occurrences.extend(aliases);
     let operator_notices = deprecation::operators::catalog(&resolved, typed);
     let operator_uses = deprecation::operators::uses(&resolved, typed, &operator_notices);
     deprecation::operators::project(
@@ -875,6 +877,42 @@ pub fn analysis_document_with_source(
         field_shorthands: resolved.field_shorthands,
         scoped_names: resolved.scoped_names,
     }
+}
+
+/// The uses of the module aliases, such as `arrays` in `arrays.length`. A
+/// reference holds only the member. A deprecated module already has its uses in
+/// `known`.
+fn alias_occurrences(
+    resolved: &ResolvedModule,
+    name_ranges: &name_ranges::NameRanges,
+    symbols: &[AnalysisSymbol],
+    known: &[AnalysisSymbolOccurrence],
+) -> Vec<AnalysisSymbolOccurrence> {
+    let aliases = symbols
+        .iter()
+        .filter(|symbol| symbol.namespace == "module")
+        .map(|symbol| (symbol.name.as_str(), symbol.id))
+        .collect::<BTreeMap<_, _>>();
+    let mut seen = known
+        .iter()
+        .filter(|occurrence| {
+            symbols
+                .get(occurrence.symbol as usize)
+                .is_some_and(|symbol| symbol.namespace == "module")
+        })
+        .map(|occurrence| (occurrence.range.start, occurrence.range.end))
+        .collect::<BTreeSet<_>>();
+    resolved
+        .references
+        .iter()
+        .filter_map(|reference| {
+            let (alias, _) = reference.spelling.split_once('.')?;
+            let symbol = *aliases.get(alias)?;
+            let range = name_ranges.qualifier(reference)?;
+            seen.insert((range.start, range.end))
+                .then_some(AnalysisSymbolOccurrence { range, symbol })
+        })
+        .collect()
 }
 
 pub fn diagnostics_only_analysis(
@@ -2299,6 +2337,7 @@ fn standard_description(identity: &str) -> Option<&'static str> {
         "std/json::JsonReadError" => "Distinguishes JSON syntax failure from value decode failure.",
         "std/json::parse" => "Parses RFC 8259 JSON with exact Decimal numbers and duplicate-field rejection.",
         "std/json::stringify" => "Writes compact deterministic JSON with minimal escaping.",
+        "std/json::fromUnknown" => "Copies an unchecked TypeScript value into Json when it runs, and fails with the path of a value that JSON cannot hold.",
         "std/json::encodeString" => "Encodes a value through its selected JsonEncode dictionary.",
         "std/json::decodeString" => "Parses and decodes text through its selected JsonDecode dictionary.",
         "std/json::field" => "Decodes a required object field and prepends its path segment on failure.",
@@ -2461,6 +2500,18 @@ fn standard_description(identity: &str) -> Option<&'static str> {
         "std/prelude::flip" => "Calls a two-argument function with its arguments swapped.",
         "std/prelude::Js.nullableToMaybe" => {
             "Turns a nullable TypeScript value into Maybe: null and undefined become Nothing."
+        }
+        "std/prelude::Js.nullOrToMaybe" => {
+            "Turns a TypeScript value that may be null into Maybe: null becomes Nothing."
+        }
+        "std/prelude::Js.undefinedOrToMaybe" => {
+            "Turns a TypeScript value that may be undefined into Maybe: undefined becomes Nothing."
+        }
+        "std/prelude::Js.maybeToNullOr" => {
+            "Turns Maybe into a TypeScript value: Nothing becomes null."
+        }
+        "std/prelude::Js.maybeToUndefinedOr" => {
+            "Turns Maybe into a TypeScript value: Nothing becomes undefined."
         }
         "std/prelude::todo" => {
             "Placeholder for an unfinished expression; a module that uses it does not build."

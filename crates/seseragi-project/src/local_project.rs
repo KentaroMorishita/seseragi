@@ -297,6 +297,7 @@ fn load_project_roots(
     let mut failed_program_sources = BTreeMap::new();
     let (graph, modules) = {
         let mut state = SourceDiscovery::new(&packages, overlays)?;
+        state.skips_unresolved_imports = include_programs;
         state.discover(entry.clone())?;
         if include_programs {
             for program in root_manifest
@@ -367,6 +368,9 @@ struct SourceDiscovery<'a> {
     physical_owners: BTreeMap<PathBuf, ModuleIdentity>,
     logical_owners: BTreeMap<String, ModuleIdentity>,
     overlays: BTreeMap<PathBuf, String>,
+    /// An editor leaves out the import being typed and keeps the other modules.
+    /// Linking reports it, since the graph has no edge for it.
+    skips_unresolved_imports: bool,
 }
 
 impl<'a> SourceDiscovery<'a> {
@@ -450,6 +454,7 @@ impl<'a> SourceDiscovery<'a> {
             physical_owners: BTreeMap::new(),
             logical_owners: BTreeMap::new(),
             overlays,
+            skips_unresolved_imports: false,
         })
     }
 
@@ -507,6 +512,18 @@ impl<'a> SourceDiscovery<'a> {
         Ok(canonical_path)
     }
 
+    fn has_source(&self, import: &Result<ResolvedImport, import::ImportFailure>) -> bool {
+        match import {
+            Ok(ResolvedImport::Standard) => true,
+            Ok(ResolvedImport::Module(module)) => {
+                self.source_roots
+                    .contains_key(&(module.package().clone(), module.root()))
+                    && self.require_module_file(module).is_ok()
+            }
+            Err(_) => false,
+        }
+    }
+
     /// Rejects an import of a module that has no source file. Any other
     /// problem with the file is reported when the module is loaded.
     fn require_module_file(&self, module: &ModuleIdentity) -> Result<(), String> {
@@ -538,7 +555,7 @@ impl<'a> SourceDiscovery<'a> {
     ) -> Result<String, LocalProjectLoadError> {
         match self.overlays.get(canonical_path) {
             Some(source) => Ok(source.clone()),
-            None => fs::read_to_string(canonical_path).map_err(|error| {
+            None => seseragi_syntax::read_source(canonical_path).map_err(|error| {
                 LocalProjectLoadError::Filesystem {
                     package: Box::new(module.package().clone()),
                     error: Box::new(PackageLoadError::io(
@@ -588,18 +605,21 @@ impl<'a> SourceDiscovery<'a> {
         );
         let mut edges = BTreeMap::new();
         for import in unlinked.imports {
-            let dependency = match resolve_import(self.packages, &module, &import.specifier)
-                .map_err(|failure| {
-                    import_error(
-                        &module,
-                        &canonical_path,
-                        &source,
-                        &import.specifier,
-                        import.span,
-                        failure.code,
-                        failure.reason,
-                    )
-                })? {
+            let resolved = resolve_import(self.packages, &module, &import.specifier);
+            if self.skips_unresolved_imports && !self.has_source(&resolved) {
+                continue;
+            }
+            let dependency = match resolved.map_err(|failure| {
+                import_error(
+                    &module,
+                    &canonical_path,
+                    &source,
+                    &import.specifier,
+                    import.span,
+                    failure.code,
+                    failure.reason,
+                )
+            })? {
                 ResolvedImport::Standard => continue,
                 ResolvedImport::Module(dependency) => dependency,
             };

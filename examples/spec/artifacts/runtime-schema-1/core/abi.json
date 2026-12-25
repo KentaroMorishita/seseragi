@@ -672,6 +672,10 @@
     {"id":"core.maybe.sequence","kind":"runtime-helper","typescript":"function","boundary":"Traversable<F> evidence -> F<Maybe<A>> -> Maybe<F<A>>","import":{"module":"@seseragi/runtime/sum","export":"maybeSequence"}},
     {"id":"core.maybe.traverse","kind":"runtime-helper","typescript":"function","boundary":"Traversable<F> evidence -> (A -> Maybe<B>) -> F<A> -> Maybe<F<B>>","import":{"module":"@seseragi/runtime/sum","export":"maybeTraverse"}},
     {"id":"core.js.nullable-to-maybe","kind":"runtime-helper","typescript":"function","boundary":"Js.Nullable<A> -> Maybe<A>; null and undefined become Nothing","import":{"module":"@seseragi/runtime/foreign","export":"nullableToMaybe"}},
+    {"id":"core.js.null-or-to-maybe","kind":"runtime-helper","typescript":"function","boundary":"Js.NullOr<A> -> Maybe<A>; null becomes Nothing","import":{"module":"@seseragi/runtime/foreign","export":"nullOrToMaybe"}},
+    {"id":"core.js.undefined-or-to-maybe","kind":"runtime-helper","typescript":"function","boundary":"Js.UndefinedOr<A> -> Maybe<A>; undefined becomes Nothing","import":{"module":"@seseragi/runtime/foreign","export":"undefinedOrToMaybe"}},
+    {"id":"core.js.maybe-to-null-or","kind":"runtime-helper","typescript":"function","boundary":"Maybe<A> -> Js.NullOr<A>; Nothing becomes null","import":{"module":"@seseragi/runtime/foreign","export":"maybeToNullOr"}},
+    {"id":"core.js.maybe-to-undefined-or","kind":"runtime-helper","typescript":"function","boundary":"Maybe<A> -> Js.UndefinedOr<A>; Nothing becomes undefined","import":{"module":"@seseragi/runtime/foreign","export":"maybeToUndefinedOr"}},
     {"id":"core.either.map-left","kind":"runtime-helper","typescript":"function","boundary":"(E -> F) -> Either<E,A> -> Either<F,A>","import":{"module":"@seseragi/runtime/sum","export":"mapLeft"}},
     {"id":"core.either.map-right","kind":"runtime-helper","typescript":"function","boundary":"(A -> B) -> Either<E,A> -> Either<E,B>; standard Functor map","import":{"module":"@seseragi/runtime/sum","export":"mapRight"}},
     {"id":"core.either.bimap","kind":"runtime-helper","typescript":"function","boundary":"left -> right -> Either; only the selected callback runs","import":{"module":"@seseragi/runtime/sum","export":"bimap"}},
@@ -9560,6 +9564,13 @@
       "typescript": "Json -> string",
       "boundary": "compact deterministic writer with canonical Decimal and minimal escapes",
       "import": { "module": "@seseragi/runtime/json", "export": "stringify" }
+    },
+    {
+      "id": "json.from-unknown",
+      "kind": "runtime-helper",
+      "typescript": "unknown -> Effect<unknown, DecodeError, Json>",
+      "boundary": "copies a host value that holds only JSON data when the Effect runs",
+      "import": { "module": "@seseragi/runtime/json", "export": "fromUnknown" }
     },
     {
       "id": "json.encode-string",

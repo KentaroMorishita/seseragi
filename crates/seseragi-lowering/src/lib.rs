@@ -50,16 +50,16 @@ pub use reachability::{retain_application, ApplicationReachability, RetainedDecl
 mod web_html_ops;
 
 pub use core::{
-    closed_standard_display_key, core_list_prefix_plan, lower_typed_module, CoreAdt,
-    CoreAdtVariant, CoreAlias, CoreBinding, CoreCallEvidence, CoreCallSignature,
-    CoreComprehensionClause, CoreDecisionBinding, CoreDecisionBranch, CoreDecisionProjection,
-    CoreDecisionTest, CoreExpr, CoreForeignMember, CoreForeignModule, CoreFunction, CoreInstance,
-    CoreInstanceConstraint, CoreInstanceEvidence, CoreInstanceImplementation, CoreInstanceMethod,
-    CoreListPrefixPlan, CoreModule, CoreModuleDependency, CoreModuleImport, CoreMonadDoStatement,
-    CoreParameter, CorePattern, CoreRecordField, CoreRecordPatternField, CoreRecordValueItem,
-    CoreShowPayloadEvidence, CoreStatement, CoreStruct, CoreStructField, CoreTemplatePart,
-    CoreTraitDispatch, CoreTraitMethodContract, CoreTraitMethodDeclaration, CoreTraitSupertraits,
-    CoreType,
+    closed_standard_display_key, core_list_prefix_plan, lower_typed_module,
+    standard_trait_declarations, CoreAdt, CoreAdtVariant, CoreAlias, CoreBinding, CoreCallEvidence,
+    CoreCallSignature, CoreComprehensionClause, CoreDecisionBinding, CoreDecisionBranch,
+    CoreDecisionProjection, CoreDecisionTest, CoreExpr, CoreForeignMember, CoreForeignModule,
+    CoreFunction, CoreInstance, CoreInstanceConstraint, CoreInstanceEvidence,
+    CoreInstanceImplementation, CoreInstanceMethod, CoreListPrefixPlan, CoreModule,
+    CoreModuleDependency, CoreModuleImport, CoreMonadDoStatement, CoreParameter, CorePattern,
+    CoreRecordField, CoreRecordPatternField, CoreRecordValueItem, CoreShowPayloadEvidence,
+    CoreStatement, CoreStruct, CoreStructField, CoreTemplatePart, CoreTraitDispatch,
+    CoreTraitMethodContract, CoreTraitMethodDeclaration, CoreTraitSupertraits, CoreType,
 };
 pub use emit::{
     emit_typescript_module, emit_typescript_module_with_output_paths, GeneratedBundle,
@@ -134,7 +134,7 @@ mod tests {
             .contains("type Handle = object & { readonly [__ssrg$foreign$brand$Handle]: true };"));
         assert!(generated
             .typescript
-            .contains("[{ nullable: \"string\" }], { mutableArray: \"int\" }"));
+            .contains("[{ undefinedOr: { nullOr: \"string\" } }], { mutableArray: \"int\" }"));
         assert!(generated
             .typescript
             .contains("[\"opaque\"], \"js-unknown\""));

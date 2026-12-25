@@ -136,8 +136,8 @@ const COMMANDS: &[CommandHelp] = &[
         name: "build",
         summary: "Compile a program into an output directory",
         usage: &[
-            "seseragi build path/to/app.ssrg [--target process|web|wasm|native] [--profile development|release] [--emit javascript|embedding|declarations|interface|none] [--host-target bun-process|node-process|workers] [--source-map emit|omit] [--diagnostic-format text|json] [--deny-warnings] [--locked] [--out-dir path/to/dist]",
-            "seseragi build path/to/package [--target process|web|wasm|native] [--profile development|release] [--emit javascript|embedding|declarations|interface|none] [--host-target bun-process|node-process|workers] [--source-map emit|omit] [--diagnostic-format text|json] [--deny-warnings] [--locked] [--out-dir path/to/dist]",
+            "seseragi build path/to/app.ssrg [--target process|web|wasm|native] [--profile development|release] [--emit javascript|library|embedding|declarations|interface|none] [--host-target bun-process|node-process|workers] [--source-map emit|omit] [--diagnostic-format text|json] [--deny-warnings] [--locked] [--out-dir path/to/dist]",
+            "seseragi build path/to/package [--target process|web|wasm|native] [--profile development|release] [--emit javascript|library|embedding|declarations|interface|none] [--host-target bun-process|node-process|workers] [--source-map emit|omit] [--diagnostic-format text|json] [--deny-warnings] [--locked] [--out-dir path/to/dist]",
         ],
         arguments: &[PATH_OR_PACKAGE],
         options: &[
@@ -148,8 +148,8 @@ const COMMANDS: &[CommandHelp] = &[
             ),
             PROFILE,
             option_default(
-                "--emit javascript|embedding|declarations|interface|none",
-                "What to write; none only checks (not for native and wasm). The others need a package and write the functions run.exports selects: embedding as host-embedding.js, whose create makes a runtime that a JavaScript host calls them through; declarations as host-embedding.d.ts (types only); interface as host-embedding.json.",
+                "--emit javascript|library|embedding|declarations|interface|none",
+                "What to write; none only checks (native accepts only embedding, wasm none of these). library writes a JavaScript file and a .d.ts for each module [exports] names, so that TypeScript can call its public functions; it is the default for a package with [exports] and no [run]. The others need a package and write the functions run.exports selects: embedding as host-embedding.js, whose create makes a runtime that a JavaScript host calls them through, or for native as a crate for a Rust host; declarations as host-embedding.d.ts (types only; the .d.ts files of library when the package has no [run]); interface as host-embedding.json.",
                 "javascript",
             ),
             option_default(

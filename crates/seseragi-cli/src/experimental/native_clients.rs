@@ -97,6 +97,18 @@ pub(crate) fn linked(
     })
 }
 
+/// The crate's manifest for a build that the host's Cargo resolves. Exact
+/// versions would conflict with another embedding of another toolchain
+/// version, and with the host's own use of the same crates.
+pub(super) fn host_manifest() -> String {
+    MANIFEST.replace("\"=", "\"")
+}
+
+/// The crate's own source files.
+pub(super) fn sources() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
+    FILES.iter().filter(|(path, _)| path.starts_with("src/"))
+}
+
 /// Covers every file `unpack` writes.
 pub(super) fn digest() -> String {
     let mut digest = Sha256::new();
@@ -185,6 +197,7 @@ pub(super) fn as_dependency(directory: PathBuf) -> Result<ProviderCrate, String>
         })
         .collect::<Result<_, _>>()?;
     Ok(ProviderCrate {
+        library: LIBRARY.to_owned(),
         package: PACKAGE.to_owned(),
         directory,
         vendor: ProviderVendor {

@@ -140,7 +140,7 @@ fn lint_file(path: &Path) -> Result<Vec<LintDocument>, String> {
     if path.extension().and_then(|extension| extension.to_str()) != Some("ssrg") {
         return Err("lint expects a .ssrg source file or package".to_owned());
     }
-    let source = std::fs::read_to_string(path)
+    let source = seseragi_source::read_source(path)
         .map_err(|error| format!("failed to read {}: {error}", path.display()))?;
     let name = path.to_string_lossy().into_owned();
     let analysis = analyze_module(CompileInput::new(&name, "single-file/main", &source));

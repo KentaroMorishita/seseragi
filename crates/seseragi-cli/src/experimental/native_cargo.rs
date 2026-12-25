@@ -72,6 +72,7 @@ const WINDOWS_MAIN_STACK: &str = r#"    if std::env::var("CARGO_CFG_TARGET_OS").
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ProviderCrate {
     pub(crate) package: String,
+    pub(crate) library: String,
     pub(crate) directory: PathBuf,
     /// The crates.io crates it ships in `vendor/` and its `Cargo.lock`
     /// (spec 15.61).

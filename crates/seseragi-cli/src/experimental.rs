@@ -2,6 +2,7 @@ use seseragi_driver::{compile_core_module, CompileInput};
 use std::{fs, path::PathBuf};
 pub(crate) mod native_cargo;
 pub(crate) mod native_clients;
+pub(crate) mod native_embedded_crates;
 pub(crate) mod native_provider_crates;
 pub(crate) mod native_provider_vendor;
 pub(crate) mod native_providers;
@@ -131,7 +132,7 @@ fn compile_native(
         if !path.ends_with(".ssrg") || !std::path::Path::new(path).is_file() {
             return Err("experimental Rust target accepts a .ssrg file or package root".into());
         }
-        let source = fs::read_to_string(path).map_err(|e| e.to_string())?;
+        let source = seseragi_source::read_source(path).map_err(|e| e.to_string())?;
         let checked = compile_core_module(
             CompileInput::new(path, "experimental/main", &source).with_profile(profile),
         )
@@ -433,6 +434,141 @@ fn compile_project(
         external: linked,
     };
     Ok((artifact, source_paths, linked))
+}
+
+/// The Rust crate of `build --target native --emit embedding` (spec 11.14).
+/// The inner error is about the program.
+pub(crate) fn native_host_embedding(
+    project: &seseragi_project::LoadedLocalProject,
+    checked: &seseragi_driver::CoreLocalProject,
+    interface: &seseragi_backend_rust::HostInterface,
+    exports: &[seseragi_backend_rust::HostExportSelection],
+) -> Result<
+    Result<seseragi_backend_rust::NativeHostEmbedding, seseragi_backend_rust::RustBackendError>,
+    String,
+> {
+    let environment = match interface.environment() {
+        Ok(environment) => environment,
+        Err(error) => return Ok(Err(error)),
+    };
+    let problem = |index: usize, code: &str, message: String| {
+        let field: &seseragi_backend_rust::HostEnvironmentField = &environment[index];
+        let mut error = seseragi_backend_rust::RustBackendError::from(format!(
+            "`{}` needs the environment field `{}`: {message}",
+            field.function, field.field
+        ));
+        error.code = code.to_owned();
+        error.origin = Some(field.origin.clone());
+        error.module = Some(checked.entry_module.clone());
+        error
+    };
+    let requirements = environment
+        .iter()
+        .map(|field| seseragi_driver::ServiceRequirement {
+            field: field.field.clone(),
+            service: seseragi_driver::stable_external_service_identity(&field.service),
+        })
+        .collect::<Vec<_>>();
+    if let Some((index, requirement)) = requirements
+        .iter()
+        .enumerate()
+        .find(|(_, requirement)| !native_providers::embedded_service(&requirement.service))
+    {
+        return Ok(Err(problem(
+            index,
+            "SES-K0203",
+            format!(
+                "a native Host Embedding cannot provide `{}`",
+                requirement.service
+            ),
+        )));
+    }
+    let root = project
+        .packages()
+        .package(project.packages().root())
+        .expect("checked root package");
+    let manifest = root.manifest();
+    let manifest_path = root.root().join("seseragi.toml");
+    let lockfile = seseragi_project::read_and_validate_lockfile(root.root())
+        .map_err(|error| format!("{}: {error}", error.code()))?;
+    let artifacts = crate::provider_artifacts::read(project)?;
+    let mut explicit = native_providers::explicit_selections(
+        NativeSelection::ToolchainDefault,
+        Some((&manifest.providers, manifest_path.as_path())),
+    )?
+    .with_artifacts(&artifacts, &lockfile.packages)?;
+    let providers = match seseragi_driver::resolve_host_service_providers(
+        project,
+        &requirements,
+        &native_providers::configuration(&explicit)?,
+    ) {
+        Ok(providers) => providers,
+        Err((Some(index), diagnostic)) => {
+            return Ok(Err(problem(index, &diagnostic.code, diagnostic.message)))
+        }
+        Err((None, diagnostic)) => {
+            return Err(format!("{}: {}", diagnostic.code, diagnostic.message))
+        }
+    };
+    for (requirement, provider) in requirements.iter().zip(providers) {
+        if let Some(provider) = provider {
+            explicit.select(&requirement.service, &provider.provider);
+        }
+    }
+    let mut options = native_providers::target_options(&explicit, None)?;
+    let (foreign_bridges, bridge_crates) = native_provider_crates::foreign_bridges(project)?;
+    options.foreign_bridges = foreign_bridges;
+    options.sources = runtime_sources(project.packages(), project.modules());
+    let modules = checked
+        .compiled
+        .order
+        .iter()
+        .map(|id| &checked.compiled.modules[id].core_ir)
+        .collect::<Vec<_>>();
+    let mut embedding = match seseragi_backend_rust::emit_native_host_embedding(
+        &modules,
+        &checked.entry_module,
+        interface,
+        exports,
+        &options,
+        manifest.package.name.as_str(),
+    ) {
+        Ok(embedding) => embedding,
+        Err(error) => return Ok(Err(error)),
+    };
+    native_providers::admit(
+        &native_providers::used_services(None, &embedding.artifact.metadata.capabilities),
+        &explicit,
+        Some(project),
+    )?;
+    let mut external = explicit.linked(&options);
+    for bridge in bridge_crates {
+        // The package can have a bridge that no function of the program uses.
+        let used = options.foreign_bridges.values().any(|foreign| {
+            foreign.crate_name == bridge.library
+                && embedding
+                    .artifact
+                    .source
+                    .contains(&format!("({}::{},", foreign.crate_name, foreign.export))
+        });
+        if used
+            && !external
+                .iter()
+                .any(|crate_| crate_.directory == bridge.directory)
+        {
+            external.push(bridge);
+        }
+    }
+    let crates = native_embedded_crates::EmbeddedCrates::new(
+        &embedding.name,
+        native_clients::linked(&embedding.artifact, &options),
+        &external,
+    )?;
+    for warning in &crates.warnings {
+        eprintln!("{}: warning: {warning}", manifest_path.display());
+    }
+    embedding.add_crates(&crates.dependencies, crates.files);
+    Ok(Ok(embedding))
 }
 
 fn project_target_error(

@@ -456,6 +456,7 @@ fn render_entry(
         uses_bytes: false,
         uses_json: false,
         union_items: Vec::new(),
+        in_union_payload: false,
         active_types: BTreeSet::new(),
         included: projection_subset(graph, entry),
         generated_class_members: BTreeSet::new(),
@@ -522,6 +523,9 @@ struct RenderContext<'a> {
     uses_bytes: bool,
     uses_json: bool,
     union_items: Vec<String>,
+    /// Whether the type is a field of a `union`. No fallback type fits there,
+    /// because the generated decoder and encoder need a JSON codec.
+    in_union_payload: bool,
     active_types: BTreeSet<TypeId>,
     included: Option<BTreeSet<String>>,
     generated_class_members: BTreeSet<String>,
@@ -1863,17 +1867,34 @@ fn render_discriminated_union(
                 ok = false;
                 continue;
             }
-            let Some(rendered_type) = render_type(
+            context.in_union_payload = true;
+            let rendered_type = render_type(
                 field.type_ref,
                 &empty_type_map,
                 &default_symbol_config,
                 None,
                 context,
                 public_path,
-            ) else {
+            );
+            context.in_union_payload = false;
+            let Some(rendered_type) = rendered_type else {
                 ok = false;
                 continue;
             };
+            if let Some(gap) = type_without_json_codec(&rendered_type) {
+                context.diagnostics.push(diagnostic(
+                    "SES-F0101",
+                    DiagnosticSeverity::Error,
+                    format!(
+                        "field `{wire_key}` in discriminated union `{public_path}` variant `{literal_key}` is `{rendered_type}`, and `{gap}` has no JSON decoder and encoder; {UNION_PAYLOAD_FALLBACK}"
+                    ),
+                    context.file,
+                    type_span(context.graph, field.type_ref),
+                    Some(public_path.to_owned()),
+                ));
+                ok = false;
+                continue;
+            }
             let type_expr = if field.optional {
                 format!("Maybe<{rendered_type}>")
             } else {
@@ -3309,6 +3330,32 @@ fn render_type_node(
         ),
     }
 }
+/// The first type named in `rendered` that has no standard `JsonDecode` and
+/// `JsonEncode` instance (10.9), so the generated decoder could not use it.
+fn type_without_json_codec(rendered: &str) -> Option<&str> {
+    if rendered.contains("->") {
+        return Some("a function");
+    }
+    let is_name = |character: char| character.is_alphanumeric() || "_.".contains(character);
+    let mut rest = rendered;
+    while let Some(start) = rest.find(is_name) {
+        let end = rest[start..]
+            .find(|character| !is_name(character))
+            .map_or(rest.len(), |length| start + length);
+        let name = &rest[start..end];
+        rest = &rest[end..];
+        let is_field = rest.starts_with(':') || rest.starts_with("?:");
+        if !is_field && !matches!(name, "String" | "Int" | "Bool" | "Unit" | "Array" | "Maybe") {
+            return Some(name);
+        }
+    }
+    None
+}
+
+/// What to do when a field of a `union` has a type that cannot be read as JSON.
+const UNION_PAYLOAD_FALLBACK: &str =
+    "remove the `union` setting and bind the type with a hand-written adapter";
+
 fn unsupported_type(
     id: TypeId,
     message: &str,
@@ -3316,7 +3363,9 @@ fn unsupported_type(
     symbol: &str,
 ) -> Option<String> {
     // 8.12: name the fallback the user can approve for this symbol.
-    let fallback = if message.starts_with("`any`") {
+    let fallback = if context.in_union_payload {
+        UNION_PAYLOAD_FALLBACK.to_owned()
+    } else if message.starts_with("`any`") {
         format!("set `unsafe_any = true` for `{symbol}` to map it to Js.Unknown")
     } else {
         format!(

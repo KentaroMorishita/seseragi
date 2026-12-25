@@ -142,15 +142,16 @@ fn native_random_run(captures: &[V], context: &mut NativeContext) -> NativeOutco
     }
 }
 
-static NATIVE_EXTERNAL_RANDOM: std::sync::OnceLock<NativeExternalStart> =
-    std::sync::OnceLock::new();
+thread_local! {
+    static NATIVE_EXTERNAL_RANDOM: std::cell::Cell<Option<NativeExternalStart>> = const { std::cell::Cell::new(None) };
+}
 
 /// Routes the `std/random` operations to an external provider (spec 15.58).
 /// A program calls it once, before `main` runs. The task receives the
 /// operation name, then its arguments: `randomBytes` passes the byte count
 /// as an `Int`, and `choose` passes its values as an array.
 pub fn native_use_external_random(start: NativeExternalStart) {
-    let _ = NATIVE_EXTERNAL_RANDOM.set(start);
+    NATIVE_EXTERNAL_RANDOM.set(Some(start));
 }
 
 /// The byte count of a `RandomSize`.
@@ -193,7 +194,7 @@ pub fn native_random_operation(name: &str, mut arguments: Vec<V>) -> V {
         };
         let mut captures = vec![V::text(name)];
         captures.extend(arguments);
-        return native_external_effect(*start, captures);
+        return native_external_effect(start, captures);
     }
     arguments.insert(0, V::text(name));
     V::leaf(arguments, native_random_run)
@@ -236,6 +237,30 @@ mod random_tests {
         );
         drop(plan);
         assert_eq!(LIVE.with(Cell::get), 0);
+    }
+
+    #[test]
+    fn an_external_provider_serves_only_the_thread_that_registered_it() {
+        struct Fixed;
+        impl NativeExternalTask for Fixed {
+            fn poll(&mut self) -> Option<NativeOutcome> {
+                Some(Ok(V::Int(7)))
+            }
+            fn cancel(&mut self) {}
+        }
+        fn next_int() -> String {
+            run(&mut context(42), "std/random::nextInt", vec![V::Unit]).render()
+        }
+        std::thread::spawn(|| {
+            native_use_external_random(|_, _| Ok(Box::new(Fixed)));
+            assert_eq!(next_int(), "7");
+            let other = std::thread::spawn(next_int).join().unwrap();
+            assert_eq!(other, "755370490430936");
+            assert_eq!(next_int(), "7");
+        })
+        .join()
+        .unwrap();
+        assert_eq!(next_int(), "755370490430936");
     }
 
     #[test]

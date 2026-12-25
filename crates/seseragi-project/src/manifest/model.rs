@@ -256,3 +256,10 @@ pub struct ManifestBenchmark {
     pub minimum_sample_ms: u64,
     pub regression_threshold_percent: f64,
 }
+
+impl Manifest {
+    /// The value of `[tool.<name>]`, which only that tool gives a meaning.
+    pub fn tool(&self, name: &str) -> Option<&toml::Value> {
+        self.deferred.tool.as_ref()?.get(name)
+    }
+}
