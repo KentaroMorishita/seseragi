@@ -1,0 +1,16 @@
+schema = 1
+language = "0.1.0"
+standard_library = "0.1.0"
+unicode = "17.0.0"
+timezone_database = "2025b"
+root = "fixture/web-kept-elements@0.0.0#workspace:."
+
+[[packages]]
+id = "fixture/web-kept-elements@0.0.0#workspace:."
+name = "fixture/web-kept-elements"
+version = "0.0.0"
+source_kind = "workspace"
+source = "."
+manifest_digest = "sha256:66dce2e01b3cf923d4d12a4d73b20cc06b4b5e5c15bca4f7a9e11768ae34a85f"
+content_digest = "sha256:7592e1345ec7d41c0dd89a8f0a24c0bc49245d4378c0b74ac614d6b75686dad4"
+dependencies = []
