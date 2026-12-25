@@ -67,6 +67,12 @@ impl<'a> Case<'a> {
 }
 
 fn compare(source: &Path, cases: &[Case<'_>]) {
+    compare_for("process", source, cases);
+}
+
+/// Compares native with the TypeScript build for `target`: `process`, or `web`
+/// for a program that imports a module that only a browser has.
+fn compare_for(target: &str, source: &Path, cases: &[Case<'_>]) {
     let scratch = Scratch::new();
     let original_source = source;
     let input = process::copy_input(source, &scratch.0);
@@ -96,7 +102,7 @@ fn compare(source: &Path, cases: &[Case<'_>]) {
             Command::new(env!("CARGO_BIN_EXE_seseragi"))
                 .arg("build")
                 .arg(source)
-                .args(["--target", "process", "--profile", name, "--out-dir"])
+                .args(["--target", target, "--profile", name, "--out-dir"])
                 .arg(&out),
             &scratch.0,
         ));
@@ -135,7 +141,8 @@ fn compare(source: &Path, cases: &[Case<'_>]) {
             fs::write(&raw, compiled.generated.typescript).unwrap();
             vec![raw]
         };
-        if name == "development" {
+        // A web build bundles its entry, so it leaves no TypeScript entry.
+        if name == "development" && target == "process" {
             files.push(out.join("entry.ts"));
         }
         let config = serde_json::json!({"compilerOptions": {
@@ -155,13 +162,19 @@ fn compare(source: &Path, cases: &[Case<'_>]) {
                 .arg(&config_path),
             &scratch.0,
         ));
-        let manifest: serde_json::Value =
-            serde_json::from_slice(&fs::read(out.join("artifact-manifest.json")).unwrap()).unwrap();
+        let entry = if target == "web" {
+            process::web_host(&out)
+        } else {
+            let manifest: serde_json::Value =
+                serde_json::from_slice(&fs::read(out.join("artifact-manifest.json")).unwrap())
+                    .unwrap();
+            out.join(manifest["entry"].as_str().unwrap())
+        };
         for engine in ["bun", "node"] {
             programs.push((
                 format!("{name}-{engine}"),
                 runtime(engine, &scratch.0),
-                Some(out.join(manifest["entry"].as_str().unwrap())),
+                Some(entry.clone()),
                 false,
             ));
         }
@@ -5582,6 +5595,17 @@ fn standard_errors_match_raw_strict_ts_and_native_with_saved_and_generic_instanc
         &root().join("examples/spec/fixtures/rust-backend/standard-errors.ssrg"),
         &[Case::success(include_bytes!(
             "../../../examples/spec/fixtures/rust-backend/standard-errors.stdout"
+        ))],
+    );
+}
+
+#[test]
+fn standard_web_errors_match_raw_strict_ts_and_native_with_saved_and_generic_instances() {
+    compare_for(
+        "web",
+        &root().join("examples/spec/fixtures/rust-backend/standard-web-errors.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/standard-web-errors.stdout"
         ))],
     );
 }
