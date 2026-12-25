@@ -2156,7 +2156,8 @@ fn type_list_close(open: usize, tokens: &[Token], significant: &[usize]) -> Opti
             | TokenKind::PunctuationColon
             | TokenKind::PunctuationComma
             | TokenKind::PunctuationDot => {}
-            _ if matches!(token.raw.as_str(), "&" | "?") => {}
+            // The lexer reads the `?:` of an optional field as one symbol.
+            _ if matches!(token.raw.as_str(), "&" | "?" | "?:") => {}
             _ => return None,
         }
     }

@@ -65,3 +65,19 @@ fn closes_the_space_before_type_arguments() {
         assert_eq!(format(expected), expected);
     }
 }
+
+#[test]
+fn reads_every_type_as_a_type_argument() {
+    for source in [
+        "let x: Array<{ a: Int, b?: Maybe<Int> }> = []\n",
+        "let x: Array<{ b?: Int }> = []\n",
+        "let x = f<{ b?: Int }> a\n",
+        "fn f a: Maybe<Int -> { b?: Int } -> Int> -> Int = 1\n",
+        "fn f a: Maybe<m.T<Int>> -> Int = 1\n",
+        "fn f<F<_>, A> a: F<A> -> Int = 1\n",
+        "fn f a: Maybe<()> -> Int = 1\n",
+        "fn f<R, S> a: Maybe<Effect<R & S, Never, Int>> -> Int = 1\n",
+    ] {
+        assert_eq!(format(source), source);
+    }
+}
