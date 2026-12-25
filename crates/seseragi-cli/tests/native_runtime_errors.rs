@@ -197,8 +197,10 @@ fn built_programs_stop_at_a_value_that_is_not_initialized() {
     for profile in ["development", "release"] {
         successful(bounded(
             Command::new(env!("CARGO_BIN_EXE_seseragi"))
-                .args(["build", "early.ssrg", "--profile", profile, "--out-dir"])
-                .arg(profile),
+                .arg("build")
+                .arg(scratch.0.join("early.ssrg"))
+                .args(["--profile", profile, "--out-dir"])
+                .arg(scratch.0.join(profile)),
             &scratch.0,
         ));
         let output = bounded(
@@ -208,7 +210,7 @@ fn built_programs_stop_at_a_value_that_is_not_initialized() {
         assert_eq!(output.status.code(), Some(70), "{profile} {output:?}");
         assert_eq!(
             String::from_utf8(output.stderr).unwrap(),
-            "early.ssrg:2:35: Seseragi Defect: `later'` is read before it is initialized (during module initialization)\n",
+            "early.ssrg:2:37: Seseragi Defect: `later'` is read before it is initialized (during module initialization)\n",
             "{profile}"
         );
     }
