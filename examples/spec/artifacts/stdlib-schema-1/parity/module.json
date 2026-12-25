@@ -726,7 +726,7 @@
         "process",
         "browser"
       ],
-      "interfaceFingerprint": "fnv1a64:40a4d6a13234c549",
+      "interfaceFingerprint": "fnv1a64:4ec62d68a0f7adbd",
       "implementation": "lowering-runtime",
       "route": "portable-project"
     },

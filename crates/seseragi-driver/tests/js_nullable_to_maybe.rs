@@ -70,3 +70,28 @@ fn error_messages(package: &str, source: &str) -> Vec<String> {
         .map(|related| related.message.clone())
         .collect()
 }
+
+#[test]
+fn js_nullable_is_an_alias_and_every_nullish_type_converts_both_ways() {
+    let result = compile_module(CompileInput::new(
+        "main.ssrg",
+        "fixture/js-nullish",
+        r#"
+foreign "typescript" from "./lookup.mjs" {
+  pure fn both key: String -> Js.UndefinedOr<Js.NullOr<Int>>
+  pure fn takes value: Js.Nullable<Int> -> value2: Js.UndefinedOr<Int> -> value3: Js.NullOr<Int> -> Int
+}
+pub fn found key: String -> Maybe<Int> = Js.nullableToMaybe (both key)
+pub fn pass key: String -> value: Maybe<Int> -> Int =
+  takes (both key) (Js.maybeToUndefinedOr value) (Js.maybeToNullOr value)
+pub fn back value: Js.UndefinedOr<Int> -> Maybe<Int> = Js.undefinedOrToMaybe value
+pub fn backNull value: Js.NullOr<Int> -> Maybe<Int> = Js.nullOrToMaybe value
+"#,
+    ))
+    .unwrap();
+    assert!(
+        result.diagnostics.diagnostics.is_empty(),
+        "{:?}",
+        result.diagnostics.diagnostics
+    );
+}

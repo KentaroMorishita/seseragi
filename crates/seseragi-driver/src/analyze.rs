@@ -639,6 +639,7 @@ let result = configure { host: "localhost" } { secure: true }
             "std/json::JsonParseError",
             "std/json::parse",
             "std/json::stringify",
+            "std/json::fromUnknown",
             "std/json::encodeString",
             "std/json::decodeString",
             "std/json::field",

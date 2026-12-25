@@ -158,7 +158,10 @@ pub fn attach_runtime_linkage(
                 delivery,
                 failure: if pure {
                     FailureBoundary::CannotFailApproved
-                } else if delivery == RuntimeDelivery::Promise {
+                } else if matches!(
+                    delivery,
+                    RuntimeDelivery::Promise | RuntimeDelivery::HostSelected
+                ) {
                     FailureBoundary::ThrowOrRejection
                 } else {
                     FailureBoundary::Throw

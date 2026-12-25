@@ -1168,3 +1168,38 @@ fn a_function_does_not_take_or_give_a_generated_adt() {
     );
     assert!(source_of(&approved).contains("task fn mk -> Js.Unknown"));
 }
+
+#[test]
+fn a_union_field_without_a_json_codec_stops_the_conversion() {
+    let settings = format!("{TASK}[entries.api.symbols.Ev.union]\ndiscriminator = 'type'\n");
+    let source = |field: &str| {
+        format!("export type Ev = {{ readonly type: 'a'; readonly value: {field} }} | {{ readonly type: 'b' }};\n")
+    };
+    for (field, missing) in [
+        ("number", "`Float`"),
+        ("readonly number[]", "`Float`"),
+        ("string | null", "`Js.NullOr`"),
+        ("unknown", "`Js.Unknown`"),
+    ] {
+        let result = convert(&source(field), &settings, None);
+        assert!(result.generated.is_none(), "{field}");
+        let error = errors(&result)[0];
+        assert_eq!(error.code, "SES-F0101", "{field}");
+        assert!(error.message.contains(missing), "{}", error.message);
+    }
+    // Js.Unknown has no codec either, so the message does not suggest it.
+    for field in ["string | boolean", "any"] {
+        let result = convert(&source(field), &settings, None);
+        let error = errors(&result)[0];
+        assert_eq!(error.code, "SES-F0101", "{field}");
+        assert!(
+            error.message.contains("remove the `union` setting")
+                && !error.message.contains("Js.Unknown"),
+            "{}",
+            error.message
+        );
+    }
+    for field in ["string", "readonly string[]", "readonly [string, boolean]"] {
+        source_of(&convert(&source(field), &settings, None));
+    }
+}

@@ -205,9 +205,9 @@ Js.MutableArray<A>
 Js.Callback<Args, Result>
 ```
 
-- `Js.Unknown` はdecoderで検査するまで通常値として操作できない。
+- `Js.Unknown` はdecoderで検査するまで通常値として操作できない。JSONの値は `json.fromUnknown` で読む（10.9）。
 - `Js.NullOr<A>` は `A | null` の境界表現。
-- `Js.Nullable<A>` は `Js.UndefinedOr<Js.NullOr<A>>` のconvenience alias。
+- `Js.Nullable<A>` は `Js.UndefinedOr<Js.NullOr<A>>` のconvenience alias。二つは同じ型で、診断は展開した形を表示する。
 - `Js.UndefinedOr<A>` は `A | undefined` の境界表現。
 - `Js.Promise<A>` はraw Promiseで、通常コードではTaskへ変換する。
 - `Js.Object` はfieldを直接読めないopaque object。
@@ -270,7 +270,18 @@ raw foreign bindingのoptional parameterは `Js.UndefinedOr<A>` と宣言しま�
 保ちます。通常のSeseragi APIでは手書きadapterが `Maybe<A>` を受け、raw型へ変換します。
 末尾argumentを本当に省略する必要があるAPIには、引数数ごとに別bindingを定義します。
 
-nullable resultは `Js.Nullable<A>` で受け、`Js.nullableToMaybe` を明示的に使います。
+境界型と `Maybe<A>` は、次のPrelude関数で明示的に変換します。
+
+```text
+Js.nullableToMaybe    : Js.Nullable<A> -> Maybe<A>
+Js.nullOrToMaybe      : Js.NullOr<A> -> Maybe<A>
+Js.undefinedOrToMaybe : Js.UndefinedOr<A> -> Maybe<A>
+Js.maybeToNullOr      : Maybe<A> -> Js.NullOr<A>
+Js.maybeToUndefinedOr : Maybe<A> -> Js.UndefinedOr<A>
+```
+
+hostの `null` と `undefined` はそれぞれ一つだけなので、`Just` の中身が `null` か `undefined` なら、境界を往復すると
+`Nothing` になります。たとえば `Just ()` を `Js.maybeToUndefinedOr` へ渡すと `undefined` です（7.6）。
 
 rest parameterは次の形で末尾に一つだけ宣言できます。
 
