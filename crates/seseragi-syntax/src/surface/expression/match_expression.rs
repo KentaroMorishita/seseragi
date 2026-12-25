@@ -1,4 +1,4 @@
-use super::{find_matching_brace, parse_expression_range, ExpressionParser};
+use super::{error_over, find_matching_brace, parse_expression_range, ExpressionParser};
 use crate::line_continuation::starts_with_operator;
 use crate::surface::pattern::parse_pattern_range;
 use crate::surface_model::{ByteSpan, SurfaceExpr, SurfaceMatchArm};
@@ -164,7 +164,7 @@ fn find_top_level(
 }
 
 fn expression_or_error(tokens: &[Token], start: usize, end: usize, at: usize) -> SurfaceExpr {
-    parse_expression_range(tokens, start, end).unwrap_or_else(|| error_expression(at))
+    parse_expression_range(tokens, start, end).unwrap_or_else(|| error_over(tokens, start, end, at))
 }
 
 fn error_expression(at: usize) -> SurfaceExpr {

@@ -16,7 +16,7 @@ mod clause_tests;
 mod clauses;
 mod constraints;
 mod effects;
-mod expression;
+pub(crate) mod expression;
 mod foreign;
 mod functions;
 #[cfg(test)]
