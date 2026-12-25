@@ -411,6 +411,18 @@ fn reduce1<A>
 先頭をinitialとして残りをsource順に処理します。initialなしのgeneric `reduce` overloadは作らず、
 非空性が型にある場合だけ別名で提供します。
 
+標準instanceは次のとおりです。
+
+- `Eq<NonEmptyList<A>> where Eq<A>`
+- `Ord<NonEmptyList<A>> where Ord<A>`
+- `Hash<NonEmptyList<A>> where Hash<A>`
+- `Show<NonEmptyList<A>> where Show<A>` / `Debug<NonEmptyList<A>> where Debug<A>`
+- `Semigroup<NonEmptyList<A>>`
+- `Functor<NonEmptyList>` / `Applicative<NonEmptyList>` / `Monad<NonEmptyList>` /
+  `Traversable<NonEmptyList>`
+
+要素型が `Eq` と `Hash` を持つとき、`NonEmptyList<A>` はSetの要素やMapのkeyにできます。
+
 ### `std/map`
 
 `std/map` は `Map<K, V>` 型を公開します。`empty`を含む次の関数を提供します。

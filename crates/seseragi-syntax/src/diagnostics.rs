@@ -831,6 +831,7 @@ impl Diagnostic {
                 ("declared ", ", body produces "),
                 ("context expects ", ", annotation declares "),
                 ("context expects ", ", body produces "),
+                ("local binding declares ", ", value produces "),
             ] {
                 if let Some((expected, actual)) = split_pair(&label.message, left, separator) {
                     if expected.parse::<usize>().is_err() || actual.parse::<usize>().is_err() {

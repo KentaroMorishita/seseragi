@@ -914,6 +914,31 @@ fn a_missing_instance_of_a_declared_trait_stays() {
     }
 }
 
+/// A `let` annotation that names a standard type the module did not import is
+/// an unresolved name. The value then has no type to disagree with, so the
+/// mismatch is not reported. A name that resolves still reports its mismatch.
+#[test]
+fn a_let_annotation_naming_an_unimported_type_reports_only_the_name() {
+    const MAPS: &str = "import * as maps from \"std/map\"\n";
+    assert_errors(
+        &format!(
+            "{MAPS}fn size x: Int -> Int = {{\n  let b: Map<Int, Int> = maps.singleton 1 x\n  maps.size b\n}}"
+        ),
+        MAIN,
+        &[("SES-N0001", "Map<Int, Int>")],
+    );
+    assert_errors(
+        &format!("{MAPS}let b: Map<Int, Int> = maps.singleton 1 2"),
+        MAIN,
+        &[("SES-N0001", "Map<Int, Int>")],
+    );
+    assert_errors(
+        "fn f x: Int -> Int = {\n  let b: Int = \"x\"\n  x\n}",
+        MAIN,
+        &[("SES-T0101", "b")],
+    );
+}
+
 /// An undefined trait named through a namespace is reported at the whole
 /// name, without its type arguments, wherever `where` can be written.
 #[test]
