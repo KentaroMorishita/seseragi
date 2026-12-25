@@ -2398,7 +2398,8 @@ parseは`.` と `..` を含むsegmentを保持します。normalizeだけが空s
 保持します。filesystemへ渡す前のnormalizeはsecurity boundaryではなく、symlinkを解決しません。
 
 `join child base` はrelative childだけをbase末尾へ加え、absolute childをAbsoluteChildPathとして拒否します。
-`child name base` はseparator、`.`、`..` を含まない単一segmentだけを加えます。currentはrelativeな `.` です。
+どちらかがcurrent（`.`）なら、もう一方をそのまま返します。
+`child name base` はseparator、`.`、`..` を含まない単一segmentだけを加えます。baseがcurrentでも省かず、`child "a" current` は `./a` です。currentはrelativeな `.` です。
 parentはrootとcurrentでNothing、fileNameはrootでNothingです。extensionは最後のnameについて、先頭以外の
 最後の`.`より後を返し、`.gitignore` と末尾`.`はNothingです。
 PathはEqを持ち、renderの結果が同じ二値を等しいとします。比べる前にnormalizeやcase foldingを行わず、
@@ -2944,7 +2945,8 @@ framingを選びます。GETやHEADへbodyを付けること自体はcoreで禁�
 
 Body<R, E>、Request、Headers、Method、Status、HttpUrl、HttpBodyLimitはstandard opaque typeです。Requestの
 初期headersはemptyHeadersです。`connection`、`proxy-connection`、`keep-alive`、`transfer-encoding`、`upgrade`、
-`te`、HTTP/2・HTTP/3 pseudo-headerはclientが管理し、withRequestHeaderで設定するとManagedHttpHeaderです。
+`te`、`host`はclientが管理し、withRequestHeaderで設定するとManagedHttpHeaderです。HTTP/2・HTTP/3 pseudo-headerも
+clientが作ります。`:path`のような名前はtokenではないので、InvalidHeaderNameです。
 HostはURLから生成します。Content-Lengthは設定できますが、重複・不正値は送信開始前にHttpProtocolFailureです。
 
 exchangeはterminal operationごとに新しいrequestを一件開始するcold Streamです。0件以上の
@@ -3218,7 +3220,8 @@ fn response<R>
 
 wire encodingはUTF-8で、CRLF、CR、LFをline endingとして受理します。複数の`data` fieldは間へLFを
 一つ入れて`eventData`へ復元し、`event`、`id`、`retry`はそれぞれ最後のfieldを保持します。先頭UTF-8
-BOMは無視し、commentとunknown fieldはeventを生成しません。空行で終端していない最後のblockはremote EOF時に
+BOMは無視し、commentとunknown fieldはeventを生成しません。`data`がなくても`event`、`id`、`retry`のどれかがあるblockは、
+`eventData`が空のeventとして届きます。WHATWGの`EventSource`と違い、idやretryだけの通知もapplicationが読めます。空行で終端していない最後のblockはremote EOF時に
 discardし、EOF自体は正常なStream終了です。`encode`はStringやmetadataをJSONへ暗黙変換しません。
 
 `event`はdataだけを持つ値を作ります。event nameとidはCR / LFを、idはさらにNULを拒否し、retryは
@@ -3434,7 +3437,8 @@ effect fn locationSignal -> Signal<Location>
 dot segment、percent encodingを正規化します。`parseUrl`、`resolveUrl`、`parseQuery`は、16進数2桁を伴わない `%` と、
 decodeした結果がUTF-8にならないpercent escapeを`InvalidPercentEncoding`にします。`offset`は該当する `%` の位置です。
 ブラウザーの現在地を表す`Location`は、UTF-8にならないpercent escapeを含むURLも受け入れます。`resolveUrl`だけがrelative referenceを受け、baseを明示します。
-`pathSegments`はdecoded segmentを返し、root pathは空Arrayです。`Query`はimmutableなordered multi-mapで、
+`pathSegments`はdecoded segmentを返し、root pathは空Arrayです。`withPathSegments`は各segmentの`/`や`%`をescapeしますが、
+`.`と`..`はURLの規則でdot segmentとして解決するため、結果のpathには残りません。`Query`はimmutableなordered multi-mapで、
 同名keyの順序と重複を保ちます。`appendQuery`は末尾へ追加し、`setQuery`は同名entryを一件へ置換、
 `removeQuery`は同名entryをすべて除去します。form-style queryのspaceはrender時に`+`となります。
 
