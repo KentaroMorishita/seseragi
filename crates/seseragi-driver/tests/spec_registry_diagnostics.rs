@@ -104,7 +104,7 @@ fn a_foreign_type_that_crosses_the_boundary_compiles_with_a_codec() {
         "pure fn f a: Int -> b: Float -> c: String -> d: Bool -> e: Char -> Unit",
         "pure fn f values: Array<(Int, String)> -> record: { x: Int } -> Array<Int>",
         "pure fn f props: Props -> Int",
-        "pure fn f value: Js.Unknown -> nullable: Js.Nullable<String> -> Js.Promise<Int>",
+        "pure fn f value: Js.Unknown -> nullable: Js.Nullable<String> -> Array<Js.Promise<Int>>",
         "pure fn f callback: (String -> String) -> values: Array<String> -> Array<String>",
         "pure fn f data: bytes.Bytes -> amount: Decimal -> BigInt",
         "task fn f u: Unit -> Handle",
@@ -128,4 +128,34 @@ fn a_foreign_type_that_crosses_the_boundary_compiles_with_a_codec() {
 #[test]
 fn a_never_result_is_not_f0001() {
     assert!(codes(&foreign("pure fn f value: Int -> Never")).is_empty());
+}
+
+#[test]
+fn a_foreign_function_does_not_give_a_promise() {
+    for (member, key) in [
+        (
+            "pure fn f key: String -> Js.Promise<Int>",
+            "foreign.pure-result-promise",
+        ),
+        (
+            "task fn f key: String -> Js.Promise<Int>",
+            "foreign.task-result-promise",
+        ),
+        (
+            "task fn f key: String -> Js.Nullable<Js.Promise<Int>>",
+            "foreign.task-result-promise",
+        ),
+    ] {
+        let source = foreign(member);
+        let input = CompileInput::new("main.ssrg", "fixture/registry", &source);
+        let errors = compile_module(input).expect_err(member);
+        let shown = format!("{errors:?}");
+        assert!(
+            shown.contains("SES-F0001") && shown.contains(key),
+            "{member}: {shown}"
+        );
+    }
+    let callback = foreign("task fn f callback: until-settled (Int -> Js.Promise<Int>) -> Int");
+    let input = CompileInput::new("main.ssrg", "fixture/registry", &callback);
+    compile_module(input).unwrap_or_else(|errors| panic!("{errors:#?}"));
 }

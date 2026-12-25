@@ -1128,3 +1128,43 @@ fn a_sync_callback_during_the_call_keeps_its_promise() {
         "{source}"
     );
 }
+
+#[test]
+fn an_approved_callback_without_parameters_needs_an_adapter() {
+    let settings = format!(
+        "{TASK}[entries.api.symbols.on.callbacks.cb]\n\
+         lifetime = 'retained'\ninvocation = 'sync'\nconcurrency = 'serialized'\n\
+         release = 'return-disposer'\n"
+    );
+    let declaration = "export declare function on(cb: () => void): () => void;\n";
+    let result = convert(declaration, &settings, None);
+    assert!(result.generated.is_none());
+    let error = errors(&result)[0];
+    assert_eq!(error.code, "SES-F0102");
+    assert!(
+        error.message.contains("callback(undefined)"),
+        "{}",
+        error.message
+    );
+}
+
+#[test]
+fn a_function_does_not_take_or_give_a_generated_adt() {
+    let settings = format!("{TASK}[entries.api.symbols.Ev.union]\ndiscriminator = 'type'\n");
+    let union = "export type Ev = { readonly type: 'created'; readonly id: string } | { readonly type: 'deleted' };\n";
+    for function in [
+        "export declare function mk(): Ev;\n",
+        "export declare function put(e: Ev): void;\n",
+        "export declare function many(): readonly Ev[];\n",
+    ] {
+        let result = convert(&format!("{union}{function}"), &settings, None);
+        assert!(result.generated.is_none(), "{function}");
+        assert_eq!(errors(&result)[0].code, "SES-F0101", "{function}");
+    }
+    let approved = convert(
+        &format!("{union}export declare function mk(): Ev;\n"),
+        &format!("{settings}[entries.api.symbols.mk.result]\ntype = 'Js.Unknown'\n"),
+        None,
+    );
+    assert!(source_of(&approved).contains("task fn mk -> Js.Unknown"));
+}
