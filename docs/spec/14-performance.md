@@ -321,7 +321,7 @@ JSONのfieldはcamelCaseです。
 | `schema` | `1`。互換でない変更はschemaを上げる |
 | `profile` / `target` | `development` または `release` / `process` または `web` |
 | `entryModule` | compiler graphの論理entry module identity |
-| `entry` | artifact rootからの実行entry相対path。processは`entry.js`、Webは`assets/app.js` |
+| `entry` | artifact rootからの実行entry相対path。processは`entry.js`、Webは`assets/app.js`、`--emit embedding`は`host-embedding.js` |
 | `provenance` | `compilerVersion`、実際にembeddedされたruntime packageの`runtimeVersion`、`buildId` |
 | `generatedModules` | compilerが生成したmodule inventory。各要素は`module`、`exports`、`runtimeRequirements`、UTF-8の`typescriptBytes` |
 | `files` | manifest自身を除く全公開fileの`path`、`bytes`、小文字hexの`sha256`。ownership marker、asset、mapも含む |
