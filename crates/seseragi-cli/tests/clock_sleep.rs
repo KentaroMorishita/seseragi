@@ -1323,6 +1323,14 @@ fn manifest_clock_pins_follow_the_native_catalog_and_conflicts_are_rejected() {
                 }
                 .into(),
             );
+            // A provider of a package names a module of that package.
+            provider["entry"]["module"] = "./provider/clock.js".into();
+            fs::create_dir(owner.join("provider")).unwrap();
+            fs::write(
+                owner.join("provider/clock.js"),
+                "export const provider = {}\n",
+            )
+            .unwrap();
             fs::write(&path, serde_json::to_vec_pretty(&provider).unwrap()).unwrap();
             artifact_path = Some(path);
         }
