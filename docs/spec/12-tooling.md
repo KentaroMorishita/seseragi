@@ -967,7 +967,7 @@ PlaygroundとTourのHTML Previewは同じfullscreen controllerを利用します
 Output surfaceをnative fullscreenへ移し、APIが未対応、拒否、またはfullscreen状態へ遷移しなかった場合は
 `position: fixed`の疑似全画面へ切り替えます。失敗を無視して元のlayoutへ留めません。
 
-nativeと疑似全画面はいずれもsafe area内にClose操作を常時表示します。疑似全画面はEscapeでも閉じ、表示中だけ背後のpage
+nativeと疑似全画面はいずれもsafe area内にClose操作を常時表示します。疑似全画面はEscapeでも閉じ（Preview内のprogramがEscapeを処理した場合を除きます）、表示中だけ背後のpage
 scrollを停止します。切替ではOutput surfaceやiframeを再作成・移動せず、Preview document、interactive session、iframe内の
 scroll位置を保持します。sandbox、CSP、referrer policyは通常表示と同じです。
 
@@ -975,8 +975,10 @@ Preview iframeのsandboxは`allow-scripts allow-forms`だけを持ちます。sa
 `form-action 'none'`、`base-uri 'none'`を維持します。完了したHTML出力は`script-src 'none'`の別documentで表示し、
 Text表示中はHTMLを読み込みません。実行用documentだけはlocal bundleの評価を許可します。
 
-HTTP / WebSocketと外部HTTPS画像は初期状態では拒否し、利用者がTools内のNetworkを選んだ場合だけ許可します。
-許可は保存せず、code・project・lessonの変更時に解除します。通常のPreview内link navigationまで遮断するoffline保証はありません。
+HTTP / WebSocketと外部HTTPS画像は初期状態では拒否し、Runのときの確認、またはPreviewの上の知らせで、
+利用者がAllowを選んだ場合だけ許可します。答えはCancelも含めて、例・workspace・Tour lessonごとにこのブラウザへ
+保存します。codeを変えても残り、SettingsのNetwork accessで一つずつ取り消せます。共有source linkのcodeは
+毎回新しいworkspaceで開くので、以前の許可は適用しません。通常のPreview内link navigationまで遮断するoffline保証はありません。
 DOMを必要としないprogramは専用Workerへ移し、10秒の期限で停止します。DOM programの同期loop / 関数には計算量監視を入れ、
 監視を回避できるforeign JavaScriptとの併用はPreviewでは拒否します。compiler Workerの応答期限は15秒です。
 Storageはworkspaceごと（Tourはlessonごと）の領域を使い、共有source linkのstdinと保存slotも元workspaceから分離します。

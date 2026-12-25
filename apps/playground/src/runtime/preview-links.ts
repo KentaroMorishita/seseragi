@@ -87,12 +87,30 @@ export function installPreviewLinkBridge(
 }
 
 /**
+ * 枠の中で押された Escape を伝える。枠の中のキーはシェルに届かないので、疑似全画面を
+ * 閉じるために使う。プログラム自身が処理した（preventDefault した）ものは伝えない。
+ */
+export function installPreviewEscapeBridge(
+  target: LinkEventTarget,
+  send: () => void
+): () => void {
+  const onKeyDown = (event: Event): void => {
+    const keyboard = event as KeyboardEvent
+    if (!keyboard.isTrusted || keyboard.defaultPrevented) return
+    if (keyboard.key !== "Escape" || keyboard.isComposing) return
+    send()
+  }
+  target.addEventListener("keydown", onKeyDown)
+  return () => target.removeEventListener("keydown", onKeyDown)
+}
+
+/**
  * 静的な HTML の Preview に入れる小さなスクリプト。静的な Preview は script-src を
- * nonce で絞り、この一つだけを動かす。受け取ったリンクは親（シェル）へ token 付きで送る。
+ * nonce で絞り、この一つだけを動かす。受け取ったリンクと Escape は親（シェル）へ token 付きで送る。
  */
 export function staticPreviewLinkScript(token: string): string {
   const quoted = JSON.stringify(token).replaceAll("<", "\\u003c")
-  return `(function(){var t=${quoted};function h(e){if(!e.isTrusted||e.defaultPrevented)return;if(e.type==="auxclick"&&e.button!==1)return;var a=e.target&&e.target.closest?e.target.closest("a[href]"):null;if(!a)return;var r=(a.getAttribute("href")||"").trim();if(!r||r.length>${maxLinkLength})return;var u;try{u=new URL(r)}catch(x){return}if(u.protocol!=="http:"&&u.protocol!=="https:")return;if(u.username||u.password)return;e.preventDefault();parent.postMessage({type:"seseragi-preview-link",token:t,href:u.href},"*")}addEventListener("click",h);addEventListener("auxclick",h)})()`
+  return `(function(){var t=${quoted};function h(e){if(!e.isTrusted||e.defaultPrevented)return;if(e.type==="auxclick"&&e.button!==1)return;var a=e.target&&e.target.closest?e.target.closest("a[href]"):null;if(!a)return;var r=(a.getAttribute("href")||"").trim();if(!r||r.length>${maxLinkLength})return;var u;try{u=new URL(r)}catch(x){return}if(u.protocol!=="http:"&&u.protocol!=="https:")return;if(u.username||u.password)return;e.preventDefault();parent.postMessage({type:"seseragi-preview-link",token:t,href:u.href},"*")}addEventListener("click",h);addEventListener("auxclick",h);addEventListener("keydown",function(e){if(e.isTrusted&&!e.defaultPrevented&&e.key==="Escape"&&!e.isComposing)parent.postMessage({type:"seseragi-preview-escape",token:t},"*")})})()`
 }
 
 export type PreviewLinkOpener = Readonly<{
@@ -151,6 +169,8 @@ export function connectPreviewLinks(
       networkAllowed: boolean,
       linkToken: string
     ) => string
+    /** 静的な Preview の中で Escape が押された */
+    onEscape?: () => void
   }>
 ): PreviewLinkShell {
   const owner = options.frame.ownerDocument.defaultView!
@@ -182,9 +202,9 @@ export function connectPreviewLinks(
       token?: unknown
       href?: unknown
     }
-    if (data?.type !== "seseragi-preview-link") return
-    if (token === undefined || data.token !== token) return
-    opener.open(data.href)
+    if (token === undefined || data?.token !== token) return
+    if (data.type === "seseragi-preview-link") opener.open(data.href)
+    else if (data.type === "seseragi-preview-escape") options.onEscape?.()
   }
   let listening = false
   const release = (): void => {
