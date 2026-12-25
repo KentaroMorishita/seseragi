@@ -70,25 +70,27 @@ export const maybeFunctor = /* @__PURE__ */ Object.freeze({
       value.tag === "Nothing" ? Nothing : Just(f(value.value)),
 })
 
-export const maybeApplicative = /* @__PURE__ */ Object.freeze({
-  ...maybeFunctor,
-  pure: <Value>(value: Value): Maybe<Value> => Just(value),
-  apply:
-    <Value, Result>(wrappedFunction: Maybe<(value: Value) => Result>) =>
-    (wrappedValue: Maybe<Value>): Maybe<Result> => {
-      if (wrappedFunction.tag === "Nothing") return Nothing
-      if (wrappedValue.tag === "Nothing") return Nothing
-      return Just(wrappedFunction.value(wrappedValue.value))
-    },
-})
+export const maybeApplicative = /* @__PURE__ */ (() =>
+  Object.freeze({
+    ...maybeFunctor,
+    pure: <Value>(value: Value): Maybe<Value> => Just(value),
+    apply:
+      <Value, Result>(wrappedFunction: Maybe<(value: Value) => Result>) =>
+      (wrappedValue: Maybe<Value>): Maybe<Result> => {
+        if (wrappedFunction.tag === "Nothing") return Nothing
+        if (wrappedValue.tag === "Nothing") return Nothing
+        return Just(wrappedFunction.value(wrappedValue.value))
+      },
+  }))()
 
-export const maybeMonad = /* @__PURE__ */ Object.freeze({
-  ...maybeApplicative,
-  flatMap:
-    <Value, Result>(f: (value: Value) => Maybe<Result>) =>
-    (value: Maybe<Value>): Maybe<Result> =>
-      value.tag === "Nothing" ? Nothing : f(value.value),
-})
+export const maybeMonad = /* @__PURE__ */ (() =>
+  Object.freeze({
+    ...maybeApplicative,
+    flatMap:
+      <Value, Result>(f: (value: Value) => Maybe<Result>) =>
+      (value: Maybe<Value>): Maybe<Result> =>
+        value.tag === "Nothing" ? Nothing : f(value.value),
+  }))()
 
 export const eitherFunctor = /* @__PURE__ */ Object.freeze({
   map:
@@ -97,19 +99,20 @@ export const eitherFunctor = /* @__PURE__ */ Object.freeze({
       value.tag === "Left" ? value : Right(f(value.value)),
 })
 
-export const eitherApplicative = /* @__PURE__ */ Object.freeze({
-  ...eitherFunctor,
-  pure: <Error, Value>(value: Value): Either<Error, Value> => Right(value),
-  apply:
-    <Error, Value, Result>(
-      wrappedFunction: Either<Error, (value: Value) => Result>
-    ) =>
-    (wrappedValue: Either<Error, Value>): Either<Error, Result> => {
-      if (wrappedFunction.tag === "Left") return wrappedFunction
-      if (wrappedValue.tag === "Left") return wrappedValue
-      return Right(wrappedFunction.value(wrappedValue.value))
-    },
-})
+export const eitherApplicative = /* @__PURE__ */ (() =>
+  Object.freeze({
+    ...eitherFunctor,
+    pure: <Error, Value>(value: Value): Either<Error, Value> => Right(value),
+    apply:
+      <Error, Value, Result>(
+        wrappedFunction: Either<Error, (value: Value) => Result>
+      ) =>
+      (wrappedValue: Either<Error, Value>): Either<Error, Result> => {
+        if (wrappedFunction.tag === "Left") return wrappedFunction
+        if (wrappedValue.tag === "Left") return wrappedValue
+        return Right(wrappedFunction.value(wrappedValue.value))
+      },
+  }))()
 
 // The Left or Right payload type of an Either, or never for the other side.
 // Reading them from the whole type keeps a `Right<number>` from fixing the
@@ -117,18 +120,21 @@ export const eitherApplicative = /* @__PURE__ */ Object.freeze({
 type LeftOf<Value> = Value extends Left<infer Error> ? Error : never
 type RightOf<Value> = Value extends Right<infer Result> ? Result : never
 
-export const eitherMonad = /* @__PURE__ */ Object.freeze({
-  ...eitherApplicative,
-  flatMap:
-    <Value, Next extends Either<unknown, unknown>>(f: (value: Value) => Next) =>
-    <Input extends Either<unknown, Value>>(
-      value: Input
-    ): Either<LeftOf<Input> | LeftOf<Next>, RightOf<Next>> =>
-      (value.tag === "Left" ? value : f(value.value as Value)) as Either<
-        LeftOf<Input> | LeftOf<Next>,
-        RightOf<Next>
-      >,
-})
+export const eitherMonad = /* @__PURE__ */ (() =>
+  Object.freeze({
+    ...eitherApplicative,
+    flatMap:
+      <Value, Next extends Either<unknown, unknown>>(
+        f: (value: Value) => Next
+      ) =>
+      <Input extends Either<unknown, Value>>(
+        value: Input
+      ): Either<LeftOf<Input> | LeftOf<Next>, RightOf<Next>> =>
+        (value.tag === "Left" ? value : f(value.value as Value)) as Either<
+          LeftOf<Input> | LeftOf<Next>,
+          RightOf<Next>
+        >,
+  }))()
 
 export function withDefault<A>(fallback: A, value: Maybe<A>): A {
   return value.tag === "Nothing" ? fallback : value.value

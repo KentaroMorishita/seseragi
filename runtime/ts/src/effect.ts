@@ -762,28 +762,30 @@ export const effectFunctor = /* @__PURE__ */ Object.freeze({
       }),
 })
 
-export const effectApplicative = /* @__PURE__ */ Object.freeze({
-  ...effectFunctor,
-  pure: succeed,
-  apply:
-    <Environment, Failure, Value, Result>(
-      functions: Effect<Environment, Failure, (value: Value) => Result>
-    ) =>
-    (
-      values: Effect<Environment, Failure, Value>
-    ): Effect<Environment, Failure, Result> =>
-      flatMap(functions, (f) => effectFunctor.map(f)(values)),
-})
+export const effectApplicative = /* @__PURE__ */ (() =>
+  Object.freeze({
+    ...effectFunctor,
+    pure: succeed,
+    apply:
+      <Environment, Failure, Value, Result>(
+        functions: Effect<Environment, Failure, (value: Value) => Result>
+      ) =>
+      (
+        values: Effect<Environment, Failure, Value>
+      ): Effect<Environment, Failure, Result> =>
+        flatMap(functions, (f) => effectFunctor.map(f)(values)),
+  }))()
 
-export const effectMonad = /* @__PURE__ */ Object.freeze({
-  ...effectApplicative,
-  flatMap:
-    <Value, NextEnvironment, NextFailure, Result>(
-      f: (value: Value) => Effect<NextEnvironment, NextFailure, Result>
-    ) =>
-    <Environment, Failure>(effect: Effect<Environment, Failure, Value>) =>
-      flatMap(effect, f),
-})
+export const effectMonad = /* @__PURE__ */ (() =>
+  Object.freeze({
+    ...effectApplicative,
+    flatMap:
+      <Value, NextEnvironment, NextFailure, Result>(
+        f: (value: Value) => Effect<NextEnvironment, NextFailure, Result>
+      ) =>
+      <Environment, Failure>(effect: Effect<Environment, Failure, Value>) =>
+        flatMap(effect, f),
+  }))()
 
 export function fail<Failure>(error: Failure): Effect<unknown, Failure, never> {
   return () => {

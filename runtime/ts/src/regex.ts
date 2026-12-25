@@ -1797,19 +1797,20 @@ export const regexSpanEq: Eq<RegexSpan> = /* @__PURE__ */ Object.freeze({
 })
 
 export const regexSpanOrd: Ord<RegexSpan> & Eq<RegexSpan> =
-  /* @__PURE__ */ Object.freeze({
-    ...regexSpanEq,
-    compare: (left) => (right) =>
-      left.start < right.start
-        ? Less
-        : left.start > right.start
-          ? Greater
-          : left.end < right.end
-            ? Less
-            : left.end > right.end
-              ? Greater
-              : Equal,
-  })
+  /* @__PURE__ */ (() =>
+    Object.freeze({
+      ...regexSpanEq,
+      compare: (left) => (right) =>
+        left.start < right.start
+          ? Less
+          : left.start > right.start
+            ? Greater
+            : left.end < right.end
+              ? Less
+              : left.end > right.end
+                ? Greater
+                : Equal,
+    }))()
 
 export const regexCaptureEq: Eq<RegexCapture> = /* @__PURE__ */ Object.freeze({
   eq:
