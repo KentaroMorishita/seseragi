@@ -5,6 +5,7 @@ import * as server from "std/http/server"
 import * as effects from "std/effect"
 import * as process from "std/process"
 import * as deferred from "std/deferred"
+import * as refs from "std/ref"
 import * as streams from "std/stream"
 import * as text from "std/text"
 import * as int from "std/int"
@@ -13,7 +14,14 @@ import * as bytes from "std/bytes"
 fn chunks values: Array<String> -> streams.Stream<{}, Never, bytes.Bytes> =
   streams.fromArray (map text.encodeUtf8 values)
 
-effect fn route stop: deferred.Deferred<Never, Unit> -> request: server.HttpServerRequest -> server.HttpServerResponse =
+// A body that never ends, of a request that counts its release.
+effect fn endless status: Int -> released: refs.Ref<Int> -> server.HttpServerResponse = do {
+  effects.acquireRelease (effects.succeed ()) (\_ -> refs.update (\count -> count + 1) released)
+  let body = streams.unfold (\n: Int -> Just (text.encodeUtf8 "x", n + 1)) 0
+  server.streamResponse status [] body
+}
+
+effect fn route stop: deferred.Deferred<Never, Unit> -> released: refs.Ref<Int> -> request: server.HttpServerRequest -> server.HttpServerResponse =
   match server.requestPath request {
     "/stop" -> do {
       deferred.succeed () stop
@@ -22,6 +30,13 @@ effect fn route stop: deferred.Deferred<Never, Unit> -> request: server.HttpServ
     "/status" -> effects.succeed (server.textResponse 700 [] "status")
     "/header" -> effects.succeed (server.textResponse 200 [server.header "a\nb" "x"] "header")
     "/chunk" -> server.streamResponse 200 [] (chunks ["ab", ""])
+    "/endless" -> endless 200 released
+    "/endless-none" -> endless 204 released
+    "/released" -> do {
+      count <- refs.get released
+      effects.succeed (server.textResponse 200 [] (show count))
+    }
+    "/none" -> server.streamResponse 204 [] (chunks ["ab"])
     "/stream" -> server.streamResponse 200 [server.header "content-type" "text/plain"] (chunks ["ab", "cd"])
     _ -> effects.succeed (server.bytesResponse 200 [server.header "x-method" (server.requestMethod request)] (server.requestBody request))
   }
@@ -36,7 +51,8 @@ pub effect fn main -> Unit with Console, { httpServer: server.HttpServer, proces
     _ -> 0
   }
   stop <- deferred.make ()
-  handle <- server.listen { hostname: "127.0.0.1", port, handler: route stop }
+  released <- refs.make 0
+  handle <- server.listen { hostname: "127.0.0.1", port, handler: route stop released }
     |> effects.mapError server.errorMessage
   println "listening" |> effects.mapError show
   deferred.await stop

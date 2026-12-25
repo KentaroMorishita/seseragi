@@ -1,0 +1,8 @@
+// `map` needs no import, so a module that does not export it does not point at
+// another module's `map`, which works on other types.
+import * as arrays from "std/array"
+import * as streams from "std/stream"
+
+let next = arrays.map (\n: Int -> n + 1) [1]
+
+pub effect fn main -> Unit with Console fails ConsoleError = println "x"

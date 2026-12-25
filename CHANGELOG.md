@@ -1,5 +1,16 @@
 # Change Log
 
+## [0.89.1] - 2026-12-26
+
+### Fixed
+
+- With `--target native`, `readLine` and a child process no longer sleep for up to 10 milliseconds before they look at input that has already arrived. Reading many lines is much faster (#2296).
+- With `--target native`, `parseUrl` accepts hosts written in Persian, Urdu and other languages that use the Arabic script, and Hebrew hosts with vowel points (#2297).
+- With `--target native`, `std/http/server` joins several `Cookie` lines with `; `, writes header values as Latin-1 without the spaces around them, and refuses an HTTP/1.1 request without `Host` with 400, as on the TypeScript targets (#2303).
+- With `--target native`, a `streamResponse` whose body is not sent, for `HEAD`, 204 or 304, releases its stream at once. A stream that never ends used to keep running after the client had left (#2303).
+- A type that an `effect fn` names without importing it is reported once, with the import that it needs. A mismatch between two types that look the same used to appear instead (#2300).
+- For a name that needs no import, such as `map` in `arrays.map`, the error says so instead of pointing at another module's function (#2300).
+
 ## [0.89.0] - 2026-12-26
 
 ### Changed
