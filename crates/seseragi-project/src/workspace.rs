@@ -139,7 +139,7 @@ pub fn load_workspace_project(
         }
         let source = match overlays.get(&source_path) {
             Some(source) => source.clone(),
-            None => fs::read_to_string(&source_path).map_err(|source| {
+            None => seseragi_syntax::read_source(&source_path).map_err(|source| {
                 WorkspaceProjectLoadError::io("read module", source_path.clone(), source)
             })?,
         };

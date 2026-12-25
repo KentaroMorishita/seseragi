@@ -33,7 +33,7 @@ fn list_element(key: &SemanticTypeKey) -> Option<SemanticValueType> {
 
 // Nullary constructors and empty collections may need the tail's element
 // expectation. Bound generic parameters retain their semantic identity.
-fn needs_element_expectation(
+pub(super) fn needs_element_expectation(
     value: &SemanticValueType,
     context: &PureExpressionContext<'_>,
 ) -> bool {

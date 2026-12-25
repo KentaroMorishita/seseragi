@@ -6,6 +6,9 @@
 Unicode XID_Start で始まり、後続に Unicode XID_Continue または `'` を持てます。
 キーワードは ASCII で、大文字と小文字を区別します。
 
+ファイルの先頭に BOM（U+FEFF）が1つあるときは、無視します。診断の行と列は、BOM を除いて
+数えます。`seseragi format` は BOM を取り除きます。
+
 ```seseragi
 let userName = "Aki"
 let 次の値 = 42

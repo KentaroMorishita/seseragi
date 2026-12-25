@@ -538,7 +538,7 @@ impl<'a> SourceDiscovery<'a> {
     ) -> Result<String, LocalProjectLoadError> {
         match self.overlays.get(canonical_path) {
             Some(source) => Ok(source.clone()),
-            None => fs::read_to_string(canonical_path).map_err(|error| {
+            None => seseragi_syntax::read_source(canonical_path).map_err(|error| {
                 LocalProjectLoadError::Filesystem {
                     package: Box::new(module.package().clone()),
                     error: Box::new(PackageLoadError::io(

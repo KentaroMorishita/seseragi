@@ -1,3 +1,4 @@
+use super::cons::needs_element_expectation;
 use super::{type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
 use crate::typed::pure_issues::{ExpectedBy, PureCallIssue};
 use crate::typed::semantic_types::{
@@ -71,9 +72,14 @@ pub(super) fn type_fallback(
     );
     let mut left_analysis = type_surface_expression(left, &left_context);
     let mut element = maybe_element(&left_analysis.semantic_type, context);
+    // `Nothing` leaves its element open, so the fallback decides it.
+    let left_type = SemanticValueType {
+        type_ref: inferred_type_from_expr(&left_analysis.value),
+        key: left_analysis.semantic_type.clone(),
+    };
     let expected = element
         .clone()
-        .filter(|element| !typed_type_contains_hole(&element.type_ref))
+        .filter(|_| !needs_element_expectation(&left_type, context))
         .or_else(|| context.expected().cloned());
     let right_analysis = type_surface_expression(right, &context.with_expected(expected));
     let right_type = SemanticValueType {
