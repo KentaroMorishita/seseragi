@@ -491,13 +491,15 @@ fn native_url_bidi(domain: &str) -> bool {
             0x41..=0x5a | 0x61..=0x7a => Class::L,
             0x00..=0x7f => Class::On,
             0x05d0..=0x05ea | 0x05ef..=0x05f2 => Class::R,
-            // Hebrew to Arabic Extended-A, from the Unicode Bidi_Class.
-            // Unassigned characters are not part of any valid host.
+            // Hebrew to Arabic Extended-A, from the Unicode Bidi_Class. IDNA
+            // allows no host with one of these characters.
             0x0590
             | 0x05c8..=0x05cf
             | 0x05eb..=0x05ee
-            | 0x05f5..=0x05ff
+            | 0x05f5..=0x0605
             | 0x061c
+            | 0x0675..=0x0678
+            | 0x06dd
             | 0x070e..=0x070f
             | 0x074b..=0x074c
             | 0x07b2..=0x07bf
@@ -507,7 +509,8 @@ fn native_url_bidi(domain: &str) -> bool {
             | 0x085c..=0x085d
             | 0x085f
             | 0x086b..=0x086f
-            | 0x088f..=0x0896 => return None,
+            | 0x088f..=0x0896
+            | 0x08e2 => return None,
             0x0591..=0x05bd
             | 0x05bf
             | 0x05c1..=0x05c2
@@ -533,7 +536,7 @@ fn native_url_bidi(domain: &str) -> bool {
             | 0x0897..=0x089f
             | 0x08ca..=0x08e1
             | 0x08e3..=0x08ff => Class::Nsm,
-            0x0600..=0x0605 | 0x0660..=0x0669 | 0x066b..=0x066c | 0x06dd | 0x08e2 => Class::An,
+            0x0660..=0x0669 | 0x066b..=0x066c => Class::An,
             0x06f0..=0x06f9 => Class::En,
             0x0609..=0x060a | 0x066a => Class::Et,
             0x060c => Class::Cs,
@@ -601,8 +604,9 @@ fn native_url_bidi(domain: &str) -> bool {
 // are not checked, so a valid host is never refused.
 fn native_url_joiners(text: &str) -> bool {
     let chars: Vec<char> = text.chars().collect();
-    let mark = |c: &&char| !matches!(**c as u32, 0x0610..=0x061a | 0x064b..=0x065f | 0x0670 | 0x06d6..=0x06ed);
-    let checked = |c: char| matches!(c as u32, 0x0590..=0x06ff);
+    let mark = |c: &&char| !matches!(**c as u32, 0x0591..=0x05bd | 0x05bf | 0x05c1..=0x05c2 | 0x05c4..=0x05c5 | 0x05c7 | 0x0610..=0x061a | 0x064b..=0x065f | 0x0670 | 0x06d6..=0x06dc | 0x06df..=0x06e4 | 0x06e7..=0x06e8 | 0x06ea..=0x06ed);
+    let checked = |c: char| matches!(c as u32, 0x0590..=0x06ff | 0x200c..=0x200d);
+    let other = |c: char| c as u32 >= 0x0300 && !checked(c);
     chars.iter().enumerate().all(|(at, c)| {
         if !matches!(*c as u32, 0x200c..=0x200d) {
             return true;
@@ -614,9 +618,9 @@ fn native_url_joiners(text: &str) -> bool {
         if checked(*before) {
             *c as u32 == 0x200c
                 && native_url_joins(*before) == Some(true)
-                && after.is_some_and(|c| !checked(*c) || native_url_joins(*c).is_some())
+                && after.is_some_and(|c| other(*c) || native_url_joins(*c).is_some())
         } else {
-            (*before as u32) >= 0x0300
+            other(*before)
         }
     })
 }
@@ -644,7 +648,8 @@ fn native_url_joins(c: char) -> Option<bool> {
         | 0x0626
         | 0x0628
         | 0x062a..=0x062e
-        | 0x0633..=0x0647
+        | 0x0633..=0x063f
+        | 0x0641..=0x0647
         | 0x0649..=0x064a
         | 0x066e..=0x066f
         | 0x0678..=0x0687
@@ -1141,6 +1146,11 @@ mod http_url_tests {
             ("http://xn--mgbc799q/", None),
             ("http://xn--ngba000r/", None),
             ("http://xn--ab-j1t/", None),
+            ("http://xn--ngb2cx87i/", None),
+            ("http://xn--ngb1cy87i/", None),
+            ("http://xn--ngba799qa/", None),
+            ("http://xn--ngba08c281f/", None),
+            ("http://xn--ngba7iz95i/", Some("http://xn--ngba7iz95i/")),
             ("http://%E0%B8%81.com/", None),
             // Compatibility mappings need IDNA tables; they are refused.
             ("http://%EF%AC%83.com/", None),
