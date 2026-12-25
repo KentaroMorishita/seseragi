@@ -29,15 +29,27 @@ pub(crate) struct ExplicitSelections {
     /// Rust providers of the root's direct dependencies, which are candidates
     /// beside the toolchain catalog (spec 15.11).
     externals: Vec<super::native_provider_crates::ExternalProvider>,
+    /// Why a selected provider of a direct dependency is not a candidate.
+    other_backends: BTreeMap<String, String>,
 }
 
 impl ExplicitSelections {
-    pub(crate) fn with_externals(
+    pub(crate) fn with_artifacts(
         mut self,
-        externals: Vec<super::native_provider_crates::ExternalProvider>,
-    ) -> Self {
-        self.externals = externals;
-        self
+        artifacts: &[crate::provider_artifacts::ProviderArtifact<'_>],
+        lock: &[seseragi_project::LockPackage],
+    ) -> Result<Self, String> {
+        self.externals = super::native_provider_crates::load(artifacts, lock)?;
+        self.other_backends = self
+            .providers
+            .values()
+            .filter_map(|provider| {
+                let reason =
+                    crate::provider_artifacts::unavailable_reason(artifacts, provider, "rust")?;
+                Some((provider.clone(), reason))
+            })
+            .collect();
+        Ok(self)
     }
 
     fn external(&self, identity: &str) -> Option<&super::native_provider_crates::ExternalProvider> {
@@ -161,6 +173,7 @@ pub(crate) fn explicit_selections(
         toolchain_default,
         manifest: manifest.map(|(_, path)| path.to_path_buf()),
         externals: Vec::new(),
+        other_backends: BTreeMap::new(),
     })
 }
 
@@ -182,7 +195,7 @@ pub(crate) fn configuration(
         if *origin == NativeProviderSelectionOrigin::CommandLine {
             let provider = &explicit.providers[service];
             if !in_catalog(&configuration, service, provider) {
-                return Err(unavailable("--provider", service, provider));
+                return Err(unavailable("--provider", service, provider, explicit));
             }
         }
     }
@@ -258,8 +271,17 @@ fn in_catalog(
     })
 }
 
-fn unavailable(origin: &str, service: &str, provider: &str) -> String {
-    format!("{origin}: SES-K0208 provider.selection-unavailable: {service} selects {provider}, which is not a provider of the native toolchain catalog\n  target: native-process")
+fn unavailable(
+    origin: &str,
+    service: &str,
+    provider: &str,
+    explicit: &ExplicitSelections,
+) -> String {
+    let reason = explicit
+        .other_backends
+        .get(provider)
+        .map_or_else(String::new, |reason| format!("; {reason}"));
+    format!("{origin}: SES-K0208 provider.selection-unavailable: {service} selects {provider}, which is not a provider of the native toolchain catalog{reason}\n  target: native-process")
 }
 
 /// Chooses the Clock host the generated program uses. When resolution failed,
@@ -366,8 +388,19 @@ pub(crate) fn resolve(
 }
 
 /// Renders a provider resolution diagnostic like the TypeScript targets do.
-pub(crate) fn render(diagnostic: &ProjectProviderDiagnostic) -> String {
-    crate::local_project::render_provider_diagnostic(diagnostic)
+pub(crate) fn render(
+    diagnostic: &ProjectProviderDiagnostic,
+    explicit: &ExplicitSelections,
+) -> String {
+    let mut diagnostic = diagnostic.clone();
+    let provider = diagnostic.details.provider.as_ref();
+    if let (Some(reason), "SES-K0208") = (
+        provider.and_then(|provider| explicit.other_backends.get(provider)),
+        diagnostic.code.as_str(),
+    ) {
+        diagnostic.message = format!("{}; {reason}", diagnostic.message);
+    }
+    crate::local_project::render_provider_diagnostic(&diagnostic)
 }
 
 /// The provider services the emitted program uses: those `main` resolved
@@ -424,7 +457,7 @@ pub(crate) fn admit(
                     || "seseragi.toml".to_owned(),
                     |path| path.display().to_string(),
                 );
-                return Err(unavailable(&origin, service, provider));
+                return Err(unavailable(&origin, service, provider, explicit));
             }
         }
     }
@@ -511,7 +544,8 @@ pub(crate) fn package_lock_selections(
         Some((&root.manifest().providers, manifest_path.as_path())),
     )
     .ok()?
-    .with_externals(super::native_provider_crates::load(&project, lock).ok()?);
+    .with_artifacts(&crate::provider_artifacts::read(&project).ok()?, lock)
+    .ok()?;
     let resolution = seseragi_driver::resolve_core_local_project_providers(
         &project,
         &checked,

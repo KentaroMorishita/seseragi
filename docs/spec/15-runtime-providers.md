@@ -267,12 +267,27 @@ target selectionとprovider selectionを同一のfallback処理へ統合せず�
 - `contractVersion`: providerが実装するservice Contractのmajor / minor。
 - `backend`: backend familyと、そのbackend Runtime ABI major。
 - `targets`: 実行可能なtarget IDの非空・重複なし集合。
-- `entry`: provider packageが公開するcanonical module specifierとbackend上のexport名。
+- `entry`: provider entryのmoduleと、backend上のexport名。
 - `requires.runtimeFeatures`: target toolchainがbuild時に提供すべきversioned runtime feature ID。
 - `requires.hostPackages`: providerのforeign host dependency名とversion range。exact解決結果はhost lockfileに従う。
 
 entry moduleの評価mode、値表現、operation call protocolはbackend ABIが所有します。manifestの`entry`だけから
 moduleをeager loadしたり、operationをPromiseと推測したりしません。
+
+`entry.module`の書き方は、providerを持つpackageで決まります。
+
+- toolchainのproviderは、上の例のようなcanonical module specifierを書く。
+- ほかのpackageのproviderは、package rootからの相対pathを`./provider/clock.js`のように書く。
+
+相対pathには次の規則があります。
+
+- 拡張子は`.js`か`.mjs`で、省略できない。TypeScriptのsourceは、Bunでだけ動くproviderを作らないため受け付けない。
+- package直下のdirectory（例では`provider`）の中のfileを指す。buildはこのdirectoryを出力へcopyする。
+- entryと、entryがimportするfileは、そのdirectoryの外にあるfileやsymbolic linkであってはならない。
+- importできるhost packageは、`@seseragi/runtime`と、`requires.hostPackages`に書いたものだけである。
+
+`requires.hostPackages`は、provider package自身の`[foreign.typescript]`（11.9）のmanifestとlockfileで解決します。
+applicationの`package.json`には足しません。
 
 上の`entry`の形（`module`と`export`）は`backend.family = "typescript"`のものです。`family = "rust"`のproviderは、
 `entry`にcrateのdirectoryと関数名を書きます（15.56）。
@@ -291,6 +306,12 @@ providerを選ぶ前に`provider.requirement-conflict`です。一方のdependen
 
 1. 選択targetのtoolchain catalogに登録されたbuilt-in provider artifact。
 2. root packageが直接dependencyとして宣言したpackageのprovider artifact。
+
+2のartifactは、選択の有無、backend family、選んだtargetによらず読み、検査します。読めないartifactや規則に合わない
+artifactが一つでもあれば、build、run、`seseragi lock update`を止めます。
+
+TypeScriptのproviderを候補にするのは、今は`process`だけです。provider packageが実装できるserviceは、選択targetの
+toolchain catalogにContractがあるものです。
 
 transitive libraryはservice requirementを追加できますが、providerをapplicationの代わりに選べません。
 transitive dependencyにprovider artifactが含まれていても、rootの直接dependencyでない限り候補へ自動昇格
@@ -1114,6 +1135,10 @@ TypeScriptのproviderを、native用の実装として読み替えません。`f
 `targets`に書けません。`native-process`を選んだbuildで、explicit selectionがTypeScriptのproviderを指せば、
 そのproviderはnativeの候補として見えないため、15.14の`provider.selection-unavailable`です。候補として見えるproviderが
 targetやABIで合わなければ、`provider.target-mismatch`または`provider.abi-mismatch`です。
+
+逆も同じです。TypeScript backendのtargetを選んだbuildで、explicit selectionが`family = "rust"`のproviderを指せば、
+`provider.selection-unavailable`です。直接dependencyのproviderがこの理由で候補に入らないときは、そのproviderの
+familyと`targets`を診断に示します。
 
 本節から15.62までの規則は、native backendがprovider artifactを読む範囲を定めます。Wasmのbackend ABI、
 本番registry、certification serviceは、この範囲に含めません。
