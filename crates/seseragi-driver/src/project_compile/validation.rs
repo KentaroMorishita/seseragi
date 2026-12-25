@@ -49,6 +49,7 @@ pub(super) fn ensure_graph_imports_match(
     module: &str,
     graph_dependencies: Vec<(String, String)>,
     unlinked: &UnlinkedModuleInterface,
+    allows_missing_edges: bool,
 ) -> Result<(), ProjectCompileError> {
     let graph_specifiers = graph_dependencies
         .into_iter()
@@ -67,7 +68,9 @@ pub(super) fn ensure_graph_imports_match(
         })
         .map(|import| import.specifier.clone())
         .collect::<BTreeSet<_>>();
-    if graph_specifiers == source_specifiers {
+    if graph_specifiers == source_specifiers
+        || allows_missing_edges && graph_specifiers.is_subset(&source_specifiers)
+    {
         return Ok(());
     }
     Err(ProjectCompileError::GraphImportMismatch {
@@ -132,6 +135,7 @@ mod tests {
                 "fixture/main",
                 vec![("./domain".to_owned(), "fixture/domain".to_owned())],
                 &unlinked,
+                false
             ),
             Err(ProjectCompileError::GraphImportMismatch {
                 module: "fixture/main".to_owned(),

@@ -9,7 +9,7 @@
 use crate::{
     resolve_source_import, ModuleGraph, ModuleGraphError, ModulePath, SourceImportResolution,
 };
-use seseragi_syntax::{parse_unlinked_module_interface, ByteSpan};
+use seseragi_syntax::parse_unlinked_module_interface;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::fs;
@@ -189,25 +189,15 @@ fn discover_module(
     );
     let mut edges = BTreeMap::new();
     for import in unlinked.imports {
-        let dependency = match resolve_source_import(&path, &import.specifier).map_err(|error| {
-            WorkspaceProjectLoadError::Import {
-                module: path.clone(),
-                specifier: import.specifier.clone(),
-                origin: import.span,
-                reason: error.to_string(),
-            }
-        })? {
-            SourceImportResolution::Standard => continue,
-            SourceImportResolution::Local(dependency) => dependency,
+        // The import being typed has no edge, so linking reports it and the
+        // other modules keep their answers.
+        let dependency = match resolve_source_import(&path, &import.specifier) {
+            Ok(SourceImportResolution::Local(dependency)) => dependency,
+            Ok(SourceImportResolution::Standard) | Err(_) => continue,
         };
         let candidate = module_file_path(root, &dependency);
         if !candidate.exists() && !overlays.contains_key(&candidate) {
-            return Err(WorkspaceProjectLoadError::MissingModule {
-                module: path.clone(),
-                specifier: import.specifier.clone(),
-                origin: import.span,
-                path: candidate,
-            });
+            continue;
         }
         edges.insert(import.specifier, dependency.clone());
         if !modules.contains_key(&dependency) {
@@ -361,18 +351,6 @@ pub enum WorkspaceProjectLoadError {
         actual: ModulePath,
         path: PathBuf,
     },
-    Import {
-        module: ModulePath,
-        specifier: String,
-        origin: ByteSpan,
-        reason: String,
-    },
-    MissingModule {
-        module: ModulePath,
-        specifier: String,
-        origin: ByteSpan,
-        path: PathBuf,
-    },
     Graph(ModuleGraphError<ModulePath>),
 }
 
@@ -424,27 +402,6 @@ impl fmt::Display for WorkspaceProjectLoadError {
                 path.display(),
                 expected.as_str(),
                 actual.as_str()
-            ),
-            Self::Import {
-                module,
-                specifier,
-                reason,
-                ..
-            } => write!(
-                formatter,
-                "module `{}` cannot resolve import `{specifier}`: {reason}",
-                module.as_str()
-            ),
-            Self::MissingModule {
-                module,
-                specifier,
-                path,
-                ..
-            } => write!(
-                formatter,
-                "module `{}` cannot resolve import `{specifier}` at `{}`",
-                module.as_str(),
-                path.display()
             ),
             Self::Graph(error) => write!(formatter, "invalid workspace source graph: {error:?}"),
         }

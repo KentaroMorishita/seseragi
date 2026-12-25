@@ -22,10 +22,26 @@ pub fn link_module(
 /// Retains public struct definitions referenced by dependency signatures.
 /// Providers supply type information without adding source import edges.
 pub fn link_module_with_type_providers(
-    mut unlinked: UnlinkedModuleInterface,
+    unlinked: UnlinkedModuleInterface,
     targets: &BTreeMap<String, ModuleLinkTarget>,
     type_providers: &[seseragi_syntax::ModuleInterface],
 ) -> Result<LinkedModule, Vec<LinkError>> {
+    let (linked, errors) = link_module_recovering(unlinked, targets, type_providers);
+    if errors.is_empty() {
+        Ok(linked)
+    } else {
+        Err(errors)
+    }
+}
+
+/// Links what it can and leaves out the imports that the errors name, so that
+/// an editor can answer about the rest of the module. Only editor queries may
+/// use a module that has errors.
+pub fn link_module_recovering(
+    mut unlinked: UnlinkedModuleInterface,
+    targets: &BTreeMap<String, ModuleLinkTarget>,
+    type_providers: &[seseragi_syntax::ModuleInterface],
+) -> (LinkedModule, Vec<LinkError>) {
     let mut dependencies = Vec::with_capacity(unlinked.imports.len());
     let mut interface_dependencies = Vec::with_capacity(unlinked.imports.len());
     let mut names = unlinked
@@ -135,9 +151,6 @@ pub fn link_module_with_type_providers(
         });
     }
 
-    if !errors.is_empty() {
-        return Err(errors);
-    }
     unlinked.interface.exports.extend(reexported_exports);
     unlinked
         .interface
@@ -146,11 +159,12 @@ pub fn link_module_with_type_providers(
     unlinked.interface.operators.extend(reexported_operators);
     unlinked.interface.dependencies = interface_dependencies;
     type_providers::retain_type_definitions(&mut dependencies, targets, type_providers);
-    Ok(LinkedModule {
+    let linked = LinkedModule {
         header: unlinked.header,
         interface: unlinked.interface,
         dependencies,
-    })
+    };
+    (linked, errors)
 }
 
 /// The namespaces a plain import item such as `{ name }` selects from.

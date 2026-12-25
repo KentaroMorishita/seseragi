@@ -488,7 +488,19 @@ impl State {
                     .or_else(|| self.open_uri_for_project(&key));
                 match fallback_uri {
                     Some(uri) => {
-                        let mut documents = BTreeMap::new();
+                        // The files that did not change keep their answers.
+                        let mut documents = self
+                            .projects
+                            .remove(&key)
+                            .map(|snapshot| snapshot.documents)
+                            .unwrap_or_default();
+                        documents.retain(|uri, document| match self.open_documents.get(uri) {
+                            Some(open) => document.version == Some(open.version),
+                            None => {
+                                document.version.is_none()
+                                    && workspace::file_path(uri).is_some_and(|path| path.is_file())
+                            }
+                        });
                         if let Some(document) = self.open_documents.get(&uri) {
                             documents.insert(
                                 uri.clone(),

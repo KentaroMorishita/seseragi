@@ -4,7 +4,7 @@ use crate::{
     ProjectProviderConfiguration, ProjectProviderDiagnostic, ProviderResolution,
 };
 use seseragi_project::{
-    link_module_with_type_providers, standard_module_target, LinkTargetError, ModuleGraph,
+    link_module_recovering, standard_module_target, LinkError, LinkTargetError, ModuleGraph,
     ModuleGraphError, ModuleLinkTarget,
 };
 use seseragi_semantics::{
@@ -14,7 +14,7 @@ use seseragi_semantics::{
 use seseragi_syntax::{
     parse_diagnostics, parse_unlinked_module_interface, DiagnosticArtifact, DiagnosticSeverity,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 mod outputs;
 mod validation;
@@ -304,7 +304,7 @@ fn compile_project_inner(
         })
         .flatten()
         .map(|variant| variant.symbol.clone())
-        .collect::<std::collections::BTreeSet<_>>();
+        .collect::<BTreeSet<_>>();
 
     if !frontend.diagnostics.is_empty() {
         return Err(ProjectCompileError::Diagnostics {
@@ -486,7 +486,7 @@ struct ProjectFrontend {
     analyzed: BTreeMap<String, AnalyzedModule>,
     diagnostics: Vec<ProjectModuleDiagnostics>,
     has_parse_errors: bool,
-    /// A module whose imports do not link has no analysis, even in recovery.
+    /// A module whose imports do not link has no analysis, except for an editor.
     has_link_errors: bool,
 }
 
@@ -522,11 +522,15 @@ fn analyze_project_frontend(
                 .dependencies_for(module)
                 .expect("graph order contains only registered modules"),
             &unlinked,
+            // An editor's graph has no edge for an import without a source.
+            recovery == FrontendRecovery::SyntaxAndSemantic,
         )?;
         parsed.insert(module.clone(), (diagnostics, unlinked));
     }
 
     let mut analyzed: BTreeMap<String, AnalyzedModule> = BTreeMap::new();
+    // The modules with an import that does not link, and those that import them.
+    let mut incomplete = BTreeSet::new();
     for module in order {
         let Some((mut diagnostics, unlinked)) = parsed.remove(module) else {
             continue;
@@ -585,20 +589,40 @@ fn analyze_project_frontend(
             .filter_map(|provider| analyzed.get(provider))
             .map(|provider| provider.typed_interface.clone().into_link_interface())
             .collect::<Vec<_>>();
-        let linked = match link_module_with_type_providers(unlinked, &targets, &type_providers) {
-            Ok(linked) => linked,
-            Err(errors) => {
-                crate::dependencies::append_link_diagnostics(
-                    errors,
-                    &input.source,
-                    &mut diagnostics,
-                );
+        let incomplete_dependencies = graph
+            .dependencies_for(module)
+            .expect("graph order contains only registered modules")
+            .into_iter()
+            .filter(|(_, dependency)| incomplete.contains(dependency))
+            .map(|(specifier, _)| specifier)
+            .collect::<BTreeSet<_>>();
+        let (linked, mut errors) = link_module_recovering(unlinked, &targets, &type_providers);
+        // The module that lacks the export already reports why.
+        errors.retain(|error| match error {
+            LinkError::MissingExport { specifier, .. } => {
+                !incomplete_dependencies.contains(specifier)
+            }
+            _ => true,
+        });
+        let is_incomplete = !errors.is_empty() || !incomplete_dependencies.is_empty();
+        if !errors.is_empty() {
+            crate::dependencies::append_link_diagnostics(errors, &input.source, &mut diagnostics);
+            if recovery != FrontendRecovery::SyntaxAndSemantic {
                 has_link_errors = true;
                 diagnostics_by_module.insert(module.clone(), diagnostics);
                 continue;
             }
-        };
-        let analysis = if recovery != FrontendRecovery::None {
+        }
+        let analysis = if is_incomplete {
+            // An error about a name or a type can come from the missing import.
+            incomplete.insert(module.clone());
+            analyze_linked_module_recovering(diagnostics.clone(), linked, &input.source).map(
+                |document| AnalyzedModule {
+                    diagnostics,
+                    ..document
+                },
+            )
+        } else if recovery != FrontendRecovery::None {
             analyze_linked_module_recovering(diagnostics, linked, &input.source)
         } else {
             analyze_linked_module(diagnostics, linked, &input.source)
