@@ -1,4 +1,5 @@
 import {
+  type IndentContext,
   StreamLanguage,
   type StreamParser,
   type StringStream,
@@ -99,6 +100,7 @@ type State = {
   // depth while scanning one of its interpolation expressions. A stack keeps
   // nested templates inside `${...}` structurally highlighted as well.
   templateInterpolationDepths: number[]
+  layout: Layout
 }
 
 function scanTemplateText(stream: StringStream, state: State) {
@@ -125,8 +127,138 @@ function scanTemplateText(stream: StringStream, state: State) {
   return "string"
 }
 
+/** Where the brackets and the last word of the lines read so far leave off. */
+type Layout = {
+  /** Counts the lines that hold a token. */
+  line: number
+  /** The column that the current line, or the bracket it closed, starts at. */
+  indent: number
+  started: boolean
+  /** The line ends with a token whose right side goes one level deeper. */
+  continues: boolean
+  open: { readonly line: number; readonly indent: number }[]
+}
+
+function followLayout(
+  layout: Layout,
+  stream: StringStream,
+  style: string | null
+): void {
+  const text = stream.current()
+  if (text.trim() === "") return
+  const isComment = style === "comment"
+  if (!layout.started) {
+    layout.started = true
+    layout.line += 1
+    layout.indent = stream.indentation()
+  } else if (isComment) {
+    return
+  }
+  layout.continues =
+    (style === "operator" && (text === "=" || text === "->")) ||
+    (style === "keyword" && (text === "then" || text === "else"))
+  if (style !== "punctuation") return
+  if (/[([{]$/u.test(text)) {
+    layout.open.push({ line: layout.line, indent: layout.indent })
+  } else if (/^[)\]}]$/u.test(text)) {
+    layout.indent = layout.open.pop()?.indent ?? layout.indent
+  }
+}
+
+/**
+ * The column of the line after `state`, as the formatter nests it. Existing
+ * lines only move when they start with a closing bracket, so that aligned
+ * continuations such as `|> f` keep their place.
+ */
+function indentation(
+  state: State,
+  textAfter: string,
+  context: IndentContext
+): number | null {
+  // Spaces in the text of a template belong to the string.
+  if (state.templateInterpolationDepths.at(-1) === 0) return null
+  const { layout } = state
+  const innermost = layout.open.at(-1)
+  if (/^[)\]}]/u.test(textAfter)) return innermost?.indent ?? null
+  if (context.simulatedBreak === null) return null
+  if (innermost !== undefined && innermost.line === layout.line) {
+    return innermost.indent + context.unit
+  }
+  return layout.continues ? layout.indent + context.unit : layout.indent
+}
+
+function readToken(stream: StringStream, state: State): string | null {
+  const templateDepth = state.templateInterpolationDepths.at(-1)
+  if (templateDepth === 0) {
+    if (stream.match("${")) {
+      state.templateInterpolationDepths[
+        state.templateInterpolationDepths.length - 1
+      ] = 1
+      return "punctuation"
+    }
+    return scanTemplateText(stream, state)
+  }
+
+  if (stream.eatSpace()) return null
+  if (stream.match("//")) {
+    stream.skipToEnd()
+    return "comment"
+  }
+  // A backtick directly before `[` selects Seseragi's persistent List
+  // literal/comprehension syntax. Consume only the sigil here so the
+  // collection contents keep their normal number, name, and operator tags.
+  if (stream.match(/^`(?=\[)/u)) return "punctuation"
+  if (stream.match("`")) {
+    state.templateInterpolationDepths.push(0)
+    return scanTemplateText(stream, state)
+  }
+  if (stream.match(/^"(?:[^"\\]|\\.?)*"?/u)) return "string"
+  if (stream.match(/^'(?:[^'\\]|\\.?)*'?/u)) return "string"
+  const interpolationDepth = state.templateInterpolationDepths.at(-1)
+  if (interpolationDepth !== undefined && interpolationDepth > 0) {
+    const activeTemplate = state.templateInterpolationDepths.length - 1
+    if (stream.match("{")) {
+      state.templateInterpolationDepths[activeTemplate] = interpolationDepth + 1
+      return "punctuation"
+    }
+    if (stream.match("}")) {
+      state.templateInterpolationDepths[activeTemplate] = interpolationDepth - 1
+      return "punctuation"
+    }
+  }
+  if (stream.match(NUMBER)) {
+    // Only a decimal number has an exponent; `0xFe-a` subtracts.
+    if (/^(?!0[box]).*e$/iu.test(stream.current()))
+      stream.match(/^[+-]\p{XID_Continue}*/u)
+    return "number"
+  }
+  if (stream.match(OPERATOR)) return "operator"
+  const identifier = stream.match(IDENTIFIER)
+  if (Array.isArray(identifier)) {
+    const name = identifier[0] ?? ""
+    if (DECLARATION_WORDS.has(name) && isFieldName(stream)) return "variable"
+    // `task` and `pure` are words only in front of a foreign function.
+    if (
+      /^(?:pure|task)$/u.test(name) &&
+      stream.match(
+        /^\s+(?:(?:constructor|method|property)\s+)?fn(?![\p{XID_Continue}'])/u,
+        false
+      )
+    ) {
+      return "keyword"
+    }
+    return classifyIdentifier(name)
+  }
+  if (stream.match(/^[()[\]{},;]/u)) return "punctuation"
+
+  stream.next()
+  return null
+}
+
 const parser: StreamParser<State> = {
   languageData: {
+    indentOnInput: /^\s*[)\]}]$/u,
+    wordChars: "'",
     commentTokens: {
       line: "//",
     },
@@ -145,78 +277,20 @@ const parser: StreamParser<State> = {
   },
   startState: () => ({
     templateInterpolationDepths: [],
+    layout: { line: 0, indent: 0, started: false, continues: false, open: [] },
   }),
   copyState: (state) => ({
     templateInterpolationDepths: [...state.templateInterpolationDepths],
+    layout: { ...state.layout, open: [...state.layout.open] },
   }),
+  indent: indentation,
   token(stream, state) {
-    const templateDepth = state.templateInterpolationDepths.at(-1)
-    if (templateDepth === 0) {
-      if (stream.match("${")) {
-        state.templateInterpolationDepths[
-          state.templateInterpolationDepths.length - 1
-        ] = 1
-        return "punctuation"
-      }
-      return scanTemplateText(stream, state)
-    }
-
-    if (stream.eatSpace()) return null
-    if (stream.match("//")) {
-      stream.skipToEnd()
-      return "comment"
-    }
-    // A backtick directly before `[` selects Seseragi's persistent List
-    // literal/comprehension syntax. Consume only the sigil here so the
-    // collection contents keep their normal number, name, and operator tags.
-    if (stream.match(/^`(?=\[)/u)) return "punctuation"
-    if (stream.match("`")) {
-      state.templateInterpolationDepths.push(0)
-      return scanTemplateText(stream, state)
-    }
-    if (stream.match(/^"(?:[^"\\]|\\.?)*"?/u)) return "string"
-    if (stream.match(/^'(?:[^'\\]|\\.?)*'?/u)) return "string"
-    const interpolationDepth = state.templateInterpolationDepths.at(-1)
-    if (interpolationDepth !== undefined && interpolationDepth > 0) {
-      const activeTemplate = state.templateInterpolationDepths.length - 1
-      if (stream.match("{")) {
-        state.templateInterpolationDepths[activeTemplate] =
-          interpolationDepth + 1
-        return "punctuation"
-      }
-      if (stream.match("}")) {
-        state.templateInterpolationDepths[activeTemplate] =
-          interpolationDepth - 1
-        return "punctuation"
-      }
-    }
-    if (stream.match(NUMBER)) {
-      // Only a decimal number has an exponent; `0xFe-a` subtracts.
-      if (/^(?!0[box]).*e$/iu.test(stream.current()))
-        stream.match(/^[+-]\p{XID_Continue}*/u)
-      return "number"
-    }
-    if (stream.match(OPERATOR)) return "operator"
-    const identifier = stream.match(IDENTIFIER)
-    if (Array.isArray(identifier)) {
-      const name = identifier[0] ?? ""
-      if (DECLARATION_WORDS.has(name) && isFieldName(stream)) return "variable"
-      // `task` and `pure` are words only in front of a foreign function.
-      if (
-        /^(?:pure|task)$/u.test(name) &&
-        stream.match(
-          /^\s+(?:(?:constructor|method|property)\s+)?fn(?![\p{XID_Continue}'])/u,
-          false
-        )
-      ) {
-        return "keyword"
-      }
-      return classifyIdentifier(name)
-    }
-    if (stream.match(/^[()[\]{},;]/u)) return "punctuation"
-
-    stream.next()
-    return null
+    // A line that starts in the text of a template belongs to the line above.
+    if (stream.sol())
+      state.layout.started = state.templateInterpolationDepths.at(-1) === 0
+    const style = readToken(stream, state)
+    followLayout(state.layout, stream, style)
+    return style
   },
 }
 
