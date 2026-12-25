@@ -173,6 +173,52 @@ fn effect_arguments(ty: &CoreType) -> Result<&[CoreType]> {
 }
 
 impl Backend<'_> {
+    /// `fail (Right 1)` can fail with any `Either<E, Int>`. No value has the
+    /// type `E`, so `Never` stands for it.
+    pub(super) fn close_open_types(&self, ty: &CoreType, scope: &Scope) -> CoreType {
+        let close = |ty: &CoreType| self.close_open_types(ty, scope);
+        match ty {
+            CoreType::Named { name, arguments }
+                if arguments.is_empty()
+                    && !name.contains("::")
+                    && self.declared_method_type_kind(ty, scope).is_none() =>
+            {
+                named("std/prelude::Never", vec![])
+            }
+            CoreType::Named { name, arguments } => CoreType::Named {
+                name: name.clone(),
+                arguments: arguments.iter().map(close).collect(),
+            },
+            CoreType::ExternalNamed {
+                name,
+                canonical,
+                arguments,
+            } => CoreType::ExternalNamed {
+                name: name.clone(),
+                canonical: canonical.clone(),
+                arguments: arguments.iter().map(close).collect(),
+            },
+            CoreType::Function { parameter, result } => CoreType::Function {
+                parameter: Box::new(close(parameter)),
+                result: Box::new(close(result)),
+            },
+            CoreType::Tuple { elements } => CoreType::Tuple {
+                elements: elements.iter().map(close).collect(),
+            },
+            CoreType::Record { closed, fields } => CoreType::Record {
+                closed: *closed,
+                fields: fields
+                    .iter()
+                    .map(|field| seseragi_lowering::CoreRecordField {
+                        type_ref: close(&field.type_ref),
+                        ..field.clone()
+                    })
+                    .collect(),
+            },
+            other => other.clone(),
+        }
+    }
+
     /// A reference that is not applied keeps the declaration's requirement
     /// row, such as `R & { clock: Clock }`. Each operand of that merge must
     /// itself be a value-kind row; the merge then stands for a closed record.
@@ -259,7 +305,7 @@ impl Backend<'_> {
                     .ok_or_else(|| "Rust backend: missing Effect control argument type".into())
             })
             .collect::<Result<Vec<_>>>()?;
-        let full = function(&supplied, result.clone());
+        let full = self.close_open_types(&function(&supplied, result.clone()), scope);
         if self
             .without_requirement_merges(&full, scope)
             .is_none_or(|full| self.declared_method_type_kind(&full, scope) != Some(0))
@@ -306,13 +352,11 @@ impl Backend<'_> {
                         "Rust backend: fromMaybe canonical Maybe owner/arity mismatch".into(),
                     );
                 }
+                // It uses no service, so its environment can be any.
                 named(
                     "std/prelude::Effect",
                     vec![
-                        CoreType::Record {
-                            closed: true,
-                            fields: vec![],
-                        },
+                        effect_arguments(output)?[0].clone(),
                         parameters[0].clone(),
                         arguments[0].clone(),
                     ],

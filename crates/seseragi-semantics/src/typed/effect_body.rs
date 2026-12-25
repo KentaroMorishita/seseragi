@@ -736,6 +736,9 @@ fn effect_application(
         return None;
     }
     let mut print_value_semantic = None;
+    let argument_span = argument_nodes
+        .first()
+        .map_or(*span, |argument| argument.span());
     let mut success_semantic = None;
     let mut arguments = if operation.surface_name == "printValue" && argument_nodes.len() == 1 {
         let analysis = analyze_resolved_expression(argument_nodes[0], &context.without_expected());
@@ -755,6 +758,19 @@ fn effect_application(
             type_ref: inferred_type_from_expr(&analysis.value),
             key: analysis.semantic_type.clone(),
         });
+        vec![finish_expression_analysis(analysis, issues)]
+    } else if operation.surface_name == "fromEither" && argument_nodes.len() == 1 {
+        let argument = argument_nodes[0];
+        let expected = constructor_argument(operation, context);
+        let mut analysis = analyze_resolved_expression(argument, &context.with_expected(expected));
+        // `Right 1` can have any failure, so its Effect fails with nothing.
+        if let Some(expected) = application::either_without_failure(&analysis, context) {
+            let retyped =
+                analyze_resolved_expression(argument, &context.with_expected(Some(expected)));
+            if !retyped.has_issues() {
+                analysis = retyped;
+            }
+        }
         vec![finish_expression_analysis(analysis, issues)]
     } else if operation.surface_name == "mapError" {
         // The source Effect fixes the failure the mapping function receives,
@@ -800,18 +816,19 @@ fn effect_application(
         if let [value] = arguments.as_slice() {
             let value_semantic =
                 print_value_semantic.expect("single printValue argument was analyzed");
-            let (trait_identity, evidence) = match context.select_show_evidence(value_semantic) {
-                Ok((trait_identity, evidence)) => (trait_identity, Some(evidence)),
-                Err(constraint) => {
-                    issues.calls.push(PureCallIssue::MissingInstance {
-                        scoped: context.scoped_evidence(),
-                        callee: *span,
-                        constraint,
-                        unfixed_arguments: false,
-                    });
-                    ("std/prelude::Show".to_owned(), None)
-                }
-            };
+            let (trait_identity, evidence) =
+                match context.select_show_evidence(value_semantic.clone()) {
+                    Ok((trait_identity, evidence)) => (trait_identity, Some(evidence)),
+                    Err(constraint) => {
+                        issues.calls.push(super::surface_expr::missing_instance_of(
+                            &[(argument_span, &value_semantic)],
+                            *span,
+                            constraint,
+                            context,
+                        ));
+                        ("std/prelude::Show".to_owned(), None)
+                    }
+                };
             arguments = vec![TypedExpr::Template {
                 parts: vec![TypedTemplatePart::Interpolation {
                     value: Box::new(value.clone()),

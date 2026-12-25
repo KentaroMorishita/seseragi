@@ -1,6 +1,7 @@
 use crate::{TypedExpr, TypedType};
 use seseragi_syntax::{standard_operator, ByteSpan, StandardOperatorKind, SurfaceExpr};
 
+use super::open_branch::missing_instance_of;
 use super::retyped::Reader;
 use super::{
     named_type, primitive_type_is, type_surface_expression, PureExpressionContext,
@@ -135,12 +136,15 @@ pub(super) fn type_binary(
             ) {
                 Ok(evidence) => (named_type("Bool"), vec![evidence]),
                 Err(constraint) => {
-                    missing_instance = Some(PureCallIssue::MissingInstance {
-                        scoped: context.scoped_evidence(),
-                        callee: operator_span,
+                    missing_instance = Some(missing_instance_of(
+                        &[
+                            (left_span, &left_value_type),
+                            (right_span, &right_value_type),
+                        ],
+                        operator_span,
                         constraint,
-                        unfixed_arguments: false,
-                    });
+                        context,
+                    ));
                     (TypedType::Hole, Vec::new())
                 }
             }

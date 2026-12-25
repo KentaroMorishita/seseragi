@@ -66,3 +66,65 @@ fn prelude_effect_functions_run_as_values_on_ts_and_native() {
         );
     }
 }
+
+const OPEN_TYPES: &str = r#"import * as effects from "std/effect"
+fn ok<E, A> x: Either<E, A> -> Bool = match x {
+  Left _ -> False
+  Right _ -> True
+}
+fn same<A> x: A -> A = x
+fn either<E> x: Either<E, Int> -> y: Either<E, Int> -> Effect<{}, E, Int> = fromEither x
+let lifted = effects.fromEither
+fn get x: Int -> Effect<{}, Never, Int> = fromEither (Right x)
+effect fn go = do {
+  x <- fromEither (Right 1)
+  succeed x
+}
+pub effect fn main = do {
+  let r = same (Right 1)
+  let a: Either<String, Int> = r
+  let b: Either<Int, Int> = r
+  c <- go ()
+  d <- effects.fromEither (Right 2)
+  e <- fromEither r
+  f <- get 3
+  println $ show (ok (Right 1), a, b, c, d, e, f)
+  g <- effects.attempt (either (Right 4) (Left "bad"))
+  h <- effects.attempt (either (Left "worse") (Right 4))
+  println $ show (g, h)
+  i <- effects.attempt (fail (Right 1))
+  j <- effects.attempt (effects.fromMaybe (Right 1) (Just 5))
+  k <- fromEither (Left Nothing) |> effects.recover (\_ -> succeed 6)
+  println $ match (i, j) {
+    (Left (Right n), Right m) -> show (n, m, k)
+    _ -> "unexpected"
+  }
+  let lift = fromEither
+  let present = effects.fromMaybe
+  l <- lift (Right 7)
+  m <- lifted (Right 8)
+  n <- effects.attempt (present "none" (Just 9))
+  println $ show (l, m, n)
+}
+"#;
+
+/// A value such as `Right 1` leaves its failure type to its use.
+#[test]
+fn a_value_of_any_type_needs_no_annotation_on_ts_and_native() {
+    let scratch = tempfile::tempdir().unwrap();
+    let file = scratch.path().join("main.ssrg");
+    fs::write(&file, OPEN_TYPES).unwrap();
+    for target in ["process", "native"] {
+        let run = successful(bounded(
+            Command::new(env!("CARGO_BIN_EXE_seseragi"))
+                .args(["run", "--target", target])
+                .arg(&file),
+            scratch.path(),
+        ));
+        assert_eq!(
+            String::from_utf8(run.stdout).unwrap(),
+            "(True, Right 1, Right 1, 1, 2, 1, 3)\n(Right 4, Left worse)\n(1, 5, 6)\n(7, 8, Right 9)\n",
+            "{target}"
+        );
+    }
+}
