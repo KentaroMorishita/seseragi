@@ -1,10 +1,11 @@
 import {
   createEffectExecution,
+  type Effect,
+  type EffectContext,
   fail,
   passCheckpoint,
   throwIfCancelled,
-  type Effect,
-  type EffectContext,
+  type Unit,
 } from "./effect"
 
 export type Awaitable<Value> = Value | Promise<Value>
@@ -97,4 +98,25 @@ function liftService<Environment, Failure, Success>(
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null
+}
+
+/**
+ * Closes resources in order, each even when an earlier close failed, and ends
+ * with the first defect, or else the first failure (spec 15.29).
+ */
+export async function closeInOrder<Failure>(
+  closes: ReadonlyArray<() => Promise<ServiceResult<Failure, Unit>>>
+): Promise<ServiceResult<Failure, Unit>> {
+  let defect: Readonly<{ cause: unknown }> | undefined
+  let failure: ServiceResult<Failure, never> | undefined
+  for (const close of closes) {
+    try {
+      const result = await close()
+      if (result.kind === "failure") failure ??= result
+    } catch (cause) {
+      defect ??= { cause }
+    }
+  }
+  if (defect !== undefined) throw defect.cause
+  return failure ?? serviceSuccess(undefined)
 }
