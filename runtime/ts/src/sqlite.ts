@@ -153,8 +153,9 @@ export const int = (column: string): SqliteDecoder<number> =>
   decodeColumn(column, (value) => {
     if (typeof value !== "number" && typeof value !== "bigint")
       return unexpected(column)
+    // Int has no negative zero, which a REAL column can hold.
     return typeof value === "number" && Number.isSafeInteger(value)
-      ? decoded(value)
+      ? decoded(value + 0)
       : decodeFailure({ tag: "IntOutsideRange", value: column })
   })
 
