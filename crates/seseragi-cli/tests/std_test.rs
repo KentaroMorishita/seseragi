@@ -714,6 +714,7 @@ effect fn withResource body:Effect<{},t.TestFailure,Unit> -> Unit fails t.TestFa
 pub let tests:t.Test = t.suite "cleanup" [
   t.test "passes" (withResource (t.isTrue True)),
   t.test "fails" (withResource (t.fail "body")),
+  t.test "defect" (withResource (e.defer (\u -> t.equal 1 (1 % 0)))),
   t.test "next" (t.isTrue True)
 ]
 "#,
@@ -722,10 +723,10 @@ pub let tests:t.Test = t.suite "cleanup" [
     let output = compare(&package, directory, &[], 1);
     assert_eq!(
         String::from_utf8(output.stdout).unwrap(),
-        "FAIL basic::cleanup::passes\nFAIL basic::cleanup::fails\nPASS basic::cleanup::next\n1 passed; 2 failed; 0 skipped\n"
+        "FAIL basic::cleanup::passes\nFAIL basic::cleanup::fails\nFAIL basic::cleanup::defect\nPASS basic::cleanup::next\n1 passed; 3 failed; 0 skipped\n"
     );
     assert_eq!(
         String::from_utf8(output.stderr).unwrap(),
-        "basic::cleanup::passes: defect: tests/basic.ssrg:3:26: Seseragi Int division by zero\nbasic::cleanup::fails: defect: tests/basic.ssrg:3:26: Seseragi Int division by zero\n"
+        "basic::cleanup::passes: defect: tests/basic.ssrg:3:26: Seseragi Int division by zero\nbasic::cleanup::fails: defect: tests/basic.ssrg:3:26: Seseragi Int division by zero\nbasic::cleanup::defect: defect: tests/basic.ssrg:13:60: Seseragi Int remainder by zero\n"
     );
 }

@@ -599,15 +599,21 @@ fn benchmark_text_reports_the_failure_its_position_and_the_captured_output() {
   println "before" |> mapError (\error -> b.ExplicitBenchmarkFailure (show error))
   b.fail "show"
 }
+effect fn acquired -> Int = e.succeed 1
+effect fn leaving -> Unit = do {
+  _n <- e.acquireRelease (acquired ()) (\n -> e.defer (\u -> if divide 0 == 0 then e.succeed () else e.succeed ()))
+  e.defer (\u -> if 1 % 0 == 0 then e.succeed () else e.succeed ())
+}
 pub let benchmarks:b.Benchmark = b.suite "s" [
   b.benchmark "draw" (draw ()),
+  b.benchmark "scope" (leaving ()),
   b.benchmark "divides" (e.defer (\u -> if divide 0 == 0 then e.succeed () else e.succeed ()))
 ]"#,
     );
     let (stdout, stderr) = compare(1);
     assert_eq!(
         stdout,
-        "FAIL basic::s::draw: typed-failure: show\nFAIL basic::s::divides: defect: benchmarks/basic.ssrg:3:26: Seseragi Int division by zero\n"
+        "FAIL basic::s::draw: typed-failure: show\nFAIL basic::s::scope: defect: benchmarks/basic.ssrg:11:21: Seseragi Int remainder by zero\nFAIL basic::s::divides: defect: benchmarks/basic.ssrg:3:26: Seseragi Int division by zero\n"
     );
     assert_eq!(stderr, "basic::s::draw stdout:\nbefore\n");
     write("let zero:Int = divide 0\npub let benchmarks:b.Benchmark = b.inputSize zero (b.benchmark \"x\" (e.succeed ()))");

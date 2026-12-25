@@ -243,7 +243,14 @@ impl NativeContext {
                     original.and_then(|value| self.checkpoint().map(|_| value))
                 }
             } else {
-                Err(NativeExit::Defect(defects))
+                Err(NativeExit::Defect(match original {
+                    // They follow the defect that ended the scope.
+                    Err(NativeExit::Defect(mut first)) => {
+                        first.extend(defects);
+                        first
+                    }
+                    _ => defects,
+                }))
             })
         }
     }

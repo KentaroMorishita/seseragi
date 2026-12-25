@@ -23,6 +23,8 @@ import {
 } from "./runtime-diagnostic"
 import { Just, type Maybe, Nothing } from "./sum"
 
+export { defectWithSuppressed } from "./cleanup-defect"
+
 export type RuntimeDiagnosticFrame = Readonly<{
   readonly language: "typescript" | "seseragi" | "interop"
   /** The name in the source, or null when the frame has none. */
