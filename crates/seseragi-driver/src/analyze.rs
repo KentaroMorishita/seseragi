@@ -1,5 +1,5 @@
 use crate::CompileInput;
-use seseragi_project::{link_module, standard_module_target};
+use seseragi_project::{link_module_recovering, standard_module_target};
 use seseragi_semantics::{
     analysis_document_with_source, analyze_linked_module, analyze_linked_module_recovering,
     diagnostics_only_analysis, AnalysisDocument, AnalyzedModule,
@@ -51,13 +51,13 @@ fn analyze_module_frontend_with(
                 .map(|target| (import.specifier.clone(), target))
         })
         .collect::<BTreeMap<_, _>>();
-    let linked = match link_module(unlinked, &targets) {
-        Ok(linked) => linked,
-        Err(errors) => {
-            crate::dependencies::append_link_diagnostics(errors, input.source(), &mut diagnostics);
+    let (linked, errors) = link_module_recovering(unlinked, &targets, &[]);
+    if !errors.is_empty() {
+        crate::dependencies::append_link_diagnostics(errors, input.source(), &mut diagnostics);
+        if !retain_semantic_recovery {
             return Err(diagnostics);
         }
-    };
+    }
     if retain_semantic_recovery {
         analyze_linked_module_recovering(diagnostics, linked, input.source())
     } else {
