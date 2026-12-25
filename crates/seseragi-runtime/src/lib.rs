@@ -37,6 +37,7 @@ pub use process::{
     BuildTarget, CapturedRunOutcome, DiagnosticFormat, HostEmbedding, HostEmbeddingField,
     ProcessRunOptions, ProcessSignalMode, RandomSeed, RunError, RunOutcome, SourceFileContext,
     TestRunOptions, API_DOCUMENT_DIRECTORY, API_DOCUMENT_MARKER, API_DOCUMENT_OWNER,
+    EXTERNAL_PROVIDER_DIRECTORY,
 };
 pub use provider_catalog::{
     browser_provider_configuration, browser_provider_selections,

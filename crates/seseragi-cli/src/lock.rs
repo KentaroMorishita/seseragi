@@ -11,7 +11,14 @@ pub(crate) fn lock(arguments: &[String]) -> Result<i32, String> {
         _ => return Err("lock requires `update` and an optional package path".to_owned()),
     };
     let lockfile = match seseragi_project::generate_lockfile(path) {
-        Ok(lockfile) => with_providers(path, lockfile),
+        Ok(lockfile) => {
+            // The targets below skip what they cannot compile. A broken
+            // provider artifact breaks all of them (spec 15.11).
+            if let Ok(project) = seseragi_project::load_local_project(path) {
+                crate::provider_artifacts::read(&project)?;
+            }
+            with_providers(path, lockfile)
+        }
         Err(error) => {
             crate::local_project::report_lock_error(
                 &error,
@@ -74,6 +81,7 @@ fn with_providers(
             seseragi_project::ProjectCommand::Build,
             Some(target),
             seseragi_runtime::DiagnosticFormat::Text,
+            &lockfile.packages,
         ) {
             Ok(crate::local_project::LocalProjectCompilation::Compiled(compiled)) => {
                 lockfile.providers.extend(

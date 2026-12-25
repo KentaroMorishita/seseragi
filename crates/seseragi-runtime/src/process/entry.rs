@@ -980,10 +980,21 @@ mod tests {
     }
 }
 
+/// Where a build puts the providers of the root package's dependencies, by
+/// package name.
+pub const EXTERNAL_PROVIDER_DIRECTORY: &str = "dist/providers";
+
 // An ESM binding is a value at this compiler-generated boundary. In a bundled
 // program its namespace can use export getters; materialize only the selected
 // binding as an own data property. The loader still rejects arbitrary accessor
 // namespaces and unbranded/malformed provider entries supplied by callers.
 fn provider_module_import(module: &str, export: &str) -> String {
+    // A toolchain provider has a package specifier without an extension. A
+    // provider of a dependency is a file that the build copied (spec 15.10).
+    let external = [".js", ".mjs"]
+        .iter()
+        .any(|extension| module.ends_with(extension))
+        .then(|| format!("./{EXTERNAL_PROVIDER_DIRECTORY}/{module}"));
+    let module = external.as_deref().unwrap_or(module);
     format!("async () => ({{ [{export:?}]: (await import({module:?}))[{export:?}] }})")
 }

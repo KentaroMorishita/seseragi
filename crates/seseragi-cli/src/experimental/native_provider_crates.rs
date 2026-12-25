@@ -2,11 +2,8 @@
 //! 15.60): their candidates for native provider resolution and the crates a
 //! native build links.
 use super::native_cargo::ProviderCrate;
-use seseragi_driver::{
-    CandidateVisibility, ProviderCandidate, ProviderContract, ProviderManifest,
-    ProviderPackageMetadata,
-};
-use sha2::{Digest, Sha256};
+use crate::provider_artifacts::{package_metadata, ProviderArtifact};
+use seseragi_driver::{CandidateVisibility, ProviderCandidate, ProviderContract};
 use std::path::{Path, PathBuf};
 
 /// The services an external Rust provider can implement so far: the program
@@ -37,95 +34,65 @@ pub(crate) struct ExternalProvider {
     pub(crate) library: String,
 }
 
-/// Reads the Rust provider artifacts of the root package's direct
+/// The Rust providers among the artifacts of the root package's direct
 /// dependencies. TypeScript providers there are not native candidates
-/// (spec 15.54); a transitive dependency's providers are not candidates at
-/// all (spec 15.11).
+/// (spec 15.54).
 pub(crate) fn load(
-    project: &seseragi_project::LoadedLocalProject,
+    artifacts: &[ProviderArtifact<'_>],
     lock: &[seseragi_project::LockPackage],
 ) -> Result<Vec<ExternalProvider>, String> {
-    let packages = project.packages();
-    // A package that two dependency keys name is one candidate.
-    let direct = packages
-        .graph()
-        .dependencies_for(packages.root())
-        .unwrap_or_default()
-        .into_iter()
-        .map(|(_, identity)| identity)
-        .collect::<std::collections::BTreeSet<_>>();
     let mut providers = Vec::new();
-    for identity in direct {
-        let Some(package) = packages.package(&identity) else {
+    for artifact in artifacts {
+        let ProviderArtifact {
+            identity,
+            package,
+            path,
+            digest,
+            manifest,
+        } = artifact;
+        if manifest.backend.family != "rust" {
             continue;
-        };
-        for artifact in &package.manifest().provider_artifacts {
-            let path = package.root().join(artifact.as_str());
-            let raw = std::fs::read_to_string(&path)
-                .map_err(|error| format!("{}: {error}", path.display()))?;
-            let manifest = ProviderManifest::from_json(&raw).map_err(|error| {
-                format!("{}: invalid provider manifest: {error}", path.display())
-            })?;
-            if manifest.backend.family != "rust" {
-                continue;
-            }
-            if !SUPPORTED_SERVICES.contains(&manifest.service.as_str()) {
-                return Err(format!(
+        }
+        if !SUPPORTED_SERVICES.contains(&manifest.service.as_str()) {
+            return Err(format!(
                     "{}: SES-RUST-0001: native programs call external Rust providers only for {} so far; {} implements {}",
                     path.display(),
                     SUPPORTED_SERVICES.join(", "),
                     manifest.identity,
                     manifest.service
                 ));
-            }
-            let mut contract = seseragi_runtime::native_contract_artifact(&manifest.service)
-                .ok_or_else(|| format!("native catalog has no Contract for {}", manifest.service))
-                .and_then(|artifact| {
-                    ProviderContract::from_json(artifact).map_err(|error| error.to_string())
-                })?;
-            // The candidate carries the Contract version it declares, so the
-            // compatibility filter (spec 15.12) admits a newer minor and
-            // rejects another major as a candidate instead of invalidating
-            // the whole catalog.
-            let required = contract.version;
-            contract.version = manifest.contract_version;
-            let crate_path = manifest.entry.crate_path.clone().unwrap_or_default();
-            let directory = package.root().join(&crate_path);
-            let checked = check_crate(&directory, &manifest.identity)?;
-            let locked = lock
-                .iter()
-                .find(|locked| {
-                    locked.name.as_str() == identity.name().as_str()
-                        && locked.version == *identity.version()
-                })
-                .ok_or_else(|| {
-                    format!(
-                        "SES-K0102: seseragi.lock has no entry for {}; run `seseragi lock update` explicitly",
-                        identity.name().as_str()
-                    )
-                })?;
-            providers.push(ExternalProvider {
-                candidate: ProviderCandidate {
-                    manifest,
-                    contract,
-                    visibility: CandidateVisibility::RootDirectDependency,
-                    package: ProviderPackageMetadata {
-                        version: identity.version().to_string(),
-                        source_identity: locked.id.clone(),
-                        content_digest: locked.content_digest.clone(),
-                    },
-                    artifact_digest: format!("sha256:{:x}", Sha256::digest(raw.as_bytes())),
-                    host_packages: Vec::new(),
-                },
-                required,
-                linked: ProviderCrate {
-                    package: checked.package,
-                    directory,
-                    vendor: checked.vendor,
-                },
-                library: checked.library,
-            });
         }
+        let mut contract = seseragi_runtime::native_contract_artifact(&manifest.service)
+            .ok_or_else(|| format!("native catalog has no Contract for {}", manifest.service))
+            .and_then(|artifact| {
+                ProviderContract::from_json(artifact).map_err(|error| error.to_string())
+            })?;
+        // The candidate carries the Contract version it declares, so the
+        // compatibility filter (spec 15.12) admits a newer minor and
+        // rejects another major as a candidate instead of invalidating
+        // the whole catalog.
+        let required = contract.version;
+        contract.version = manifest.contract_version;
+        let crate_path = manifest.entry.crate_path.clone().unwrap_or_default();
+        let directory = package.root().join(&crate_path);
+        let checked = check_crate(&directory, &manifest.identity)?;
+        providers.push(ExternalProvider {
+            candidate: ProviderCandidate {
+                manifest: manifest.clone(),
+                contract,
+                visibility: CandidateVisibility::RootDirectDependency,
+                package: package_metadata(identity, lock)?,
+                artifact_digest: digest.clone(),
+                host_packages: Vec::new(),
+            },
+            required,
+            linked: ProviderCrate {
+                package: checked.package,
+                directory,
+                vendor: checked.vendor,
+            },
+            library: checked.library,
+        });
     }
     Ok(providers)
 }

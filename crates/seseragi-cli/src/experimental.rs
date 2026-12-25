@@ -189,7 +189,7 @@ fn compile_native(
                 })?;
         let resolution = resolution
             .transpose()
-            .map_err(|diagnostic| native_providers::render(&diagnostic))?;
+            .map_err(|diagnostic| native_providers::render(&diagnostic, &explicit))?;
         native_providers::admit(
             &native_providers::used_services(resolution.as_ref(), &artifact.metadata.capabilities),
             &explicit,
@@ -351,11 +351,12 @@ fn compile_project(
         seseragi_project::read_and_validate_lockfile(path)
     }
     .map_err(|error| format!("{}: {error}", error.code()))?;
+    let artifacts = crate::provider_artifacts::read(&project)?;
     let explicit = native_providers::explicit_selections(
         provider,
         Some((&root.manifest().providers, manifest_path.as_path())),
     )?
-    .with_externals(native_provider_crates::load(&project, &lockfile.packages)?);
+    .with_artifacts(&artifacts, &lockfile.packages)?;
     let configuration = native_providers::configuration(&explicit)?;
     let entry_hir = &checked
         .compiled
@@ -403,7 +404,7 @@ fn compile_project(
     .map_err(|error| project_target_error(error, &project))?;
     let resolution = resolution
         .transpose()
-        .map_err(|diagnostic| native_providers::render(&diagnostic))?;
+        .map_err(|diagnostic| native_providers::render(&diagnostic, &explicit))?;
     native_providers::admit(
         &native_providers::used_services(resolution.as_ref(), &artifact.metadata.capabilities),
         &explicit,

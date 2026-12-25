@@ -14,6 +14,7 @@ on:
       - "crates/seseragi-native-clients/**"
       - "crates/seseragi-provider-abi/**"
       - "crates/seseragi-cli/tests/native_external_provider.rs"
+      - "crates/seseragi-cli/tests/typescript_external_provider.rs"
       - "crates/seseragi-cli/tests/native_foreign_bridge.rs"
       - "examples/spec/fixtures/rust-provider-projects/**"
       - "examples/spec/fixtures/rust-foreign-bridges/**"
@@ -109,6 +110,7 @@ on:
       - "crates/seseragi-native-clients/**"
       - "crates/seseragi-provider-abi/**"
       - "crates/seseragi-cli/tests/native_external_provider.rs"
+      - "crates/seseragi-cli/tests/typescript_external_provider.rs"
       - "crates/seseragi-cli/tests/native_foreign_bridge.rs"
       - "examples/spec/fixtures/rust-provider-projects/**"
       - "examples/spec/fixtures/rust-foreign-bridges/**"
@@ -333,6 +335,7 @@ jobs:
           --test host_embedding
           --test prelude_effect_values
           --test provider_selection
+          --test typescript_external_provider
           --test program_wasm
           --test program_wasm_host_effect
           --test alias_constructor_sections
