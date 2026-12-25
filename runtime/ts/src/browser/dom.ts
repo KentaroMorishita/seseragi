@@ -17,6 +17,7 @@ import {
 } from "../dom"
 import { type Unit, unit } from "../effect"
 import {
+  DOM_WRITTEN_ATTRIBUTE,
   type DomEventHandler,
   type DomEventResolution,
   type DomRender,
@@ -739,8 +740,9 @@ export function createBrowserDom(
           // What a region renders into a control outlives the content that
           // rendered it: the next one writes only what it changes.
           const deferredControlWrites = new Map<Element, () => void>()
-          let restoringFocus = false
-          let initialRender = true
+          // A render moves focus on its own; no Action comes from that.
+          let rendering = false
+          let rendered: RenderedTree | undefined
           let initialFailure: DomError | undefined
           let nextReactiveScope = 0
           let activeSubscriptions = 0
@@ -965,11 +967,10 @@ export function createBrowserDom(
             capture,
           } of BROWSER_DOM_EVENT_BINDINGS) {
             const listener: EventListener = (event: Event): void => {
-              if (settled || !interactive) return
+              if (settled || !interactive || rendering) return
               const eventTarget = event.target
               if (!(eventTarget instanceof document.defaultView!.Element))
                 return
-              if (handlerKind === "focus" && restoringFocus) return
               const path = handlerPath(
                 element,
                 eventTarget,
@@ -1070,19 +1071,31 @@ export function createBrowserDom(
               return
             }
             deferredTree = undefined
-            const focus = captureFocusedControl(element, document)
-            const snapshot = renderForDom(tree)
+            const snapshot = renderForDom(tree, "", true)
+            const next = renderedTree(document, snapshot, element)
+            const previous = rendered
+            rendered = next
             bindings.replace(snapshot)
-            const expected = domFragment(document, snapshot, element)
-            if (initialRender) {
-              initialRender = false
-              if (options.hydration.tag === "FreshMount") {
+            rendering = true
+            try {
+              if (previous !== undefined) {
+                const focus = captureFocus(element, document)
+                patchTree(element, previous, next, {
+                  capturesPointer: pointerLifecycle.capturedWithin,
+                  beforeRemove: (node) =>
+                    pointerLifecycle.releaseWithin(node as Element),
+                })
+                restoreFocus(element, focus)
+              } else if (options.hydration.tag === "FreshMount") {
+                const focus = captureFocus(element, document)
                 pointerLifecycle.releaseWithin(element)
-                element.replaceChildren(expected.cloneNode(true))
+                element.replaceChildren(next.fragment.cloneNode(true))
+                showSelections(element, next)
+                restoreFocus(element, focus)
               } else {
                 const mismatch = firstDomMismatch(
                   element.childNodes,
-                  expected.childNodes,
+                  next.fragment.childNodes,
                   []
                 )
                 if (
@@ -1095,17 +1108,13 @@ export function createBrowserDom(
                   }
                   return
                 }
-                attachHydratedChildren(element, expected)
+                const focus = captureFocus(element, document)
+                attachHydratedChildren(element, next.fragment)
+                showSelections(element, next)
+                restoreFocus(element, focus)
               }
-            } else {
-              pointerLifecycle.releaseWithin(element)
-              element.replaceChildren(expected.cloneNode(true))
-            }
-            restoringFocus = true
-            try {
-              restoreFocusedControl(element, focus)
             } finally {
-              restoringFocus = false
+              rendering = false
             }
           }
 
@@ -2126,55 +2135,356 @@ function reconcileAttributes(
   }
 }
 
-type FocusedControl = Readonly<{
-  readonly id: string
-  readonly tagName: string
+/** A rendered Html tree, and the state it writes that its HTML cannot show. */
+type RenderedTree = Readonly<{
+  readonly fragment: DocumentFragment
+  readonly written: ReadonlyMap<Element, string>
+}>
+
+function renderedTree<Action>(
+  document: Document,
+  render: DomRender<Action>,
+  context: Element
+): RenderedTree {
+  const fragment = domFragment(document, render, context)
+  const written = new Map<Element, string>()
+  for (const element of fragment.querySelectorAll(
+    `[${DOM_WRITTEN_ATTRIBUTE}]`
+  )) {
+    written.set(element, element.getAttribute(DOM_WRITTEN_ATTRIBUTE)!)
+    element.removeAttribute(DOM_WRITTEN_ATTRIBUTE)
+  }
+  return Object.freeze({ fragment, written })
+}
+
+function writesState(
+  tree: RenderedTree,
+  element: Element,
+  name: string
+): boolean {
+  return element.hasAttribute(name) || tree.written.get(element) === name
+}
+
+type TreePatch = Readonly<{
+  readonly previous: RenderedTree
+  readonly next: RenderedTree
+  readonly capturesPointer: (element: Element) => boolean
+  readonly beforeRemove: (node: Node) => void
+  /** State to show once every element, attribute and option is in place. */
+  readonly states: Array<() => void>
+}>
+
+/**
+ * Turn what `previous` rendered into `next`, keeping each element that both
+ * have. Attributes that neither writes belong to the browser or the user.
+ */
+function patchTree(
+  root: Element,
+  previous: RenderedTree,
+  next: RenderedTree,
+  pointer: Pick<TreePatch, "capturesPointer" | "beforeRemove">
+): void {
+  const patch: TreePatch = { previous, next, ...pointer, states: [] }
+  patchChildren(root, previous.fragment, next.fragment, patch)
+  for (const show of patch.states) show()
+}
+
+function patchChildren(
+  actual: Node,
+  previous: Node,
+  next: Node,
+  patch: TreePatch
+): void {
+  const actualChildren = [...actual.childNodes]
+  const previousChildren = [...previous.childNodes]
+  const nextChildren = [...next.childNodes]
+  // Something else changed these children, so none of them can be trusted.
+  const intact =
+    actualChildren.length === previousChildren.length &&
+    actualChildren.every((child, index) =>
+      sameDomNodeKind(child, previousChildren[index]!)
+    )
+  // By key where all siblings have their own key, and by position elsewhere.
+  const previousKeys = siblingKeys(previousChildren)
+  const byKey = siblingKeys(nextChildren) !== undefined
+  const matches = nextChildren.map((child, index) => {
+    if (!intact) return -1
+    const match =
+      byKey && previousKeys !== undefined
+        ? (previousKeys.get(domKey(child)!) ?? -1)
+        : index
+    const candidate = previousChildren[match]
+    return candidate !== undefined && keepsNode(candidate, child) ? match : -1
+  })
+
+  const kept = new Set(matches)
+  actualChildren.forEach((child, index) => {
+    if (kept.has(index)) return
+    patch.beforeRemove(child)
+    child.remove()
+  })
+
+  // Moving an element takes its pointer capture and its focus, so its
+  // siblings move instead.
+  const retained = matches.map((match) => actualChildren[match])
+  const active = actual.ownerDocument?.activeElement ?? null
+  const fixed =
+    retained.find(
+      (node) => node?.nodeType === 1 && patch.capturesPointer(node as Element)
+    ) ??
+    (active === null
+      ? undefined
+      : retained.find((node) => node?.contains(active)))
+  let cursor = actual.firstChild
+  nextChildren.forEach((nextChild, index) => {
+    const candidate = retained[index]
+    const node = candidate ?? nextChild.cloneNode(true)
+    if (candidate === undefined) {
+      if (nextChild.nodeType === 1) {
+        showInsertedSelections(node as Element, nextChild as Element, patch)
+      }
+    } else {
+      patchNode(candidate, previousChildren[matches[index]!]!, nextChild, patch)
+    }
+    if (node === fixed) {
+      let after = node.nextSibling
+      while (cursor !== null && cursor !== node) {
+        const sibling: ChildNode | null = cursor.nextSibling
+        actual.insertBefore(cursor, after)
+        after = cursor.nextSibling
+        cursor = sibling
+      }
+    } else if (node !== cursor) {
+      actual.insertBefore(node, cursor)
+    }
+    cursor = node.nextSibling
+  })
+}
+
+function domKey(node: Node): string | null {
+  return node.nodeType === 1
+    ? (node as Element).getAttribute(DOM_KEY_ATTRIBUTE)
+    : null
+}
+
+function siblingKeys(
+  siblings: readonly Node[]
+): ReadonlyMap<string, number> | undefined {
+  const keys = new Map<string, number>()
+  for (const [index, sibling] of siblings.entries()) {
+    const key = domKey(sibling)
+    if (key === null || keys.has(key)) return undefined
+    keys.set(key, index)
+  }
+  return keys
+}
+
+/** Whether the node on the page for `previous` goes on as `next`. */
+function keepsNode(previous: Node, next: Node): boolean {
+  if (!sameDomNodeKind(previous, next)) return false
+  if (previous.nodeType !== 1) return true
+  const before = previous as Element
+  const after = next as Element
+  // The children of a template are not among its child nodes.
+  if (after.localName === "template") return false
+  return (
+    domKey(before) === domKey(after) &&
+    before.getAttribute("id") === after.getAttribute("id") &&
+    (after.localName !== "input" ||
+      before.getAttribute("type") === after.getAttribute("type"))
+  )
+}
+
+function patchNode(
+  actual: Node,
+  previous: Node,
+  next: Node,
+  patch: TreePatch
+): void {
+  if (next.nodeType !== 1) {
+    if (actual.nodeValue !== next.nodeValue) actual.nodeValue = next.nodeValue
+    return
+  }
+  const element = actual as Element
+  const before = previous as Element
+  const after = next as Element
+  for (const attribute of [...after.attributes]) {
+    if (before.getAttribute(attribute.name) !== attribute.value) {
+      element.setAttributeNode(attribute.cloneNode() as Attr)
+    }
+  }
+  for (const { name } of [...before.attributes]) {
+    if (!after.hasAttribute(name)) element.removeAttribute(name)
+  }
+  patchChildren(element, before, after, patch)
+  patch.states.push(() => showWrittenState(element, before, after, patch))
+}
+
+/** Undo what the user did to state that the program writes. */
+function showWrittenState(
+  actual: Element,
+  before: Element,
+  after: Element,
+  { previous, next }: TreePatch
+): void {
+  if (after.namespaceURI !== "http://www.w3.org/1999/xhtml") return
+  const wrote = (name: string) => writesState(previous, before, name)
+  const writes = (name: string) => writesState(next, after, name)
+  switch (after.localName) {
+    case "details":
+    case "dialog":
+      if (writes("open")) {
+        const open = after.hasAttribute("open")
+        if (actual.hasAttribute("open") !== open) {
+          actual.toggleAttribute("open", open)
+        }
+      }
+      return
+    case "textarea":
+      if (writes("value") || wrote("value")) {
+        showControlState(actual, after.textContent ?? "")
+      }
+      return
+    case "select":
+      showSelection(actual as HTMLSelectElement, after, next)
+      return
+    case "input":
+      switch ((after as HTMLInputElement).type) {
+        case "checkbox":
+        case "radio":
+          if (writes("checked") || wrote("checked")) {
+            showControlState(actual, after.hasAttribute("checked"))
+          }
+          return
+        // Their value is only the attribute.
+        case "button":
+        case "file":
+        case "hidden":
+        case "image":
+        case "reset":
+        case "submit":
+          return
+        default:
+          if (writes("value") || wrote("value")) {
+            showControlState(actual, after.getAttribute("value") ?? "")
+          }
+      }
+  }
+}
+
+function showSelection(
+  actual: HTMLSelectElement,
+  after: Element,
+  tree: RenderedTree
+): void {
+  const options = [...actual.options]
+  const value = after.getAttribute("value")
+  if (value !== null) {
+    if (
+      actual.value !== value &&
+      options.some((option) => option.value === value)
+    ) {
+      actual.value = value
+    }
+    return
+  }
+  const rendered = [...after.querySelectorAll("option")]
+  if (rendered.length !== options.length) return
+  if (actual.multiple) {
+    rendered.forEach((option, index) => {
+      if (writesState(tree, option, "selected")) {
+        showControlState(options[index]!, option.hasAttribute("selected"))
+      }
+    })
+    return
+  }
+  // The last selected option wins, as when the browser reads the HTML.
+  const selected = rendered
+    .filter((option) => option.hasAttribute("selected"))
+    .at(-1)
+  if (selected !== undefined) {
+    showControlState(options[rendered.indexOf(selected)]!, true)
+    return
+  }
+  const shown = rendered[actual.selectedIndex]
+  if (shown === undefined || !writesState(tree, shown, "selected")) return
+  actual.selectedIndex =
+    actual.size > 1 ? -1 : options.findIndex((option) => !option.disabled)
+}
+
+/** A `value` on `select` is not HTML, so the browser does not read it. */
+function showSelections(actual: ParentNode, tree: RenderedTree): void {
+  const rendered = tree.fragment.querySelectorAll("select")
+  actual.querySelectorAll("select").forEach((select, index) => {
+    const after = rendered.item(index)
+    if (after !== null) showSelection(select, after, tree)
+  })
+}
+
+function showInsertedSelections(
+  inserted: Element,
+  rendered: Element,
+  patch: TreePatch
+): void {
+  const selects = (element: Element) =>
+    element.localName === "select"
+      ? [element]
+      : [...element.querySelectorAll("select")]
+  const after = selects(rendered)
+  selects(inserted).forEach((select, index) => {
+    patch.states.push(() =>
+      showSelection(select as HTMLSelectElement, after[index]!, patch.next)
+    )
+  })
+}
+
+type CapturedFocus = Readonly<{
+  readonly element: HTMLElement
   readonly selectionStart: number | null
   readonly selectionEnd: number | null
   readonly selectionDirection: "forward" | "backward" | "none" | null
 }>
 
-function captureFocusedControl(
+function captureFocus(
   root: Element,
   document: Document
-): FocusedControl | undefined {
-  const active = document.activeElement
-  if (
-    active === null ||
-    !root.contains(active) ||
-    (active.tagName !== "INPUT" && active.tagName !== "TEXTAREA") ||
-    active.id === ""
-  ) {
+): CapturedFocus | undefined {
+  const active = document.activeElement as HTMLElement | null
+  if (active === null || active === root || !root.contains(active)) {
     return undefined
   }
-  const control = active as HTMLInputElement | HTMLTextAreaElement
+  const control = isTextControl(active) ? active : undefined
   return Object.freeze({
-    id: control.id,
-    tagName: control.tagName,
-    selectionStart: control.selectionStart,
-    selectionEnd: control.selectionEnd,
-    selectionDirection: control.selectionDirection,
+    element: active,
+    selectionStart: control?.selectionStart ?? null,
+    selectionEnd: control?.selectionEnd ?? null,
+    selectionDirection: control?.selectionDirection ?? null,
   })
 }
 
-function restoreFocusedControl(
-  root: Element,
-  focus: FocusedControl | undefined
-): void {
+function isTextControl(
+  element: Element
+): element is HTMLInputElement | HTMLTextAreaElement {
+  return element.tagName === "INPUT" || element.tagName === "TEXTAREA"
+}
+
+/** An element that was moved, or an input made again under the same `id`. */
+function restoreFocus(root: Element, focus: CapturedFocus | undefined): void {
   if (focus === undefined) return
-  const control = [
-    ...root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
-      "input, textarea"
-    ),
-  ].find(
-    (candidate) =>
-      candidate.id === focus.id && candidate.tagName === focus.tagName
-  )
-  if (control === undefined) return
-  control.focus({ preventScroll: true })
+  const { element } = focus
+  if (root.ownerDocument.activeElement === element) return
+  const target = root.contains(element)
+    ? element
+    : isTextControl(element) && element.id !== ""
+      ? [...root.querySelectorAll<HTMLElement>("input, textarea")].find(
+          ({ id, tagName }) => id === element.id && tagName === element.tagName
+        )
+      : undefined
+  if (target === undefined) return
+  target.focus({ preventScroll: true })
   if (focus.selectionStart === null || focus.selectionEnd === null) return
   try {
-    control.setSelectionRange(
+    ;(target as HTMLInputElement | HTMLTextAreaElement).setSelectionRange(
       focus.selectionStart,
       focus.selectionEnd,
       focus.selectionDirection ?? undefined

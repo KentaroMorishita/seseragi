@@ -942,11 +942,45 @@ plainなtarget値とSignal projectionの組合せをapplication boundaryとし�
 最小例です。large collectionのidentity契約はkeyed region fixtures、実運用のmutation / latencyはconsumer側の
 browser gateで検証します。
 
-互換用coarse updateはmanaged childrenを置換してもよく、一般のDOM node identityを保証しません。ただしevent受付と
-subscriptionの所有権を二重化せず、IME composition中の入力を破棄せず、対応するcontrolled controlを識別できる場合は
-focusとselectionを復元します。更新algorithmの違いでunmount、cancellation、cleanup、typed failureの意味を変えては
-なりません。renderer外からactiveなmanaged subtreeを書き換えることはcontract外ですが、その検出方法をglobal
-whole-tree snapshot比較へ固定しません。
+### 画面を描き直しても残る要素
+
+`dom.run`と`mount`は、`content`が変わるたびに画面を描き直します。前に描いた画面と次の画面の両方にある要素は、
+作り直さずに使い続けます。そのため、フォーカス、押している途中のclick、スクロール位置、pointer captureが残ります。
+
+子は、次の画面の兄弟がすべて違う`key`を持てば`key`で、それ以外は並びの位置で、前の子と対応付けます。
+対応する要素は、次がすべて同じときに使い続けます。一つでも違えば作り直します。
+
+- namespaceとtag
+- `key`と`id`
+- `input`なら`type`
+
+並びが変わる一覧の項目には`key`を付けます。付けないと、先頭に一件足したときに、入力した文字やフォーカスが隣の
+項目へ移ります。同じ場所に別の入力欄を出すときは、`id`か`key`を変えます。
+
+```seseragi
+fn row item: Item -> html.Html<Action> = html.li {
+  key: item.id,
+  children: html.input { value: item.name, onInput: \e: html.InputEvent -> Rename item.id e.value }
+}
+```
+
+利用者やbrowserが変えた状態は、画面に書いてあるかどうかで扱いが変わります。
+
+| 状態 | 書いてある | 書いていない |
+| --- | --- | --- |
+| `input`・`textarea`・`select`の`value` | 描き直すたびに書いた値へ戻す | 利用者の入力を残す |
+| `checked`、`option`の`selected`、`details`の`open` | `False`も含め、描き直すたびに書いた値へ戻す | 利用者の操作を残す |
+| その他の属性 | 前の画面と値が違うときに書き換える | 触らない |
+
+- 前の画面に書いてあり、次の画面に書いていない属性は消す。`value`と`checked`は、空と`False`へ戻す。
+- 利用者が変えた状態を戻すのは、属性と子を直した後にする。`select`の`value`は、新しい`option`から選ぶ。
+- renderer以外が子を足したり、消したり、別の種類に替えたりしていたら、その親の子をすべて作り直す。
+- フォーカスのある`input`か`textarea`を作り直したときは、同じ`id`の要素があればフォーカスと選択範囲を戻す。
+- 描き直しでフォーカスが動いても、`onFocus`と`onBlur`は呼ばない。
+- event受付とsubscriptionの所有権は二重にしない。IME composition中の描き直しは、確定まで待つ。
+
+更新algorithmの違いでunmount、cancellation、cleanup、typed failureの意味を変えてはなりません。renderer外から
+activeなmanaged subtreeを書き換えることはcontract外ですが、その検出方法をglobal whole-tree snapshot比較へ固定しません。
 
 ## 13.11 hydration
 
@@ -954,6 +988,9 @@ FreshMountはtargetの既存childを削除してinitial treeをrenderします�
 照合し、tag、namespace、text、typed propが一致するnodeを再利用します。eventとkeyはSSR出力に存在しないため、tree側
 からlistenerと将来binding metadataを登録します。browserが隣接text nodeをmergeしている場合は同じ連結textなら境界を
 splitして再利用できます。この照合はinitial attachmentだけを対象とし、mount後の更新algorithmとは独立です。
+
+HTMLの`select`には`value`属性がないため、server側のHTMLでは書いた選択肢が選ばれません。照合の後に、`select`を
+13.10の規則で書いた値に合わせます。照合の前に利用者が別の選択肢を選んでいても、書いてあれば書いた値にします。
 
 mismatch時、HydrateStrictは最初のpathをHydrationMismatchとして返して既存DOMを変更しません。
 HydrateOrReplaceは一致したancestorを保ち、最小の不一致subtreeをinitial treeで置換します。replace modeの
