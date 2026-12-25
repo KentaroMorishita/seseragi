@@ -660,8 +660,8 @@ export function testEnvironment(
       if (upperExclusive <= lower) {
         return serviceFailure(EmptyRandomIntRange({ lower, upperExclusive }))
       }
-      const width = BigInt(upperExclusive - lower)
-      return serviceSuccess(lower + Number(next() % width))
+      const width = BigInt(upperExclusive) - BigInt(lower)
+      return serviceSuccess(Number(BigInt(lower) + (next() % width)))
     },
     async unitFloat() {
       return Number(next() >> 11n) / 9_007_199_254_740_992
