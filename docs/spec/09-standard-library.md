@@ -523,8 +523,8 @@ Array、List、Maybe、Eitherは次のconditional standard instanceを持ちま�
 - `Show<Either<E, A>> where Show<E>, Show<A>` /
   `Debug<Either<E, A>> where Debug<E>, Debug<A>`
 
-標準ライブラリの公開型は、宣言の`deriving`に書いたinstanceだけを持ちます。型parameterを持つ型の
-instanceは、payloadに現れるすべての型parameterに同じtraitを要求します。例えば
+標準ライブラリの公開型は、宣言の`deriving`に書いたinstanceと、その型を定める節の本文に書いたinstanceだけを
+持ちます。`deriving`に書いたinstanceは、payloadに現れるすべての型parameterに同じtraitを要求します。例えば
 `Show<EffectExit<E, A>>`は`Show<E>`と`Show<A>`を要求します。
 
 次の型には、理由があってinstanceを足しません。
@@ -535,7 +535,7 @@ instanceは、payloadに現れるすべての型parameterに同じtraitを要求
 | `Json` | `Show`、`Debug` | 文字列にする方法は`std/json`の`stringify`が決める |
 | `MaybeT`などのtransformer | `Eq`、`Show`、`Debug` | 中身が任意の`M`の値で、`Effect`や関数のこともある |
 | `EventAction`、DOMのevent | `Eq`、`Show`、`Debug` | handlerの中だけで使う値で、比べたり表示したりしない |
-| service、handle、streamなどのopaqueな型 | `Eq`、`Show`、`Debug` | 中身を公開しない |
+| service、handle、stream | `Eq`、`Show`、`Debug` | 実行中の資源や処理を表し、値として比べられない |
 
 Arrayは`[a, b]`、Listは`` `[a, b] ``としてsource順に描画します。Maybeは
 `Nothing`または`Just value`、Eitherは`Left error`または`Right value`です。

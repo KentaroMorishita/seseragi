@@ -3309,7 +3309,7 @@ transport failure、invalid frame、handshake failure、明示capacity超過だ�
 
 `errorMessage`は、constructorの名前を付けずに中の文だけを返します。`Show`と`Debug`は
 `WebSocketClosed ...`のようにconstructorも書きます。標準のproviderが作る文は、接続先のURLも、
-相手から受信した内容も含みません。
+相手から受信した内容も含みません。証明書がほかの名前のものだったときも、その名前を文に入れません。
 
 受信はhost callbackを直接Streamへ漏らさず、Provider subscription bridgeを使います。`receiveBuffer`は
 message数による正の有限capacityで、consumer demandのない間だけFIFO保持します。満杯後の次のmessageは

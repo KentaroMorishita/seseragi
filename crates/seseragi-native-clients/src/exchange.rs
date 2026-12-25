@@ -143,7 +143,9 @@ fn exchange(
         OpenError::Stopped => Failure::Stopped,
         OpenError::Dns(message) => Failure::Http("HttpDnsFailure", message),
         OpenError::Connection(message) => Failure::connection(message),
-        OpenError::Tls(message) => Failure::Http("HttpTlsFailure", message),
+        OpenError::Tls(message) | OpenError::CertificateName(message) => {
+            Failure::Http("HttpTlsFailure", message)
+        }
     })?;
     let (head, chunked) = request_head(&request);
     let written = Arc::new(AtomicBool::new(false));

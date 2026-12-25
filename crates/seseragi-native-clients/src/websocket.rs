@@ -346,6 +346,10 @@ fn handshake(
     let target = &options.target;
     let Transport { reader, mut writer } =
         line.open(target, config).map_err(|error| match error {
+            // A program may log its failures, so they leave out the names.
+            OpenError::CertificateName(_) => Refusal::connection(
+                "WebSocket TLS handshake failed: the certificate is not valid for this host",
+            ),
             OpenError::Tls(message) => {
                 Refusal::connection(format!("WebSocket TLS handshake failed: {message}"))
             }
