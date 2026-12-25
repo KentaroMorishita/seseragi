@@ -37,6 +37,15 @@ export function runtimeDefectMessage(value: unknown): string {
   }
 }
 
+/** The message of a Defect, after the position of the source that raised it. */
+export function locatedDefectMessage(value: unknown): string {
+  const source = runtimeDefectSource(value)
+  const message = runtimeDefectMessage(value)
+  return source === undefined
+    ? message
+    : `${source.file}:${source.line}:${source.column}: ${message}`
+}
+
 function isObject(value: unknown): value is object {
   return (
     (typeof value === "object" && value !== null) || typeof value === "function"

@@ -182,7 +182,7 @@ pub fn run_local_benchmarks_in_directory(
             .map_err(RunError::Host)?;
         crate::stage_typescript_package(directory).map_err(RunError::Host)?;
         let mut source = String::from(
-            "import { runBenchmarkModules } from \"@seseragi/runtime/benchmark-host\";\ntry {\n",
+            "import { reportBenchmarkLoadFailure, runBenchmarkModules } from \"@seseragi/runtime/benchmark-host\";\ntry {\n",
         );
         let mut modules = Vec::new();
         for (index, entry) in project.benchmark_modules.iter().enumerate() {
@@ -202,7 +202,7 @@ pub fn run_local_benchmarks_in_directory(
         }
         let options =
             serde_json::to_string(options).map_err(|error| RunError::Host(error.to_string()))?;
-        source.push_str(&format!("process.exit(await runBenchmarkModules([{}], {options}));\n}} catch (error) {{ console.error('benchmark discovery:', error); process.exit(2); }}\n", modules.join(", ")));
+        source.push_str(&format!("process.exit(await runBenchmarkModules([{}], {options}));\n}} catch (error) {{ reportBenchmarkLoadFailure(error); process.exit(2); }}\n", modules.join(", ")));
         fs::write(directory.join("entry.ts"), source)
             .map_err(|error| RunError::Host(error.to_string()))?;
         run_target(directory, Some(&application_directory), &[])

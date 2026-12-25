@@ -31,6 +31,7 @@ fn benchmark_runner_checks_export_type_and_retains_module_order() {
     let artifact = emit_rust_benchmarks(
         &[&module],
         &[("main".into(), "native/benchmark::benchmarks".into())],
+        Default::default(),
     )
     .unwrap();
     assert_eq!(artifact.metadata.entry_kind, "benchmark");
@@ -39,7 +40,8 @@ fn benchmark_runner_checks_export_type_and_retains_module_order() {
     let wrong = checked("pub let benchmarks:Int = 42\n");
     assert!(emit_rust_benchmarks(
         &[&wrong],
-        &[("main".into(), "native/benchmark::benchmarks".into())]
+        &[("main".into(), "native/benchmark::benchmarks".into())],
+        Default::default()
     )
     .is_err());
 }

@@ -39,8 +39,9 @@ pub use local_project::{
     compile_local_project, compile_local_project_with_profile,
     compile_local_project_with_providers, compile_local_project_with_providers_and_profile,
     compile_local_tests, resolve_core_local_project_providers, resolve_host_service_providers,
-    CompiledLocalBenchmarks, CompiledLocalProject, CompiledLocalTests, CompiledTestModule,
-    CoreLocalProject, ForeignHostDirectory, LocalProjectCompileError, LocalTestCompileError,
+    test_aware_module_id, CompiledLocalBenchmarks, CompiledLocalProject, CompiledLocalTests,
+    CompiledTestModule, CoreLocalProject, ForeignHostDirectory, LocalProjectCompileError,
+    LocalTestCompileError,
 };
 pub use output::CompiledModule;
 pub use output_plan::{

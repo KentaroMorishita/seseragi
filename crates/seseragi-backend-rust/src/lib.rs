@@ -158,8 +158,9 @@ pub fn emit_rust_project_with_options(
 pub fn emit_rust_tests(
     modules: &[&CoreModule],
     tests: &[(String, String)],
+    sources: std::collections::BTreeMap<String, RustSourceFile>,
 ) -> Result<RustArtifact, RustBackendError> {
-    project::emit_tests(modules, tests)
+    project::emit_tests(modules, tests, sources)
 }
 
 /// Emits a native runner for checked exported Benchmark bindings.
@@ -167,8 +168,9 @@ pub fn emit_rust_tests(
 pub fn emit_rust_benchmarks(
     modules: &[&CoreModule],
     benchmarks: &[(String, String)],
+    sources: std::collections::BTreeMap<String, RustSourceFile>,
 ) -> Result<RustArtifact, RustBackendError> {
-    project::emit_benchmarks(modules, benchmarks)
+    project::emit_benchmarks(modules, benchmarks, sources)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

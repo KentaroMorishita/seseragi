@@ -116,7 +116,7 @@ pub(crate) fn benchmark(arguments: &[String]) -> Result<i32, String> {
         version: seseragi_release::TOOLCHAIN_VERSION.to_owned(),
     };
     if target == "native" {
-        return native::run(&compiled, &root, &options);
+        return native::run(&project, &compiled, &root, &options);
     }
     run_local_benchmarks_in_directory(&compiled, &root, &options)
         .map(|result| result.exit_code)

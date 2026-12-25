@@ -11,15 +11,16 @@ import {
   type Effect,
   fail as effectFail,
   isEffectCancellation,
+  passVirtualSleep,
   run,
   type Unit,
   unit,
-  passVirtualSleep,
 } from "./effect"
 import type { LogEvent, Logger } from "./logger-service"
 import { renderLogEvent } from "./logger-service"
 import type { Random } from "./random"
 import { EmptyRandomIntRange, InvalidProbability } from "./random"
+import { locatedDefectMessage } from "./runtime-diagnostic"
 import { serviceFailure, serviceSuccess } from "./service"
 import type { Debug } from "./show"
 import { renderDebug } from "./show"
@@ -345,7 +346,7 @@ export async function runTestModules(
     }
     cases = discover(modules)
   } catch (error) {
-    process.stderr.write(`seseragi: ${messageOf(error)}\n`)
+    process.stderr.write(`seseragi: ${locatedDefectMessage(error)}\n`)
     return 2
   }
   cases = cases.filter((entry) =>
@@ -426,7 +427,7 @@ export async function runTestModules(
 function discover(modules: ReadonlyArray<TestModule>): FlatCase[] {
   const cases: FlatCase[] = []
   for (const module of modules) {
-    validateName("module", module.name)
+    validateName([], "module", module.name)
     flatten(module.tests, [module.name], {}, cases)
   }
   const names = new Set<string>()
@@ -445,7 +446,7 @@ function flatten(
   cases: FlatCase[]
 ): void {
   if (tree.kind === "skip") {
-    validateName("skip reason", tree.reason)
+    validateName(parents, "skip reason", tree.reason)
     flatten(
       tree.child,
       parents,
@@ -459,7 +460,7 @@ function flatten(
     flatten(tree.child, parents, { ...inherited, timeoutMs }, cases)
     return
   }
-  validateName(tree.kind, tree.name)
+  validateName(parents, `${tree.kind} name`, tree.name)
   if (tree.kind === "suite") {
     for (const child of tree.children) {
       flatten(child, [...parents, tree.name], inherited, cases)
@@ -481,7 +482,12 @@ function hasAsciiControl(value: string): boolean {
   return false
 }
 
-export function validateName(kind: string, value: string): void {
+/** Spec 11.7. `parents` says where in the tree the name is. */
+export function validateName(
+  parents: ReadonlyArray<string>,
+  kind: string,
+  value: string
+): void {
   if (
     value.length === 0 ||
     value.includes("::") ||
@@ -489,7 +495,10 @@ export function validateName(kind: string, value: string): void {
     whitespace(value.charCodeAt(value.length - 1)) ||
     hasAsciiControl(value)
   ) {
-    throw new Error(`${kind} name is not canonical: ${JSON.stringify(value)}`)
+    const place = parents.length === 0 ? "" : `${parents.join("::")}: `
+    throw new Error(
+      `${place}${kind} ${JSON.stringify(value)} is not allowed; it cannot be empty, start or end with a space, or contain "::" or a control character`
+    )
   }
 }
 
@@ -550,7 +559,7 @@ async function runCase(
         ? "resource leak after defect"
         : isEffectCancellation(outcome.error)
           ? "cancelled"
-          : `defect: ${messageOf(outcome.error)}`,
+          : `defect: ${locatedDefectMessage(outcome.error)}`,
       ...output,
     }
   }
@@ -716,8 +725,4 @@ function renderFailure(failure: TestFailure): string {
       ? `; actual ${failure.value.actual.value}`
       : ""
   return `${failure.value.message}${expected}${actual}`
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

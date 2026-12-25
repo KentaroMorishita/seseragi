@@ -1,5 +1,6 @@
 import type { Benchmark, BenchmarkEnvironment } from "./benchmark"
 import { createEffectExecution, isEffectCancellation, run } from "./effect"
+import { locatedDefectMessage } from "./runtime-diagnostic"
 import { testEnvironment, validateName as validateTestName } from "./test"
 
 export type BenchmarkModule = {
@@ -66,11 +67,17 @@ type FlatCase = {
 }
 export class BenchmarkDiscoveryError extends Error {}
 
-function validateName(kind: string, name: string): void {
+function validateName(
+  parents: ReadonlyArray<string>,
+  kind: string,
+  name: string
+): void {
   try {
-    validateTestName(kind, name)
+    validateTestName(parents, kind, name)
   } catch (error) {
-    throw new BenchmarkDiscoveryError(String(error))
+    throw new BenchmarkDiscoveryError(
+      error instanceof Error ? error.message : String(error)
+    )
   }
 }
 
@@ -83,7 +90,7 @@ export function discoverBenchmarks(
   for (const module of [...modules].sort((a, b) =>
     a.name < b.name ? -1 : a.name > b.name ? 1 : 0
   )) {
-    validateName("module", module.name)
+    validateName([], "module", module.name)
     if (moduleNames.has(module.name))
       throw new BenchmarkDiscoveryError(`duplicate module ${module.name}`)
     moduleNames.add(module.name)
@@ -101,11 +108,13 @@ export function discoverBenchmarks(
         throw new BenchmarkDiscoveryError("invalid Benchmark value")
       if (tree.kind === "input-size") {
         if (!Number.isSafeInteger(tree.size) || tree.size <= 0)
-          throw new BenchmarkDiscoveryError("inputSize must be a positive Int")
+          throw new BenchmarkDiscoveryError(
+            `${entry.parents.join("::")}: inputSize ${tree.size} is not a positive Int`
+          )
         pending.push({ ...entry, tree: tree.child, inputSize: tree.size })
         continue
       }
-      validateName(tree.kind, tree.name)
+      validateName(entry.parents, `${tree.kind} name`, tree.name)
       const parents = [...entry.parents, tree.name]
       if (tree.kind === "suite") {
         if (!Array.isArray(tree.children))
@@ -162,7 +171,7 @@ class CaseFailure extends Error {
   }
 }
 function detail(error: unknown): string {
-  if (error instanceof Error) return error.message
+  if (error instanceof Error) return locatedDefectMessage(error)
   try {
     return JSON.stringify(error) ?? String(error)
   } catch {
@@ -220,7 +229,7 @@ async function invoke(
         detail: detail(outcome.error),
       }
     else if (outcome.result.kind === "failure")
-      failure = { kind: "typed-failure", detail: detail(outcome.result.error) }
+      failure = { kind: "typed-failure", detail: outcome.result.error.value }
   } finally {
     if (timer !== undefined) clearTimeout(timer)
     const clean = await cleanup(
