@@ -2152,75 +2152,109 @@ fn top_level_equals(indices: &[usize], tokens: &[Token], angles: &HashSet<usize>
     None
 }
 
+/// The `<` and `>` that enclose type parameters or type arguments. Every other
+/// `<` and `>` compares.
 fn angle_tokens(tokens: &[Token]) -> HashSet<usize> {
     // A comment may follow the `<`, so the tokens around it are code.
     let significant: Vec<_> = (0..tokens.len())
         .filter(|index| is_code(&tokens[*index]))
         .collect();
-    let mut stack = Vec::new();
     let mut angles = HashSet::new();
     for (position, index) in significant.iter().copied().enumerate() {
-        let token = &tokens[index];
-        if token.raw == "<" {
-            let previous = position
-                .checked_sub(1)
-                .and_then(|position| significant.get(position))
-                .map(|index| &tokens[*index]);
-            let next = significant.get(position + 1).map(|index| &tokens[*index]);
-            let tight = previous.is_some_and(|previous| previous.end == token.start);
-            let qualified_argument =
-                tight && qualified_type_argument(tokens, &significant, position + 1);
-            // `defer<{}, E, A>`: a record type argument; a tight `<` before a
-            // brace never compares, since records have no ordering.
-            let record_argument =
-                tight && next.is_some_and(|token| token.kind == TokenKind::PunctuationBraceLeft);
-            let type_like = previous
-                .is_some_and(|token| token.kind == TokenKind::IdentifierUpper || token.raw == ">")
-                || qualified_argument
-                || record_argument
-                || next.is_some_and(|token| {
-                    matches!(
-                        token.kind,
-                        TokenKind::IdentifierUpper
-                            | TokenKind::Wildcard
-                            | TokenKind::PunctuationParenLeft
-                    )
-                });
-            if type_like {
-                stack.push(index);
+        if tokens[index].raw != "<" {
+            continue;
+        }
+        if let Some(close) = type_list_close(position, tokens, &significant) {
+            if encloses_types(position, close, tokens, &significant) {
                 angles.insert(index);
+                angles.insert(significant[close]);
             }
-        } else if token.raw == ">" && stack.pop().is_some() {
-            angles.insert(index);
         }
     }
     angles
 }
 
-fn qualified_type_argument(tokens: &[Token], significant: &[usize], mut at: usize) -> bool {
-    // A namespace starts with a lower identifier; the qualified type ends
-    // with an upper identifier. The caller also requires the source's tight
-    // application '<', so spaced comparisons keep their original role.
-    if significant
-        .get(at)
-        .is_none_or(|index| tokens[*index].kind != TokenKind::IdentifierLower)
-    {
+/// The position of the `>` that closes the types after the `<` at `open`, or
+/// `None` when something that no type holds comes first.
+fn type_list_close(open: usize, tokens: &[Token], significant: &[usize]) -> Option<usize> {
+    // `<.>` and `<:>` are operator symbols.
+    let first = &tokens[*significant.get(open + 1)?];
+    if !matches!(
+        first.kind,
+        TokenKind::IdentifierLower
+            | TokenKind::IdentifierUpper
+            | TokenKind::Wildcard
+            | TokenKind::PunctuationParenLeft
+            | TokenKind::PunctuationBraceLeft
+    ) {
+        return None;
+    }
+    let mut angle_depth = 0usize;
+    let mut groups = 0usize;
+    for (position, index) in significant.iter().copied().enumerate().skip(open) {
+        let token = &tokens[index];
+        match token.kind {
+            TokenKind::OperatorComparison if token.raw == "<" => angle_depth += 1,
+            TokenKind::OperatorComparison if token.raw == ">" => {
+                angle_depth -= 1;
+                if angle_depth == 0 {
+                    return (groups == 0).then_some(position);
+                }
+            }
+            TokenKind::PunctuationParenLeft | TokenKind::PunctuationBraceLeft => groups += 1,
+            TokenKind::PunctuationParenRight | TokenKind::PunctuationBraceRight => {
+                groups = groups.checked_sub(1)?;
+            }
+            TokenKind::IdentifierLower
+            | TokenKind::IdentifierUpper
+            | TokenKind::Wildcard
+            | TokenKind::OperatorArrow
+            | TokenKind::PunctuationColon
+            | TokenKind::PunctuationComma
+            | TokenKind::PunctuationDot => {}
+            // The lexer reads the `?:` of an optional field as one symbol.
+            _ if matches!(token.raw.as_str(), "&" | "?" | "?:") => {}
+            _ => return None,
+        }
+    }
+    None
+}
+
+/// Whether the `<` at `open` starts types. In an expression a type argument
+/// touches its name, so `f<Int>` applies and `a < B` compares. A declared name
+/// and a type may have a space before the `<`.
+fn encloses_types(open: usize, close: usize, tokens: &[Token], significant: &[usize]) -> bool {
+    let code = |position: usize| significant.get(position).map(|index| &tokens[*index]);
+    let Some(previous) = open.checked_sub(1).and_then(code) else {
         return false;
+    };
+    if previous.end == tokens[significant[open]].start {
+        return true;
     }
-    loop {
-        if significant
-            .get(at + 1)
-            .is_none_or(|index| tokens[*index].kind != TokenKind::PunctuationDot)
-        {
-            return false;
-        }
-        at += 2;
-        match significant.get(at).map(|index| tokens[*index].kind) {
-            Some(TokenKind::IdentifierUpper) => return true,
-            Some(TokenKind::IdentifierLower) => {}
-            _ => return false,
-        }
+    let declares = matches!(previous.raw.as_str(), "impl" | "instance")
+        || open
+            .checked_sub(2)
+            .and_then(code)
+            .is_some_and(|keyword| keyword.kind == TokenKind::KeywordFn)
+        || (2..=4).any(|back| {
+            open.checked_sub(back)
+                .and_then(code)
+                .is_some_and(|keyword| keyword.raw == "operator")
+        });
+    if declares {
+        return true;
     }
+    // `(A < B, C > d)` holds two comparisons: no value follows a type on the
+    // same line, but a body or a clause can.
+    let same_line_value = significant.get(close + 1).is_some_and(|next| {
+        starts_application_atom(&tokens[*next])
+            && tokens[*next].kind != TokenKind::PunctuationBraceLeft
+            && !matches!(tokens[*next].raw.as_str(), "where" | "deriving")
+            && !tokens[significant[close]..*next]
+                .iter()
+                .any(|token| token.kind == TokenKind::TriviaNewline)
+    });
+    previous.kind == TokenKind::IdentifierUpper && !same_line_value
 }
 
 #[derive(Default)]
