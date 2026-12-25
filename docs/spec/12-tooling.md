@@ -770,6 +770,7 @@ nativeでは`run`のプロセス実行設定とJSON診断、`build`の`--source-
 
 `run`で動かすプログラムの作業ディレクトリは、packageではそのpackageのディレクトリ、packageに属さないsource fileでは
 commandを呼んだディレクトリです。生成物を置く場所は、プログラムから見える作業ディレクトリに影響しません。
+作業ディレクトリにある`.env`や`bunfig.toml`は読みません。プログラムが受け取る環境変数は、commandを呼んだprocessのものです。
 
 schema 1でstableなcompiler共通optionは `target`、`profile` (`development | release`)、
 `diagnostic-format` (`text | json`)、`deny-warnings`、`locked` です。`locked` は `run` と `build` にあり、lockfile が欠落・古い・manifest と不一致な場合に更新せず、出力も実行もせずに終了コード 1 で止めます。package に属さない source file では使えず、exit code 2 です。buildはさらに `emit`

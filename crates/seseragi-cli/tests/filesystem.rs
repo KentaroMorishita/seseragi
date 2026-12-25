@@ -463,6 +463,7 @@ fn filesystem_matches_std_wrapper_lexical_normalization_before_host_access() {
 fn a_single_file_runs_in_the_directory_of_the_caller() {
     const READ: &str = r#"import * as paths from "std/path"
 import * as files from "std/fs"
+import * as process from "std/process"
 
 pub effect fn main = do {
   let path = match paths.parse "input.txt" {
@@ -471,6 +472,8 @@ pub effect fn main = do {
   }
   text <- files.readTextUtf8 path |> mapError (\error -> show error)
   println text |> mapError (\error -> show error)
+  probe <- process.environment "SESERAGI_CWD_PROBE" |> mapError (\error -> show error)
+  println (show probe) |> mapError (\error -> show error)
 }
 "#;
     const HOST: &str = "\nforeign \"typescript\" from \"./host.ts\" {\n  pure fn twice value: Int -> Int\n}\n\nlet four = twice 2\n";
@@ -484,6 +487,16 @@ pub effect fn main = do {
     fs::write(caller.join("input.txt"), "caller").unwrap();
     fs::write(sources.join("input.txt"), "sources").unwrap();
     fs::write(package.join("input.txt"), "package").unwrap();
+    // Neither target reads the configuration that Bun looks for.
+    for directory in [&caller, &package] {
+        fs::write(directory.join(".env"), "SESERAGI_CWD_PROBE=leaked\n").unwrap();
+        fs::write(
+            directory.join("bunfig.toml"),
+            "preload = [\"./preload.ts\"]\n",
+        )
+        .unwrap();
+        fs::write(directory.join("preload.ts"), "console.log(\"preloaded\")\n").unwrap();
+    }
     fs::write(sources.join("plain.ssrg"), READ).unwrap();
     fs::write(sources.join("foreign.ssrg"), format!("{READ}{HOST}")).unwrap();
     fs::write(
@@ -510,15 +523,19 @@ pub effect fn main = do {
         (
             sources.join("plain.ssrg"),
             &["process", "native"][..],
-            "caller\n",
+            "caller\nNothing\n",
         ),
-        (sources.join("foreign.ssrg"), &["process"], "caller\n"),
+        (
+            sources.join("foreign.ssrg"),
+            &["process"],
+            "caller\nNothing\n",
+        ),
         (
             package.join("src/main.ssrg"),
             &["process", "native"],
-            "package\n",
+            "package\nNothing\n",
         ),
-        (package.clone(), &["process"], "package\n"),
+        (package.clone(), &["process"], "package\nNothing\n"),
     ] {
         for target in targets {
             let output = successful(
