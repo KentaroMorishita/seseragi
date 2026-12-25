@@ -11,6 +11,9 @@ pub use crate::surface_model::{
 };
 use crate::token::{Token, TokenKind};
 
+#[cfg(test)]
+mod clause_tests;
+mod clauses;
 mod constraints;
 mod effects;
 mod expression;

@@ -308,6 +308,13 @@ impl Diagnostic {
             "parser.operator-signature-required" => {
                 "An operator takes `self`, one typed operand and a result type".to_owned()
             }
+            "parser.rec-member-modifier" => {
+                "A function in `rec` takes no `pub` or `deprecated`".to_owned()
+            }
+            "parser.trait-type-parameter-required" => "A trait needs a type parameter".to_owned(),
+            "parser.empty-type-parameters" => "This type parameter list is empty".to_owned(),
+            "parser.duplicate-clause" => "This clause is written twice".to_owned(),
+            "parser.empty-clause" => "This clause has nothing after it".to_owned(),
             "parser.trait-method-body-forbidden" => {
                 "Trait methods declare signatures without implementation bodies".to_owned()
             }
@@ -720,6 +727,15 @@ impl Diagnostic {
             "parser.operator-signature-required" => {
                 "Write the operator as `operator + self -> other: T -> T = ...`."
             }
+            "parser.rec-member-modifier" => {
+                "Write the function outside `rec`. The functions of a module can call each other without it."
+            }
+            "parser.trait-type-parameter-required" => {
+                "Name the type that instances give, as in `trait Name<A> { ... }`."
+            }
+            "parser.empty-type-parameters" => "Remove `<>`, or name a type parameter in it.",
+            "parser.duplicate-clause" => "Join both into one clause, separated by `,`.",
+            "parser.empty-clause" => "Remove the clause, or complete it.",
             "parser.trait-method-body-forbidden" => {
                 "Move the method implementation into an instance declaration."
             }
