@@ -224,7 +224,7 @@ fn a_defect_while_the_tests_are_built_is_a_discovery_error() {
         assert_eq!(text(&output.stdout), "", "{target}");
         assert_eq!(
             text(&output.stderr),
-            "seseragi: Seseragi Int division by zero\n",
+            "seseragi: tests/cases.ssrg:3:25: Seseragi Int division by zero\n",
             "{target}"
         );
     }
