@@ -293,7 +293,7 @@ export function renderDebug<Value>(
 /** Show gives a String as it is; Debug quotes and escapes it. */
 type StringDisplay = (value: string) => string
 const shown: StringDisplay = (value) => value
-const quoted: StringDisplay = (value) => JSON.stringify(value)
+const quoted: StringDisplay = (value) => `"${escapeText(value, '"')}"`
 
 export function defineShow<Value>(
   document: (value: Value) => RenderDocument,
@@ -689,8 +689,8 @@ export const charDebug = /* @__PURE__ */ defineDebug(
 
 /** String Debug is a quoted Seseragi literal with deterministic escapes. */
 export const stringDebug = /* @__PURE__ */ defineDebug(
-  (value: string) => text(`"${escapeText(value, '"')}"`),
-  (value: string) => `"${escapeText(value, '"')}"`
+  (value: string) => text(quoted(value)),
+  quoted
 )
 
 /** Ordered, recursively composed display dictionaries for standard containers. */

@@ -49,7 +49,7 @@ fn compare_outputs(
     expected: Option<&str>,
     native_main: Option<&str>,
     ts_main: Option<&str>,
-) {
+) -> String {
     let compiled = compile_module(CompileInput::new("derived.ssrg", "native/derived", source))
         .unwrap_or_else(|e| panic!("{e:?}\n{source}"));
     let artifact = emit_rust_module(&compiled.core_ir, "probe").unwrap_or_else(|e| panic!("{e:?}"));
@@ -119,6 +119,7 @@ fn compare_outputs(
         String::from_utf8_lossy(&native.stdout),
         String::from_utf8_lossy(&ts_output.stdout)
     );
+    String::from_utf8(native.stdout).unwrap()
 }
 
 const TYPES: &str = r#"
@@ -616,7 +617,36 @@ fn every_standard_error_adt_variant_matches_ts_show_and_debug_through_a_derived_
     native.push_str(
         "clear_dictionaries(); clear_globals(); assert_eq!(LIVE.with(Cell::get), 0); }\n",
     );
-    compare_outputs(&(imports + &source), None, Some(&native), Some(&ts));
+    let output = compare_outputs(&(imports + &source), None, Some(&native), Some(&ts));
+    // Both targets could be wrong in the same way, so this checks the escapes.
+    let debugged = output.matches("雪🙂\\\"").count();
+    assert!(debugged >= 30, "{debugged} strings in Debug");
+    assert_eq!(output.matches(r#"雪🙂\"\n\0\u{85}""#).count(), debugged);
+}
+
+#[test]
+fn debug_of_standard_types_escapes_control_characters_like_a_string() {
+    let source = r#"
+import * as fs from "std/fs"
+import * as http from "std/http"
+import * as navigation from "std/web/navigation"
+type Mine deriving Show, Debug = | Mine String
+fn text u: Unit -> String = "a\0\u{1b}\u{7f}\u{85}\"\\\n"
+pub fn probe -> String = debug (Mine (text ()))
+  + "\n" + debug (navigation.UnsupportedUrlScheme (text ()))
+  + "\n" + debug (http.InvalidHttpMethod (text ()))
+  + "\n" + debug (fs.OtherFileSystemError (text ()))
+"#;
+    let literal = r#""a\0\u{1B}\u{7F}\u{85}\"\\\n""#;
+    let expected = [
+        "Mine",
+        "UnsupportedUrlScheme",
+        "InvalidHttpMethod",
+        "OtherFileSystemError",
+    ]
+    .map(|name| format!("{name} {literal}\n"))
+    .concat();
+    compare(source, &expected);
 }
 
 #[test]
