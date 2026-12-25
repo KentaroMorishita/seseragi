@@ -3,7 +3,7 @@
   "file": "dist/opaque-struct/main.ts",
   "sourceRoot": "",
   "sources": [
-    "seseragi://fixture/opaque-struct::main"
+    "seseragi://fixture/opaque-struct/main"
   ],
   "sourcesContent": [
     "import {\n  Secret,\n  Box,\n  create,\n  read,\n  unpack,\n  update,\n  box,\n  unbox,\n  nested,\n  collect\n} from \"./facade\"\n\npub effect fn main = {\n  let secret = create 7\n  do {\n    println $ show (read secret)\n    println $ show (unpack secret)\n    println $ show secret\n    println $ show (secret == create 7)\n    println $ show (unbox (box 42))\n    println $ show (nested (box secret))\n    println $ show (collect [secret])\n    println $ show (read (update secret))\n  }\n}\n"

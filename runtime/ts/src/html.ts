@@ -764,13 +764,27 @@ function writeHtmlString<Action>(value: Html<Action>, parts: string[]): void {
       writeAttributes(parts, value.namespace, value.tag, value.props)
       parts.push(">")
       if (value.voidElement) return
+      const start = parts.length
       const children = value.children
       for (let i = 0; i < children.length; i += 1) {
         writeHtmlString(children[i]!, parts)
       }
+      keepLeadingNewline(value.tag, parts, start)
       parts.push(`</${value.tag}>`)
       return
     }
+  }
+}
+
+// An HTML parser drops one newline right after these start tags, so contents
+// that begin with a newline need one more to survive.
+function keepLeadingNewline(tag: string, parts: string[], start: number): void {
+  if (tag !== "textarea" && tag !== "pre") return
+  for (let i = start; i < parts.length; i += 1) {
+    const part = parts[i]!
+    if (part === "") continue
+    if (part.startsWith("\n")) parts[i] = `\n${part}`
+    return
   }
 }
 
@@ -783,12 +797,20 @@ export function renderDocument<Action>(value: Html<Action>): string {
 /** Runtime-internal DOM adapter snapshot. SSR output never includes markers. */
 export function renderForDom<Action>(
   value: Html<Action>,
-  eventIdPrefix = ""
+  eventIdPrefix = "",
+  markWrittenState = false
 ): DomRender<Action> {
   const eventHandlers = new Map<string, DomEventHandler<Action>>()
   const elementRefs = new Set<string>()
   const parts: string[] = []
-  writeDomNode(value, parts, eventHandlers, elementRefs, eventIdPrefix)
+  writeDomNode(
+    value,
+    parts,
+    eventHandlers,
+    elementRefs,
+    eventIdPrefix,
+    markWrittenState
+  )
   return Object.freeze({
     html: parts.join(""),
     eventHandlers,
@@ -800,7 +822,8 @@ function writeDomNode<Action>(
   parts: string[],
   eventHandlers: Map<string, DomEventHandler<Action>>,
   elementRefs: Set<string>,
-  eventIdPrefix: string
+  eventIdPrefix: string,
+  markWrittenState: boolean
 ): void {
   switch (value[HTML_NODE]) {
     case "text":
@@ -814,7 +837,8 @@ function writeDomNode<Action>(
           parts,
           eventHandlers,
           elementRefs,
-          eventIdPrefix
+          eventIdPrefix,
+          markWrittenState
         )
       }
       return
@@ -835,8 +859,10 @@ function writeDomNode<Action>(
         registerElementRef(value.props, elementRefs),
         registerDomKey(value.props)
       )
+      if (markWrittenState) writeStateMarker(parts, value.tag, value.props)
       parts.push(">")
       if (value.voidElement) return
+      const start = parts.length
       const children = value.children
       for (let i = 0; i < children.length; i += 1) {
         writeDomNode(
@@ -844,13 +870,47 @@ function writeDomNode<Action>(
           parts,
           eventHandlers,
           elementRefs,
-          eventIdPrefix
+          eventIdPrefix,
+          markWrittenState
         )
       }
+      keepLeadingNewline(value.tag, parts, start)
       parts.push(`</${value.tag}>`)
       return
     }
   }
+}
+
+/** Names the written state that the HTML does not show, such as False. */
+export const DOM_WRITTEN_ATTRIBUTE = "data-ssrg-written"
+
+function writeStateMarker(
+  parts: string[],
+  tag: string,
+  props: Readonly<Record<string, unknown>>
+): void {
+  let name: string
+  switch (tag) {
+    case "input":
+      if (props.checked !== false) return
+      name = "checked"
+      break
+    case "option":
+      if (props.selected !== false) return
+      name = "selected"
+      break
+    case "details":
+      if (props.open !== false) return
+      name = "open"
+      break
+    case "textarea":
+      if (props.value === undefined) return
+      name = "value"
+      break
+    default:
+      return
+  }
+  parts.push(` ${DOM_WRITTEN_ATTRIBUTE}="${name}"`)
 }
 
 function registerDomKey(
@@ -1712,6 +1772,8 @@ function escapeText(value: string): string {
     if (code === 38) replacement = "&amp;"
     else if (code === 60) replacement = "&lt;"
     else if (code === 62) replacement = "&gt;"
+    // A parser turns a bare CR into LF.
+    else if (code === 13) replacement = "&#13;"
     else continue
     if (last < i) escaped += value.slice(last, i)
     escaped += replacement
@@ -1731,6 +1793,8 @@ function escapeAttribute(value: string): string {
     if (code === 38) replacement = "&amp;"
     else if (code === 60) replacement = "&lt;"
     else if (code === 62) replacement = "&gt;"
+    // A parser turns a bare CR into LF.
+    else if (code === 13) replacement = "&#13;"
     else if (code === 34) replacement = "&quot;"
     else if (code === 39) replacement = "&#39;"
     else continue
@@ -1820,7 +1884,7 @@ function expectStyleValue(name: string, value: unknown): string {
   return value
 }
 
-function camelToKebab(value: string): string {
+export function camelToKebab(value: string): string {
   return value.replaceAll(
     /[A-Z]/g,
     (character) => `-${character.toLowerCase()}`

@@ -348,7 +348,7 @@ export function connectWorkspaceExplorer(
     if (event.key === "ArrowRight" && row.kind === "folder") {
       event.preventDefault()
       if (!row.expanded) activate(row.path, "folder", true)
-      else next = rows[index + 1]
+      else next = rows.find(({ parent }) => parent === row.path)
     }
     if (event.key === "ArrowLeft") {
       event.preventDefault()

@@ -227,6 +227,11 @@ Effectの第一型引数がrecord型でなければwell-formedness errorです�
 serviceが存在するかどうかを実行時に曖昧化しないため、environment requirementにoptional record fieldを
 使えません。optional capabilityはMaybeを返す明示service operationとして設計します。
 
+型引数を通して渡すenvironmentにも、同じ規則を使います。宣言が型引数 `R` を `Effect` や `Stream` の
+environmentに使うとき、その `R` に渡す型もenvironmentです。たとえば
+`struct Job<R> { run: Effect<R, Never, Int> }` に対する `Job<Int>` と `Job<{ seed?: Int }>` は、
+型引数を書いた位置の `SES-E0001` です。関数とmethodに明示する型引数と、別のmoduleで宣言した型や関数でも同じです。
+
 ```seseragi
 fn program id: UserId
   -> Effect<{ httpClient: HttpClient, clock: Clock }, AppError, Report> =
@@ -280,6 +285,8 @@ pub effect fn main = do {
 
 success型 `A` にはこの既定値はありません。`A` が決まらない呼び出しは、2.12の曖昧な呼び出しです。
 同じ型変数が `R` や `E` の位置と、success型などwideningしない位置の両方に現れる場合も同じです。
+ただし、`fromEither (Right 1)` のように、渡した値がどの型にもなれるときは、`E` は `Never` に
+決まります。詳しい条件は2.12で定めます。
 
 ## 5.7 Task
 
@@ -368,6 +375,46 @@ FIFO queueへ入ります。継続的にrunnableなFiberは、ほかのFiberがc
 async wait、`yieldNow`、Queue / Deferred / Semaphoreの待機、sleep、I/O境界はcheckpointです。
 cancellationもcheckpointで観測します。Effectを作らない長時間のpure計算や無限loopは自動preempt
 されず、ほかのFiberをstarveさせられます。そのような計算は明示的に分割して `yieldNow` を挟みます。
+
+scheduler turnは、Fiberごとに数える実行の区切りです。Fiberは、終わるかcheckpointに着くまで、同じ
+turnの中にいます。checkpointから再開すると、新しいturnに入ります。
+
+- `Ref` の操作、`succeed`、`fail`、`map`、`flatMap` はcheckpointではありません。何回続けても同じturnです。
+- 待たずに済んだQueue / Deferred / Semaphoreの操作は、checkpointではありません。すでに完了している
+  Deferredの `await` や、空きのあるQueueへの `offer` がこれに当たります。
+- ホストの手元にある値を読むだけの操作は、checkpointではありません。`Clock` の `now`、`Random` と
+  `Entropy` の操作、processの引数や環境変数の読み取りがこれに当たります。
+- 子Fiberは、`fork` したFiberと同じturnで始まります。
+- ほかのFiberの終了を待つ操作は、それだけではcheckpointになりません。待ったFiberが終わったturnが
+  自分のturnより後なら、そのturnに入ります。Fiberを取り消して終了を待つときは、取り消しの後始末が
+  checkpointに着いた場合だけ、新しいturnに入ります。
+
+`race`、`timeout`、並列実行のように、先に終わったFiberで結果を決めるAPIは、同じturnで終わるFiberの間に
+優先順位を持ちます。優先順位の低いFiberが先に終わったときは、優先順位の高いFiberが同じturnか、それより前の
+turnの中にいる間だけ、終わるのを待ちます。
+
+- 待っている間に終わったら、優先順位の高いFiberの結果を選びます。
+- checkpointに着いたら待つのをやめ、先に終わったFiberの結果を選びます。
+- 優先順位の高いFiberが先に終わったときは、待たずにその結果を選びます。
+
+どちらのFiberが先に終わったかは、終わったturnで比べます。Streamやscopeを閉じる処理は、checkpointに
+着かなければ、時間がかかっても順番に影響しません。
+
+このため、同じturnで終わるFiberの間では、turnの中の処理の数は結果に影響しません。checkpointに着かないまま動き続けるFiberには上限を設け、
+上限を超えたら待つのをやめてよいこととします。上限の大きさは保証しません。
+
+```seseragi
+effect fn viaRef -> Int = do {
+  r <- refs.make 1
+  refs.get r
+}
+
+// どちらも最初のturnで終わるので、leftの1を選ぶ
+effects.race (viaRef ()) (succeed 2)
+
+// leftはyieldNowの後のturnで終わるので、rightの2を選ぶ
+effects.race (do { effects.yieldNow (); viaRef () }) (succeed 2)
+```
 
 同じscheduler turnで複数Fiberをrunnableにするoperationは、入力順またはwaiter登録順でqueueへ
 追加します。runtimeのthread数が違っても、仕様で定めたresult順、failure選択、resource解放順を
@@ -523,7 +570,11 @@ fn unsubscribe subscription: Subscription -> Task<Unit>
 ```
 
 subscribe成功時、observerを現在値で一度呼び、その後の更新を順番に通知します。同じSignalの
-observerは登録順に実行し、一つのobserverの実行中に次の通知を重ねません。
+observerは登録順に実行し、一つのobserverの実行中に次の通知を重ねません。最初の呼び出しの間に
+起きた更新も失わず、その呼び出しが終わってから順番に通知します。
+
+`subscribe` は、最初の呼び出しと、それまでに届いた更新の通知が終わるとSubscriptionを返します。先に登録した
+observerの実行中で、まだ届いていない更新は、`subscribe` が返った後に通知することがあります。
 
 observerがSignalを更新した場合、その更新は現在transaction終了後の新しいtransactionへqueue
 します。同期re-entrancyは発生しません。

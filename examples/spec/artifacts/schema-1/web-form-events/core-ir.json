@@ -248,7 +248,7 @@
     {
       "symbol": "artifact/web-form-events::Action",
       "name": "Action",
-      "visibility": "private",
+      "visibility": "public",
       "opaque": false,
       "typeParameters": [],
       "variants": [
@@ -262,8 +262,8 @@
           },
           "origin": {
             "source": "main.ssrg",
-            "start": 56,
-            "end": 68
+            "start": 60,
+            "end": 72
           }
         },
         {
@@ -276,8 +276,8 @@
           },
           "origin": {
             "source": "main.ssrg",
-            "start": 80,
-            "end": 94
+            "start": 84,
+            "end": 98
           }
         },
         {
@@ -285,8 +285,8 @@
           "name": "Submitted",
           "origin": {
             "source": "main.ssrg",
-            "start": 104,
-            "end": 113
+            "start": 108,
+            "end": 117
           }
         },
         {
@@ -294,15 +294,15 @@
           "name": "Unchanged",
           "origin": {
             "source": "main.ssrg",
-            "start": 118,
-            "end": 127
+            "start": 122,
+            "end": 131
           }
         }
       ],
       "origin": {
         "source": "main.ssrg",
         "start": 38,
-        "end": 127
+        "end": 131
       }
     }
   ],
@@ -312,8 +312,8 @@
       "visibility": "private",
       "origin": {
         "source": "main.ssrg",
-        "start": 129,
-        "end": 203
+        "start": 133,
+        "end": 207
       },
       "valueType": {
         "kind": "function",
@@ -358,8 +358,8 @@
               },
               "origin": {
                 "source": "main.ssrg",
-                "start": 192,
-                "end": 197
+                "start": 196,
+                "end": 201
               }
             },
             "field": "value",
@@ -370,8 +370,8 @@
             },
             "origin": {
               "source": "main.ssrg",
-              "start": 192,
-              "end": 203
+              "start": 196,
+              "end": 207
             }
           }
         ],
@@ -382,8 +382,8 @@
         },
         "origin": {
           "source": "main.ssrg",
-          "start": 179,
-          "end": 203
+          "start": 183,
+          "end": 207
         }
       }
     },
@@ -392,8 +392,8 @@
       "visibility": "private",
       "origin": {
         "source": "main.ssrg",
-        "start": 205,
-        "end": 345
+        "start": 209,
+        "end": 349
       },
       "valueType": {
         "kind": "function",
@@ -436,8 +436,8 @@
             },
             "origin": {
               "source": "main.ssrg",
-              "start": 264,
-              "end": 269
+              "start": 268,
+              "end": 273
             }
           },
           "field": "checked",
@@ -454,8 +454,8 @@
           },
           "origin": {
             "source": "main.ssrg",
-            "start": 264,
-            "end": 277
+            "start": 268,
+            "end": 281
           }
         },
         "scrutineeType": {
@@ -478,8 +478,8 @@
                 "constructor": "std/prelude::Just",
                 "origin": {
                   "source": "main.ssrg",
-                  "start": 282,
-                  "end": 294
+                  "start": 286,
+                  "end": 298
                 }
               }
             ],
@@ -498,8 +498,8 @@
                 ],
                 "origin": {
                   "source": "main.ssrg",
-                  "start": 287,
-                  "end": 294
+                  "start": 291,
+                  "end": 298
                 }
               }
             ],
@@ -517,8 +517,8 @@
                   },
                   "origin": {
                     "source": "main.ssrg",
-                    "start": 313,
-                    "end": 320
+                    "start": 317,
+                    "end": 324
                   }
                 }
               ],
@@ -529,14 +529,14 @@
               },
               "origin": {
                 "source": "main.ssrg",
-                "start": 298,
-                "end": 320
+                "start": 302,
+                "end": 324
               }
             },
             "origin": {
               "source": "main.ssrg",
-              "start": 282,
-              "end": 320
+              "start": 286,
+              "end": 324
             }
           },
           {
@@ -551,14 +551,14 @@
               },
               "origin": {
                 "source": "main.ssrg",
-                "start": 334,
-                "end": 343
+                "start": 338,
+                "end": 347
               }
             },
             "origin": {
               "source": "main.ssrg",
-              "start": 323,
-              "end": 343
+              "start": 327,
+              "end": 347
             }
           }
         ],
@@ -570,8 +570,8 @@
         },
         "origin": {
           "source": "main.ssrg",
-          "start": 258,
-          "end": 345
+          "start": 262,
+          "end": 349
         }
       }
     },
@@ -580,8 +580,8 @@
       "visibility": "public",
       "origin": {
         "source": "main.ssrg",
-        "start": 347,
-        "end": 1267
+        "start": 351,
+        "end": 1271
       },
       "valueType": {
         "kind": "function",
@@ -651,14 +651,14 @@
                   },
                   "origin": {
                     "source": "main.ssrg",
-                    "start": 437,
-                    "end": 446
+                    "start": 441,
+                    "end": 450
                   }
                 },
                 "origin": {
                   "source": "main.ssrg",
-                  "start": 427,
-                  "end": 446
+                  "start": 431,
+                  "end": 450
                 }
               },
               {
@@ -682,14 +682,14 @@
                                 "value": "draft",
                                 "origin": {
                                   "source": "main.ssrg",
-                                  "start": 488,
-                                  "end": 495
+                                  "start": 492,
+                                  "end": 499
                                 }
                               },
                               "origin": {
                                 "source": "main.ssrg",
-                                "start": 479,
-                                "end": 495
+                                "start": 483,
+                                "end": 499
                               }
                             },
                             {
@@ -700,14 +700,14 @@
                                 "value": "Draft",
                                 "origin": {
                                   "source": "main.ssrg",
-                                  "start": 507,
-                                  "end": 514
+                                  "start": 511,
+                                  "end": 518
                                 }
                               },
                               "origin": {
                                 "source": "main.ssrg",
-                                "start": 497,
-                                "end": 514
+                                "start": 501,
+                                "end": 518
                               }
                             }
                           ],
@@ -735,8 +735,8 @@
                           },
                           "origin": {
                             "source": "main.ssrg",
-                            "start": 477,
-                            "end": 516
+                            "start": 481,
+                            "end": 520
                           }
                         }
                       ],
@@ -1391,8 +1391,8 @@
                       },
                       "origin": {
                         "source": "main.ssrg",
-                        "start": 466,
-                        "end": 516
+                        "start": 470,
+                        "end": 520
                       }
                     },
                     {
@@ -1410,14 +1410,14 @@
                                 "value": "draft",
                                 "origin": {
                                   "source": "main.ssrg",
-                                  "start": 545,
-                                  "end": 552
+                                  "start": 549,
+                                  "end": 556
                                 }
                               },
                               "origin": {
                                 "source": "main.ssrg",
-                                "start": 541,
-                                "end": 552
+                                "start": 545,
+                                "end": 556
                               }
                             },
                             {
@@ -1428,14 +1428,14 @@
                                 "value": "draft",
                                 "origin": {
                                   "source": "main.ssrg",
-                                  "start": 566,
-                                  "end": 573
+                                  "start": 570,
+                                  "end": 577
                                 }
                               },
                               "origin": {
                                 "source": "main.ssrg",
-                                "start": 560,
-                                "end": 573
+                                "start": 564,
+                                "end": 577
                               }
                             },
                             {
@@ -1451,14 +1451,14 @@
                                 },
                                 "origin": {
                                   "source": "main.ssrg",
-                                  "start": 588,
-                                  "end": 593
+                                  "start": 592,
+                                  "end": 597
                                 }
                               },
                               "origin": {
                                 "source": "main.ssrg",
-                                "start": 581,
-                                "end": 593
+                                "start": 585,
+                                "end": 597
                               }
                             },
                             {
@@ -1469,14 +1469,14 @@
                                 "value": true,
                                 "origin": {
                                   "source": "main.ssrg",
-                                  "start": 611,
-                                  "end": 615
+                                  "start": 615,
+                                  "end": 619
                                 }
                               },
                               "origin": {
                                 "source": "main.ssrg",
-                                "start": 601,
-                                "end": 615
+                                "start": 605,
+                                "end": 619
                               }
                             },
                             {
@@ -1487,14 +1487,14 @@
                                 "value": "Type a task",
                                 "origin": {
                                   "source": "main.ssrg",
-                                  "start": 636,
-                                  "end": 649
+                                  "start": 640,
+                                  "end": 653
                                 }
                               },
                               "origin": {
                                 "source": "main.ssrg",
-                                "start": 623,
-                                "end": 649
+                                "start": 627,
+                                "end": 653
                               }
                             },
                             {
@@ -1505,14 +1505,14 @@
                                 "value": "text",
                                 "origin": {
                                   "source": "main.ssrg",
-                                  "start": 668,
-                                  "end": 674
+                                  "start": 672,
+                                  "end": 678
                                 }
                               },
                               "origin": {
                                 "source": "main.ssrg",
-                                "start": 657,
-                                "end": 674
+                                "start": 661,
+                                "end": 678
                               }
                             },
                             {
@@ -1537,14 +1537,14 @@
                                 },
                                 "origin": {
                                   "source": "main.ssrg",
-                                  "start": 691,
-                                  "end": 702
+                                  "start": 695,
+                                  "end": 706
                                 }
                               },
                               "origin": {
                                 "source": "main.ssrg",
-                                "start": 682,
-                                "end": 702
+                                "start": 686,
+                                "end": 706
                               }
                             },
                             {
@@ -1579,8 +1579,8 @@
                                         },
                                         "origin": {
                                           "source": "main.ssrg",
-                                          "start": 761,
-                                          "end": 766
+                                          "start": 765,
+                                          "end": 770
                                         }
                                       },
                                       "field": "value",
@@ -1591,8 +1591,8 @@
                                       },
                                       "origin": {
                                         "source": "main.ssrg",
-                                        "start": 761,
-                                        "end": 772
+                                        "start": 765,
+                                        "end": 776
                                       }
                                     }
                                   ],
@@ -1603,8 +1603,8 @@
                                   },
                                   "origin": {
                                     "source": "main.ssrg",
-                                    "start": 748,
-                                    "end": 772
+                                    "start": 752,
+                                    "end": 776
                                   }
                                 },
                                 "type": {
@@ -1623,14 +1623,14 @@
                                 },
                                 "origin": {
                                   "source": "main.ssrg",
-                                  "start": 720,
-                                  "end": 772
+                                  "start": 724,
+                                  "end": 776
                                 }
                               },
                               "origin": {
                                 "source": "main.ssrg",
-                                "start": 710,
-                                "end": 772
+                                "start": 714,
+                                "end": 776
                               }
                             }
                           ],
@@ -1724,8 +1724,8 @@
                           },
                           "origin": {
                             "source": "main.ssrg",
-                            "start": 533,
-                            "end": 778
+                            "start": 537,
+                            "end": 782
                           }
                         }
                       ],
@@ -2588,8 +2588,8 @@
                       },
                       "origin": {
                         "source": "main.ssrg",
-                        "start": 522,
-                        "end": 778
+                        "start": 526,
+                        "end": 782
                       }
                     },
                     {
@@ -2607,14 +2607,14 @@
                                 "value": "notes",
                                 "origin": {
                                   "source": "main.ssrg",
-                                  "start": 812,
-                                  "end": 819
+                                  "start": 816,
+                                  "end": 823
                                 }
                               },
                               "origin": {
                                 "source": "main.ssrg",
-                                "start": 806,
-                                "end": 819
+                                "start": 810,
+                                "end": 823
                               }
                             },
                             {
@@ -2625,14 +2625,14 @@
                                 "value": "",
                                 "origin": {
                                   "source": "main.ssrg",
-                                  "start": 834,
-                                  "end": 836
+                                  "start": 838,
+                                  "end": 840
                                 }
                               },
                               "origin": {
                                 "source": "main.ssrg",
-                                "start": 827,
-                                "end": 836
+                                "start": 831,
+                                "end": 840
                               }
                             },
                             {
@@ -2657,14 +2657,14 @@
                                 },
                                 "origin": {
                                   "source": "main.ssrg",
-                                  "start": 853,
-                                  "end": 864
+                                  "start": 857,
+                                  "end": 868
                                 }
                               },
                               "origin": {
                                 "source": "main.ssrg",
-                                "start": 844,
-                                "end": 864
+                                "start": 848,
+                                "end": 868
                               }
                             },
                             {
@@ -2699,8 +2699,8 @@
                                         },
                                         "origin": {
                                           "source": "main.ssrg",
-                                          "start": 923,
-                                          "end": 928
+                                          "start": 927,
+                                          "end": 932
                                         }
                                       },
                                       "field": "value",
@@ -2711,8 +2711,8 @@
                                       },
                                       "origin": {
                                         "source": "main.ssrg",
-                                        "start": 923,
-                                        "end": 934
+                                        "start": 927,
+                                        "end": 938
                                       }
                                     }
                                   ],
@@ -2723,8 +2723,8 @@
                                   },
                                   "origin": {
                                     "source": "main.ssrg",
-                                    "start": 910,
-                                    "end": 934
+                                    "start": 914,
+                                    "end": 938
                                   }
                                 },
                                 "type": {
@@ -2743,14 +2743,14 @@
                                 },
                                 "origin": {
                                   "source": "main.ssrg",
-                                  "start": 882,
-                                  "end": 934
+                                  "start": 886,
+                                  "end": 938
                                 }
                               },
                               "origin": {
                                 "source": "main.ssrg",
-                                "start": 872,
-                                "end": 934
+                                "start": 876,
+                                "end": 938
                               }
                             }
                           ],
@@ -2812,8 +2812,8 @@
                           },
                           "origin": {
                             "source": "main.ssrg",
-                            "start": 798,
-                            "end": 940
+                            "start": 802,
+                            "end": 944
                           }
                         }
                       ],
@@ -3581,8 +3581,8 @@
                       },
                       "origin": {
                         "source": "main.ssrg",
-                        "start": 784,
-                        "end": 940
+                        "start": 788,
+                        "end": 944
                       }
                     },
                     {
@@ -3624,8 +3624,8 @@
                                         },
                                         "origin": {
                                           "source": "main.ssrg",
-                                          "start": 1017,
-                                          "end": 1022
+                                          "start": 1021,
+                                          "end": 1026
                                         }
                                       },
                                       "field": "value",
@@ -3636,8 +3636,8 @@
                                       },
                                       "origin": {
                                         "source": "main.ssrg",
-                                        "start": 1017,
-                                        "end": 1028
+                                        "start": 1021,
+                                        "end": 1032
                                       }
                                     }
                                   ],
@@ -3648,8 +3648,8 @@
                                   },
                                   "origin": {
                                     "source": "main.ssrg",
-                                    "start": 1004,
-                                    "end": 1028
+                                    "start": 1008,
+                                    "end": 1032
                                   }
                                 },
                                 "type": {
@@ -3668,14 +3668,14 @@
                                 },
                                 "origin": {
                                   "source": "main.ssrg",
-                                  "start": 976,
-                                  "end": 1028
+                                  "start": 980,
+                                  "end": 1032
                                 }
                               },
                               "origin": {
                                 "source": "main.ssrg",
-                                "start": 966,
-                                "end": 1028
+                                "start": 970,
+                                "end": 1032
                               }
                             },
                             {
@@ -3696,14 +3696,14 @@
                                           "value": "choice",
                                           "origin": {
                                             "source": "main.ssrg",
-                                            "start": 1067,
-                                            "end": 1075
+                                            "start": 1071,
+                                            "end": 1079
                                           }
                                         },
                                         "origin": {
                                           "source": "main.ssrg",
-                                          "start": 1060,
-                                          "end": 1075
+                                          "start": 1064,
+                                          "end": 1079
                                         }
                                       },
                                       {
@@ -3714,14 +3714,14 @@
                                           "value": "Choice",
                                           "origin": {
                                             "source": "main.ssrg",
-                                            "start": 1087,
-                                            "end": 1095
+                                            "start": 1091,
+                                            "end": 1099
                                           }
                                         },
                                         "origin": {
                                           "source": "main.ssrg",
-                                          "start": 1077,
-                                          "end": 1095
+                                          "start": 1081,
+                                          "end": 1099
                                         }
                                       }
                                     ],
@@ -3749,8 +3749,8 @@
                                     },
                                     "origin": {
                                       "source": "main.ssrg",
-                                      "start": 1058,
-                                      "end": 1097
+                                      "start": 1062,
+                                      "end": 1101
                                     }
                                   }
                                 ],
@@ -4423,14 +4423,14 @@
                                 },
                                 "origin": {
                                   "source": "main.ssrg",
-                                  "start": 1046,
-                                  "end": 1097
+                                  "start": 1050,
+                                  "end": 1101
                                 }
                               },
                               "origin": {
                                 "source": "main.ssrg",
-                                "start": 1036,
-                                "end": 1097
+                                "start": 1040,
+                                "end": 1101
                               }
                             }
                           ],
@@ -4474,8 +4474,8 @@
                           },
                           "origin": {
                             "source": "main.ssrg",
-                            "start": 958,
-                            "end": 1103
+                            "start": 962,
+                            "end": 1107
                           }
                         }
                       ],
@@ -5223,8 +5223,8 @@
                       },
                       "origin": {
                         "source": "main.ssrg",
-                        "start": 946,
-                        "end": 1103
+                        "start": 950,
+                        "end": 1107
                       }
                     },
                     {
@@ -5247,14 +5247,14 @@
                                 },
                                 "origin": {
                                   "source": "main.ssrg",
-                                  "start": 1122,
-                                  "end": 1129
+                                  "start": 1126,
+                                  "end": 1133
                                 }
                               },
                               "origin": {
                                 "source": "main.ssrg",
-                                "start": 1122,
-                                "end": 1129
+                                "start": 1126,
+                                "end": 1133
                               }
                             },
                             {
@@ -5265,14 +5265,14 @@
                                 "value": "checkbox",
                                 "origin": {
                                   "source": "main.ssrg",
-                                  "start": 1142,
-                                  "end": 1152
+                                  "start": 1146,
+                                  "end": 1156
                                 }
                               },
                               "origin": {
                                 "source": "main.ssrg",
-                                "start": 1131,
-                                "end": 1152
+                                "start": 1135,
+                                "end": 1156
                               }
                             },
                             {
@@ -5297,14 +5297,14 @@
                                 },
                                 "origin": {
                                   "source": "main.ssrg",
-                                  "start": 1164,
-                                  "end": 1177
+                                  "start": 1168,
+                                  "end": 1181
                                 }
                               },
                               "origin": {
                                 "source": "main.ssrg",
-                                "start": 1154,
-                                "end": 1177
+                                "start": 1158,
+                                "end": 1181
                               }
                             }
                           ],
@@ -5349,8 +5349,8 @@
                           },
                           "origin": {
                             "source": "main.ssrg",
-                            "start": 1120,
-                            "end": 1179
+                            "start": 1124,
+                            "end": 1183
                           }
                         }
                       ],
@@ -6164,8 +6164,8 @@
                       },
                       "origin": {
                         "source": "main.ssrg",
-                        "start": 1109,
-                        "end": 1179
+                        "start": 1113,
+                        "end": 1183
                       }
                     },
                     {
@@ -6183,14 +6183,14 @@
                                 "value": "submit",
                                 "origin": {
                                   "source": "main.ssrg",
-                                  "start": 1211,
-                                  "end": 1219
+                                  "start": 1215,
+                                  "end": 1223
                                 }
                               },
                               "origin": {
                                 "source": "main.ssrg",
-                                "start": 1199,
-                                "end": 1219
+                                "start": 1203,
+                                "end": 1223
                               }
                             },
                             {
@@ -6209,8 +6209,8 @@
                                   },
                                   "origin": {
                                     "source": "main.ssrg",
-                                    "start": 1231,
-                                    "end": 1236
+                                    "start": 1235,
+                                    "end": 1240
                                   }
                                 },
                                 "right": {
@@ -6218,8 +6218,8 @@
                                   "value": "",
                                   "origin": {
                                     "source": "main.ssrg",
-                                    "start": 1240,
-                                    "end": 1242
+                                    "start": 1244,
+                                    "end": 1246
                                   }
                                 },
                                 "evidence": [
@@ -6248,14 +6248,14 @@
                                 },
                                 "origin": {
                                   "source": "main.ssrg",
-                                  "start": 1231,
-                                  "end": 1242
+                                  "start": 1235,
+                                  "end": 1246
                                 }
                               },
                               "origin": {
                                 "source": "main.ssrg",
-                                "start": 1221,
-                                "end": 1242
+                                "start": 1225,
+                                "end": 1246
                               }
                             },
                             {
@@ -6266,14 +6266,14 @@
                                 "value": "Add",
                                 "origin": {
                                   "source": "main.ssrg",
-                                  "start": 1254,
-                                  "end": 1259
+                                  "start": 1258,
+                                  "end": 1263
                                 }
                               },
                               "origin": {
                                 "source": "main.ssrg",
-                                "start": 1244,
-                                "end": 1259
+                                "start": 1248,
+                                "end": 1263
                               }
                             }
                           ],
@@ -6309,8 +6309,8 @@
                           },
                           "origin": {
                             "source": "main.ssrg",
-                            "start": 1197,
-                            "end": 1261
+                            "start": 1201,
+                            "end": 1265
                           }
                         }
                       ],
@@ -7009,8 +7009,8 @@
                       },
                       "origin": {
                         "source": "main.ssrg",
-                        "start": 1185,
-                        "end": 1261
+                        "start": 1189,
+                        "end": 1265
                       }
                     }
                   ],
@@ -7034,14 +7034,14 @@
                   },
                   "origin": {
                     "source": "main.ssrg",
-                    "start": 460,
-                    "end": 1265
+                    "start": 464,
+                    "end": 1269
                   }
                 },
                 "origin": {
                   "source": "main.ssrg",
-                  "start": 450,
-                  "end": 1265
+                  "start": 454,
+                  "end": 1269
                 }
               }
             ],
@@ -7082,8 +7082,8 @@
             },
             "origin": {
               "source": "main.ssrg",
-              "start": 423,
-              "end": 1267
+              "start": 427,
+              "end": 1271
             }
           }
         ],
@@ -7795,8 +7795,8 @@
         },
         "origin": {
           "source": "main.ssrg",
-          "start": 413,
-          "end": 1267
+          "start": 417,
+          "end": 1271
         }
       }
     }

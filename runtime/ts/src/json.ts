@@ -2,6 +2,7 @@ import { arrayIterable } from "./array"
 import type { RuntimeDictionary } from "./collection"
 import {
   type Decimal,
+  decimalEq,
   format as decimalFormat,
   fromInt as decimalFromInt,
   parse as decimalParse,
@@ -177,6 +178,9 @@ function hexDigitValue(unit: number): number {
   return -1
 }
 
+/** Text from outside must not be able to exhaust the call stack. */
+const MAX_PARSE_NESTING = 1024
+
 class ParseFailure {
   constructor(readonly error: JsonParseError) {}
 }
@@ -234,6 +238,12 @@ class Parser {
     }
     const unit = this.source.charCodeAt(this.index)
     if (unit === 0x22) return JsonString(this.string())
+    if (
+      (unit === 0x5b || unit === 0x7b) &&
+      this.path.length === MAX_PARSE_NESTING
+    ) {
+      this.fail(`JSON nesting exceeds ${MAX_PARSE_NESTING} levels`)
+    }
     if (unit === 0x5b) return this.array()
     if (unit === 0x7b) return this.object()
     if (unit === 0x74) return this.literal("true", JsonBool(true))
@@ -563,6 +573,55 @@ function escapeString(value: string): string {
   return `${result}${value.slice(chunkStart)}"`
 }
 
+/**
+ * Standard `Eq<Json>` dictionary. Object fields compare by name, so their
+ * order does not matter. A worklist keeps a deeply nested value from using the
+ * call stack.
+ */
+export const jsonEq: Eq<Json> = /* @__PURE__ */ Object.freeze({
+  eq:
+    (left: Json) =>
+    (right: Json): boolean => {
+      const pending: Array<readonly [Json, Json]> = [[left, right]]
+      for (let pair = pending.pop(); pair; pair = pending.pop()) {
+        const [x, y] = pair
+        switch (x.tag) {
+          case "JsonNull":
+            if (y.tag !== "JsonNull") return false
+            break
+          case "JsonBool":
+          case "JsonString":
+            if (y.tag !== x.tag || x.value !== y.value) return false
+            break
+          case "JsonNumber":
+            if (y.tag !== "JsonNumber" || !decimalEq.eq(x.value)(y.value)) {
+              return false
+            }
+            break
+          case "JsonArray": {
+            if (y.tag !== "JsonArray") return false
+            const items = y.value
+            if (x.value.length !== items.length) return false
+            for (let index = items.length - 1; index >= 0; index -= 1) {
+              pending.push([x.value[index]!, items[index]!])
+            }
+            break
+          }
+          case "JsonObject":
+            if (y.tag !== "JsonObject") return false
+            if (maps.size(x.value) !== maps.size(y.value)) return false
+            for (const [name, value] of maps.entries(x.value)) {
+              const other = maps.get(stringEq, stringHash, name, y.value)
+              if (other.tag === "Nothing") return false
+              pending.push([value, other.value])
+            }
+            break
+        }
+      }
+      return true
+    },
+})
+
 export function stringify(value: Json): string {
   switch (value.tag) {
     case "JsonNull":
@@ -783,11 +842,15 @@ export function decodeString<A>(
 }
 
 const expect =
-  <A>(tag: Json["tag"], project: (value: Json) => A): Decoder<A> =>
+  <A>(
+    tag: Json["tag"],
+    name: string,
+    project: (value: Json) => A
+  ): Decoder<A> =>
   (value) =>
     value.tag === tag
       ? Right(project(value))
-      : decodeError(ExpectedJsonType(tag))
+      : decodeError(ExpectedJsonType(name))
 
 export const boolJsonEncode: JsonEncode<boolean> =
   /* @__PURE__ */ Object.freeze({
@@ -797,6 +860,7 @@ export const boolJsonDecode: JsonDecode<boolean> =
   /* @__PURE__ */ Object.freeze({
     decodeJson: expect(
       "JsonBool",
+      "boolean",
       (value) => (value as { value: boolean }).value
     ),
   })
@@ -808,6 +872,7 @@ export const stringJsonDecode: JsonDecode<string> =
   /* @__PURE__ */ Object.freeze({
     decodeJson: expect(
       "JsonString",
+      "string",
       (value) => (value as { value: string }).value
     ),
   })

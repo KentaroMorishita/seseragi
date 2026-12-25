@@ -39,8 +39,9 @@ pub use local_project::{
     compile_local_project, compile_local_project_with_profile,
     compile_local_project_with_providers, compile_local_project_with_providers_and_profile,
     compile_local_tests, resolve_core_local_project_providers, resolve_host_service_providers,
-    CompiledLocalBenchmarks, CompiledLocalProject, CompiledLocalTests, CompiledTestModule,
-    CoreLocalProject, ForeignHostDirectory, LocalProjectCompileError, LocalTestCompileError,
+    test_aware_module_id, CompiledLocalBenchmarks, CompiledLocalProject, CompiledLocalTests,
+    CompiledTestModule, CoreLocalProject, ForeignHostDirectory, LocalProjectCompileError,
+    LocalTestCompileError,
 };
 pub use output::CompiledModule;
 pub use output_plan::{
@@ -54,13 +55,13 @@ pub use project_compile::{
     ProjectCompileError, ProjectModuleDiagnostics, ProjectModuleInput,
 };
 pub use provider_plan::{
-    resolve_main_providers, resolve_main_service_providers, ProjectProviderConfiguration,
-    ProjectProviderDiagnostic, ProviderDiagnosticDetails,
+    resolve_main_providers, resolve_main_service_providers, validate_module_targets,
+    ProjectProviderConfiguration, ProjectProviderDiagnostic, ProviderDiagnosticDetails,
 };
 pub use provider_requirements::{
     main_provider_requirements, stable_external_service_identity, ProviderRequirementError,
 };
-pub use reporting::render_terminal_diagnostics;
+pub use reporting::{render_terminal_diagnostics, render_terminal_diagnostics_with_sources};
 pub use seseragi_formatter::{FormatOptions, FormattedSource, DEFAULT_LINE_WIDTH};
 pub use seseragi_provider::{
     builtin_services, is_builtin_service, validate_provider_target, CompilerFeatureRequirement,
@@ -80,11 +81,11 @@ pub use seseragi_provider::{
 };
 pub use seseragi_semantics::{
     AnalysisCallable, AnalysisCallableOccurrence, AnalysisCompletionContext,
-    AnalysisCompletionField, AnalysisDocument, AnalysisParameter, AnalysisReferenceItem,
-    AnalysisSymbol, AnalysisSymbolOccurrence, AnalysisTypeOccurrence, TypeCallableDocument,
-    TypeCallableParameterDocument, TypeConstraintDocument, TypeDocument, TypeDocumentField,
-    TypeParameterDocument, TypeRenderLayout, TypeRenderMarkup, TypeRenderOptions,
-    TypeSchemeDocument,
+    AnalysisCompletionField, AnalysisDocument, AnalysisOutlineItem, AnalysisParameter,
+    AnalysisReferenceItem, AnalysisSymbol, AnalysisSymbolOccurrence, AnalysisTypeOccurrence,
+    TypeCallableDocument, TypeCallableParameterDocument, TypeConstraintDocument, TypeDocument,
+    TypeDocumentField, TypeParameterDocument, TypeRenderLayout, TypeRenderMarkup,
+    TypeRenderOptions, TypeSchemeDocument,
 };
 
 pub use seseragi_project::BuildProfile;

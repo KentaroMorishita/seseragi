@@ -40,7 +40,7 @@ fn native_benchmark_discover(
     let mut module_names = std::collections::BTreeSet::new();
     let mut names = std::collections::BTreeSet::new();
     for (name, tree) in modules {
-        native_test_validate_name("module", &name).map_err(|error| format!("Error: {error}"))?;
+        native_test_validate_name("", "module", &name)?;
         if !module_names.insert(name.clone()) {
             return Err(format!("duplicate module {name}"));
         }
@@ -60,7 +60,7 @@ fn native_benchmark_discover(
                     return Err("inputSize must be a positive Int".into());
                 };
                 if *size <= 0 || *size > 9_007_199_254_740_991 {
-                    return Err("inputSize must be a positive Int".into());
+                    return Err(format!("{parent}: inputSize {size} is not a positive Int"));
                 }
                 pending.push((second.clone(), parent, Some(*size)));
                 continue;
@@ -71,7 +71,7 @@ fn native_benchmark_discover(
                 _ => return Err("invalid Benchmark value".into()),
             };
             let name = native_text(first);
-            native_test_validate_name(kind, name).map_err(|error| format!("Error: {error}"))?;
+            native_test_validate_name(&parent, &format!("{kind} name"), name)?;
             let name = format!("{parent}::{name}");
             if kind == "suite" {
                 let V::Array(children) = second else {
@@ -237,7 +237,8 @@ fn native_benchmark_invoke(
                         "defect",
                         errors
                             .first()
-                            .map(|error| error.value.as_str())
+                            .map(NativeDiagnostic::located)
+                            .as_deref()
                             .unwrap_or("native host panic"),
                     )),
                     _ if timed_out => Err(NativeBenchmarkFailure::new(
@@ -251,10 +252,7 @@ fn native_benchmark_invoke(
                             .tagged("std/benchmark::ExplicitBenchmarkFailure"));
                         Err(NativeBenchmarkFailure::new(
                             "typed-failure",
-                            &format!(
-                                "{{\"tag\":\"ExplicitBenchmarkFailure\",\"value\":{}}}",
-                                native_json_string(native_text(&error.value.payload()))
-                            ),
+                            native_text(&error.value.payload()),
                         ))
                     }
                     Err(NativeExit::Cancelled) => Err(NativeBenchmarkFailure::new(
@@ -453,7 +451,7 @@ pub fn run_native_benchmarks_entry(initialize: impl FnOnce() -> Vec<(String, V)>
                     0
                 }
                 Err(error) => {
-                    eprintln!("benchmark: Error: {error}");
+                    eprintln!("benchmark: {error}");
                     2
                 }
             };
@@ -463,7 +461,7 @@ pub fn run_native_benchmarks_entry(initialize: impl FnOnce() -> Vec<(String, V)>
         Ok(V::Int(code)) => *code as i32,
         Err(NativeExit::Defect(errors)) => {
             for error in errors {
-                eprintln!("benchmark discovery: {}", error.value);
+                eprintln!("benchmark: {}", error.located());
             }
             2
         }
@@ -587,7 +585,7 @@ mod benchmark_tests {
         drop(cases);
         for number in [i64::MIN, -1, 0, 9_007_199_254_740_992, i64::MAX] {
             assert!(
-                matches!(native_benchmark_discover(vec![("main".into(), size(number, case("a", body.clone())))]), Err(error) if error == "inputSize must be a positive Int")
+                matches!(native_benchmark_discover(vec![("main".into(), size(number, case("a", body.clone())))]), Err(error) if error == format!("main: inputSize {number} is not a positive Int"))
             );
         }
         assert!(
@@ -682,10 +680,7 @@ mod benchmark_tests {
         for _ in 0..2 {
             assert_eq!(
                 native_benchmark_invoke(&typed, &environment, &options(), &host),
-                Err(NativeBenchmarkFailure::new(
-                    "typed-failure",
-                    "{\"tag\":\"ExplicitBenchmarkFailure\",\"value\":\"雪\\n\\\"\"}"
-                ))
+                Err(NativeBenchmarkFailure::new("typed-failure", "雪\n\""))
             );
         }
         let defect = V::leaf(vec![], |_, _| {

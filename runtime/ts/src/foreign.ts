@@ -5,16 +5,25 @@ import {
 } from "./decimal"
 import {
   awaitEffectValue,
+  awaitHost,
   type Effect,
   EffectCancellation,
   type EffectContext,
   fail,
   isEffectCancellation,
   mapError,
+  passCheckpoint,
   registerResourceFinalizer,
 } from "./effect"
-import { runtimeDefectMessage, runtimeDefectSource } from "./runtime-diagnostic"
+import { originalPosition } from "./host-source-map"
+import {
+  type RuntimeSource,
+  runtimeDefectMessage,
+  runtimeDefectSource,
+} from "./runtime-diagnostic"
 import { Just, type Maybe, Nothing } from "./sum"
+
+export { defectWithSuppressed } from "./cleanup-defect"
 
 export type RuntimeDiagnosticFrame = Readonly<{
   readonly language: "typescript" | "seseragi" | "interop"
@@ -40,6 +49,7 @@ export type JsError = Readonly<{
   readonly cause: unknown
   readonly hostStack?: string
   readonly observedStack?: string
+  readonly initiatedFrame?: RuntimeDiagnosticFrame
   readonly observedFrame?: RuntimeDiagnosticFrame
   readonly adapterFrame: Readonly<{
     readonly language: "interop"
@@ -47,6 +57,12 @@ export type JsError = Readonly<{
     readonly generated: true
   }>
 }>
+
+/**
+ * An error the generated boundary raises itself, such as a missing binding or
+ * a value of the wrong type. Its stack only has runtime frames.
+ */
+class BoundaryError extends TypeError {}
 
 export type JsUnknown = unknown
 export type JsNullOr<Value> = Value | null
@@ -339,14 +355,39 @@ function memoizedForeignModuleLoad(
   return pending
 }
 
+/** Marks the call that made a foreign Task. */
 export function annotateForeignTask<Environment, Success>(
   effect: Effect<Environment, JsError, Success>,
   frame: RuntimeDiagnosticFrame
 ): Effect<Environment, JsError, Success> {
   return mapError(
-    (error: JsError) => Object.freeze({ ...error, observedFrame: frame }),
+    (error: JsError) => Object.freeze({ ...error, initiatedFrame: frame }),
     effect
   )
+}
+
+/** Marks where a `do` receives the failure of an action. The first one stays. */
+export function observeForeignTask<Environment, Success>(
+  effect: Effect<Environment, JsError, Success>,
+  source: RuntimeSource
+): Effect<Environment, JsError, Success> {
+  return mapError(
+    (error: JsError) =>
+      error.observedFrame === undefined
+        ? Object.freeze({ ...error, observedFrame: sourceFrame(source) })
+        : error,
+    effect
+  )
+}
+
+function sourceFrame(source: RuntimeSource): RuntimeDiagnosticFrame {
+  return {
+    language: "seseragi",
+    function: source.function ?? null,
+    uri: source.uri,
+    range: { start: source.start, end: source.end },
+    generated: false,
+  }
 }
 
 export function invokeForeignPure<Result>(
@@ -371,7 +412,7 @@ export function invokeForeignPure<Result>(
     const invocation = prepareInvocation(namespace, member, callKind, encoded)
     result = runInvocation(invocation)
   } catch (cause) {
-    throw new TypeError(
+    throw new BoundaryError(
       `foreign pure binding ${label} threw: ${runtimeDefectMessage(cause)}`,
       { cause }
     )
@@ -380,7 +421,9 @@ export function invokeForeignPure<Result>(
   }
   if (isPromiseLike(result)) {
     scope.releaseUntilSettled()
-    throw new TypeError(`foreign pure binding ${label} returned PromiseLike`)
+    throw new BoundaryError(
+      `foreign pure binding ${label} returned PromiseLike`
+    )
   }
   scope.releaseUntilSettled()
   return decodeValue(result, returnCodec, `return value of ${label}`) as Result
@@ -621,7 +664,9 @@ export function invokeForeignRegistration<Success>(
       scope.releaseAll()
       return failWith(
         "SynchronousThrow",
-        new TypeError(`return value of ${label} must be a disposer function`)
+        new BoundaryError(
+          `return value of ${label} must be a disposer function`
+        )
       )
     }
     return new ForeignRegistration(
@@ -647,7 +692,7 @@ export function releaseForeignRegistration(
     if (!(registration instanceof ForeignRegistration)) {
       return failWith(
         "BindingLookup",
-        new TypeError(`argument 1 of ${label} is not a registration`)
+        new BoundaryError(`argument 1 of ${label} is not a registration`)
       )
     }
     let pending: void | Promise<void>
@@ -676,7 +721,7 @@ function hostReleaser(
   if (release.kind === "function") {
     const target = lookup(namespace, release.path)
     if (typeof target !== "function") {
-      throw new TypeError(
+      throw new BoundaryError(
         `foreign release function ${pathLabel(release.path)} is not callable`
       )
     }
@@ -685,7 +730,7 @@ function hostReleaser(
   if (release.kind === "disposer") {
     return (token) => {
       if (typeof token !== "function") {
-        throw new TypeError("foreign disposer is not callable")
+        throw new BoundaryError("foreign disposer is not callable")
       }
       return settle(Reflect.apply(token, undefined, []))
     }
@@ -698,17 +743,22 @@ function hostReleaser(
         ? Reflect.get(token, name)
         : undefined
     if (typeof target !== "function") {
-      throw new TypeError(`foreign release method ${name} is not callable`)
+      throw new BoundaryError(`foreign release method ${name} is not callable`)
     }
     return settle(Reflect.apply(target, token, []))
   }
 }
 
-function awaitTask<Value>(
+async function awaitTask<Value>(
   value: Promise<Value>,
   context: EffectContext | undefined
 ): Promise<Value> {
-  return context === undefined ? value : awaitEffectValue(value, context)
+  if (context === undefined) return await value
+  try {
+    return await awaitHost(awaitEffectValue(value, context), context)
+  } finally {
+    passCheckpoint(context)
+  }
 }
 
 function jsError(
@@ -718,7 +768,7 @@ function jsError(
 ): JsError {
   return Object.freeze({
     phase,
-    message: cause instanceof Error ? cause.message : String(cause),
+    message: hostErrorMessage(cause),
     cause,
     ...(cause instanceof Error && cause.stack !== undefined
       ? { hostStack: cause.stack }
@@ -732,6 +782,19 @@ function jsError(
   })
 }
 
+/** A host can throw any value, also one that `String` rejects. */
+function hostErrorMessage(cause: unknown): string {
+  try {
+    const message =
+      typeof cause === "object" && cause !== null && "message" in cause
+        ? cause.message
+        : undefined
+    return typeof message === "string" ? message : String(cause)
+  } catch {
+    return "the host threw a value that has no text"
+  }
+}
+
 function labelFromObservedStack(stack: string | undefined): string | null {
   const match = stack?.match(/foreign task ([^ ]+) observed/)
   return match?.[1] ?? null
@@ -739,7 +802,22 @@ function labelFromObservedStack(stack: string | undefined): string | null {
 
 // Only display logical source identities. A host stack can contain paths,
 // URL credentials or query strings even in the function-name position.
-function frameText(frame: RuntimeDiagnosticFrame): string | undefined {
+/** The path of a URI that is safe to write to a terminal. */
+function displayedPath(uri: unknown): string | undefined {
+  const path = typeof uri === "string" ? uri.split(/[?#]/)[0] : undefined
+  return path &&
+    /^(?:package|seseragi):\/\/[\p{L}\p{N}@_.-]+(?:\/[\p{L}\p{N}@_.-]+)*$/u.test(
+      path
+    ) &&
+    !path.split("/").includes("..")
+    ? path
+    : undefined
+}
+
+function frameText(
+  frame: RuntimeDiagnosticFrame,
+  internals: boolean
+): string | undefined {
   const { language, function: fn, uri, range, generated } = frame
   if (
     language !== "typescript" &&
@@ -762,22 +840,25 @@ function frameText(frame: RuntimeDiagnosticFrame): string | undefined {
   }
   const name =
     typeof fn === "string" && /^[\p{L}\p{N}_.$'-]+$/u.test(fn) ? fn : "-"
-  const path = typeof uri === "string" ? uri.split(/[?#]/)[0] : undefined
-  const location =
-    path &&
-    /^(?:package|seseragi):\/\/[\p{L}\p{N}@_.-]+(?:\/[\p{L}\p{N}@_.-]+)*$/u.test(
-      path
-    ) &&
-    !path.split("/").includes("..")
-      ? path
-      : "-"
+  const location = displayedPath(uri) ?? "-"
+  if (!internals && location === "-") {
+    // A range means nothing without its file, nor a call without its name.
+    if (name === "-" && language !== "interop") return undefined
+    span = ""
+  }
   return `  [${language}] ${name} ${location}${span}${generated ? " generated" : ""}`
 }
 
+/**
+ * The lines below the message of a failure. Without `internals` they are the
+ * calls of the user and the first foreign boundary. A defect inside Seseragi
+ * has no such lines, because its message already starts with its position.
+ */
 export function renderDiagnosticFrames(
   value: unknown,
   kind: "Defect" | "TypedFailure",
-  readSource: (url: string) => string | undefined
+  readSource: (url: string) => string | undefined,
+  internals: boolean
 ): string {
   try {
     if (
@@ -787,17 +868,35 @@ export function renderDiagnosticFrames(
         value.adapterFrame.generated !== true)
     )
       return ""
+    const unreadableMaps = new Set<string>()
+    const reader = Object.assign((url: string) => readSource(url), {
+      unreadableMaps,
+    })
     const diagnostic =
       kind === "Defect"
-        ? runtimeDefectDiagnostic(value, readSource)
-        : jsErrorDiagnostic(value, readSource)
+        ? runtimeDefectDiagnostic(value, reader)
+        : jsErrorDiagnostic(value, reader)
     const lines: string[] = []
+    let boundaries = 0
+    let foreign = false
     for (const group of diagnostic?.groups ?? []) {
-      const frames = group.frames
-        .map(frameText)
-        .filter((line) => line !== undefined)
+      const frames: string[] = []
+      for (const frame of group.frames) {
+        const boundary = frame.language === "interop"
+        if (boundary && !internals && boundaries++ > 0) continue
+        const line = frameText(frame, internals)
+        if (line === undefined) continue
+        frames.push(line)
+        foreign ||= frame.language !== "seseragi"
+      }
       if (frames.length) lines.push(group.role, ...frames)
     }
+    if (!internals && !foreign) return ""
+    const unreadable = [...unreadableMaps].map(
+      (uri) => displayedPath(uri) ?? "a host file"
+    )
+    for (const file of new Set(unreadable))
+      lines.push(`warning: cannot read the source map of ${file}`)
     return lines.length ? `${lines.join("\n")}\n` : ""
   } catch {
     // An unreadable stack must not replace the original failure.
@@ -812,30 +911,35 @@ export function renderJsErrorDiagnostic(
   return JSON.stringify(jsErrorDiagnostic(value, readSource))
 }
 
-function jsErrorDiagnostic(
-  value: unknown,
-  readSource: (url: string) => string | undefined
-) {
+function jsErrorDiagnostic(value: unknown, readSource: SourceReader) {
   if (!isJsError(value)) return undefined
-  const thrown = hostDiagnosticFrame(value, readSource)
-  const observed = [
-    ...(value.observedFrame === undefined ? [] : [value.observedFrame]),
-    {
-      language: "interop" as const,
-      function: value.adapterFrame.function,
-      uri: null,
-      range: null,
-      generated: true,
-    },
-  ]
+  const thrown =
+    value.cause instanceof BoundaryError
+      ? [boundaryFrame(value.adapterFrame.function)]
+      : hostDiagnosticFrames(value.hostStack, readSource)
+  const { initiatedFrame: initiated } = value
+  const observed = value.observedFrame ?? initiated
+  const separate =
+    initiated !== undefined &&
+    observed !== undefined &&
+    (initiated.uri !== observed.uri ||
+      initiated.range?.start !== observed.range?.start ||
+      initiated.range?.end !== observed.range?.end)
   return {
     schema: 1,
     kind: "TypedFailure",
     phase: value.phase,
     message: value.message,
     groups: [
-      { role: "Thrown", frames: thrown === undefined ? [] : [thrown] },
-      { role: "Observed", frames: observed },
+      ...(separate ? [{ role: "Initiated", frames: [initiated] }] : []),
+      { role: "Thrown", frames: thrown },
+      {
+        role: "Observed",
+        frames: [
+          ...(observed === undefined ? [] : [observed]),
+          boundaryFrame(value.adapterFrame.function),
+        ],
+      },
     ],
   }
 }
@@ -857,29 +961,30 @@ export function renderRuntimeDefectDiagnostic(
   return JSON.stringify(runtimeDefectDiagnostic(value, readSource))
 }
 
-function runtimeDefectDiagnostic(
-  value: unknown,
-  readSource: (url: string) => string | undefined
-) {
+function runtimeDefectDiagnostic(value: unknown, readSource: SourceReader) {
   const source = runtimeDefectSource(value)
-  const frame: RuntimeDiagnosticFrame | undefined =
-    source !== undefined
-      ? {
-          language: "seseragi",
-          function: source.function ?? null,
-          uri: source.uri,
-          range: { start: source.start, end: source.end },
-          generated: false,
-        }
-      : value instanceof Error
-        ? stackDiagnosticFrame(value.stack, readSource)
-        : undefined
+  // A pure call wraps what it caught, which the host may have thrown.
+  const origin =
+    value instanceof BoundaryError && Object.hasOwn(value, "cause")
+      ? value.cause
+      : value
+  let frames: ReadonlyArray<RuntimeDiagnosticFrame> = []
+  if (origin instanceof BoundaryError) {
+    frames = [boundaryFrame(null)]
+  } else if (origin !== value) {
+    if (origin instanceof Error) {
+      frames = hostDiagnosticFrames(origin.stack, readSource)
+    }
+  } else if (source === undefined && value instanceof Error) {
+    frames = stackDiagnosticFrames(value.stack, readSource).slice(0, 1)
+  }
+  if (source !== undefined) frames = [sourceFrame(source), ...frames]
   return {
     schema: 1,
     kind: "Defect",
     phase: null,
     message: runtimeDefectMessage(value),
-    groups: [{ role: "Thrown", frames: frame === undefined ? [] : [frame] }],
+    groups: [{ role: "Thrown", frames }],
   }
 }
 
@@ -940,43 +1045,143 @@ function isJsError(value: unknown): value is JsError {
   )
 }
 
-function hostDiagnosticFrame(
-  error: JsError,
-  readSource: (url: string) => string | undefined
-): RuntimeDiagnosticFrame | undefined {
-  return stackDiagnosticFrame(error.hostStack, readSource)
+function boundaryFrame(name: string | null): RuntimeDiagnosticFrame {
+  return {
+    language: "interop",
+    function: name,
+    uri: null,
+    range: null,
+    generated: true,
+  }
+}
+
+/** `unreadableMaps` gets the files whose source map is missing or broken. */
+type SourceReader = ((url: string) => string | undefined) & {
+  readonly unreadableMaps?: Set<string>
+}
+
+type StackLine = Readonly<{
+  name: string | null
+  url: string
+  line: number
+  column: number
+}>
+
+// Reads `at name (url:1:2)`, `at new Name (url:1:2)`, `at async name (…)` and,
+// for a function without a name, `at url:1:2`. The innermost call is first.
+function stackLines(stack: string | undefined): StackLine[] {
+  const lines: StackLine[] = []
+  for (const text of (stack ?? "").split("\n")) {
+    const match =
+      /^\s*at\s+(?:async\s+)?(?:(?:new\s+)?(.+?)\s+\((.+):(\d+):(\d+)\)|([^\s(]+):(\d+):(\d+))$/.exec(
+        text
+      )
+    if (match === null) continue
+    const [, call, callUrl, callLine, callColumn, ...bare] = match
+    const [bareUrl, bareLine, bareColumn] = bare
+    const name = call?.replace(/\s+\[as .*\]$/, "")
+    lines.push({
+      name: name === undefined || name === "<anonymous>" ? null : name,
+      url: callUrl ?? bareUrl ?? "",
+      line: Number(callLine ?? bareLine),
+      column: Number(callColumn ?? bareColumn),
+    })
+  }
+  return lines
+}
+
+/** The calls of the host, from the one the boundary made to the one that threw. */
+function hostDiagnosticFrames(
+  stack: string | undefined,
+  readSource: SourceReader
+): RuntimeDiagnosticFrame[] {
+  const lines = stackLines(stack)
+  // A bundle can hold the host and this runtime in one file. Only the name of
+  // the call tells them apart there, and a minified one does not.
+  const runtime = stackLines(new Error().stack)[0]?.url
+  const boundary = lines.findIndex(
+    ({ name, url }) =>
+      url === runtime && (name === "runInvocation" || url !== lines[0]?.url)
+  )
+  const host =
+    boundary === -1 && lines[0]?.url === runtime
+      ? lines.slice(0, 1)
+      : lines.slice(0, boundary === -1 ? undefined : boundary)
+  return host
+    .flatMap((line) => stackDiagnosticFrame(line, readSource) ?? [])
+    .reverse()
+}
+
+function stackDiagnosticFrames(
+  stack: string | undefined,
+  readSource: SourceReader
+): RuntimeDiagnosticFrame[] {
+  return stackLines(stack).flatMap(
+    (line) => stackDiagnosticFrame(line, readSource) ?? []
+  )
 }
 
 function stackDiagnosticFrame(
-  stack: string | undefined,
-  readSource: (url: string) => string | undefined
+  { name, url, line, column }: StackLine,
+  readSource: SourceReader
 ): RuntimeDiagnosticFrame | undefined {
-  const match = stack?.match(/\n\s*at\s+([^\s(]+)\s+\((.+):(\d+):(\d+)\)/)
-  if (match == null) return undefined
-  const [, functionName, url, lineText] = match
-  if (url === undefined || lineText === undefined) return undefined
   const source = readSource(url)
   if (source === undefined) return undefined
-  const line = Number(lineText)
+  const range = lineRange(source, line)
+  if (range === undefined) return undefined
+  const uri = packageUri(url)
+  const generated = {
+    language: "typescript",
+    function: name,
+    uri,
+    range,
+    generated: false,
+  } as const
+  const root = packageRoot(uri)
+  if (root === undefined) return generated
+  try {
+    const original = originalPosition(
+      source,
+      url,
+      line,
+      column,
+      readSource,
+      (candidate) => packageRoot(packageUri(candidate)) === root
+    )
+    if (original === undefined) return generated
+    const { text } = original
+    const mapped = text === undefined ? null : lineRange(text, original.line)
+    if (mapped === undefined) throw new Error("source map is invalid")
+    return { ...generated, uri: packageUri(original.url), range: mapped }
+  } catch {
+    readSource.unreadableMaps?.add(uri as string)
+    return generated
+  }
+}
+
+/** The bytes of a one-based line, without its indentation and semicolon. */
+function lineRange(
+  source: string,
+  line: number
+): Readonly<{ start: number; end: number }> | undefined {
   const lines = source.split("\n")
   const statement = lines[line - 1]
   if (statement === undefined) return undefined
+  const size = (text: string) => new TextEncoder().encode(text).length
   const leading = statement.length - statement.trimStart().length
-  const trimmed = statement.trim().replace(/;$/, "")
-  const prefix = lines.slice(0, line - 1).join("\n")
-  const lineStart = new TextEncoder().encode(
-    line <= 1 ? "" : `${prefix}\n`
-  ).length
-  const start =
-    lineStart + new TextEncoder().encode(statement.slice(0, leading)).length
-  const end = start + new TextEncoder().encode(trimmed).length
-  return {
-    language: "typescript",
-    function: functionName ?? null,
-    uri: packageUri(url),
-    range: { start, end },
-    generated: false,
-  }
+  const before = lines.slice(0, line - 1).map((text) => `${text}\n`)
+  const start = size(before.join("") + statement.slice(0, leading))
+  return { start, end: start + size(statement.trim().replace(/;$/, "")) }
+}
+
+/**
+ * The part of a package URI that names the package. A decoded URI can hold
+ * `..` or a backslash that leaves the package, so it belongs to none.
+ */
+function packageRoot(uri: string | null): string | undefined {
+  if (uri === null || uri.includes("\\") || uri.split("/").includes(".."))
+    return undefined
+  return uri.match(/^package:\/\/[^/]+\/[^/]+\//)?.[0]
 }
 
 function packageUri(url: string): string | null {
@@ -1005,7 +1210,7 @@ function requireNamespace(value: unknown): Record<string, unknown> {
     (typeof value !== "object" && typeof value !== "function") ||
     value === null
   ) {
-    throw new TypeError("foreign module did not evaluate to a namespace")
+    throw new BoundaryError("foreign module did not evaluate to a namespace")
   }
   return value as Record<string, unknown>
 }
@@ -1016,7 +1221,7 @@ function lookup(namespace: unknown, member: ForeignPath): unknown {
   for (const segment of path) {
     const object = requireNamespace(current)
     if (!Object.hasOwn(object, segment)) {
-      throw new TypeError(
+      throw new BoundaryError(
         `foreign binding ${pathLabel(path)} is missing at ${segment}`
       )
     }
@@ -1053,8 +1258,13 @@ function prepareInvocation(
   if (callKind === "function" || callKind === "constructor") {
     const target = lookup(namespace, path)
     if (typeof target !== "function") {
-      throw new TypeError(
+      throw new BoundaryError(
         `foreign ${callKind} binding ${label} is not callable`
+      )
+    }
+    if (callKind === "constructor" && !isConstructor(target)) {
+      throw new BoundaryError(
+        `foreign constructor binding ${label} is not a constructor`
       )
     }
     return callKind === "constructor"
@@ -1071,7 +1281,7 @@ function prepareInvocation(
         }
   }
   if (arguments_.length === 0) {
-    throw new TypeError(
+    throw new BoundaryError(
       `foreign ${callKind} binding ${label} requires a receiver`
     )
   }
@@ -1080,37 +1290,54 @@ function prepareInvocation(
     (typeof receiver !== "object" && typeof receiver !== "function") ||
     receiver === null
   ) {
-    throw new TypeError(
+    throw new BoundaryError(
       `foreign ${callKind} receiver ${label} is not an object`
     )
   }
   const key = typeof path === "string" ? path : path.at(-1)
-  if (key === undefined) throw new TypeError("foreign member path is empty")
+  if (key === undefined) throw new BoundaryError("foreign member path is empty")
   const target = Reflect.get(receiver, key)
   if (callKind === "property") {
     if (rest.length !== 0) {
-      throw new TypeError(
+      throw new BoundaryError(
         `foreign property binding ${label} has extra arguments`
       )
     }
     return { kind: "value", value: target }
   }
   if (typeof target !== "function") {
-    throw new TypeError(`foreign method binding ${label} is not callable`)
+    throw new BoundaryError(`foreign method binding ${label} is not callable`)
   }
   return { kind: "call", target, receiver, arguments: rest }
 }
 
+// A proxy can be constructed only when its target can. The trap keeps host code
+// from running.
+function isConstructor(target: object): boolean {
+  try {
+    Reflect.construct(new Proxy(target, { construct: () => ({}) }) as never, [])
+    return true
+  } catch {
+    return false
+  }
+}
+
 function runInvocation(invocation: ForeignInvocation): unknown {
   if (invocation.kind === "value") return invocation.value
+  // Neither call may be in the tail position: Bun would drop this frame, which
+  // is where a stack leaves the host. Bun also joins a `const` that is used once
+  // with its `return`, so the result is assigned.
+  let result: unknown
   if (invocation.kind === "construct") {
-    return Reflect.construct(invocation.target, invocation.arguments)
+    result = Reflect.construct(invocation.target, invocation.arguments)
+  } else {
+    result = Reflect.apply(
+      invocation.target,
+      invocation.receiver,
+      invocation.arguments
+    )
   }
-  return Reflect.apply(
-    invocation.target,
-    invocation.receiver,
-    invocation.arguments
-  )
+  return result
 }
 
 // With a rest parameter, the last argument is an array whose elements go to
@@ -1122,7 +1349,7 @@ function encodeArguments(
   scope?: CallbackScope
 ): ReadonlyArray<unknown> {
   if (values.length !== codecs.length) {
-    throw new TypeError("foreign binding arity mismatch")
+    throw new BoundaryError("foreign binding arity mismatch")
   }
   const encoded = values.map((value, index) =>
     encodeValue(
@@ -1135,7 +1362,7 @@ function encodeArguments(
   if (!restParameter) return encoded
   const rest = encoded.at(-1)
   if (!Array.isArray(rest)) {
-    throw new TypeError("foreign rest argument is not an array")
+    throw new BoundaryError("foreign rest argument is not an array")
   }
   return [...encoded.slice(0, -1), ...rest]
 }
@@ -1166,7 +1393,7 @@ function convertValue(
 ): unknown {
   if (codec === "js-unknown") return value
   if (codec === "unsupported") {
-    throw new TypeError(`${path} uses an unsupported foreign boundary type`)
+    throw new BoundaryError(`${path} uses an unsupported foreign boundary type`)
   }
   if (codec === "opaque") {
     // A registration crosses back as the value its host function returned.
@@ -1293,13 +1520,14 @@ function convertValue(
   }
   if ("array" in codec) {
     if (!Array.isArray(value)) invalid(path, "array")
-    return value.map((item, index) =>
+    // `Array.from` visits the holes of a sparse array too, as `undefined`.
+    return Array.from(value, (item, index) =>
       convertValue(item, codec.array, `${path}[${index}]`, direction, scope)
     )
   }
   if ("mutableArray" in codec) {
     if (!Array.isArray(value)) invalid(path, "mutable array")
-    value.forEach((item, index) => {
+    Array.from(value, (item, index) => {
       convertValue(
         item,
         codec.mutableArray,
@@ -1352,7 +1580,7 @@ function convertValue(
         // a defect.
         const expected = codec.callback.parameters.length
         if (arguments_.length < expected) {
-          throw new TypeError(
+          throw new BoundaryError(
             `${path} was called with ${arguments_.length} argument(s), expected ${expected}`
           )
         }
@@ -1366,7 +1594,7 @@ function convertValue(
           result = Reflect.apply(result, undefined, [argument])
         }
         if (isPromiseLike(result) && !isPromiseCodec(codec.callback.result)) {
-          throw new TypeError(`${path} returned PromiseLike`)
+          throw new BoundaryError(`${path} returned PromiseLike`)
         }
         return decodeValue(result, codec.callback.result, `${path} result`)
       }
@@ -1401,13 +1629,16 @@ function convertValue(
       if (optional) continue
       invalid(`${path}.${key}`, "present field")
     }
-    copy[key] = convertValue(
-      source[key],
-      fieldCodec,
-      `${path}.${key}`,
-      direction,
-      scope
-    )
+    Object.defineProperty(copy, key, {
+      enumerable: true,
+      value: convertValue(
+        source[key],
+        fieldCodec,
+        `${path}.${key}`,
+        direction,
+        scope
+      ),
+    })
   }
   return Object.freeze(copy)
 }
@@ -1417,7 +1648,7 @@ function isPromiseCodec(codec: ForeignCodec): boolean {
 }
 
 function invalid(path: string, expected: string): never {
-  throw new TypeError(`${path} must be ${expected}`)
+  throw new BoundaryError(`${path} must be ${expected}`)
 }
 
 function isPromiseLike(value: unknown): value is PromiseLike<unknown> {

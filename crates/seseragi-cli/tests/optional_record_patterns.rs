@@ -24,6 +24,11 @@ fn optional_field_access_matches_strict_typescript_and_native() {
     check_fixture("strict-optional-field-access");
 }
 
+#[test]
+fn fields_hidden_by_a_record_type_stay_hidden() {
+    check_fixture("hidden-record-fields");
+}
+
 fn check_fixture(name: &str) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()

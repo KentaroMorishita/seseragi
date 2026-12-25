@@ -15,6 +15,7 @@ use super::type_ref::inferred_type_from_expr;
 use super::type_ref::typed_type_contains_hole;
 
 mod console;
+mod effect_functions;
 mod imported_effects;
 mod imported_types;
 mod imports;
@@ -39,6 +40,10 @@ pub(crate) struct TypedResolution<'a> {
     primitive_named_parameters: BTreeMap<String, SymbolId>,
     binding_facts: std::cell::RefCell<Option<source_facts::BindingFacts>>,
     prelude_never: TypedType,
+    /// The method that each `value.method<A>` names, by the start and end of
+    /// that expression, when the number of type arguments is right. Only typing
+    /// the receiver finds it.
+    instantiated_methods: std::cell::RefCell<BTreeMap<(usize, usize), String>>,
 }
 
 impl<'a> TypedResolution<'a> {
@@ -91,6 +96,7 @@ impl<'a> TypedResolution<'a> {
             primitive_named_parameters,
             binding_facts: std::cell::RefCell::new(None),
             prelude_never: prelude_never_type(resolved),
+            instantiated_methods: std::cell::RefCell::default(),
         };
         resolution.infer_compact_effect_callables();
         resolution.infer_top_level_pattern_bindings();
@@ -562,6 +568,28 @@ impl<'a> TypedResolution<'a> {
         })
     }
 
+    /// The instances that a call of a trait method or its operator uses.
+    /// `parameters` are those of the function around the call.
+    pub(crate) fn standard_trait_instances(
+        &self,
+        expression: &SurfaceExpr,
+        parameters: &[seseragi_syntax::SurfaceParameter],
+    ) -> Vec<String> {
+        let parameters = super::functions::typed_parameters_from_surface(parameters, self);
+        let context = PureExpressionContext::new(&parameters, self);
+        let analysis = analyze_resolved_expression(expression, &context);
+        let crate::TypedExpr::Call { evidence, .. } = analysis.value else {
+            return Vec::new();
+        };
+        evidence
+            .into_iter()
+            .filter_map(|evidence| match evidence.evidence {
+                crate::TypedInstanceEvidence::Standard { identity, .. } => Some(identity),
+                _ => None,
+            })
+            .collect()
+    }
+
     pub(crate) fn local_trait_dispatch(
         &self,
         expression: &SurfaceExpr,
@@ -582,6 +610,19 @@ impl<'a> TypedResolution<'a> {
             };
             Some((identity, dispatch.method.clone()))
         })
+    }
+
+    pub(crate) fn record_instantiated_method(&self, expression: ByteSpan, symbol: &str) {
+        self.instantiated_methods
+            .borrow_mut()
+            .insert((expression.start, expression.end), symbol.to_owned());
+    }
+
+    pub(crate) fn instantiated_method(&self, expression: ByteSpan) -> Option<String> {
+        self.instantiated_methods
+            .borrow()
+            .get(&(expression.start, expression.end))
+            .cloned()
     }
 
     pub(crate) fn inherent_method(
@@ -610,15 +651,24 @@ impl<'a> TypedResolution<'a> {
     }
 
     pub(crate) fn local_nominal_owner(&self, target: &TypeRef) -> Option<SymbolId> {
-        match self
+        let owner = match self
             .semantic_types
             .key_from_type_ref_as_written(self.resolved, target)
         {
-            SemanticTypeKey::Adt { owner, .. } | SemanticTypeKey::Struct { owner, .. } => {
-                Some(owner)
-            }
-            _ => None,
-        }
+            SemanticTypeKey::Adt { owner, .. } | SemanticTypeKey::Struct { owner, .. } => owner,
+            _ => return None,
+        };
+        // An imported or Prelude type also has an owner key, but another
+        // module defines it.
+        self.symbol(owner)
+            .and_then(|symbol| {
+                symbol
+                    .canonical
+                    .as_deref()?
+                    .strip_prefix(&self.resolved.module)
+            })
+            .is_some_and(|name| name.starts_with("::"))
+            .then_some(owner)
     }
 
     pub(crate) fn same_semantic_type(&self, left: &TypeRef, right: &TypeRef) -> bool {
@@ -1175,6 +1225,15 @@ fn collect_callables(
             }
             Some(canonical @ ("std/prelude::succeed" | "std/prelude::fail")) => {
                 callables.insert(symbol.id, standard_effect_constructor_callable(canonical));
+            }
+            Some("std/prelude::mapError" | "std/effect::mapError") => {
+                callables.insert(symbol.id, effect_functions::map_error_callable());
+            }
+            Some("std/prelude::fromEither" | "std/effect::fromEither") => {
+                callables.insert(symbol.id, effect_functions::from_either_callable());
+            }
+            Some("std/prelude::printValue") => {
+                callables.insert(symbol.id, console::print_value_callable());
             }
             Some("std/prelude::reduce") => {
                 callables.insert(symbol.id, standard_reduce_callable());

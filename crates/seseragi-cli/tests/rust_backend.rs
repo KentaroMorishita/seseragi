@@ -225,9 +225,9 @@ fn returned_unit_functions_match_raw_strict_ts_and_native() {
 #[test]
 fn returned_unit_functions_reject_nominal_and_generic_units_in_both_targets() {
     for source in [
-        "type Unit = | FakeUnit\npub fn make -> (Unit -> Int) = { fn value -> Int = 42; value }\n",
-        "struct Unit { value: Int }\npub fn make -> (Unit -> Int) = { fn value -> Int = 42; value }\n",
-        "type Token = | FakeUnit\nalias Unit = Token\npub fn make -> (Unit -> Int) = { fn value -> Int = 42; value }\n",
+        "pub type Unit = | FakeUnit\npub fn make -> (Unit -> Int) = { fn value -> Int = 42; value }\n",
+        "pub struct Unit { value: Int }\npub fn make -> (Unit -> Int) = { fn value -> Int = 42; value }\n",
+        "pub type Token = | FakeUnit\nalias Unit = Token\npub fn make -> (Unit -> Int) = { fn value -> Int = 42; value }\n",
         "pub fn make<Unit> -> (Unit -> Int) = { fn value -> Int = 42; value }\n",
         "alias PreludeUnit = Unit\npub fn make<Unit> -> (PreludeUnit -> Int) = { fn value unit: Unit -> Int = 42; value }\n",
     ] {
@@ -980,8 +980,10 @@ fn native_project_rejects_imported_boundaries_and_stale_locks_without_outputs() 
                 ("error[", Some(main.clone()), "value")
             }
             "unsupported" => {
-                let addition = "\nimport * as nav from \"std/web/navigation\"\npub let unsupported: nav.Url -> String = nav.renderUrl\n";
-                fs::write(&library, fs::read_to_string(&library).unwrap() + addition).unwrap();
+                let import = "import * as nav from \"std/web/navigation\"\n";
+                let addition = "\npub let unsupported: nav.Url -> String = nav.renderUrl\n";
+                let source = fs::read_to_string(&library).unwrap();
+                fs::write(&library, format!("{import}{source}{addition}")).unwrap();
                 ("SES-RUST-0001", Some(library.clone()), "nav.renderUrl")
             }
             _ => ("SES-K0102", None, ""),
@@ -1049,14 +1051,15 @@ fn native_project_accepts_formerly_unsupported_imported_operations() {
     let scratch = Scratch::new();
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../examples/spec/fixtures/rust-backend-projects/linked");
-    for (name, addition) in [
-        ("power", "\npub fn unsupported -> Float = 2.0 ** 3.0\n"),
-        ("regex", "\nimport * as regex from \"std/regex\"\npub fn unsupported -> Either<regex.RegexCompileError, regex.Regex> = regex.compile \"x\"\n"),
+    for (name, import, addition) in [
+        ("power", "", "\npub fn unsupported -> Float = 2.0 ** 3.0\n"),
+        ("regex", "import * as regex from \"std/regex\"\n", "\npub fn unsupported -> Either<regex.RegexCompileError, regex.Regex> = regex.compile \"x\"\n"),
     ] {
         let project = scratch.0.join(name);
         copy_project(&fixture, &project);
         let library = project.join("vendor/model/src/lib.ssrg");
-        fs::write(&library, fs::read_to_string(&library).unwrap() + addition).unwrap();
+        let source = fs::read_to_string(&library).unwrap();
+        fs::write(&library, format!("{import}{source}{addition}")).unwrap();
         write_project_lock(&project);
         let output = scratch.0.join(format!("{name}.rs"));
         let result = cli()

@@ -2,7 +2,11 @@
 // and decode errors, with the same results as the TS target.
 import * as json from "std/json"
 
-struct Item deriving JsonEncode, JsonDecode { name: String, count: Int, tags: Array<String> }
+struct Item deriving JsonEncode, JsonDecode {
+  name: String,
+  count: Int,
+  tags: Array<String>
+}
 type Status deriving JsonEncode, JsonDecode = | Open | Closed Int | Moved { to: String }
 newtype Label deriving JsonEncode, JsonDecode = Maybe<String>
 

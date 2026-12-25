@@ -3,7 +3,7 @@
   "file": "dist/imported-derived-show-debug/main.ts",
   "sourceRoot": "",
   "sources": [
-    "seseragi://fixture/imported-derived-show-debug::main"
+    "seseragi://fixture/imported-derived-show-debug/main"
   ],
   "sourcesContent": [
     "import { Code, Remote } from \"./domain\"\n\npub fn render value: Remote<Code> -> String =\n  show value\n\npub fn inspect value: Remote<Code> -> String =\n  debug value\n"

@@ -84,9 +84,8 @@ export function createProviderHttpServer(
   const closeState = (
     state: ServerState
   ): Promise<ServiceResult<never, Unit>> => {
-    state.unregisterCleanup()
-    state.closeCompletion ??= (async () =>
-      closeResult(
+    state.closeCompletion ??= (async () => {
+      const result = closeResult(
         await invokeProviderOperation({
           provider: loaded.provider,
           service: loaded.service,
@@ -95,7 +94,12 @@ export function createProviderHttpServer(
           input: state.handle,
           codecs,
         })
-      ))()
+      )
+      // Keep the scope's owner until close completes so overlapping
+      // cancellation waits and close defects remain observable.
+      state.unregisterCleanup()
+      return result
+    })()
     return state.closeCompletion
   }
   return Object.freeze({

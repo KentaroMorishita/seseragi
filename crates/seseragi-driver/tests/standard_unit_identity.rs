@@ -34,13 +34,13 @@ fn rejects(source: &str, argument: &str) {
 
 #[test]
 fn standard_queue_rejects_a_local_nominal_unit() {
-    let source = "import * as queue from \"std/queue\"\ntype Unit = | FakeUnit\nimport * as effects from \"std/effect\"\npub effect fn main = do { queue.unbounded<Int> FakeUnit; effects.succeed () }\n";
+    let source = "import * as queue from \"std/queue\"\nimport * as effects from \"std/effect\"\ntype Unit = | FakeUnit\npub effect fn main = do { queue.unbounded<Int> FakeUnit; effects.succeed () }\n";
     rejects(source, "FakeUnit");
 }
 
 #[test]
 fn standard_queue_accepts_the_unit_literal_under_a_local_nominal_unit() {
-    let source = "import * as queue from \"std/queue\"\ntype Unit = | FakeUnit\nimport * as effects from \"std/effect\"\npub effect fn main = do { queue.unbounded<Int> (); effects.succeed () }\n";
+    let source = "import * as queue from \"std/queue\"\nimport * as effects from \"std/effect\"\ntype Unit = | FakeUnit\npub effect fn main = do { queue.unbounded<Int> (); effects.succeed () }\n";
     accepts(source);
 }
 
@@ -90,7 +90,7 @@ fn a_renamed_standard_function_keeps_its_unit_parameter() {
 
 #[test]
 fn a_source_unit_owner_still_controls_its_own_arguments_and_generic_results() {
-    accepts("import * as queue from \"std/queue\"\ntype Unit = | FakeUnit\nfn own value: Unit -> Unit = value\npub effect fn main = do { let value = own FakeUnit; queue.unbounded<Unit> () }\n");
+    accepts("import * as queue from \"std/queue\"\npub type Unit = | FakeUnit\nfn own value: Unit -> Unit = value\npub effect fn main = do { let value = own FakeUnit; queue.unbounded<Unit> () }\n");
     rejects("type Unit = | FakeUnit\nfn own value: Unit -> Unit = value\npub effect fn main = succeed (own ())\n", "()");
     rejects("import * as queue from \"std/queue\"\nimport * as effects from \"std/effect\"\npub effect fn main<Unit> value: Unit = do { queue.unbounded<Int> value; effects.succeed () }\n", "value");
 }

@@ -36,7 +36,7 @@ fn execute_startup_diagnostics(
     let source = if browser {
         web_entry_source(&contract, "./application.ts", None, options, false)
     } else {
-        entry_source(&contract, "./application.ts", None, options).unwrap()
+        entry_source(&contract, "./application.ts", None, options, true).unwrap()
     };
     fs::write(
         fixture.path().join("entry.ts"),

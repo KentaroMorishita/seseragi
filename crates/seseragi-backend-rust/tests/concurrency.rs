@@ -43,7 +43,7 @@ fn concurrent_calls_reject_counterfeit_owners_payloads_rows_kinds_and_stages() {
         let CoreExpr::Sequence { statements, .. } = &mut main.body else {
             panic!("effect sequence")
         };
-        let call=statements.iter_mut().filter_map(|s|match s {CoreStatement::Bind{value,..}|CoreStatement::Effect{value}=>Some(value),_=>None}).find(|v|matches!(v,CoreExpr::EffectInvoke{callee: name,..}|CoreExpr::Call{callee:name,..} if name==callee)).unwrap();
+        let call=statements.iter_mut().filter_map(|s|match s {CoreStatement::Bind{value,..}|CoreStatement::Effect{value,..}=>Some(value),_=>None}).find(|v|matches!(v,CoreExpr::EffectInvoke{callee: name,..}|CoreExpr::Call{callee:name,..} if name==callee)).unwrap();
         let mut value = serde_json::to_value(&*call).unwrap();
         let call_value = node(&mut value, callee).unwrap();
         match case {

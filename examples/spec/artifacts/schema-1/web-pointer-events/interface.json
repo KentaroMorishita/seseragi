@@ -22,14 +22,134 @@
   ],
   "exports": [
     {
+      "symbol": "artifact/web-pointer-events::Action",
+      "namespace": "type",
+      "name": "Action",
+      "visibility": "public",
+      "declarationKind": "type",
+      "declaration": {
+        "start": 38,
+        "end": 123
+      },
+      "scheme": {
+        "typeParameters": [],
+        "constraints": [],
+        "type": {
+          "kind": "type-constructor",
+          "name": "Action",
+          "arity": 0
+        }
+      }
+    },
+    {
+      "symbol": "artifact/web-pointer-events::Clicked",
+      "namespace": "value",
+      "name": "Clicked",
+      "constructorOf": "artifact/web-pointer-events::Action",
+      "visibility": "public",
+      "declarationKind": "constructor",
+      "declaration": {
+        "start": 60,
+        "end": 67
+      },
+      "scheme": {
+        "typeParameters": [],
+        "constraints": [],
+        "type": {
+          "kind": "named",
+          "name": "Action",
+          "arguments": []
+        }
+      }
+    },
+    {
+      "symbol": "artifact/web-pointer-events::MouseButton",
+      "namespace": "value",
+      "name": "MouseButton",
+      "constructorOf": "artifact/web-pointer-events::Action",
+      "visibility": "public",
+      "declarationKind": "constructor",
+      "declaration": {
+        "start": 72,
+        "end": 83
+      },
+      "scheme": {
+        "typeParameters": [],
+        "constraints": [],
+        "type": {
+          "kind": "function",
+          "parameter": {
+            "kind": "named",
+            "name": "Int",
+            "arguments": []
+          },
+          "result": {
+            "kind": "named",
+            "name": "Action",
+            "arguments": []
+          }
+        }
+      }
+    },
+    {
+      "symbol": "artifact/web-pointer-events::PointerKind",
+      "namespace": "value",
+      "name": "PointerKind",
+      "constructorOf": "artifact/web-pointer-events::Action",
+      "visibility": "public",
+      "declarationKind": "constructor",
+      "declaration": {
+        "start": 92,
+        "end": 103
+      },
+      "scheme": {
+        "typeParameters": [],
+        "constraints": [],
+        "type": {
+          "kind": "function",
+          "parameter": {
+            "kind": "named",
+            "name": "String",
+            "arguments": []
+          },
+          "result": {
+            "kind": "named",
+            "name": "Action",
+            "arguments": []
+          }
+        }
+      }
+    },
+    {
+      "symbol": "artifact/web-pointer-events::Scrolled",
+      "namespace": "value",
+      "name": "Scrolled",
+      "constructorOf": "artifact/web-pointer-events::Action",
+      "visibility": "public",
+      "declarationKind": "constructor",
+      "declaration": {
+        "start": 115,
+        "end": 123
+      },
+      "scheme": {
+        "typeParameters": [],
+        "constraints": [],
+        "type": {
+          "kind": "named",
+          "name": "Action",
+          "arguments": []
+        }
+      }
+    },
+    {
       "symbol": "artifact/web-pointer-events::view",
       "namespace": "value",
       "name": "view",
       "visibility": "public",
       "declarationKind": "function",
       "declaration": {
-        "start": 500,
-        "end": 883
+        "start": 504,
+        "end": 887
       },
       "scheme": {
         "typeParameters": [],

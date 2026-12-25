@@ -625,7 +625,7 @@
     {
       "range": {
         "start": 73,
-        "end": 92
+        "end": 79
       },
       "symbol": 7
     },
@@ -688,14 +688,14 @@
     {
       "range": {
         "start": 194,
-        "end": 211
+        "end": 199
       },
       "symbol": 15
     },
     {
       "range": {
         "start": 200,
-        "end": 210
+        "end": 205
       },
       "symbol": 19
     },
@@ -744,7 +744,7 @@
     {
       "range": {
         "start": 279,
-        "end": 304
+        "end": 285
       },
       "symbol": 7
     },
@@ -758,7 +758,7 @@
     {
       "range": {
         "start": 294,
-        "end": 303
+        "end": 298
       },
       "symbol": 24
     },
@@ -786,7 +786,7 @@
     {
       "range": {
         "start": 346,
-        "end": 371
+        "end": 352
       },
       "symbol": 7
     },
@@ -800,7 +800,7 @@
     {
       "range": {
         "start": 361,
-        "end": 370
+        "end": 365
       },
       "symbol": 24
     },
@@ -828,14 +828,14 @@
     {
       "range": {
         "start": 418,
-        "end": 451
+        "end": 423
       },
       "symbol": 15
     },
     {
       "range": {
         "start": 424,
-        "end": 450
+        "end": 445
       },
       "symbol": 4
     },
@@ -5187,9 +5187,10 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "fromEither<E, A> arg1: Either<E, A> -> Effect<{}, E, A>",
+      "signature": "fromEither<R, E, A> arg1: Either<E, A> -> Effect<R, E, A>",
       "description": "Lifts Either into Effect without performing an external operation.",
       "typeParameters": [
+        "R",
         "E",
         "A"
       ],
@@ -5215,9 +5216,10 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "fromMaybe<E, A> arg1: E -> arg2: Maybe<A> -> Effect<{}, E, A>",
+      "signature": "fromMaybe<R, E, A> arg1: E -> arg2: Maybe<A> -> Effect<R, E, A>",
       "description": "Lifts Maybe into Effect with an explicit missing-value error.",
       "typeParameters": [
+        "R",
         "E",
         "A"
       ],

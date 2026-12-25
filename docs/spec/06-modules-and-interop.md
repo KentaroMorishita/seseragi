@@ -58,8 +58,14 @@ top-levelには次だけを書けます。
 pub fn findUser id: UserId -> Effect<{}, FindError, Maybe<User>> = ...
 ```
 
-公開 `let` と公開関数は完全な型注釈を必要とします。公開型の署名からprivate型を参照
-できません。
+公開 `let` と公開関数は完全な型注釈を必要とします。公開する宣言の
+signatureから、private型とprivate traitを参照できません。参照すると `SES-T0603` です。
+
+- signatureは、引数、戻り値、失敗、要求するservice、制約、supertraitの型と、公開されるconstructorとfieldの型です。
+- 公開型への `pub fn` のmethodも同じです。private型へのmethodは、他moduleから呼べないため対象外です。
+- 契約を省いた`pub effect fn`では、推論した契約が対象です。`main`も同じです。
+- private aliasは、展開した先の型で判断します。private型を含まなければ、公開signatureに書けます。aliasへ渡した
+  型引数は、展開した先に残らなくても対象です。
 
 公開ADTと公開newtypeのconstructor、公開structのfieldは、既定で型と一緒に公開されます。
 表現を隠したい場合は `opaque` を付けます。
@@ -95,7 +101,7 @@ import { operator <+> } from "./semigroup"
 import * as text from "std/text"
 ```
 
-importはmodule先頭に置きます。同じscopeへ同名を二度導入できません。未使用importは
+importはmodule先頭に置きます。宣言の後に書いたimportは構文エラーです。同じscopeへ同名を二度導入できません。未使用importは
 warningであり、意味には影響しません。
 
 importしたmoduleのinstanceが型検査で選択された場合、そのimportは使用済みです。namespace aliasやnamed valueが
@@ -197,17 +203,40 @@ moduleはentryからimport / re-exportのsource順に依存を深さ優先でた
 `let` はsource順に評価します。関数、type、newtype、alias、struct、traitは評価前から
 名前解決できます。
 
-module-level function名が先に名前解決できても、関数body間の循環は2.9の同じ`rec` groupに属する場合だけ
-許可します。block内のlocal functionは3.2の宣言位置から始まるscopeを使い、module-levelのhoist規則を
+module-level functionは、2.9のとおり `rec` groupなしで互いのbodyから参照できます。block内のlocal functionは3.2の宣言位置から始まるscopeを使い、module-levelのhoist規則を
 適用しません。
 
-top-level `let` は、それより前の `let` とすべての関数宣言だけを参照できます。後続の
-`let` は参照できません。effectはEffect内に閉じるため、module importだけでI/Oは発生しません。
+top-level `let` の初期化中に読めるのは、それより前の `let` とすべての関数宣言だけです。
+後続の`let`は、初期化が終わってから呼ばれる関数やlambdaの中でだけ参照できます。
+
+```seseragi
+let early = \u: Unit -> later + 1
+let later = 41
+```
+
+`early`を呼ぶのがmodule初期化の後なら`42`になります。effectはEffect内に閉じるため、module importだけでI/Oは発生しません。
 
 backendは同一moduleの関数runtime bindingをすべて確立してから、top-level `let` をsource順に
 評価します。`let` initializerが関数を直ちに呼び、その呼び出しchainが当該`let`自身または後続の
-`let`を読む場合は、初期化前参照として`SES-N0201`で停止します。関数bodyが後続の`let`を参照していても、
+`let`を読む場合は、初期化前参照として`SES-N0201`で停止します。関数やlambdaのbodyが後続の`let`を参照していても、
 module初期化中にその関数を呼ばない場合は遅延された参照として許可します。
+
+関数を引数に取り、その場で呼ぶ標準の関数（`map`、`filter`、`reduce`など）や演算子へ渡した関数も、直ちに呼ぶ関数として
+調べます。渡した配列が空で、実際には呼ばれない場合も`SES-N0201`です。structやrecord、ほかのmoduleの関数を通して呼ぶ場合のように、
+compilerが呼び出しchainを追えないときは停止しません。
+
+このとき、初期化前の値を実際に読むと、「`later` is read before it is initialized」というruntime Defectになります。`later`は
+読んだ`let`の名前で、位置は読んだ式です。どのtarget、どのprofileでも同じです。
+
+```seseragi
+struct Box { f: Int -> Int }
+
+let box = Box { f: \x: Int -> x + later }
+let early = box.f 1
+let later = 41
+```
+
+`early`の初期化が`box.f`を通して`later`を読むので、このmoduleの初期化はDefectで停止します。
 
 同じmoduleを複数箇所からimportしてもtop-level値は一度だけ作られます。名前を使用しないimportやtop-level値も、初期化で起こるDefectを省略してはなりません。entryからimportされないmoduleは初期化しません。
 初期化中のDefectは後続の初期化とentry実行を停止します。process targetは10章のruntime Defectと同じ終了code 70を使い、JSON診断を指定した場合はDefect診断を出します。

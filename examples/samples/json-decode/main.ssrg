@@ -22,7 +22,12 @@ import * as json from "std/json"
 
 struct Endpoint deriving Eq, Show, JsonEncode, JsonDecode { host: String, port: Int, }
 
-struct ServiceConfig deriving Eq, Show, JsonEncode, JsonDecode { service: String, endpoint: Endpoint, tls: Bool, regions: Array<String>, }
+struct ServiceConfig deriving Eq, Show, JsonEncode, JsonDecode {
+  service: String,
+  endpoint: Endpoint,
+  tls: Bool,
+  regions: Array<String>,
+}
 
 fn appendSegment acc: String -> segment: JsonPathSegment -> String = match segment {
   JsonField name -> if text.isEmpty acc then name else `${acc}.${name}`

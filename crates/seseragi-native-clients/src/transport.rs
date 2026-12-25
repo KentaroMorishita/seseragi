@@ -1,10 +1,13 @@
-//! The connection of one exchange: plain TCP for `http://`, TLS for
-//! `https://`. Reading and writing run on different threads.
+//! The connection of one exchange or WebSocket: plain TCP for `http://` and
+//! `ws://`, TLS for `https://` and `wss://`. Reading and writing run on
+//! different threads.
 use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, ClientConnection, RootCertStore};
 use std::io::{self, Read, Write};
-use std::net::{Shutdown, TcpStream};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::net::{Shutdown, TcpStream, ToSocketAddrs};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc, Mutex, OnceLock};
+use std::time::Duration;
 
 /// The certificate authorities shipped with the toolchain, and nothing else:
 /// neither the OS store nor environment variables are read (spec 15.55).
@@ -30,12 +33,197 @@ pub(crate) fn client_config(roots: RootCertStore) -> Arc<ClientConfig> {
     Arc::new(config)
 }
 
+pub(crate) struct Target {
+    pub(crate) tls: bool,
+    pub(crate) host: String,
+    pub(crate) port: u16,
+    pub(crate) authority: String,
+    pub(crate) path: String,
+}
+
+/// The target of an `http`, `https`, `ws` or `wss` URL.
+pub(crate) fn target(url: &str) -> Option<Target> {
+    let (scheme, rest) = url.split_once("://")?;
+    let (tls, default_port) = match scheme {
+        "http" | "ws" => (false, 80),
+        "https" | "wss" => (true, 443),
+        _ => return None,
+    };
+    // `parseUrl` rejects every fragment; a fragment is never sent.
+    let rest = rest.split('#').next().unwrap_or("");
+    let end = rest.find(['/', '?']).unwrap_or(rest.len());
+    let (authority, path) = rest.split_at(end);
+    let (host, port) = match authority.strip_prefix('[') {
+        Some(rest) => {
+            let (host, port) = rest.split_once(']')?;
+            (host, port.strip_prefix(':'))
+        }
+        None => match authority.rsplit_once(':') {
+            Some((host, port)) => (host, Some(port)),
+            None => (authority, None),
+        },
+    };
+    Some(Target {
+        tls,
+        host: host.into(),
+        port: port
+            .and_then(|port| port.parse().ok())
+            .unwrap_or(default_port),
+        authority: authority.into(),
+        path: if path.starts_with('/') {
+            path.into()
+        } else {
+            format!("/{path}")
+        },
+    })
+}
+
+/// The connection of a call that can stop at any time, also while it opens.
+#[derive(Default)]
+pub(crate) struct Line {
+    stopped: AtomicBool,
+    stream: Mutex<Option<TcpStream>>,
+}
+
+pub(crate) enum OpenError {
+    Stopped,
+    Dns(String),
+    Connection(String),
+    Tls(String),
+    /// The certificate is for other names. The message has them and the host.
+    CertificateName(String),
+}
+
+impl OpenError {
+    fn connection(error: impl ToString) -> Self {
+        Self::Connection(error.to_string())
+    }
+
+    fn tls(error: impl ToString) -> Self {
+        Self::Tls(error.to_string())
+    }
+
+    fn handshake(error: io::Error) -> Self {
+        use rustls::{CertificateError, Error};
+        let cause = error
+            .get_ref()
+            .and_then(|cause| cause.downcast_ref::<Error>());
+        match cause {
+            Some(Error::InvalidCertificate(
+                CertificateError::NotValidForName | CertificateError::NotValidForNameContext { .. },
+            )) => Self::CertificateName(error.to_string()),
+            _ => Self::tls(error),
+        }
+    }
+}
+
+impl Line {
+    pub(crate) fn stopped(&self) -> bool {
+        self.stopped.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn stop(&self) {
+        self.stopped.store(true, Ordering::Release);
+        self.disconnect();
+    }
+
+    /// Stops both directions; a thread blocked on the connection wakes up.
+    pub(crate) fn disconnect(&self) {
+        if let Some(stream) = self.stream.lock().unwrap().as_ref() {
+            let _ = stream.shutdown(Shutdown::Both);
+        }
+    }
+
+    pub(crate) fn stop_writing(&self) {
+        if let Some(stream) = self.stream.lock().unwrap().as_ref() {
+            let _ = stream.shutdown(Shutdown::Write);
+        }
+    }
+
+    /// Connects to `target`, with a completed handshake for TLS.
+    pub(crate) fn open(
+        self: &Arc<Self>,
+        target: &Target,
+        config: fn() -> Arc<ClientConfig>,
+    ) -> Result<Transport, OpenError> {
+        let stream = self.connect(target)?;
+        // Each write is a whole record or frame, so waiting to join them only
+        // delays it.
+        let _ = stream.set_nodelay(true);
+        self.keep(&stream)?;
+        let opened = if target.tls {
+            tls(&stream, &target.host, config)
+        } else {
+            plain(&stream).map_err(OpenError::connection)
+        };
+        match opened {
+            Err(_) if self.stopped() => Err(OpenError::Stopped),
+            opened => opened,
+        }
+    }
+
+    /// Keeps the connection for `stop`, or refuses it when that came first.
+    fn keep(&self, stream: &TcpStream) -> Result<(), OpenError> {
+        let shared = stream.try_clone().map_err(OpenError::connection)?;
+        *self.stream.lock().unwrap() = Some(shared);
+        if self.stopped() {
+            self.disconnect();
+            return Err(OpenError::Stopped);
+        }
+        Ok(())
+    }
+
+    /// Connects on another thread, since name resolution and connecting block
+    /// in the OS. After a stop no further attempt starts, and a connection
+    /// that still opens is dropped unused.
+    fn connect(self: &Arc<Self>, target: &Target) -> Result<TcpStream, OpenError> {
+        let (connected, connecting) = mpsc::channel();
+        let (host, port, connector) = (target.host.clone(), target.port, self.clone());
+        std::thread::spawn(move || {
+            let attempt = || {
+                let addresses = (host.as_str(), port)
+                    .to_socket_addrs()
+                    .map_err(|error| OpenError::Dns(error.to_string()))?;
+                let mut last = None;
+                for address in addresses {
+                    if connector.stopped() {
+                        return Err(OpenError::Stopped);
+                    }
+                    match TcpStream::connect(address) {
+                        Ok(stream) => return Ok(stream),
+                        Err(error) => last = Some(error),
+                    }
+                }
+                Err(match last {
+                    Some(error) => OpenError::connection(error),
+                    None => OpenError::Dns(format!("no address for {host}")),
+                })
+            };
+            let _ = connected.send(attempt());
+        });
+        loop {
+            if self.stopped() {
+                return Err(OpenError::Stopped);
+            }
+            match connecting.recv_timeout(Duration::from_millis(20)) {
+                Ok(result) => return result,
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    return Err(OpenError::connection(
+                        "connection attempt ended without a result",
+                    ))
+                }
+            }
+        }
+    }
+}
+
 pub(crate) struct Transport {
     pub(crate) reader: Box<dyn Read + Send>,
     pub(crate) writer: Box<dyn Write + Send>,
 }
 
-pub(crate) fn plain(stream: &TcpStream) -> io::Result<Transport> {
+fn plain(stream: &TcpStream) -> io::Result<Transport> {
     Ok(Transport {
         reader: Box::new(stream.try_clone()?),
         writer: Box::new(stream.try_clone()?),
@@ -75,30 +263,29 @@ fn missing_cpu_feature() -> Option<&'static str> {
 
 /// Completes the handshake, so a certificate is checked before any byte of
 /// the request is sent. Shutting `stream` down ends a blocked handshake.
-pub(crate) fn tls(
+fn tls(
     stream: &TcpStream,
     host: &str,
     config: fn() -> Arc<ClientConfig>,
-) -> Result<Transport, String> {
+) -> Result<Transport, OpenError> {
     if let Some(feature) = missing_cpu_feature() {
-        return Err(format!("TLS needs the CPU feature {feature}"));
+        return Err(OpenError::Tls(format!(
+            "TLS needs the CPU feature {feature}"
+        )));
     }
-    let name = ServerName::try_from(host.to_owned()).map_err(|error| error.to_string())?;
-    let mut connection =
-        ClientConnection::new(config(), name).map_err(|error| error.to_string())?;
-    let mut socket = stream.try_clone().map_err(|error| error.to_string())?;
+    let name = ServerName::try_from(host.to_owned()).map_err(OpenError::tls)?;
+    let mut connection = ClientConnection::new(config(), name).map_err(OpenError::tls)?;
+    let mut socket = stream.try_clone().map_err(OpenError::tls)?;
     while connection.is_handshaking() {
         connection
             .complete_io(&mut socket)
-            .map_err(|error| error.to_string())?;
+            .map_err(OpenError::handshake)?;
     }
     // The client's last handshake message may still be buffered.
     while connection.wants_write() {
-        connection
-            .write_tls(&mut socket)
-            .map_err(|error| error.to_string())?;
+        connection.write_tls(&mut socket).map_err(OpenError::tls)?;
     }
-    let writer = stream.try_clone().map_err(|error| error.to_string())?;
+    let writer = stream.try_clone().map_err(OpenError::tls)?;
     let shared = Arc::new(Shared {
         connection: Mutex::new(connection),
         socket: Mutex::new(writer),
@@ -196,9 +383,4 @@ impl Write for TlsWriter {
     fn flush(&mut self) -> io::Result<()> {
         self.shared.flush()
     }
-}
-
-/// Stops both directions; a thread blocked on the connection wakes up.
-pub(crate) fn shut_down(stream: &TcpStream) {
-    let _ = stream.shutdown(Shutdown::Both);
 }

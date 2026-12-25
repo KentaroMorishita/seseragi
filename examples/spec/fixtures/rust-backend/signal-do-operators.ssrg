@@ -1,0 +1,63 @@
+import * as effects from "std/effect"
+import * as signals from "std/signal"
+
+struct Point deriving Show { x: Int, y: Int }
+
+fn once<R, E, A> action: Effect<R, E, A> -> Effect<R, E, A> = effects.scoped action
+
+effect fn check value: Int -> Int fails String =
+  if value > 0 then succeed value else effects.fail "zero"
+
+fn raise<E> after: Effect<{}, E, Unit> -> count: signals.MutableSignal<Int>
+  -> Effect<{}, E, Unit> =
+  effects.scoped $
+  do {
+    after
+    count := 7
+  }
+
+fn current<E> after: Effect<{}, E, Unit> -> count: signals.MutableSignal<Int>
+  -> Effect<{}, E, Int> =
+  once $
+  do {
+    after
+    * count
+  }
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  count <- signals.make 1
+  effects.scoped $ do {
+    signals.set 2 count
+    count := 3
+  }
+  read <- effects.scoped $ do {
+    count := 4
+    * count
+  }
+  println (show read)
+
+  point <- signals.make (Point { x: 1, y: 2 })
+  moved <- once $ do {
+    point := Point { x: 3, y: 4 }
+    * point
+  }
+  println (show moved)
+
+  list <- signals.make [1]
+  replaced <- once $ do {
+    list := [2, 3]
+    * list
+  }
+  println (show replaced)
+
+  checked <- effects.attempt $ effects.scoped $ do {
+    value <- check 5
+    count := value
+    * count
+  }
+  println (show checked)
+
+  raise (succeed ()) count
+  bumped <- current (succeed ()) count
+  println (show bumped)
+}

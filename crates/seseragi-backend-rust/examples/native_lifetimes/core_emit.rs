@@ -223,7 +223,7 @@ fn sequence(statements: &[CoreStatement], result: &CoreExpr, scope: &Scope) -> R
         CoreStatement::Bind { name, value, .. } => {
             effect_step(Some(name), value, rest, result, scope)
         }
-        CoreStatement::Effect { value } => effect_step(None, value, rest, result, scope),
+        CoreStatement::Effect { value, .. } => effect_step(None, value, rest, result, scope),
         _ => Err("research statement unsupported".into()),
     }
 }

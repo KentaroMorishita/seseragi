@@ -108,18 +108,19 @@ impl ProviderManifest {
         Ok(())
     }
 
-    /// The entry recorded in locks and build metadata: the TypeScript module,
-    /// or `<package name>/<entry.crate>` for a Rust provider (spec 15.62).
+    /// The entry recorded in locks and build metadata: the module specifier of
+    /// a toolchain provider, or the package name and the path in the package
+    /// (spec 15.10, 15.62).
     pub fn entry_module(&self) -> String {
+        let package = self
+            .identity
+            .split_once('#')
+            .map_or(self.identity.as_str(), |(package, _)| package);
         match (&self.entry.module, &self.entry.crate_path) {
-            (Some(module), _) => module.clone(),
-            (None, Some(crate_path)) => {
-                let package = self
-                    .identity
-                    .split_once('#')
-                    .map_or(self.identity.as_str(), |(package, _)| package);
-                format!("{package}/{crate_path}")
-            }
+            (Some(module), _) => module
+                .strip_prefix("./")
+                .map_or_else(|| module.clone(), |path| format!("{package}/{path}")),
+            (None, Some(crate_path)) => format!("{package}/{crate_path}"),
             (None, None) => String::new(),
         }
     }
@@ -206,7 +207,12 @@ fn validate_provider_identity(identity: &str) -> Result<(), ProviderManifestErro
     valid_kebab_identifier(provider, "provider identity name").map_err(ProviderManifestError::new)
 }
 
+/// Spec 15.10: a package specifier for a toolchain provider, or the path of a
+/// JavaScript file for a provider of another package.
 fn validate_module_specifier(specifier: &str) -> Result<(), ProviderManifestError> {
+    if let Some(path) = specifier.strip_prefix("./") {
+        return validate_module_path(path);
+    }
     if specifier.starts_with('.')
         || specifier.starts_with('/')
         || specifier.ends_with('/')
@@ -226,6 +232,31 @@ fn validate_module_specifier(specifier: &str) -> Result<(), ProviderManifestErro
     for segment in segments {
         valid_kebab_identifier(segment, "provider entry.module")
             .map_err(ProviderManifestError::new)?;
+    }
+    Ok(())
+}
+
+fn validate_module_path(path: &str) -> Result<(), ProviderManifestError> {
+    let segments = path.split('/').collect::<Vec<_>>();
+    let named = segments.iter().all(|segment| {
+        !segment.starts_with('.')
+            && !segment.is_empty()
+            && segment
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
+    });
+    if segments.len() < 2 || !named || segments[0] == "node_modules" {
+        return Err(ProviderManifestError::new(
+            "provider entry.module must be a file in a directory of the package, such as ./provider/clock.js",
+        ));
+    }
+    if ![".js", ".mjs"]
+        .iter()
+        .any(|extension| path.ends_with(extension))
+    {
+        return Err(ProviderManifestError::new(
+            "provider entry.module must be a .js or .mjs file",
+        ));
     }
     Ok(())
 }

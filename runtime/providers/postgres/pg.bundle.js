@@ -5337,11 +5337,15 @@ function createPostgresProvider(driver) {
           ensureOpen(pool.closeCompletion, "PostgreSQL pool");
           client = await pool.pool.connect();
           await client.query("BEGIN");
-          const token = { parent: pool, client };
+          const token = {
+            parent: pool,
+            client,
+            released: false
+          };
           pool.transactions.add(token);
           return { kind: "success", value: token };
         } catch (cause) {
-          client?.release();
+          client?.release(true);
           return failure("begin", cause);
         }
       },
@@ -5351,10 +5355,10 @@ function createPostgresProvider(driver) {
           const transaction = ownedTransaction(input.transaction, pools);
           ensureOpen(transaction.closeCompletion, "PostgreSQL transaction");
           const query = queryInput(input.query);
-          return {
-            kind: "success",
-            value: queryResult(await transaction.client.query(query.text, query.values))
-          };
+          const result = await transaction.client.query(query.text, query.values);
+          if (!transaction.client.inTransaction() || result.command === "COMMIT")
+            throw Object.assign(new Error("a statement ended the PostgreSQL transaction"), { code: "TRANSACTION_ENDED" });
+          return { kind: "success", value: queryResult(result) };
         } catch (cause) {
           return failure("transactionQuery", cause);
         }
@@ -5392,7 +5396,7 @@ function createPostgresProvider(driver) {
           cursors.add(token);
           return { kind: "success", value: token };
         } catch (cause) {
-          client?.release();
+          client?.release(true);
           return failure("openCursor", cause);
         }
       },
@@ -5436,10 +5440,12 @@ function createPostgresProvider(driver) {
   });
   function closeCursor(token) {
     token.closeCompletion ??= (async () => {
+      let discard = true;
       try {
         await token.cursor.close();
+        discard = token.cursor.failed();
       } finally {
-        token.client.release();
+        token.client.release(discard);
         token.parent.cursors.delete(token);
       }
     })();
@@ -5476,7 +5482,7 @@ function createPostgresProvider(driver) {
     if (command === "COMMIT") {
       if (token.rollbackCompletion !== undefined)
         return token.rollbackCompletion;
-      token.commitCompletion ??= runTransactionCommand(token, "COMMIT");
+      token.commitCompletion ??= commitTransaction(token);
       token.closeCompletion ??= token.commitCompletion;
       return token.commitCompletion;
     }
@@ -5491,12 +5497,31 @@ function createPostgresProvider(driver) {
         return;
       } catch {}
     }
-    await runTransactionCommand(token, "ROLLBACK");
-  }
-  async function runTransactionCommand(token, command) {
-    await token.client.query(command);
-    token.client.release();
+    if (!token.released) {
+      try {
+        await token.client.query("ROLLBACK");
+        releaseTransaction(token, false);
+      } catch {
+        releaseTransaction(token, true);
+      }
+    }
     token.parent.transactions.delete(token);
+  }
+  async function commitTransaction(token) {
+    try {
+      const result = await token.client.query("COMMIT");
+      if (result.command === "ROLLBACK")
+        throw new Error("PostgreSQL rolled the transaction back");
+    } catch (cause) {
+      releaseTransaction(token, true);
+      throw cause;
+    }
+    releaseTransaction(token, false);
+    token.parent.transactions.delete(token);
+  }
+  function releaseTransaction(token, discard) {
+    token.released = true;
+    token.client.release(discard);
   }
 }
 function ownedPool(value, pools) {
@@ -5581,13 +5606,99 @@ function dataRecord(value, keys) {
 }
 
 // runtime/providers/postgres/pg.ts
+var number = (text) => Number(text);
+var parsers = new Map([
+  [16, (text) => text === "t"],
+  [17, bytes],
+  [20, (text) => BigInt(text)],
+  [21, number],
+  [23, number],
+  [26, number],
+  [700, number],
+  [701, number]
+]);
+var types2 = {
+  getTypeParser: (oid) => parsers.get(oid) ?? ((text) => text)
+};
+function bytes(text) {
+  if (text.startsWith("\\x"))
+    return new Uint8Array(Buffer.from(text.slice(2), "hex"));
+  const result = [];
+  for (let index = 0;index < text.length; index += 1) {
+    if (text[index] !== "\\")
+      result.push(text.charCodeAt(index));
+    else if (text[index + 1] === "\\") {
+      result.push(92);
+      index += 1;
+    } else {
+      result.push(Number.parseInt(text.slice(index + 1, index + 4), 8));
+      index += 3;
+    }
+  }
+  return new Uint8Array(result);
+}
+var boundValue = (value) => Object.is(value, -0) ? "-0" : value;
+var connections = new WeakMap;
+var ignore = () => {
+  return;
+};
+var statement = (text, values = []) => ({
+  text,
+  values: values.map(boundValue),
+  queryMode: "extended"
+});
+function driverClient(connection) {
+  const client = {
+    query: (text, values) => connection.query(statement(text, values)),
+    inTransaction: () => connection.getTransactionStatus() !== "I",
+    release: (discard) => connection.release(discard)
+  };
+  connections.set(client, connection);
+  return client;
+}
 var create = () => createPostgresProvider({
-  createPool: (config) => new esm_default.Pool({
-    connectionString: config.connectionString,
-    max: config.maxConnections
-  }),
+  createPool(config) {
+    const pool = new esm_default.Pool({
+      connectionString: config.connectionString,
+      max: config.maxConnections,
+      types: types2
+    });
+    pool.on("error", ignore);
+    pool.on("connect", (client) => client.on("error", ignore));
+    return {
+      query: (text, values) => pool.query(statement(text, values)),
+      connect: async () => driverClient(await pool.connect()),
+      end: () => pool.end()
+    };
+  },
   openCursor(client, query) {
-    return client.query(new esm_default2(query.text, query.values));
+    const connection = connections.get(client);
+    if (connection === undefined)
+      throw new TypeError("PostgreSQL connection is not owned by this driver");
+    const cursor = connection.query(new esm_default2(query.text, query.values.map(boundValue), { types: types2 }));
+    let failed = false;
+    let fail = ignore;
+    const failure = new Promise((resolve) => {
+      fail = () => {
+        failed = true;
+        resolve();
+      };
+    });
+    cursor.on("error", fail);
+    connection.once("error", fail);
+    connection.once("end", fail);
+    return {
+      read: (limit) => cursor.read(limit),
+      async close() {
+        try {
+          await Promise.race([cursor.close(), failure]);
+        } finally {
+          connection.off("error", fail);
+          connection.off("end", fail);
+        }
+      },
+      failed: () => failed
+    };
   }
 });
 var provider = create();

@@ -1,7 +1,7 @@
 import { fromUint8Array, type Bytes } from "./bytes"
 import type { Effect, EffectContext } from "./effect"
 import {
-  serviceEffect,
+  serviceRead,
   type serviceFailure,
   type serviceSuccess,
 } from "./service"
@@ -62,7 +62,7 @@ export function entropySize(
 export function secureBytes(
   size: EntropySize
 ): Effect<EntropyEnvironment, EntropyError, Bytes> {
-  return serviceEffect((environment, context) =>
+  return serviceRead((environment, context) =>
     environment.entropy.secureBytes(size, context)
   )
 }

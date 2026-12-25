@@ -1,4 +1,18 @@
 {
   "lockfileVersion": 1,
-  "packages": {}
+  "workspaces": {
+    "": {
+      "name": "dts-namespace-runtime-host",
+      "dependencies": {
+        "analytics": "1.0.0"
+      }
+    }
+  },
+  "packages": {
+    "analytics": [
+      "analytics@1.0.0",
+      "",
+      {}
+    ]
+  }
 }

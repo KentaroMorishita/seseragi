@@ -71,6 +71,13 @@ fn release_removes_dead_modules_and_declarations_before_bundling() {
         &root().join("examples/spec/fixtures/projects/production-reachability"),
         &package,
     );
+    // A comment as long as an import that a later step puts in its place, so
+    // that the declarations keep their source positions.
+    let import = "import * as math from \"std/math\"\n";
+    let placeholder = format!("//{}\n", "-".repeat(import.len() - 3));
+    let values = package.join("src/values.ssrg");
+    let text = format!("{placeholder}{}", fs::read_to_string(&values).unwrap());
+    fs::write(&values, &text).unwrap();
     command(&["lock", "update"], &package);
     for profile in ["development", "release"] {
         command(
@@ -121,10 +128,9 @@ fn release_removes_dead_modules_and_declarations_before_bundling() {
         "pub let anotherDeadValue: Int = 99999\n",
     )
     .unwrap();
-    let values = package.join("src/values.ssrg");
-    let mut text = fs::read_to_string(&values).unwrap();
+    let mut text = text.replacen(&placeholder, import, 1);
     // Append dead code so retained declarations keep their source positions.
-    text.push_str("\nimport * as math from \"std/math\"\npub fn anotherDeadExport value: Float -> Float = math.sin value\n");
+    text.push_str("\npub fn anotherDeadExport value: Float -> Float = math.sin value\n");
     fs::write(values, text).unwrap();
     command(&["lock", "update"], &package);
     command(

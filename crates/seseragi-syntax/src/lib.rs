@@ -23,12 +23,12 @@ pub use cst::{parse_cst, parse_cst_from_tokens, CstArtifact, CstError, CstMissin
 pub use diagnostics::{
     order_by_source_position, parse_diagnostics, ByteRange, Diagnostic, DiagnosticArtifact,
     DiagnosticEdit, DiagnosticFix, DiagnosticSeverity, InferenceConflict, InferenceConstraint,
-    LintEvidence, RelatedDiagnostic, TypeDifference, TypeDifferenceEntry, TypeDifferenceKind,
+    InferenceExplanation, InferenceTraceNode, InstanceCandidate, InstanceSearch, LintEvidence,
+    RelatedDiagnostic, TypeDifference, TypeDifferenceEntry, TypeDifferenceKind,
     TypeDifferencePathSegment,
 };
 pub use documentation::{
-    extract_document_comments, extract_document_tests, DocumentComment, DocumentComments,
-    DocumentTestBlock, DocumentTestMode,
+    extract_document_comments, DocumentComment, DocumentComments, DocumentSubject,
 };
 pub use integer_literal::{decode_integer_literal, IntegerLiteralError};
 pub use interface::{
@@ -56,7 +56,7 @@ pub use surface::{
     SurfaceImportItem, SurfaceInfixStep, SurfaceLambdaParameter, SurfaceMatchArm, SurfaceMethod,
     SurfaceModule, SurfaceParameter, SurfacePattern, SurfacePatternBinding, SurfaceRecordItem,
     SurfaceRecordPatternField, SurfaceRequirement, SurfaceTemplatePart, SurfaceVariant,
-    TypeParameter, TypeRef, Visibility,
+    TypeParameter, TypeRecordField, TypeRef, Visibility,
 };
 pub use surface_model::{DeclarationDeprecation, Deprecation};
 pub use token::{Token, TokenKind, TokenStream};

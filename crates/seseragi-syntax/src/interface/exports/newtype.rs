@@ -36,6 +36,7 @@ pub(super) fn exports_from_newtype_decl(
             .collect(),
     };
     let mut exports = vec![InterfaceExport {
+        environment_parameters: Vec::new(),
         symbol: symbol.clone(),
         namespace: "type".to_owned(),
         name: name.clone(),
@@ -58,6 +59,7 @@ pub(super) fn exports_from_newtype_decl(
     }];
     if !opaque {
         exports.push(InterfaceExport {
+            environment_parameters: Vec::new(),
             symbol,
             namespace: "value".to_owned(),
             name: name.clone(),

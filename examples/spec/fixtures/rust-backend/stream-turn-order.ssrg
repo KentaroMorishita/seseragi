@@ -1,0 +1,144 @@
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+import { DropStrategy, DropOldest, DropLatest, BufferOverflowError } from "std/stream"
+
+effect fn ignore _error: ConsoleError -> Unit with Console = effects.succeed ()
+effect fn say message: String -> Unit with Console =
+  println message
+  |> effects.recover ignore
+
+// Yields `turns` times after each value, so a source can run ahead.
+effect fn consume<E> turns: Int -> value: Int -> Unit with Console fails E = do {
+  say `got ${value}`
+  for _ <- 0 .. turns { effects.yieldNow () }
+}
+
+fn capacity value: Int -> streams.BufferCapacity = match streams.bufferCapacity value {
+  Right capacity -> capacity
+  Left _ -> capacity 1
+}
+
+fn numbers start: Int -> streams.Stream<{}, String, Int> =
+  streams.unfold (\n: Int -> Just (n, n + 1)) start
+
+fn later value: Int -> streams.Stream<{}, String, Int> =
+  streams.fromEffect (yielded value)
+
+effect fn yielded value: Int -> Int fails String = do {
+  effects.yieldNow ()
+  effects.succeed value
+}
+
+// The same values through `layers` more operators, still in one turn.
+fn layered layers: Int -> source: streams.Stream<{}, String, Int>
+  -> streams.Stream<{}, String, Int> =
+  if layers == 0 then
+    source
+  else
+    layered (layers - 1) (streams.map (\value: Int -> value) source)
+
+effect fn broken error: String -> Int fails String = effects.fail error
+
+fn failing error: String -> streams.Stream<{}, String, Int> =
+  streams.fromEffect (broken error)
+
+effect fn report<E> label: String -> show: (E -> String)
+  -> body: Effect<{ console: Console }, E, Unit> -> Unit
+with Console =
+  do {
+    say label
+    result <- effects.attempt body
+    match result {
+      Left error -> say `failed ${show error}`
+      Right _ -> say "ended"
+    }
+  }
+
+fn text error: String -> String = error
+
+fn overflow error: Either<String, BufferOverflowError> -> String = match error {
+  Left failure -> failure
+  Right full -> show full
+}
+
+effect fn dropping strategy: DropStrategy -> turns: Int -> Unit with Console =
+  report<String> `${show strategy} after ${turns} yields` text (
+    streams.fromArray [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ] |> streams.bufferDropping strategy (capacity 2) |> streams.runForEach
+      (consume<String> turns)
+  )
+
+effect fn endless strategy: DropStrategy -> Unit with Console =
+  report<String> `endless ${show strategy}` text (
+    numbers 1 |> streams.bufferDropping strategy (capacity 2) |> streams.take 3 |> streams.runForEach
+      (consume<String> 0)
+  )
+
+effect fn overflowing size: Int -> turns: Int -> Unit with Console =
+  report<Either<String, BufferOverflowError>> `failing ${size} after ${turns} yields` overflow (
+    streams.fromArray [
+      1,
+      2,
+      3,
+      4
+    ] |> streams.bufferFailing (capacity size) |> streams.runForEach
+      (consume<Either<String, BufferOverflowError>> turns)
+  )
+
+effect fn merged label: String -> turns: Int -> right: streams.Stream<{}, String, Int>
+  -> left: streams.Stream<{}, String, Int> -> Unit
+with Console =
+  report<String> label text (
+    streams.merge right left |> streams.take 6 |> streams.runForEach
+      (consume<String> turns)
+  )
+
+effect fn collected right: streams.Stream<{}, String, Int>
+  -> left: streams.Stream<{}, String, Int> -> Unit
+with Console =
+  report<String> "one turn" text (do {
+    values <- streams.runCollect (streams.merge right left)
+    say (show values)
+  }
+)
+
+pub effect fn main -> Unit with Console = do {
+  dropping DropLatest 0
+  dropping DropLatest 4
+  dropping DropOldest 0
+  dropping DropOldest 4
+  endless DropLatest
+  endless DropOldest
+  overflowing 2 0
+  overflowing 2 4
+  // A buffer that never fills never overflows.
+  overflowing 4 4
+  merged "endless left" 4 (streams.fromArray [100, 200]) (numbers 0)
+  merged "endless right" 4 (numbers 0) (streams.fromArray [100, 200])
+  // Printing passes a checkpoint, so these values are collected first. In one
+  // turn, left goes first while it has values.
+  collected (streams.fromArray [100]) (streams.fromArray [1, 2])
+  collected (streams.fromArray [1, 2]) (streams.fromArray [100])
+  // The work that a side does within the turn does not matter.
+  collected (streams.fromArray [100]) (numbers 0 |> streams.filter (\value: Int -> value >= 1000) |> streams.take 1)
+  collected (streams.fromArray [100]) (layered 100 (streams.fromArray [1]))
+  collected (failing "right") (layered 100 (failing "left"))
+  merged "later left" 4 (streams.fromArray [100, 200]) (later 1)
+  merged "later right" 4 (later 1) (streams.fromArray [100, 200])
+  // A failure that has arrived goes before a value that arrived earlier.
+  merged "left fails" 4 (streams.fromArray [100]) (streams.concat (failing "left") (streams.fromArray [1]))
+  merged "right fails" 4 (streams.concat (failing "right") (streams.fromArray [100])) (streams.fromArray [
+    1,
+    2,
+    3
+  ])
+  merged "both fail" 0 (failing "right") (failing "left")
+  // A failure of a later turn does not hold back a value.
+  merged "later failure" 0 (streams.fromArray [100]) (streams.concat (failing "left") (later 1))
+}

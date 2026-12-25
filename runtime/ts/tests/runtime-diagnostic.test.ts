@@ -20,7 +20,10 @@ import {
   renderRuntimeDefectText,
 } from "../src/foreign"
 import { add, divide, multiply, power, remainder, subtract } from "../src/int"
-import type { RuntimeSource } from "../src/runtime-diagnostic"
+import {
+  locateRuntimeDefect,
+  type RuntimeSource,
+} from "../src/runtime-diagnostic"
 
 const inner: RuntimeSource = {
   file: "例-🙂.ssrg",
@@ -307,14 +310,8 @@ test("internal frames show only logical locations and safe names", () => {
       "Error\n    at async fn (file:///private/secret/dist/packages/demo/fail.js?token=secret#fragment:1:1)",
   }
   const frames = (value: unknown) =>
-    renderDiagnosticFrames(value, "TypedFailure", () => "throw err")
-  expect(frames(failure)).toBe("Observed\n  [interop] failNow - generated\n")
-  expect(
-    frames({
-      ...failure,
-      hostStack: failure.hostStack.replace("async fn", "fn"),
-    })
-  ).toBe(
+    renderDiagnosticFrames(value, "TypedFailure", () => "throw err", true)
+  expect(frames(failure)).toBe(
     "Thrown\n  [typescript] fn package://demo/fail.js:0-9\nObserved\n  [interop] failNow - generated\n"
   )
   expect(
@@ -354,14 +351,26 @@ test("frame expansion cannot mask ordinary failures or unreadable diagnostics", 
       message: "no",
     },
   ]) {
-    expect(renderDiagnosticFrames(value, "TypedFailure", () => undefined)).toBe(
-      ""
-    )
+    for (const internals of [false, true]) {
+      expect(
+        renderDiagnosticFrames(
+          value,
+          "TypedFailure",
+          () => undefined,
+          internals
+        )
+      ).toBe("")
+    }
   }
   expect(
-    renderDiagnosticFrames(new Error("original"), "Defect", () => {
-      throw new Error("unreadable")
-    })
+    renderDiagnosticFrames(
+      new Error("original"),
+      "Defect",
+      () => {
+        throw new Error("unreadable")
+      },
+      true
+    )
   ).toBe("")
 })
 
@@ -384,7 +393,8 @@ test("malformed frame data never becomes text or replaces the summary", () => {
         },
       },
       "TypedFailure",
-      () => undefined
+      () => undefined,
+      true
     )
   const adapter = "  [interop] - - generated\n"
   for (const fields of [
@@ -422,4 +432,54 @@ test("malformed frame data never becomes text or replaces the summary", () => {
       },
     })
   ).toBe(summary)
+})
+
+test("without internals only the calls of the user and one boundary show", () => {
+  const frame = (language: string, name: string) => ({
+    language,
+    function: name,
+    uri: language === "interop" ? null : `${language}://demo/main`,
+    range: null,
+    generated: language === "interop",
+  })
+  const failure = {
+    phase: "BindingLookup",
+    message: "missing",
+    cause: undefined,
+    adapterFrame: { language: "interop", function: "missing", generated: true },
+    initiatedFrame: frame("seseragi", "make"),
+    observedFrame: { ...frame("seseragi", "main"), uri: "seseragi://demo/app" },
+  }
+  const render = (value: unknown, internals: boolean) =>
+    renderDiagnosticFrames(value, "TypedFailure", () => undefined, internals)
+  expect(render(failure, false)).toBe(
+    "Initiated\n  [seseragi] make seseragi://demo/main\n" +
+      "Observed\n  [seseragi] main seseragi://demo/app\n" +
+      "  [interop] missing - generated\n"
+  )
+  expect(render(failure, true)).toBe(render(failure, false))
+
+  // A call of an unknown file shows its name only, and without one nothing.
+  const thrown = (name: string) => ({
+    ...failure,
+    cause: undefined,
+    hostStack: `Error: missing\n    at ${name}/unknown/host.mjs:1:1${name && ")"}`,
+  })
+  const unknown = (name: string, internals: boolean) =>
+    renderDiagnosticFrames(
+      thrown(name),
+      "TypedFailure",
+      () => "fail()",
+      internals
+    )
+  expect(unknown("named (", false)).toContain("  [typescript] named -\n")
+  expect(unknown("named (", true)).toContain("  [typescript] named -:0-6\n")
+  expect(unknown("", false)).not.toContain("[typescript]")
+
+  // The message of a defect inside Seseragi already names its position.
+  const defect = locateRuntimeDefect(new Error("division by zero"), inner)
+  const show = (internals: boolean) =>
+    renderDiagnosticFrames(defect, "Defect", () => undefined, internals)
+  expect(show(false)).toBe("")
+  expect(show(true)).toStartWith("Thrown\n  [seseragi] ")
 })

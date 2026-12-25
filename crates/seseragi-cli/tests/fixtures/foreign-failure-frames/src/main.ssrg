@@ -1,0 +1,12 @@
+foreign "typescript" from "../host/failure.mjs" {
+  task fn named label: String -> String
+}
+
+fn make label: String -> Effect<{}, Js.Error, String> = named label
+
+pub effect fn main -> Unit
+fails Js.Error = do {
+  let job = make "task"
+  _ <- job
+  succeed ()
+}

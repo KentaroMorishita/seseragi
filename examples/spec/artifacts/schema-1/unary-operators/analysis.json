@@ -451,8 +451,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 844,
-        "end": 894
+        "start": 857,
+        "end": 858
       }
     },
     {
@@ -544,8 +544,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 968,
-        "end": 1004
+        "start": 980,
+        "end": 981
       }
     },
     {
@@ -832,8 +832,8 @@
     },
     {
       "range": {
-        "start": 844,
-        "end": 894
+        "start": 857,
+        "end": 858
       },
       "symbol": 26
     },
@@ -853,8 +853,8 @@
     },
     {
       "range": {
-        "start": 968,
-        "end": 1004
+        "start": 980,
+        "end": 981
       },
       "symbol": 32
     },
@@ -931,7 +931,7 @@
     {
       "range": {
         "start": 328,
-        "end": 338
+        "end": 333
       },
       "symbol": 22
     },
@@ -945,7 +945,7 @@
     {
       "range": {
         "start": 370,
-        "end": 382
+        "end": 375
       },
       "symbol": 22
     },
@@ -959,7 +959,7 @@
     {
       "range": {
         "start": 424,
-        "end": 435
+        "end": 429
       },
       "symbol": 22
     },
@@ -6245,9 +6245,10 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "fromEither<E, A> arg1: Either<E, A> -> Effect<{}, E, A>",
+      "signature": "fromEither<R, E, A> arg1: Either<E, A> -> Effect<R, E, A>",
       "description": "Lifts Either into Effect without performing an external operation.",
       "typeParameters": [
+        "R",
         "E",
         "A"
       ],
@@ -6273,9 +6274,10 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "fromMaybe<E, A> arg1: E -> arg2: Maybe<A> -> Effect<{}, E, A>",
+      "signature": "fromMaybe<R, E, A> arg1: E -> arg2: Maybe<A> -> Effect<R, E, A>",
       "description": "Lifts Maybe into Effect with an explicit missing-value error.",
       "typeParameters": [
+        "R",
         "E",
         "A"
       ],

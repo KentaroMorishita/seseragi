@@ -1,9 +1,9 @@
 import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/runtime/unicode-version"
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { Nothing as _ssrg_maybe_Nothing, Just as _ssrg_maybe_Just } from "@seseragi/runtime/sum"
-const $ssrg$source227 = { file: "project/imported-higher-order-functor/src/domain.ssrg", line: 9, column: 20, uri: "seseragi://fixture/imported-higher-order-functor::domain", start: 227, end: 240, function: "map" };
-const $ssrg$source234 = { file: "project/imported-higher-order-functor/src/domain.ssrg", line: 9, column: 27, uri: "seseragi://fixture/imported-higher-order-functor::domain", start: 234, end: 240, function: "map" };
-const $ssrg$source341 = { file: "project/imported-higher-order-functor/src/domain.ssrg", line: 18, column: 3, uri: "seseragi://fixture/imported-higher-order-functor::domain", start: 341, end: 352, function: "transform" };
+const $ssrg$source227 = { file: "project/imported-higher-order-functor/src/domain.ssrg", line: 9, column: 20, uri: "seseragi://fixture/imported-higher-order-functor/domain", start: 227, end: 240, function: "map" };
+const $ssrg$source234 = { file: "project/imported-higher-order-functor/src/domain.ssrg", line: 9, column: 27, uri: "seseragi://fixture/imported-higher-order-functor/domain", start: 234, end: 240, function: "map" };
+const $ssrg$source341 = { file: "project/imported-higher-order-functor/src/domain.ssrg", line: 18, column: 3, uri: "seseragi://fixture/imported-higher-order-functor/domain", start: 341, end: 352, function: "transform" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 interface $ssrg$Kind<Args extends readonly unknown[] = readonly unknown[]> { readonly args: Args; readonly type: unknown }

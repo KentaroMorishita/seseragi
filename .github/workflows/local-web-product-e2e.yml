@@ -21,7 +21,9 @@ on:
       - "crates/seseragi-syntax/**"
       - "extensions/seseragi/**"
       - "examples/samples/web-starter/**"
+      - "examples/spec/fixtures/production/**"
       - "runtime/ts/**"
+      - "scripts/*production-artifacts*"
       - "scripts/local-web-product-e2e*"
       - "scripts/fixtures/local-web-e2e-driver/**"
       - "scripts/native-release*"
@@ -46,7 +48,9 @@ on:
       - "crates/seseragi-syntax/**"
       - "extensions/seseragi/**"
       - "examples/samples/web-starter/**"
+      - "examples/spec/fixtures/production/**"
       - "runtime/ts/**"
+      - "scripts/*production-artifacts*"
       - "scripts/local-web-product-e2e*"
       - "scripts/fixtures/local-web-e2e-driver/**"
       - "scripts/native-release*"
@@ -96,6 +100,13 @@ jobs:
           cargo build --locked --release -p seseragi-cli -p seseragi-lsp
           bun scripts/native-release.ts smoke
           bun --cwd extensions/seseragi scripts/package-extension.ts
+      # The main source checks measure this too, but only after a merge.
+      - name: Check the size and contents of release output
+        env:
+          SESERAGI_BIN: target/release/seseragi
+        run: |
+          bunx biome lint runtime/ts --diagnostic-level=error
+          bun scripts/check-production-artifacts.ts
       - name: Verify SDK runner and record byte transport controls
         run: |
           node --test scripts/local-web-product-e2e-node.test.cjs

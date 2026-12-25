@@ -95,7 +95,7 @@ mod tests {
     #[test]
     fn failed_reemission_preserves_all_application_outputs() {
         let source =
-            "type Box deriving Show = | Box Int\npub fn label value: Box -> String = show value\n";
+            "pub type Box deriving Show = | Box Int\npub fn label value: Box -> String = show value\n";
         let mut compiled =
             crate::compile_module(crate::CompileInput::new("box.ssrg", "app/box", source)).unwrap();
         compiled

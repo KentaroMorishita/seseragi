@@ -5,6 +5,7 @@ import {
   openCursor,
   openPool,
   type PostgresDecoder,
+  type PostgresTransactionProgram,
   query,
   transaction,
 } from "../../../runtime/ts/src/postgres"
@@ -19,6 +20,13 @@ import {
 import { createProviderPostgres } from "../../../runtime/ts/src/provider-postgres"
 
 let fixture = 0
+
+const program = <Value>(
+  body: () => Promise<Value>
+): PostgresTransactionProgram<Value> => ({
+  tag: "TransactionProgram",
+  value: () => body,
+})
 
 async function environment(operations: ProviderEntry) {
   fixture += 1
@@ -225,10 +233,13 @@ describe("PostgreSQL provider vertical slice", () => {
     if (opened.kind !== "success") return
 
     const result = await run(
-      transaction(opened.value, () => async () => {
-        trace.push("program")
-        return "done"
-      }),
+      transaction(
+        opened.value,
+        program(async () => {
+          trace.push("program")
+          return "done"
+        })
+      ),
       runtimeEnvironment,
       execution.context
     )
@@ -357,7 +368,10 @@ describe("PostgreSQL provider vertical slice", () => {
     expect(opened.kind).toBe("success")
     if (opened.kind !== "success") return
     const pending = run(
-      transaction(opened.value, () => async () => "done"),
+      transaction(
+        opened.value,
+        program(async () => "done")
+      ),
       runtimeEnvironment,
       execution.context
     )

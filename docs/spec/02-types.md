@@ -125,6 +125,15 @@ record `R1` が `R2` のsubtypeである条件は次です。
 subtypingは行いません。record literalが持つfieldは通常requiredとして推論し、期待型にないoptional fieldを
 Nothingで挿入したことにはしません。
 
+R1 が持たない optional field を R2 が持つとき、R1 の値を R2 の値として使うと、その field は不在です。
+値を作った record がその名前の field を持っていても、R1 の型に現れない field は見えません。
+
+```seseragi
+fn widen r: { y: Int } -> { x?: String, y: Int } = r
+
+let x = (widen { x: 1, y: 2 }).x // Nothing
+```
+
 ### closed structural record
 
 通常のrecord型はstructuralで、width subtypingにより余分なfieldを持つ値も利用できます。
@@ -288,7 +297,8 @@ fn const<A, B> first: A -> second: B -> A = first
 3. 呼び出し式に期待型があれば、戻り型からも制約を集める。
 4. trait constraintを解決する。
 5. まだ決まらない型変数のうち、wideningの最小値を持つものは、その最小値に決める。
-6. それでも未解決の型変数が残れば、曖昧な呼び出しとしてエラーにする。
+6. それでも未解決の型変数が残れば、曖昧な呼び出しとしてエラーにする。ただし、値引数の値が
+   どの型にもなれる型変数は、constraintに現れない限りエラーにしない。
 
 手順5は、値引数をすべて渡した呼び出しにだけ適用します。型変数がsignature
 （parameter型、戻り型、constraint）に現れる位置がすべて、同じ最小値からwideningできる
@@ -313,6 +323,35 @@ wideningの最小値を持つ位置は、5章で定める次の二つだけで�
 - EffectとStreamのsuccess型
 
 型変数が一つでも最小値を持たない位置に現れる場合は、手順6の対象になります。
+
+### 値引数の値がどの型にもなれる場合
+
+`Right 1` は、失敗の型が何であっても同じ値です。`Nothing` の要素型も同じです。このように、
+constructorの型parameterがpayloadからも期待型からも決まらない値（2.14）を渡したときは、
+残った型変数を次のように扱います。
+
+- 戻り型で、上の表の位置だけに現れるなら、その最小値に決める。parameter型の中では、
+  表にない位置に現れてもよい。
+- 決まらない型変数がconstraintに現れるなら、エラーにする。選ぶinstanceで結果が変わるためである。
+  エラーは、型が決まらない引数を指す。演算子とtemplateの値も同じである。
+- それ以外はそのまま残す。戻り型に残れば、`Right 1` と同じように、使う場所の型に決まる。
+
+```seseragi
+fn ok<E, A> x: Either<E, A> -> Bool = match x {
+  Left _ -> False
+  Right _ -> True
+}
+
+let accepted = ok (Right 1)          // True。失敗の型は決めなくてよい
+let loaded = fromEither (Right 1)    // Effect<{}, Never, Int>
+
+let shown = show (Right 1)           // エラー: Show<E> の E が決まらない
+let fixed = show (Right<String, Int> 1)
+```
+
+引数の型が変数の型や関数の型parameterで決まっているときは、この規則の対象ではありません。
+`queue.unbounded ()` の要素型のように、呼び出す関数が新しく作る型も対象ではなく、
+手順6のエラーになります。
 
 手順2で、複数の値引数が上の表の位置で同じ型変数を制約する場合は、どの引数もwideningで
 広げられる最小の型に決めます。引数の順番は結果に影響しません。
@@ -362,6 +401,14 @@ let explicit = identity<String> "hello"
 
 明示型引数は宣言順に対応し、全個数を指定します。部分指定とnamed type argumentは
 ありません。値引数または期待型と矛盾する明示型引数はコンパイルエラーです。
+
+この規則は、Preludeの関数とmethodにも同じように働きます。値として参照するときも同じです。
+methodの型引数は、`impl` の型parameter、method自身の型parameterの順に並べます。
+
+```seseragi
+succeed<{}, Never, Int> 1             // succeed<R, E, A>
+job.swap<{}, { console: Console }>    // impl<R> Job<R> の swap<S>
+```
 
 型parameterが戻り型にしか現れない関数も宣言できますが、期待型または明示型引数が
 なければ呼び出せません。

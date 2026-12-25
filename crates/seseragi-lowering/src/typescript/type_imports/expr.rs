@@ -237,7 +237,7 @@ pub(super) fn collect_expr_type_imports(
         } => {
             for statement in statements {
                 let value = match statement {
-                    CoreStatement::Effect { value } => value,
+                    CoreStatement::Effect { value, .. } => value,
                     CoreStatement::PureLet {
                         type_ref, value, ..
                     }

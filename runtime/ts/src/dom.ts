@@ -1,14 +1,18 @@
 import {
   createEffectExecution,
   type Effect,
+  type EffectExecution,
   type EffectResult,
   fail,
   flatMap,
   mapError,
+  registerResourceFinalizer,
   run as runEffect,
+  scoped,
   throwIfCancelled,
   type Unit,
   unit,
+  withResourceAcquisition,
 } from "./effect"
 import { type ElementRef, elementRefId, type Html } from "./html"
 import {
@@ -247,7 +251,8 @@ type DomMountControl<Failure> = Readonly<{
     ServiceResult<DomRuntimeError<Failure>, Unit>
   >
   readonly unmount: () => Promise<void>
-  readonly bindCancellation: (release: () => void) => void
+  // Runs once, as soon as the mount starts to end.
+  readonly bindRelease: (release: () => void) => void
   readonly attachContent?: (
     content: DomContent<unknown>
   ) => Promise<ServiceResult<DomError, Unit>>
@@ -397,24 +402,48 @@ export function mount<Environment, Failure, Action>(
 ): Effect<DomRequirements<Environment>, DomError, DomMount<Failure>> {
   return async (environment, context) => {
     const activeContext = context ?? createEffectExecution().context
-    throwIfCancelled(activeContext)
-    const result = await environment.dom.mount(
-      options,
-      target,
-      (action) =>
-        runEffect(dispatch(action), environment as Environment, activeContext),
-      content
-    )
+    // Dispatches run in an execution of their own, so that ending the mount
+    // cancels the one that is running.
+    let dispatching: EffectExecution | undefined
+    const result = await withResourceAcquisition(activeContext, async () => {
+      const result = await environment.dom.mount(
+        options,
+        target,
+        (action) => {
+          dispatching ??= createEffectExecution(activeContext)
+          return runEffect(
+            dispatch(action),
+            environment as Environment,
+            dispatching.context
+          )
+        },
+        content
+      )
+      if (result.kind === "failure") return result
+      const control = domMountControl(result.value)
+      // The scope waits until the cancelled dispatch has released what it
+      // held. Unmounting does not: a dispatch can unmount from a release.
+      const registration = registerResourceFinalizer(
+        activeContext,
+        async () => {
+          await control.unmount()
+          await dispatching?.cancel()
+        }
+      )
+      const detach = activeContext.onCancel(() => control.unmount())
+      control.bindRelease(() => {
+        detach()
+        const cancelled = dispatching?.cancel() ?? Promise.resolve()
+        // A defect of a release stays for the scope to report.
+        cancelled.then(registration.unregister, () => undefined)
+      })
+      return result
+    })
     if (result.kind === "failure") {
       return fail(result.error)(environment, activeContext)
     }
-    const mounted = result.value
-    const release = activeContext.onCancel(() =>
-      domMountControl(mounted).unmount()
-    )
-    domMountControl(mounted).bindCancellation(release)
     throwIfCancelled(activeContext)
-    return mounted
+    return result.value
   }
 }
 
@@ -760,29 +789,29 @@ export function mountContent<Environment, Failure, Action>(
   }
 }
 
+// The scope ends the mount and waits for what its dispatch releases.
+function awaitScopedMount<Environment, Failure>(
+  mounting: Effect<Environment, DomError, DomMount<Failure>>
+): Effect<Environment, DomRuntimeError<Failure>, Unit> {
+  return scoped(async (environment, context) => {
+    const mounted = await mapError(
+      (error): DomRuntimeError<Failure> => ({
+        tag: "DomFailure",
+        value: error,
+      }),
+      mounting
+    )(environment, context)
+    return await awaitMount(mounted)({}, context)
+  })
+}
+
 export function runContent<Environment, Failure, Action>(
   options: DomOptions,
   target: DomTarget,
   dispatch: (action: Action) => Effect<Environment, Failure, Unit>,
   value: DomContent<Action>
 ): Effect<DomRequirements<Environment>, DomRuntimeError<Failure>, Unit> {
-  return async (environment, context) => {
-    let mounted: DomMount<Failure> | undefined
-    try {
-      mounted = await mapError(
-        (error): DomRuntimeError<Failure> => ({
-          tag: "DomFailure",
-          value: error,
-        }),
-        mountContent(options, target, dispatch, value)
-      )(environment, context)
-      return await awaitMount(mounted)(environment, context)
-    } finally {
-      if (mounted !== undefined) {
-        await domMountControl(mounted).unmount()
-      }
-    }
-  }
+  return awaitScopedMount(mountContent(options, target, dispatch, value))
 }
 
 export function run<Environment, Failure, Action>(
@@ -791,23 +820,7 @@ export function run<Environment, Failure, Action>(
   dispatch: (action: Action) => Effect<Environment, Failure, Unit>,
   content: Signal<Html<Action>>
 ): Effect<DomRequirements<Environment>, DomRuntimeError<Failure>, Unit> {
-  return async (environment, context) => {
-    let mounted: DomMount<Failure> | undefined
-    try {
-      mounted = await mapError(
-        (error): DomRuntimeError<Failure> => ({
-          tag: "DomFailure",
-          value: error,
-        }),
-        mount(options, target, dispatch, content)
-      )(environment, context)
-      return await awaitMount(mounted)(environment, context)
-    } finally {
-      if (mounted !== undefined) {
-        await domMountControl(mounted).unmount()
-      }
-    }
-  }
+  return awaitScopedMount(mount(options, target, dispatch, content))
 }
 
 /**

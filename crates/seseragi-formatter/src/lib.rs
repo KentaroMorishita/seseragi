@@ -796,6 +796,19 @@ let result=(account','\u{03BB}','\'','\\')
     }
 
     #[test]
+    fn joins_type_arguments_across_lines_next_to_comments() {
+        let expected = "fn f u: Unit -> Int = {\n  // first\n  let a = make<{}, Never, Unit> ()\n  // second\n  a\n}\n";
+        for source in [
+            expected,
+            "fn f u: Unit -> Int = {\n  // first\n  let a = make<{},\n    Never,\n    Unit> ()\n  // second\n  a\n}\n",
+            "fn f u: Unit -> Int = {\n  // first\n  let a = make<\n    {}, Never, Unit\n  > ()\n  // second\n  a\n}\n",
+        ] {
+            let formatted = format_with_width(source, 88);
+            assert_eq!(formatted.text, expected, "{source}");
+        }
+    }
+
+    #[test]
     fn does_not_break_between_closing_type_argument_angles() {
         let source = concat!(
             "pub let marker: Marker<Array<String>> = ",

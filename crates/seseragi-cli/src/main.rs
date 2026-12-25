@@ -15,6 +15,7 @@ mod local_project;
 mod lock;
 mod new;
 mod options;
+mod provider_artifacts;
 mod run;
 mod target;
 mod test;

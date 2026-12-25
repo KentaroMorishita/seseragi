@@ -1,6 +1,6 @@
 import * as html from "std/web/html"
 
-type Action =
+pub type Action =
   | DraftChanged String
   | CheckedChanged Bool
   | Submitted

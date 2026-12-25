@@ -19,10 +19,8 @@ fn duration n: Int -> time.Duration = match time.nanoseconds n {
   Left _ -> time.zeroDuration ()
 }
 
-fn emptyRange r: {
-  lower: Int,
-  upperExclusive: Int
-} -> random.RandomRangeError = random.EmptyRandomIntRange r
+fn emptyRange r: { lower: Int, upperExclusive: Int } -> random.RandomRangeError =
+  random.EmptyRandomIntRange r
 
 fn captured err: String -> child.CapturedProcess = CapturedProcess {
   status: child.ChildExited 3,

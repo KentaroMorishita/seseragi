@@ -2,7 +2,7 @@ use crate::typed::FunctionBodyIssue;
 use seseragi_syntax::{ByteRange, Diagnostic, DiagnosticSeverity, RelatedDiagnostic};
 
 use super::{
-    inference::{conflict, Side},
+    inference::{explained_conflict, Side},
     type_difference::type_difference,
     type_labels::{type_label_pair, TypeScope},
 };
@@ -27,9 +27,10 @@ pub(super) fn collect_function_body_diagnostics(
     let (expected_label, actual_label) = type_label_pair(expected, actual, scope);
     diagnostics.push(Diagnostic {
         type_difference: type_difference(expected, actual, scope),
-        inference_conflict: Some(conflict(
+        inference_conflict: Some(explained_conflict(
             Side::new("annotation", *annotation, explained.expected()),
             Side::new("body", *body, explained.actual()),
+            explained.uses(),
             scope,
         )),
         id: String::new(),

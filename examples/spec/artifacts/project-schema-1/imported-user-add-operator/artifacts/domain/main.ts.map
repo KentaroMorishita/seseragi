@@ -3,7 +3,7 @@
   "file": "dist/imported-user-add-operator/domain.ts",
   "sourceRoot": "",
   "sources": [
-    "seseragi://fixture/imported-user-add-operator::domain"
+    "seseragi://fixture/imported-user-add-operator/domain"
   ],
   "sourcesContent": [
     "pub type Score =\n  | Points Int\n\ninstance Add<Score, Int, Score> {\n  fn add left: Score -> right: Int -> Score =\n    match left {\n      Points value -> Points (value + right)\n    }\n}\n"

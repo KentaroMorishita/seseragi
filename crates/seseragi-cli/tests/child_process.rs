@@ -152,9 +152,9 @@ fn child_configuration_matches_strict_ts_bun_node_and_native() {
 }
 
 const CONFIG_EXPECTED: &str = concat!(
-        "EmptyExecutableName\nExecutableNameContainsSeparator \"a/b\"\nExecutableNameContainsSeparator \"a\\\\b\"\nok\n",
+        "EmptyExecutableName\nExecutableNameContainsSeparator a/b\nExecutableNameContainsSeparator a\\b\nok\n",
         "ArgumentContainsNul { index: 1, offset: 3 }\nArgumentContainsNul { index: 2, offset: 2 }\nok\n",
-        "EnvironmentNameContainsNul \"name\\u0000\"\nEnvironmentValueContainsNul \"value\\u0000\"\nEnvironmentNameContainsNul \"name\\u0000\"\n",
+        "EnvironmentNameContainsNul name\0\nEnvironmentValueContainsNul value\0\nEnvironmentNameContainsNul name\0\n",
         "ok\nok\nInvalidCaptureLimit 0\nInvalidCaptureLimit (-1)\nok\nok\nok\n"
     );
 
@@ -253,14 +253,14 @@ fn child_execution_matches_strict_ts_bun_node_and_native() {
         ("default-limit", "error: ChildOutputLimitExceeded { channel: ChildStdout, limitBytes: 8388608 }\n"),
         ("bad-directory", "error: spawn failed\n"),
         ("nul-name", "error: spawn failed\n"),
-        ("no-path", "error: ChildSpawnFailed { executable: SearchPath \"node\", detail: \"SearchPath executable requires PATH in the child environment\" }\n"),
+        ("no-path", "error: ChildSpawnFailed { executable: SearchPath node, detail: SearchPath executable requires PATH in the child environment }\n"),
         ("cancel-stream", "pending:7265616479:\n"),
     ];
     #[cfg(unix)]
     {
         cases.extend([
             ("signal", "ChildSignaled Terminate::\n"),
-            ("kill", "ChildHostTerminated \"SIGKILL\"::\n"),
+            ("kill", "ChildHostTerminated SIGKILL::\n"),
             ("relative", "ChildExited 7:68f09f998200:7761726e\n"),
             ("permission", "error: spawn failed\n"),
         ]);

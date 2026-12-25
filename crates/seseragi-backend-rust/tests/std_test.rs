@@ -107,7 +107,7 @@ fn native_test_entry_links_independent_test_modules_and_checks_export_types() {
         ("first".into(), "native/first::tests".into()),
         ("second".into(), "native/second::tests".into()),
     ];
-    let artifact = emit_rust_tests(&[&first, &second], &tests).unwrap();
+    let artifact = emit_rust_tests(&[&first, &second], &tests, Default::default()).unwrap();
     assert_eq!(artifact.metadata.entry_kind, "test");
     assert_eq!(artifact.metadata.modules, ["native/first", "native/second"]);
     assert_eq!(artifact.source.matches("fn main()").count(), 1);
@@ -115,7 +115,7 @@ fn native_test_entry_links_independent_test_modules_and_checks_export_types() {
     assert!(artifact.source.contains("get_global(1)"));
     assert!(artifact.source.contains("run_native_tests_entry"));
     let invalid = checked("native/first", "pub let tests:Int = 1\n");
-    assert!(emit_rust_tests(&[&invalid, &second], &tests).is_err());
+    assert!(emit_rust_tests(&[&invalid, &second], &tests, Default::default()).is_err());
 }
 
 #[test]

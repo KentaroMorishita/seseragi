@@ -30,12 +30,23 @@ enum ConcurrentOperation {
     QueueClose,
     // Offers to a buffer that does not wait for space; see `offer_bounded`.
     QueueOfferBounded,
+    // Whether such a buffer has no space for another value.
+    QueueFull,
     SemaphoreMake,
     SemaphoreAcquire,
     SemaphoreRelease,
     SemaphoreAvailable,
     // Waits until every other runnable Fiber has blocked or yielded.
     Settle,
+    // Waits on a Deferred that one of the caller's own Fibers completes, the
+    // second capture, so the caller stays in its turn while they are in it.
+    AwaitOwned,
+    // Whether a Fiber ends in the turn another one ended in, or an earlier
+    // one. Waits while the Fiber is still in that turn.
+    EndsInTurn,
+    // Enters the turn in the first capture, unless it is Unit, and returns the
+    // turn the Fiber is in.
+    Turn,
     // Removes a finished Fiber from the caller's scopes, so a long-lived
     // stream that forks a timer per value does not keep every one. Not a
     // source operation.
@@ -75,6 +86,13 @@ impl ConcurrentOperation {
 pub struct NativeFiber {
     task: usize,
     outcome: RefCell<Option<NativeOutcome>>,
+    // The turn the Fiber is in, or the one it ended in.
+    turn: Cell<u64>,
+}
+impl NativeFiber {
+    fn enter_turn(&self, turn: u64) {
+        self.turn.set(self.turn.get().max(turn));
+    }
 }
 #[derive(Default)]
 pub struct NativeDeferred {
@@ -150,14 +168,24 @@ fn native_fiber_exit(outcome: NativeOutcome) -> NativeOutcome {
 enum FiberWait {
     Await,
     Join,
-    Interrupt,
+    // The turn the Fiber was in when it was interrupted.
+    Interrupt(u64),
 }
 impl FiberWait {
+    // The waiting task enters the turn the Fiber ended in. The turn of an
+    // interrupted Fiber counts only when its cleanup passed a checkpoint.
+    fn enter_turn(self, waiting: &V, ended: &V) {
+        let turn = ended.fiber().turn.get();
+        if !matches!(self, Self::Interrupt(interrupted_in) if turn == interrupted_in) {
+            waiting.fiber().enter_turn(turn);
+        }
+    }
+
     fn outcome(self, result: NativeOutcome) -> NativeOutcome {
         match self {
             Self::Await => native_fiber_exit(result),
             Self::Join => result,
-            Self::Interrupt => match result {
+            Self::Interrupt(_) => match result {
                 Err(NativeExit::Defect(errors)) => Err(NativeExit::Defect(errors)),
                 _ => Ok(V::Unit),
             },
@@ -171,6 +199,11 @@ enum NativeWait {
     // tells this wait from an earlier, cancelled wait of the same task.
     Sync(V, u64),
     Settle,
+    // A Deferred and the Fibers that complete it: an Array of Fibers, or of
+    // references that hold one while it runs.
+    Owned(V, V),
+    // The Fiber, the turn to end in, and how often it was found still in it.
+    EndsInTurn(V, u64, usize),
 }
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum WaitKey {
@@ -178,14 +211,18 @@ enum WaitKey {
     Deferred(usize),
     Sync(usize),
     Settle,
+    EndsInTurn,
 }
 impl NativeWait {
     fn key(&self) -> WaitKey {
         match self {
             Self::Fiber(value, _) => WaitKey::Fiber(value.fiber().task),
-            Self::Deferred(value) => WaitKey::Deferred(value.node_id().expect("Deferred node")),
+            Self::Deferred(value) | Self::Owned(value, _) => {
+                WaitKey::Deferred(value.node_id().expect("Deferred node"))
+            }
             Self::Sync(value, _) => WaitKey::Sync(value.node_id().expect("synchronization node")),
             Self::Settle => WaitKey::Settle,
+            Self::EndsInTurn(..) => WaitKey::EndsInTurn,
         }
     }
     fn ready(&self) -> Option<NativeOutcome> {
@@ -196,13 +233,13 @@ impl NativeWait {
                 .borrow()
                 .clone()
                 .map(|v| mode.outcome(v)),
-            Self::Deferred(value) => value
+            Self::Deferred(value) | Self::Owned(value, _) => value
                 .deferred()
                 .result
                 .borrow()
                 .clone()
                 .map(|v| v.map_err(NativeExit::failure)),
-            Self::Sync(..) | Self::Settle => None,
+            Self::Sync(..) | Self::Settle | Self::EndsInTurn(..) => None,
         }
     }
 }
@@ -217,7 +254,11 @@ struct NativeTask {
     http_server: Option<NativeHttpServerWait>,
     websocket: Option<NativeWebSocketWait>,
     timer: Option<NativeTimer>,
+    // The deadline of a sleep on the test clock, and its place among sleeps.
+    test_sleep: Option<(u128, u64)>,
     process_signal: Option<usize>,
+    // The task reached a checkpoint, so it resumes in a new turn.
+    checkpoint: bool,
 }
 impl NativeTask {
     // The task waits for a host operation that the scheduler polls.
@@ -241,6 +282,9 @@ struct NativeScheduler {
     // The polls visit only these, in task order, so a turn does not cost
     // time for each Fiber blocked on a Queue, Semaphore, Deferred or Fiber.
     hosted: std::collections::BTreeSet<usize>,
+    // The tasks that sleep on a test clock.
+    test_sleepers: std::collections::BTreeSet<usize>,
+    test_sleeps: u64,
     sync_tickets: u64,
     roots: BTreeMap<usize, Rc<RefCell<NativeProcess>>>,
     ready: std::collections::VecDeque<usize>,
@@ -256,6 +300,11 @@ struct NativeScheduler {
     // cannot keep them suspended.
     settling: Vec<usize>,
     settle_wait: usize,
+    // The latest turn. Every Fiber that resumes from a checkpoint enters a new
+    // one.
+    turn: u64,
+    // Tasks waiting to learn whether a Fiber ends in a turn.
+    deciding: Vec<usize>,
     // A program WASM run has no host: no clock, file, process, stdin or
     // signal. Those turns end as Defects instead of starting a host task.
     hostless: bool,
@@ -306,6 +355,7 @@ impl NativeScheduler {
         let handle = V::Fiber(Shared::new(NativeFiber {
             task: id,
             outcome: RefCell::new(None),
+            turn: Cell::new(self.turn),
         }));
         self.tasks.insert(
             id,
@@ -320,7 +370,9 @@ impl NativeScheduler {
                 http_server: None,
                 websocket: None,
                 timer: None,
+                test_sleep: None,
                 process_signal: None,
+                checkpoint: false,
             }),
         );
         self.ready.push_back(id);
@@ -345,7 +397,11 @@ impl NativeScheduler {
     }
     // No Fiber can take a turn until a wait, timer or host task completes.
     fn idle(&self) -> bool {
-        self.ready.is_empty() && self.yielded.is_empty() && self.settling.is_empty()
+        self.ready.is_empty()
+            && self.yielded.is_empty()
+            && self.settling.is_empty()
+            && self.deciding.is_empty()
+            && self.next_test_sleeper().is_none()
     }
     fn next_runnable(&mut self) -> Option<usize> {
         if !self.yielded.is_empty() {
@@ -413,6 +469,8 @@ impl NativeScheduler {
         self.poll_children();
         self.poll_timers();
         self.resume_settled();
+        self.resume_decided();
+        self.wake_test_sleeper();
         let Some(id) = self.next_runnable() else {
             for process in self.roots.values() {
                 process.borrow().force_if_expired(true);
@@ -422,6 +480,10 @@ impl NativeScheduler {
         let mut task = self.tasks.remove(&id).expect("runnable native task");
         if !self.unstarted.is_empty() {
             self.unstarted.remove(&id);
+        }
+        if std::mem::take(&mut task.checkpoint) {
+            self.turn += 1;
+            task.handle.fiber().enter_turn(self.turn);
         }
         let process = task.machine.context.process.clone();
         let turn = task.machine.turn();
@@ -434,6 +496,7 @@ impl NativeScheduler {
         let asynchronous = matches!(
             &turn,
             NativeTurn::Runnable
+                | NativeTurn::Checkpoint
                 | NativeTurn::Operation(..)
                 | NativeTurn::FileSystem(..)
                 | NativeTurn::External(..)
@@ -445,6 +508,10 @@ impl NativeScheduler {
         );
         match turn {
             NativeTurn::Runnable => self.ready.push_back(id),
+            NativeTurn::Checkpoint => {
+                task.checkpoint = true;
+                self.ready.push_back(id);
+            }
             NativeTurn::Operation(ConcurrentOperation::Settle, _) => {
                 task.waiting = Some(NativeWait::Settle);
                 self.settling.push(id);
@@ -587,6 +654,17 @@ impl NativeScheduler {
             }
         }
         let suspended = yielded || task.waiting.is_some() || task.has_host_wait();
+        // Waiting for a Fiber is no checkpoint of its own: the waiting task
+        // enters the turn that Fiber ended in.
+        if yielded
+            || task.has_host_wait()
+            || matches!(
+                task.waiting,
+                Some(NativeWait::Deferred(_) | NativeWait::Sync(..))
+            )
+        {
+            task.checkpoint = true;
+        }
         self.restore(id, task);
         if asynchronous {
             process.borrow().force_if_expired(suspended);
@@ -605,7 +683,10 @@ impl NativeScheduler {
         !self.unstarted.contains(&root)
     }
     fn microtask_pending(&self) -> bool {
-        !self.ready.is_empty() && (self.yielded.is_empty() || self.yield_wait < NATIVE_YIELD_BUDGET)
+        // A decision between Fibers takes only microtasks on TS.
+        !self.deciding.is_empty()
+            || !self.ready.is_empty()
+                && (self.yielded.is_empty() || self.yield_wait < NATIVE_YIELD_BUDGET)
     }
     fn discard_test(&mut self, environment: &Rc<RefCell<NativeTestEnvironment>>) {
         let removed = self
@@ -621,6 +702,7 @@ impl NativeScheduler {
             })
             .collect::<std::collections::BTreeSet<_>>();
         self.hosted.retain(|id| !removed.contains(id));
+        self.test_sleepers.retain(|id| !removed.contains(id));
         for id in &removed {
             let task = self.tasks.remove(id).unwrap();
             task.handle
@@ -645,7 +727,14 @@ impl NativeScheduler {
         if task.machine.context.masked {
             return;
         }
+        // The cancellation ends the wait, so the task stays in its turn.
+        task.checkpoint = false;
         if task.timer.take().is_some() {
+            task.machine.resume(Err(NativeExit::Cancelled));
+            self.ready.push_back(id);
+        }
+        if task.test_sleep.take().is_some() {
+            self.test_sleepers.remove(&id);
             task.machine.resume(Err(NativeExit::Cancelled));
             self.ready.push_back(id);
         }
@@ -698,6 +787,8 @@ impl NativeScheduler {
                 self.detach_sync(&value);
             } else if matches!(wait, NativeWait::Settle) {
                 self.settling.retain(|other| *other != id);
+            } else if matches!(wait, NativeWait::EndsInTurn(..)) {
+                self.deciding.retain(|other| *other != id);
             }
         }
     }
@@ -929,8 +1020,73 @@ impl NativeScheduler {
             }
         }
     }
+    // Answers the tasks that ask whether a Fiber ends in a turn, once it
+    // ended, reached a checkpoint or used up the budget, which keeps a Fiber
+    // that never waits from suspending them.
+    fn resume_decided(&mut self) {
+        if self.deciding.is_empty() {
+            return;
+        }
+        let mut waiting = Vec::new();
+        for id in std::mem::take(&mut self.deciding) {
+            let Some(task) = self.tasks.get(&id) else {
+                continue;
+            };
+            let Some(NativeWait::EndsInTurn(fiber, limit, waited)) = &task.waiting else {
+                continue;
+            };
+            let within = fiber.fiber().turn.get() <= *limit;
+            let ended = fiber.fiber().outcome.borrow().is_some();
+            let wait = !ended
+                && within
+                && *waited < NATIVE_YIELD_BUDGET
+                && self.in_turn(fiber.fiber().task);
+            let task = self.tasks.get_mut(&id).expect("deciding native task");
+            if wait {
+                if let Some(NativeWait::EndsInTurn(_, _, waited)) = &mut task.waiting {
+                    *waited += 1;
+                }
+                waiting.push(id);
+            } else {
+                task.waiting = None;
+                task.machine.resume(Ok(V::Bool(ended && within)));
+                self.ready.push_front(id);
+            }
+        }
+        self.deciding = waiting;
+    }
+    // Whether a task can go on without passing a checkpoint. One that waits
+    // for Fibers can while one of them can.
+    fn in_turn(&self, id: usize) -> bool {
+        let Some(task) = self.tasks.get(&id) else {
+            return false;
+        };
+        if task.checkpoint || task.has_host_wait() {
+            return false;
+        }
+        match &task.waiting {
+            None | Some(NativeWait::Settle | NativeWait::EndsInTurn(..)) => true,
+            Some(NativeWait::Deferred(_) | NativeWait::Sync(..)) => false,
+            Some(NativeWait::Fiber(fiber, _)) => self.in_turn(fiber.fiber().task),
+            Some(NativeWait::Owned(_, fibers)) => {
+                let V::Array(fibers) = fibers else {
+                    panic!("Rust ABI: owned Fibers")
+                };
+                fibers.get().iter().any(|slot| match slot {
+                    V::Fiber(fiber) => self.in_turn(fiber.get().task),
+                    slot => matches!(
+                        slot.read_reference(),
+                        V::Fiber(fiber) if self.in_turn(fiber.get().task)
+                    ),
+                })
+            }
+        }
+    }
     fn wait(&mut self, id: usize, task: &mut NativeTask, wait: NativeWait) {
         if let Some(result) = wait.ready() {
+            if let NativeWait::Fiber(fiber, mode) = &wait {
+                mode.enter_turn(&task.handle, fiber);
+            }
             task.machine.resume(result);
             self.ready.push_back(id);
         } else {
@@ -942,6 +1098,9 @@ impl NativeScheduler {
         for id in self.waiters.remove(&key).unwrap_or_default() {
             let task = self.tasks.get_mut(&id).expect("registered native waiter");
             let wait = task.waiting.take().expect("suspended native waiter");
+            if let NativeWait::Fiber(fiber, mode) = &wait {
+                mode.enter_turn(&task.handle, fiber);
+            }
             task.machine
                 .resume(wait.ready().expect("completed native wait"));
             self.ready.push_back(id);
@@ -962,6 +1121,9 @@ impl NativeScheduler {
             },
             plan,
         );
+        // A Fiber starts in the turn of the one that starts it.
+        let turn = task.handle.fiber().turn.get();
+        child.fiber().turn.set(turn);
         let scope = task
             .machine
             .context
@@ -992,6 +1154,7 @@ impl NativeScheduler {
             | ConcurrentOperation::QueueSize
             | ConcurrentOperation::QueueClose
             | ConcurrentOperation::QueueOfferBounded
+            | ConcurrentOperation::QueueFull
             | ConcurrentOperation::SemaphoreMake
             | ConcurrentOperation::SemaphoreAcquire
             | ConcurrentOperation::SemaphoreRelease
@@ -1002,11 +1165,12 @@ impl NativeScheduler {
             },
             ConcurrentOperation::ClockSleep => {
                 if let Some(environment) = &task.machine.context.test {
-                    environment.borrow_mut().instant += native_duration_nanoseconds(&c[0])
-                        .expect("canonical test Duration")
-                        as u128;
-                    task.machine.resume(Ok(V::Unit));
-                    self.ready.push_back(id);
+                    let duration =
+                        native_duration_nanoseconds(&c[0]).expect("canonical test Duration");
+                    let deadline = environment.borrow().instant + u128::from(duration);
+                    self.test_sleeps += 1;
+                    task.test_sleep = Some((deadline, self.test_sleeps));
+                    self.test_sleepers.insert(id);
                     return;
                 }
 
@@ -1057,8 +1221,9 @@ impl NativeScheduler {
                             self.ready.push_back(id);
                             return;
                         }
+                        let turn = c[0].fiber().turn.get();
                         self.cancel(c[0].fiber().task);
-                        FiberWait::Interrupt
+                        FiberWait::Interrupt(turn)
                     }
                 };
                 self.wait(id, task, NativeWait::Fiber(c[0].clone(), mode));
@@ -1084,6 +1249,23 @@ impl NativeScheduler {
             ConcurrentOperation::AwaitDeferred => {
                 self.wait(id, task, NativeWait::Deferred(c[0].clone()));
                 return;
+            }
+            ConcurrentOperation::AwaitOwned => {
+                self.wait(id, task, NativeWait::Owned(c[0].clone(), c[1].clone()));
+                return;
+            }
+            ConcurrentOperation::EndsInTurn => {
+                let limit = c[1].fiber().turn.get();
+                task.waiting = Some(NativeWait::EndsInTurn(c[0].clone(), limit, 0));
+                self.deciding.push(id);
+                return;
+            }
+            ConcurrentOperation::Turn => {
+                let fiber = task.handle.fiber();
+                if let V::Int(turn) = c[0] {
+                    fiber.enter_turn(turn as u64);
+                }
+                Ok(V::Int(fiber.turn.get() as i64))
             }
             ConcurrentOperation::PollDeferred => Ok(native_maybe(
                 c[0].deferred().result.borrow().clone().map(native_either),

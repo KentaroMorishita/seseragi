@@ -1,0 +1,54 @@
+// `<$>`, `map` and `<*>` read a MutableSignal as a Signal also when nothing
+// states the type of the result, and the operand after `<*>` decides which
+// Applicative `pure` is for. A generic function without a Functor or an
+// Applicative constraint still returns the MutableSignal it received. TS and
+// native print the same lines.
+import * as signals from "std/signal"
+import { MutableSignal, Signal } from "std/signal"
+
+fn inc value: Int -> Int = value + 1
+
+fn add left: Int -> right: Int -> Int = left + right
+
+fn twice<F<_>> value: F<Int> -> F<Int> where Functor<F> = map inc (map inc value)
+
+fn same<F<_>, A> value: F<A> -> F<A> = value
+
+fn both left: Signal<Int> -> right: MutableSignal<Int> -> Signal<Int> = {
+  let total = pure add <*> left <*> right
+  total
+}
+
+// An operand `pure 3` still decides the parameter of a lambda before it.
+let one: Maybe<Int> = pure (\x -> x + 1) <*> pure 3
+
+let two: Maybe<Int> = pure (\x -> \y -> x + y) <*> pure 3 <*> Just 4
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  count <- signals.make 1
+  let operator = inc <$> count
+  let call = map inc count
+  let nested = map inc (signals.map inc count)
+  let piped = count |> map inc
+  let applied = add <$> count <*> count
+  let lifted = pure add <*> count <*> count
+  let generic = twice count
+  let mixed = both operator count
+  let kept: MutableSignal<Int> = same count
+  kept := 10
+  a <- *operator
+  b <- *call
+  c <- *nested
+  d <- *piped
+  e <- *applied
+  f <- *lifted
+  g <- *generic
+  h <- *mixed
+  println (show [a, b, c, d, e, f, g, h])
+  println (show (pure add <*> Just 1 <*> Just 2))
+  println (show (pure add <*> [1, 2] <*> [10]))
+  println (show (one, two))
+  println (show (pure add <*> pure 1 <*> Just 2))
+  result <- pure (\x -> x + 1) <*> pure 3
+  println (show result)
+}

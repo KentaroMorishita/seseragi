@@ -31,6 +31,7 @@ fn interface(entry_type: InterfaceType) -> TypedModuleInterface {
         source: "src/main.ssrg".to_owned(),
         dependencies: Vec::new(),
         exports: vec![InterfaceExport {
+            environment_parameters: Vec::new(),
             symbol: "fixture/main::main".to_owned(),
             namespace: "value".to_owned(),
             name: "main".to_owned(),
@@ -55,6 +56,7 @@ fn interface(entry_type: InterfaceType) -> TypedModuleInterface {
 
 fn type_export(name: &str, arity: u32) -> InterfaceExport {
     InterfaceExport {
+        environment_parameters: Vec::new(),
         symbol: format!("fixture/main::{name}"),
         namespace: "type".to_owned(),
         name: name.to_owned(),

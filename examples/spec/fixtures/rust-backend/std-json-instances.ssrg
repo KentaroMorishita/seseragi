@@ -1,5 +1,5 @@
 // The std/json errors derive Eq and Show in the library surface (10.9).
-// Show quotes their strings and parenthesizes a payload that is a constructor
+// Show leaves their strings unquoted and parenthesizes a payload that is a constructor
 // application or a negative number; Eq compares the declared fields, also in
 // a nested path or payload.
 import * as json from "std/json"

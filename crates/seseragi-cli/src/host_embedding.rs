@@ -217,6 +217,7 @@ fn embedding(
     target: HostTarget,
     declarations: String,
 ) -> Result<Result<seseragi_runtime::HostEmbedding, RustBackendError>, String> {
+    let artifacts = crate::provider_artifacts::read(project)?;
     let mut environment = match interface.environment() {
         Ok(environment) => environment,
         Err(error) => return Ok(Err(error)),
@@ -237,7 +238,7 @@ fn embedding(
             error.module = Some(entry_module.to_owned());
             error
         };
-    let configuration = target.providers()?;
+    let configuration = crate::local_project::with_root_selections(target.providers()?, project);
     let mut fields = Vec::new();
     for field in &environment {
         let service = seseragi_runtime::HostService::from_canonical(&field.service);
@@ -280,12 +281,13 @@ fn embedding(
         &configuration,
     ) {
         Ok(providers) => providers,
-        Err((Some(index), diagnostic)) => {
+        Err((Some(index), mut diagnostic)) => {
+            crate::provider_artifacts::explain(&mut diagnostic, &artifacts);
             return Ok(Err(problem(
                 &environment[index],
                 &diagnostic.code,
                 diagnostic.message,
-            )))
+            )));
         }
         Err((None, diagnostic)) => {
             return Err(format!("{}: {}", diagnostic.code, diagnostic.message))

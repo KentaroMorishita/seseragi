@@ -1,6 +1,8 @@
 //! `effects.race` starts both sides in the same scheduler turn in input order,
 //! so a side that crosses an I/O checkpoint (`println`) yields its turn while
 //! an immediately succeeding side finishes first, matching TS and native (#1760).
+//! Within one turn the number of steps does not matter: the left side wins, and
+//! so does the lowest index of a parallel failure (#2103).
 
 #[allow(dead_code)]
 #[path = "support/generic_impl_process.rs"]
@@ -116,7 +118,7 @@ pub effect fn main = do {
   println (show r)
 }
 "#,
-            "2\n",
+            "1\n",
         ),
         (
             "race-lines-vs-long-compute-steps",
@@ -369,4 +371,17 @@ pub effect fn main = do {
         Some("1"),
         "native winner mismatch for three-succeeds-vs-two-printlns: {native:?}"
     );
+}
+
+#[test]
+fn ties_of_one_turn_do_not_depend_on_the_number_of_steps() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/spec/fixtures/rust-backend")
+        .canonicalize()
+        .unwrap();
+    let expected = fs::read_to_string(fixtures.join("effect-turn-ties.stdout")).unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    let (ts, native) = run_both_targets(&fixtures.join("effect-turn-ties.ssrg"), scratch.path());
+    assert_eq!(ts, expected);
+    assert_eq!(native, expected);
 }

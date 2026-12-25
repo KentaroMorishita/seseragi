@@ -242,7 +242,7 @@ fn native_test_runner_matches_results_output_timeout_skip_and_seed_in_discovery_
         "basic::suite::true-failure: expected true; expected true; actual false\n",
         "basic::suite::false-failure: expected false; expected false; actual true\n",
         "basic::suite::explicit: boom\nbasic::suite::mismatch: typed failure did not match: \"typed\"\n",
-        "basic::suite::success: expected a typed failure\nbasic::suite::defect: defect: kaboom\n",
+        "basic::suite::success: expected a typed failure\nbasic::suite::defect: defect: tests/basic.ssrg:18:28: kaboom\n",
         "basic::suite::timeout: timed out after 2 ms\n",
         "basic::suite::output stdout:\nout雪\nbasic::suite::output stderr:\nerr🙂\n",
         "{\"level\":\"info\",\"message\":\"message\",\"fields\":[]}\n",
@@ -305,13 +305,13 @@ fn native_discovery_rejects_invalid_names_duplicates_and_empty_trees_like_ts() {
     let package = package(directory);
     fs::remove_file(package.join("tests/second.ssrg")).unwrap();
     for (expression, detail) in [
-        ("t.test \" x\" (t.isTrue True)", "case name is not canonical: \" x\""),
-        ("t.suite \"雪　\" []", "suite name is not canonical: \"雪　\""),
-        ("t.skip \"a\\tb\" (t.test \"ok\" (t.isTrue True))", "skip reason name is not canonical: \"a\\tb\""),
-        ("t.test \"\" (t.isTrue True)", "case name is not canonical: \"\""),
-        ("t.suite \"a::b\" [t.test \"ok\" (t.isTrue True)]", "suite name is not canonical: \"a::b\""),
-        ("t.skip \"later\\nnow\" (t.test \"ok\" (t.isTrue True))", "skip reason name is not canonical: \"later\\nnow\""),
-        ("t.test \"bad\\rname\" (t.isTrue True)", "case name is not canonical: \"bad\\rname\""),
+        ("t.test \" x\" (t.isTrue True)", "basic: case name \" x\" is not allowed; it cannot be empty, start or end with a space, or contain \"::\" or a control character"),
+        ("t.suite \"雪　\" []", "basic: suite name \"雪　\" is not allowed; it cannot be empty, start or end with a space, or contain \"::\" or a control character"),
+        ("t.skip \"a\\tb\" (t.test \"ok\" (t.isTrue True))", "basic: skip reason \"a\\tb\" is not allowed; it cannot be empty, start or end with a space, or contain \"::\" or a control character"),
+        ("t.test \"\" (t.isTrue True)", "basic: case name \"\" is not allowed; it cannot be empty, start or end with a space, or contain \"::\" or a control character"),
+        ("t.suite \"a::b\" [t.test \"ok\" (t.isTrue True)]", "basic: suite name \"a::b\" is not allowed; it cannot be empty, start or end with a space, or contain \"::\" or a control character"),
+        ("t.skip \"later\\nnow\" (t.test \"ok\" (t.isTrue True))", "basic: skip reason \"later\\nnow\" is not allowed; it cannot be empty, start or end with a space, or contain \"::\" or a control character"),
+        ("t.test \"bad\\rname\" (t.isTrue True)", "basic: case name \"bad\\rname\" is not allowed; it cannot be empty, start or end with a space, or contain \"::\" or a control character"),
         ("t.suite \"s\" [t.test \"same\" (t.isTrue True),t.skip \"later\" (t.test \"same\" (t.isTrue True))]", "duplicate test name basic::s::same"),
         ("t.suite \"empty\" []", "test selection matched zero cases"),
     ] {
@@ -440,6 +440,140 @@ pub let tests:t.Test = t.suite "steps" [
 }
 
 #[test]
+fn the_test_clock_moves_to_one_deadline_at_a_time() {
+    let scratch = tempfile::tempdir().unwrap();
+    let directory = scratch.path();
+    let package = package(directory);
+    fs::remove_file(package.join("tests/second.ssrg")).unwrap();
+    fs::write(
+        package.join("tests/basic.ssrg"),
+        r#"
+import * as t from "std/test"
+import * as e from "std/effect"
+import * as clock from "std/clock"
+import { Clock } from "std/clock"
+import * as time from "std/time"
+import * as streams from "std/stream"
+fn wait value: Int -> time.Duration = match time.milliseconds value {
+  Left _ -> time.zeroDuration ()
+  Right duration -> duration
+}
+fn layered layers: Int -> source: streams.Stream<{}, Never, Int> -> streams.Stream<{}, Never, Int> =
+  if layers == 0 then source else layered (layers - 1) (streams.map (\value: Int -> value) source)
+effect fn debounced layers: Int -> Unit with Clock fails t.TestFailure = do {
+  values <- streams.runCollect (streams.debounce (wait 10) (layered layers (streams.fromArray [1, 2, 3])))
+  t.equal [3] values
+}
+effect fn throttled layers: Int -> Unit with Clock fails t.TestFailure = do {
+  values <- streams.runCollect (streams.throttleFirst (wait 10) (layered layers (streams.fromArray [1, 2, 3])))
+  t.equal [1] values
+}
+effect fn after delay: Int -> yields: Int -> name: String -> String with Clock = do {
+  clock.sleep (wait delay)
+  for _ <- 0 .. yields { e.yieldNow () }
+  e.succeed name
+}
+effect fn elapsed start: time.Instant -> expected: Int -> Unit with Clock fails t.TestFailure = do {
+  end <- clock.now ()
+  let passed = match time.durationBetween start end {
+    Left _ -> -1
+    Right duration -> time.toNanoseconds duration
+  }
+  t.equal (expected * 1000000) passed
+}
+effect fn sameDeadline yields: Int -> Unit with Clock fails t.TestFailure = do {
+  winner <- e.race (after 10 yields "left") (after 10 0 "right")
+  t.equal "left" winner
+}
+effect fn earliest -> Unit with Clock fails t.TestFailure = do {
+  start <- clock.now ()
+  winner <- e.race (after 50 0 "late") (after 10 0 "early")
+  t.equal "early" winner
+  elapsed start 10
+}
+effect fn together -> Unit with Clock fails t.TestFailure = do {
+  start <- clock.now ()
+  _ <- e.parallel [after 1000 0 "a", after 2000 0 "b", after 1000 0 "c"]
+  elapsed start 2000
+}
+effect fn yielding -> Unit with Clock fails t.TestFailure = do {
+  start <- clock.now ()
+  sleeper <- e.fork (after 10 0 "asleep")
+  for _ <- 0 .. 20 { e.yieldNow () }
+  elapsed start 0
+  _ <- e.join sleeper
+  elapsed start 10
+}
+effect fn expired -> Unit with Clock fails t.TestFailure = do {
+  result <- e.timeout (wait 10) (after 20 0 "late")
+  t.equal Nothing result
+}
+pub let tests: t.Test = t.suite "clock" [
+  t.test "debounce 0" (debounced 0),
+  t.test "debounce 20" (debounced 20),
+  t.test "throttle 0" (throttled 0),
+  t.test "throttle 20" (throttled 20),
+  t.test "same deadline" (sameDeadline 0),
+  t.test "same deadline with work" (sameDeadline 5),
+  t.test "earliest" (earliest ()),
+  t.test "together" (together ()),
+  t.test "yielding" (yielding ()),
+  t.test "expired" (expired ())
+]
+"#,
+    )
+    .unwrap();
+    let output = compare(&package, directory, &[], 0);
+    assert!(
+        output.stdout.ends_with(b"10 passed; 0 failed; 0 skipped\n"),
+        "{output:?}"
+    );
+}
+
+#[test]
+fn merged_streams_keep_the_order_of_turns_on_the_test_clock() {
+    let scratch = tempfile::tempdir().unwrap();
+    let directory = scratch.path();
+    let package = package(directory);
+    // The left side never runs out, and both it and the consumer sleep.
+    fs::write(
+        package.join("tests/basic.ssrg"),
+        r#"
+import * as t from "std/test"
+import * as e from "std/effect"
+import * as clock from "std/clock"
+import { Clock } from "std/clock"
+import * as time from "std/time"
+import * as refs from "std/ref"
+import * as streams from "std/stream"
+effect fn nap -> Unit with Clock = match time.milliseconds 10 {
+  Left _ -> e.succeed ()
+  Right duration -> clock.sleep duration
+}
+fn counting -> streams.Stream<{ clock: Clock }, Never, Int> =
+  streams.flatMap (\_: Unit -> streams.unfold (\n: Int -> Just (n, n + 1)) 0) (streams.fromEffect (nap ()))
+effect fn keep seen: refs.Ref<String> -> value: Int -> Unit with Clock = do {
+  refs.update (\values: String -> `${values} ${value}`) seen
+  nap ()
+  e.yieldNow ()
+}
+effect fn ordered -> Unit with Clock fails t.TestFailure = do {
+  seen <- refs.make ""
+  streams.merge (streams.fromArray [100, 200, 300]) (counting ())
+    |> streams.take 8
+    |> streams.runForEach (keep seen)
+  values <- refs.get seen
+  t.equal " 100 0 200 1 300 2 3 4" values
+}
+pub let tests: t.Test = t.test "merge" (ordered ())
+"#,
+    )
+    .unwrap();
+    let output = compare(&package, directory, &[], 0);
+    assert!(output.stdout.starts_with(b"PASS "), "{output:?}");
+}
+
+#[test]
 fn native_test_cases_read_and_provide_services_like_ts() {
     let scratch = tempfile::tempdir().unwrap();
     let directory = scratch.path();
@@ -529,4 +663,70 @@ pub let tests:t.Test = t.suite "checks" [
     assert!(String::from_utf8(output.stdout)
         .unwrap()
         .contains("12 passed; 4 failed; 1 skipped"));
+}
+
+#[test]
+fn test_defects_name_the_source_position_in_a_body_and_in_module_initialization() {
+    let scratch = tempfile::tempdir().unwrap();
+    let directory = scratch.path();
+    let package = package(directory);
+    fs::remove_file(package.join("tests/second.ssrg")).unwrap();
+    let write = |tests: &str| {
+        fs::write(
+            package.join("tests/basic.ssrg"),
+            format!(
+                "import * as t from \"std/test\"\nimport * as e from \"std/effect\"\nfn divide n:Int -> Int = 1 / n\n{tests}\n"
+            ),
+        )
+        .unwrap();
+    };
+    write("pub let tests:t.Test = t.test \"divides\" (e.defer (\\u -> t.equal 0 (divide 0)))");
+    let output = compare(&package, directory, &[], 1);
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap(),
+        "basic::divides: defect: tests/basic.ssrg:3:26: Seseragi Int division by zero\n"
+    );
+    write("let zero:Int = divide 0\npub let tests:t.Test = t.test \"divides\" (t.equal 0 zero)");
+    let output = compare(&package, directory, &[], 2);
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap(),
+        "seseragi: tests/basic.ssrg:3:26: Seseragi Int division by zero\n"
+    );
+}
+
+#[test]
+fn a_defect_in_cleanup_fails_only_its_own_case() {
+    let scratch = tempfile::tempdir().unwrap();
+    let directory = scratch.path();
+    let package = package(directory);
+    fs::remove_file(package.join("tests/second.ssrg")).unwrap();
+    fs::write(
+        package.join("tests/basic.ssrg"),
+        r#"import * as t from "std/test"
+import * as e from "std/effect"
+fn divide n:Int -> Int = 1 / n
+fn release _resource:Int -> Effect<{},Never,Unit> = e.defer (\u -> if divide 0 == 0 then e.succeed () else e.succeed ())
+effect fn acquired -> Int = e.succeed 1
+effect fn withResource body:Effect<{},t.TestFailure,Unit> -> Unit fails t.TestFailure = do {
+  _resource <- e.acquireRelease (acquired ()) release
+  body
+}
+pub let tests:t.Test = t.suite "cleanup" [
+  t.test "passes" (withResource (t.isTrue True)),
+  t.test "fails" (withResource (t.fail "body")),
+  t.test "defect" (withResource (e.defer (\u -> t.equal 1 (1 % 0)))),
+  t.test "next" (t.isTrue True)
+]
+"#,
+    )
+    .unwrap();
+    let output = compare(&package, directory, &[], 1);
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "FAIL basic::cleanup::passes\nFAIL basic::cleanup::fails\nFAIL basic::cleanup::defect\nPASS basic::cleanup::next\n1 passed; 3 failed; 0 skipped\n"
+    );
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap(),
+        "basic::cleanup::passes: defect: tests/basic.ssrg:3:26: Seseragi Int division by zero\nbasic::cleanup::fails: defect: tests/basic.ssrg:3:26: Seseragi Int division by zero\nbasic::cleanup::defect: defect: tests/basic.ssrg:13:60: Seseragi Int remainder by zero\n"
+    );
 }

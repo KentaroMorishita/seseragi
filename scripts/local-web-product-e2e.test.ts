@@ -55,7 +55,7 @@ const { assertOriginalSourceMap } = await import("./product-source-map.cjs")
 test("installed product requires original source content and a mapping to it", () => {
   const map = {
     version: 3,
-    sources: ["seseragi://hello-web@0.0.0::app"],
+    sources: ["seseragi://hello-web/app"],
     sourcesContent: ["original"],
     mappings: "AAAA",
   }

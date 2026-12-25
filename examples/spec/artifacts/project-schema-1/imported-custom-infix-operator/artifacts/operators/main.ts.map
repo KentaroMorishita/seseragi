@@ -3,7 +3,7 @@
   "file": "dist/imported-custom-infix-operator/operators.ts",
   "sourceRoot": "",
   "sources": [
-    "seseragi://fixture/imported-custom-infix-operator::operators"
+    "seseragi://fixture/imported-custom-infix-operator/operators"
   ],
   "sourcesContent": [
     "pub operator infixr 4 <^>\n  left: Int -> right: Int -> Int =\n  left - right\n"

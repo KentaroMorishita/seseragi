@@ -356,14 +356,20 @@ fn native_test_random(
     }
 }
 
-fn native_test_validate_name(kind: &str, value: &str) -> Result<(), String> {
+/// Spec 11.7. `parent` says where in the tree the name is.
+fn native_test_validate_name(parent: &str, kind: &str, value: &str) -> Result<(), String> {
     if value.is_empty()
         || value.contains("::")
         || value.trim_matches(native_text_whitespace) != value
         || value.bytes().any(|byte| byte.is_ascii_control())
     {
+        let place = if parent.is_empty() {
+            String::new()
+        } else {
+            format!("{parent}: ")
+        };
         return Err(format!(
-            "{kind} name is not canonical: {}",
+            "{place}{kind} {} is not allowed; it cannot be empty, start or end with a space, or contain \"::\" or a control character",
             native_json_string(value)
         ));
     }
@@ -372,7 +378,7 @@ fn native_test_validate_name(kind: &str, value: &str) -> Result<(), String> {
 fn native_test_discover(modules: Vec<(String, V)>) -> Result<Vec<NativeTestCase>, String> {
     let mut cases = Vec::new();
     for (name, tree) in modules {
-        native_test_validate_name("module", &name)?;
+        native_test_validate_name("", "module", &name)?;
         let mut pending = vec![(tree, name, None, None)];
         while let Some((tree, parent, skip, timeout)) = pending.pop() {
             let V::Adt(tree) = tree else {
@@ -387,7 +393,7 @@ fn native_test_discover(modules: Vec<(String, V)>) -> Result<Vec<NativeTestCase>
             match tree.get().0 {
                 "std/test::skip" => {
                     let reason = native_text(first);
-                    native_test_validate_name("skip reason", reason)?;
+                    native_test_validate_name(&parent, "skip reason", reason)?;
                     pending.push((second.clone(), parent, Some(reason.to_owned()), timeout));
                 }
                 "std/test::timeout" => {
@@ -403,7 +409,7 @@ fn native_test_discover(modules: Vec<(String, V)>) -> Result<Vec<NativeTestCase>
                         "suite"
                     };
                     let name = native_text(first);
-                    native_test_validate_name(kind, name)?;
+                    native_test_validate_name(&parent, &format!("{kind} name"), name)?;
                     let name = format!("{parent}::{name}");
                     if kind == "suite" {
                         let V::Array(children) = second else {
@@ -484,6 +490,34 @@ struct NativeTestExecution {
     deadline: std::time::Instant,
     timeout: u64,
     timed_out: bool,
+    interrupted: bool,
+    // The timeout came while a wait for the host held the test clock back.
+    clock_stopped: bool,
+}
+
+/// Collects Ctrl-C and termination requests while the tests run. The host
+/// ends the process on the second one.
+struct NativeTestInterrupts {
+    _handlers: Vec<native_process_signal_host::Handler>,
+}
+impl NativeTestInterrupts {
+    fn install() -> Self {
+        native_process_signal_host::shutdown(true);
+        Self {
+            _handlers: [0, 1]
+                .into_iter()
+                .filter_map(|signal| native_process_signal_host::Handler::install(signal).ok())
+                .collect(),
+        }
+    }
+    fn received(&self) -> bool {
+        native_process_signal_host::first_termination().is_some()
+    }
+}
+impl Drop for NativeTestInterrupts {
+    fn drop(&mut self) {
+        native_process_signal_host::shutdown(false);
+    }
 }
 
 fn native_test_timer_delay(milliseconds: u64) -> std::time::Duration {
@@ -531,11 +565,28 @@ fn native_test_run(modules: Vec<(String, V)>, options: &NativeTestOptions) -> i3
     let mut results = (0..cases.len())
         .map(|_| NativeTestResult::default())
         .collect::<Vec<_>>();
+    let interrupts = NativeTestInterrupts::install();
+    let mut interrupted = false;
     let mut scheduler = NativeScheduler::default();
     let mut active = BTreeMap::<usize, NativeTestExecution>::new();
     let mut next = 0;
-    while next < cases.len() || !active.is_empty() {
-        while next < cases.len() && active.len() < options.jobs {
+    while (next < cases.len() && !interrupted) || !active.is_empty() {
+        if !interrupted && interrupts.received() {
+            interrupted = true;
+            for (root, execution) in &mut active {
+                let mut environment = execution.environment.borrow_mut();
+                if environment.cleanup.is_none() {
+                    execution.interrupted = true;
+                    environment.cleanup = Some((
+                        std::time::Instant::now()
+                            + native_test_cleanup_delay(options.cleanup, true),
+                        "after interruption",
+                    ));
+                    scheduler.cancel(*root);
+                }
+            }
+        }
+        while next < cases.len() && !interrupted && active.len() < options.jobs {
             let position = next;
             next += 1;
             let case = &cases[position];
@@ -559,6 +610,8 @@ fn native_test_run(modules: Vec<(String, V)>, options: &NativeTestOptions) -> i3
                     deadline: std::time::Instant::now() + native_test_timer_delay(timeout),
                     timeout,
                     timed_out: false,
+                    interrupted: false,
+                    clock_stopped: false,
                 },
             );
         }
@@ -568,6 +621,7 @@ fn native_test_run(modules: Vec<(String, V)>, options: &NativeTestOptions) -> i3
         let timers = !scheduler.microtask_pending();
         let mut expired = Vec::new();
         for (root, execution) in &mut active {
+            let stopped = scheduler.test_clock_stopped(&execution.environment);
             let mut environment = execution.environment.borrow_mut();
             // A case that has not had its first turn cannot time out either.
             if timers
@@ -576,6 +630,7 @@ fn native_test_run(modules: Vec<(String, V)>, options: &NativeTestOptions) -> i3
                 && now >= execution.deadline
             {
                 execution.timed_out = true;
+                execution.clock_stopped = stopped;
                 environment.cleanup = Some((
                     now + native_test_cleanup_delay(options.cleanup, true),
                     "after timeout",
@@ -604,8 +659,18 @@ fn native_test_run(modules: Vec<(String, V)>, options: &NativeTestOptions) -> i3
         if let Some((root, _context, outcome)) = scheduler.tick(options.cleanup) {
             if let Some(execution) = active.remove(&root) {
                 let mut environment = execution.environment.borrow_mut();
-                let detail = if execution.timed_out {
-                    Some(format!("timed out after {} ms", execution.timeout))
+                let detail = if execution.interrupted {
+                    Some("interrupted".to_owned())
+                } else if execution.timed_out {
+                    Some(format!(
+                        "timed out after {} ms{}",
+                        execution.timeout,
+                        if execution.clock_stopped {
+                            "; the test clock stands still while a Fiber waits for the host"
+                        } else {
+                            ""
+                        }
+                    ))
                 } else {
                     match outcome {
                         Ok(_) => None,
@@ -617,8 +682,8 @@ fn native_test_run(modules: Vec<(String, V)>, options: &NativeTestOptions) -> i3
                             "defect: {}",
                             errors
                                 .first()
-                                .map(|error| error.value.as_str())
-                                .unwrap_or("native host panic")
+                                .map(NativeDiagnostic::located)
+                                .unwrap_or_else(|| "native host panic".into())
                         )),
                     }
                 };
@@ -641,14 +706,17 @@ fn native_test_run(modules: Vec<(String, V)>, options: &NativeTestOptions) -> i3
                         .unwrap_or(execution.deadline)
                 })
                 .min()
-                .unwrap();
+                .unwrap()
+                // A signal does not wake the scheduler.
+                .min(std::time::Instant::now() + std::time::Duration::from_millis(10));
             scheduler.park_until_ready(Some(
                 deadline.saturating_duration_since(std::time::Instant::now()),
             ));
         }
     }
     let (mut passed, mut failed, mut skipped) = (0, 0, 0);
-    for (case, result) in cases.iter().zip(results) {
+    // An interrupted run does not start the cases that are left.
+    for (case, result) in cases.iter().zip(results).take(next) {
         if let Some(reason) = &case.skip {
             skipped += 1;
             println!("SKIP {} -- {reason}", case.name);
@@ -668,6 +736,9 @@ fn native_test_run(modules: Vec<(String, V)>, options: &NativeTestOptions) -> i3
         }
     }
     println!("{passed} passed; {failed} failed; {skipped} skipped");
+    if interrupted {
+        return 130;
+    }
     i32::from(failed > 0)
 }
 
@@ -684,7 +755,7 @@ pub fn run_native_tests_entry(initialize: impl FnOnce() -> Vec<(String, V)>) -> 
         Ok(V::Int(code)) => *code as i32,
         Err(NativeExit::Defect(errors)) => {
             for error in errors {
-                eprintln!("seseragi: {}", error.value);
+                eprintln!("seseragi: {}", error.located());
             }
             2
         }
@@ -950,9 +1021,9 @@ mod native_test_tests {
             "a\u{1f}b",
             "a\u{7f}b",
         ] {
-            assert!(native_test_validate_name("case", name).is_err());
+            assert!(native_test_validate_name("", "case name", name).is_err());
         }
-        assert!(native_test_validate_name("case", "\u{feff}雪 🙂\u{feff}").is_ok());
+        assert!(native_test_validate_name("", "case name", "\u{feff}雪 🙂\u{feff}").is_ok());
         let duplicate =
             native_test_discover(vec![("module".into(), case()), ("module".into(), case())])
                 .err()

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { readFileSync } from "node:fs"
 import {
   type Decimal,
   format as formatDecimal,
@@ -9,8 +10,10 @@ import {
   annotateForeignTask,
   createForeignTaskModule,
   invokeForeignPure,
+  invokeForeignRegistration,
   invokeForeignTask,
   nullableToMaybe,
+  releaseForeignRegistration,
   renderCancellationDiagnostic,
   renderJsErrorDiagnostic,
   renderRuntimeDefectDiagnostic,
@@ -45,6 +48,44 @@ describe("foreign TypeScript boundary", () => {
     expect(result.bytes).toEqual(new Uint8Array([99, 4]))
     namespace.snapshot([], new Uint8Array())
     expect(result.values).toEqual([1, 2, 99])
+  })
+
+  test("checks the holes of a sparse host array as undefined", () => {
+    // biome-ignore lint/suspicious/noSparseArray: the hole is under test.
+    const namespace = { sparse: () => [1, , 2] }
+    const call = (result: Parameters<typeof invokeForeignPure>[5]) =>
+      invokeForeignPure(namespace, "sparse", "function", [], [], result)
+
+    expect(() => call({ array: "int" })).toThrow("sparse[1] must be")
+    expect(() => call({ mutableArray: "int" })).toThrow("sparse[1] must be")
+    expect(call({ array: { undefinedOr: "int" } })).toEqual([1, undefined, 2])
+  })
+
+  test("describes every value that a host task throws", async () => {
+    for (const [thrown, message] of [
+      [new TypeError("typed"), "typed"],
+      [{ message: "plain object" }, "plain object"],
+      ["text", "text"],
+      [Object.create(null), "the host threw a value that has no text"],
+    ] as const) {
+      const namespace = {
+        fail: () => {
+          throw thrown
+        },
+      }
+      const result = await run(
+        invokeForeignTask(
+          createForeignTaskModule(async () => namespace),
+          "fail",
+          "function",
+          [],
+          [],
+          "int"
+        ),
+        {}
+      )
+      expect(result).toMatchObject({ kind: "failure", error: { message } })
+    }
   })
 
   test("adapts a curried synchronous callback to one host call", () => {
@@ -219,6 +260,151 @@ describe("foreign TypeScript boundary", () => {
         {}
       )
     ).toEqual({ kind: "success", value: "x, y" })
+  })
+
+  test("reports its own errors as generated interop frames", async () => {
+    const readSource = (url: string) =>
+      readFileSync(url.replace(/^file:\/\//, ""), "utf8")
+    const host = {
+      half: () => 1.5,
+      throws: () => {
+        throw new TypeError("host boom")
+      },
+      arrow: () => 1,
+    }
+    const module = createForeignTaskModule(async () => host)
+    const thrown = async (
+      member: string,
+      effect = invokeForeignTask(module, member, "function", [], [], "int")
+    ) => {
+      const exit = await run(effect, {})
+      if (exit.kind !== "failure") throw new Error("expected a failure")
+      const text = renderJsErrorDiagnostic(exit.error, readSource)
+      return JSON.parse(text ?? "null").groups[0]
+    }
+    const generated = (name: string | null) => ({
+      role: "Thrown",
+      frames: [
+        {
+          language: "interop",
+          function: name,
+          uri: null,
+          range: null,
+          generated: true,
+        },
+      ],
+    })
+
+    expect(await thrown("missing")).toEqual(generated("missing"))
+    expect(await thrown("half")).toEqual(generated("half"))
+    expect(await thrown("throws")).toMatchObject({
+      frames: [{ language: "typescript", function: "throws" }],
+    })
+
+    expect(
+      await thrown(
+        "arrow",
+        invokeForeignTask(module, "arrow", "constructor", [], [], "int")
+      )
+    ).toEqual(generated("arrow"))
+    expect(
+      await thrown(
+        "half",
+        invokeForeignRegistration(module, "half", "function", [], [], {
+          kind: "disposer",
+        })
+      )
+    ).toEqual(generated("half"))
+    expect(
+      await thrown("stop", releaseForeignRegistration({}, "stop"))
+    ).toEqual(generated("stop"))
+
+    const pure = (member: string) => {
+      try {
+        invokeForeignPure(host, member, "function", [], [], "int")
+      } catch (error) {
+        const text = renderRuntimeDefectDiagnostic(error, readSource)
+        return JSON.parse(text).groups[0]
+      }
+      throw new Error("expected a defect")
+    }
+    expect(pure("half")).toEqual(generated(null))
+    expect(pure("missing")).toEqual(generated(null))
+    expect(pure("throws")).toMatchObject({
+      frames: [{ language: "typescript", function: "throws" }],
+    })
+  })
+
+  test("reports every host call from the outermost to the one that threw", async () => {
+    // Bun drops the frame of a call in the tail position, so no call is there.
+    const inner = (): number => {
+      throw new Error("inner")
+    }
+    async function later() {
+      await null
+      const value = inner()
+      return value + 1
+    }
+    function runInvocation() {
+      const value = inner()
+      return value + 1
+    }
+    class Boom {
+      constructor() {
+        throw new TypeError("constructor")
+      }
+    }
+    const host = {
+      outer: () => {
+        const value = inner()
+        return value + 1
+      },
+      later,
+      Boom,
+      parse: () => JSON.parse("{"),
+      runInvocation,
+      unnamed: (() => () => {
+        throw new Error("unnamed")
+      })(),
+    }
+    const readSource = (url: string) =>
+      readFileSync(url.replace(/^file:\/\//, ""), "utf8")
+    const names = (diagnostic: string | undefined) =>
+      JSON.parse(diagnostic ?? "null").groups[0].frames.map(
+        (frame: { language: string; function: string | null }) => {
+          expect(frame.language).toBe("typescript")
+          return frame.function
+        }
+      )
+    const module = createForeignTaskModule(async () => host)
+    const task = async (
+      member: string,
+      kind: "function" | "constructor" = "function"
+    ) => {
+      const exit = await run(
+        invokeForeignTask(module, member, kind, [], [], "int"),
+        {}
+      )
+      if (exit.kind !== "failure") throw new Error("expected a failure")
+      return names(renderJsErrorDiagnostic(exit.error, readSource))
+    }
+
+    expect(await task("outer")).toEqual(["outer", "inner"])
+    expect(await task("later")).toEqual(["later", "inner"])
+    expect(await task("Boom", "constructor")).toEqual(["Boom"])
+    expect(await task("unnamed")).toEqual([null])
+    expect(await task("runInvocation")).toEqual(["runInvocation", "inner"])
+    // The tail call of the host leaves no frame of it, nor one of the runtime.
+    expect(await task("parse")).toEqual([])
+    try {
+      invokeForeignPure(host, "outer", "function", [], [], "int")
+      throw new Error("expected a defect")
+    } catch (error) {
+      expect(names(renderRuntimeDefectDiagnostic(error, readSource))).toEqual([
+        "outer",
+        "inner",
+      ])
+    }
   })
 
   test("memoizes task module success and failure and preserves phases", async () => {
