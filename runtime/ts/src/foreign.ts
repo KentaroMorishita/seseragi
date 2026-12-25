@@ -766,7 +766,7 @@ function jsError(
 ): JsError {
   return Object.freeze({
     phase,
-    message: cause instanceof Error ? cause.message : String(cause),
+    message: hostErrorMessage(cause),
     cause,
     ...(cause instanceof Error && cause.stack !== undefined
       ? { hostStack: cause.stack }
@@ -778,6 +778,19 @@ function jsError(
       generated: true,
     }),
   })
+}
+
+/** A host can throw any value, also one that `String` rejects. */
+function hostErrorMessage(cause: unknown): string {
+  try {
+    const message =
+      typeof cause === "object" && cause !== null && "message" in cause
+        ? cause.message
+        : undefined
+    return typeof message === "string" ? message : String(cause)
+  } catch {
+    return "the host threw a value that has no text"
+  }
 }
 
 function labelFromObservedStack(stack: string | undefined): string | null {
@@ -1505,13 +1518,14 @@ function convertValue(
   }
   if ("array" in codec) {
     if (!Array.isArray(value)) invalid(path, "array")
-    return value.map((item, index) =>
+    // `Array.from` visits the holes of a sparse array too, as `undefined`.
+    return Array.from(value, (item, index) =>
       convertValue(item, codec.array, `${path}[${index}]`, direction, scope)
     )
   }
   if ("mutableArray" in codec) {
     if (!Array.isArray(value)) invalid(path, "mutable array")
-    value.forEach((item, index) => {
+    Array.from(value, (item, index) => {
       convertValue(
         item,
         codec.mutableArray,

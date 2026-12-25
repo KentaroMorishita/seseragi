@@ -139,6 +139,12 @@ impl Diagnostic {
             "foreign.boundary-type-unsupported" => {
                 "This type cannot cross the foreign boundary".to_owned()
             }
+            "foreign.pure-result-promise" => {
+                "A pure foreign function cannot return a promise".to_owned()
+            }
+            "foreign.task-result-promise" => {
+                "A foreign task names the type inside the promise".to_owned()
+            }
             "foreign.rest-parameter-not-array" => "A rest parameter takes an `Array`".to_owned(),
             "foreign.callback-lifetime-not-function" => "Only a callback has a lifetime".to_owned(),
             "foreign.callback-lifetime-requires-task" => {
@@ -622,6 +628,12 @@ impl Diagnostic {
             }
             "trait.instance-derived-and-explicit" => {
                 "Remove the trait from `deriving`, or remove the `instance`."
+            }
+            "foreign.pure-result-promise" => {
+                "Declare it with `task fn`, and write the type inside the promise as the result."
+            }
+            "foreign.task-result-promise" => {
+                "Write `A` in place of `Js.Promise<A>`. The task waits for the promise."
             }
             "foreign.rest-parameter-not-array" => {
                 "Write the rest parameter's type as `Array<A>`, as in `...parts: Array<String>`; its elements are passed to the host function one by one."

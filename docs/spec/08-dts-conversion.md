@@ -248,6 +248,9 @@ type Event =
 これはzero-cost type aliasではなく境界変換です。decoderは未知のdiscriminator、欠落field、
 不正field型を `DecodeError` として返します。
 
+hostはこのADTの値を持たないため、変換したunionを受け取るか返すfunctionは、そのままではbindできません。converterは
+`SES-F0101` Errorで止まります。そのparameterか戻り値を `Js.Unknown` に承認するか、手書きadapterを使います。
+
 ## 8.14 declarationの更新
 
 再生成時はsymbol metadataで対応を追跡します。
@@ -349,6 +352,9 @@ opaque type WatchRegistration
 task fn watch listener: retained (String -> Unit) -> WatchRegistration
 task fn releaseWatch registration: WatchRegistration -> Unit = release watch
 ```
+
+引数のないcallback（`() => void`）は承認できず、`SES-F0102` Errorです。7.11のとおり、hostが `callback()` と呼ぶと
+引数が足りないためです。host側で `callback(undefined)` と渡す手書きadapterを使います。
 
 until-settledは元functionがPromiseLikeを返す場合だけ、invocation=promiseはcallback戻り型がPromiseLikeの場合だけ
 選べます。設定と`.d.ts` shapeが一致しなければunsafe castを生成せずconversion Errorです。

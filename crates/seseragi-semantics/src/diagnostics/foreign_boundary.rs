@@ -14,8 +14,8 @@ mod callbacks;
 use std::collections::BTreeSet;
 
 use seseragi_syntax::{
-    ByteRange, ByteSpan, Diagnostic, DiagnosticSeverity, RelatedDiagnostic, SurfaceForeignMember,
-    TypeRef,
+    ByteRange, ByteSpan, Diagnostic, DiagnosticSeverity, ForeignCallMode, RelatedDiagnostic,
+    SurfaceForeignMember, TypeRef,
 };
 
 use crate::{ResolvedModule, TypedType};
@@ -84,6 +84,7 @@ fn check_members(
         match member {
             SurfaceForeignMember::Function {
                 type_parameters,
+                mode,
                 name,
                 parameters,
                 rest_parameter,
@@ -96,6 +97,7 @@ fn check_members(
                         check_rest_type(&rest.type_ref, name, *span, resolution, diagnostics);
                     }
                 }
+                check_promise_result(return_type, *mode, name, *span, resolution, diagnostics);
                 let parameters_in_scope = type_parameters
                     .iter()
                     .map(|parameter| parameter.name.clone())
@@ -220,6 +222,77 @@ fn check_rest_type(
         }],
         fixes: Vec::new(),
     });
+}
+
+/// A `task` waits for the promise of the host and names the type inside it,
+/// and a `pure` function gives no promise (spec 7.3).
+fn check_promise_result(
+    type_ref: &TypeRef,
+    mode: ForeignCallMode,
+    member: &str,
+    declaration: ByteSpan,
+    resolution: &TypedResolution<'_>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let typed = resolution.semantic_value_from_type_ref(type_ref).type_ref;
+    if !gives_promise(&typed) {
+        return;
+    }
+    let (message_key, message) = match mode {
+        ForeignCallMode::Task => (
+            "foreign.task-result-promise",
+            format!("the task {member} waits for the promise that the host returns"),
+        ),
+        ForeignCallMode::Pure => (
+            "foreign.pure-result-promise",
+            format!("the pure function {member} cannot return a promise"),
+        ),
+    };
+    let span = type_ref_span(type_ref);
+    diagnostics.push(Diagnostic {
+        type_difference: None,
+        inference_conflict: None,
+        id: String::new(),
+        code: "SES-F0001".to_owned(),
+        severity: DiagnosticSeverity::Error,
+        message_key: message_key.to_owned(),
+        primary: ByteRange {
+            start: span.start,
+            end: span.end,
+        },
+        related: vec![RelatedDiagnostic {
+            source: None,
+            message,
+            primary: ByteRange {
+                start: declaration.start,
+                end: declaration.end,
+            },
+        }],
+        fixes: Vec::new(),
+    });
+}
+
+/// Whether the value itself can be a promise, and not only something in it.
+fn gives_promise(value: &TypedType) -> bool {
+    let (name, arguments) = match value {
+        TypedType::Named { name, arguments } => (name.as_str(), arguments),
+        TypedType::ExternalNamed {
+            canonical,
+            arguments,
+            ..
+        } => (
+            canonical
+                .strip_prefix("std/prelude::")
+                .unwrap_or(canonical.as_str()),
+            arguments,
+        ),
+        _ => return false,
+    };
+    match name {
+        "Js.Promise" => true,
+        "Js.NullOr" | "Js.Nullable" | "Js.UndefinedOr" => arguments.iter().any(gives_promise),
+        _ => false,
+    }
 }
 
 /// The first type inside `value` that has no foreign codec, named as written.

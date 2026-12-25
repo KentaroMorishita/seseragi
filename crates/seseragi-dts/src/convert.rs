@@ -3031,6 +3031,21 @@ fn render_type_node(
                     context,
                     symbol_path,
                 )
+            } else if context
+                .entry
+                .symbols
+                .get(&target)
+                .is_some_and(|config| config.union.is_some())
+            {
+                // The decoder builds the ADT; the host never holds one (8.13).
+                unsupported_type(
+                    id,
+                    &format!(
+                        "`{target}` is generated as an ADT, which does not cross the boundary"
+                    ),
+                    context,
+                    symbol_path,
+                )
             } else {
                 Some(binding_type_name(context, &target))
             }
@@ -3210,6 +3225,22 @@ fn render_type_node(
                 );
             }
             let callback = callback_parameter.and_then(|name| symbol.callbacks.get(name));
+            if callback.is_some() && parameters.is_empty() {
+                // 7.11: a call with fewer arguments than declared is a defect,
+                // and every Seseragi function has a parameter.
+                context.diagnostics.push(diagnostic(
+                    "SES-F0102",
+                    DiagnosticSeverity::Error,
+                    format!(
+                        "callback `{}` takes no arguments, and a Seseragi function cannot be called without one; remove its `callbacks` setting, or bind `{symbol_path}` with a hand-written adapter that calls `callback(undefined)`",
+                        callback_parameter.unwrap_or_default()
+                    ),
+                    context.file,
+                    type_span(context.graph, id),
+                    Some(symbol_path.to_owned()),
+                ));
+                return None;
+            }
             let args = parameters
                 .into_iter()
                 .map(|p| {
