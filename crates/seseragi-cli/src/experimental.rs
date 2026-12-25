@@ -377,24 +377,7 @@ fn compile_project(
     }
     let (foreign_bridges, bridge_crates) = native_provider_crates::foreign_bridges(&project)?;
     options.foreign_bridges = foreign_bridges;
-    options.sources = project
-        .modules()
-        .map(|(identity, module)| {
-            (
-                seseragi_project::logical_module_id(identity),
-                seseragi_backend_rust::RustSourceFile {
-                    path: module.runtime_source_path(
-                        project
-                            .packages()
-                            .package(identity.package())
-                            .expect("checked source package")
-                            .root(),
-                    ),
-                    text: module.source().to_owned(),
-                },
-            )
-        })
-        .collect();
+    options.sources = runtime_sources(project.packages(), project.modules());
     let mut artifact = seseragi_backend_rust::emit_rust_project_with_options(
         &modules,
         &checked.entry_module,
@@ -678,4 +661,32 @@ fn load_checked_project_entry_with_profile(
 
 fn usage() -> &'static str {
     "usage: seseragi experimental emit-rust source.ssrg|package-root --entry function --output program.rs [--provider service=provider-identity ...] | build-native source.ssrg|package-root --entry function --out-dir path [--profile development|release] [--provider service=provider-identity ...]"
+}
+
+/// The source files that native runtime diagnostics name, by module.
+pub(crate) fn runtime_sources<'a>(
+    packages: &seseragi_project::LocalPackageGraph,
+    modules: impl Iterator<
+        Item = (
+            &'a seseragi_project::ModuleIdentity,
+            &'a seseragi_project::LoadedModule,
+        ),
+    >,
+) -> std::collections::BTreeMap<String, seseragi_backend_rust::RustSourceFile> {
+    modules
+        .map(|(identity, module)| {
+            (
+                seseragi_driver::test_aware_module_id(identity),
+                seseragi_backend_rust::RustSourceFile {
+                    path: module.runtime_source_path(
+                        packages
+                            .package(identity.package())
+                            .expect("checked source package")
+                            .root(),
+                    ),
+                    text: module.source().to_owned(),
+                },
+            )
+        })
+        .collect()
 }

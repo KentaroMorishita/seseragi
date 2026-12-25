@@ -677,7 +677,9 @@ FAIL module::suite::fail-case
 2 passed; 1 failed; 1 skipped
 ```
 
-failure detail、assertion diff、captured Console / Logger、defect stackは対応するFAILの後にstderrへ出します。
+failure detailとassertion diffは、対応するFAILの後にstderrへ出します。defectには、起きたsourceの
+`file:line:column`を付けます。module初期化中のdefectも同じです。captured Console / Loggerは、空でなければ
+PASSしたcaseのものもstderrへ出します。
 parallel実行でもstderr blockはdiscovery orderです。TTY colorは許しますが、redirect時とsnapshot reporterでは
 ANSI sequenceを出しません。
 

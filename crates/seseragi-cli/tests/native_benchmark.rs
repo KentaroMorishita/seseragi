@@ -397,31 +397,31 @@ fn native_benchmark_discovery_errors_match_ts_before_filter_or_body_execution() 
     for (expression, detail) in [
         (
             "b.benchmark \"\" (mustNotRun ())",
-            "Error: case name is not canonical: \"\"",
+            "basic: case name \"\" is not allowed; it cannot be empty, start or end with a space, or contain \"::\" or a control character",
         ),
         (
             "b.benchmark \"x \" (mustNotRun ())",
-            "Error: case name is not canonical: \"x \"",
+            "basic: case name \"x \" is not allowed; it cannot be empty, start or end with a space, or contain \"::\" or a control character",
         ),
         (
             "b.suite \"a::b\" []",
-            "Error: suite name is not canonical: \"a::b\"",
+            "basic: suite name \"a::b\" is not allowed; it cannot be empty, start or end with a space, or contain \"::\" or a control character",
         ),
         (
             "b.benchmark \"a\\nb\" (e.succeed ())",
-            "Error: case name is not canonical: \"a\\nb\"",
+            "basic: case name \"a\\nb\" is not allowed; it cannot be empty, start or end with a space, or contain \"::\" or a control character",
         ),
         (
             "b.benchmark \"a\\rb\" (e.succeed ())",
-            "Error: case name is not canonical: \"a\\rb\"",
+            "basic: case name \"a\\rb\" is not allowed; it cannot be empty, start or end with a space, or contain \"::\" or a control character",
         ),
         (
             "b.inputSize 0 (b.benchmark \"a\" (e.succeed ()))",
-            "inputSize must be a positive Int",
+            "basic: inputSize 0 is not a positive Int",
         ),
         (
             "b.inputSize (-1) (b.suite \"empty\" [])",
-            "inputSize must be a positive Int",
+            "basic: inputSize -1 is not a positive Int",
         ),
         (
             "b.suite \"s\" [b.benchmark \"a\" (mustNotRun ()), b.benchmark \"a\" (e.succeed ())]",
@@ -445,7 +445,7 @@ fn native_benchmark_discovery_errors_match_ts_before_filter_or_body_execution() 
         assert_eq!(native.stdout, ts.stdout);
         assert_eq!(
             ts.stderr,
-            format!("benchmark: Error: {detail}\n").as_bytes()
+            format!("benchmark: {detail}\n").as_bytes()
         );
         assert_eq!(native.stderr, ts.stderr);
     }
@@ -540,15 +540,15 @@ pub let benchmarks:b.Benchmark = b.suite "failures" [
             ]
         );
         assert_eq!(cases[0]["stdout"], "body\nreleased\n");
+        assert_eq!(cases[0]["failure"]["detail"], "雪\n\"");
         assert_eq!(
-            cases[0]["failure"]["detail"],
-            "{\"tag\":\"ExplicitBenchmarkFailure\",\"value\":\"雪\\n\\\"\"}"
+            cases[3]["failure"]["detail"],
+            "benchmarks/basic.ssrg:14:50: finalizer"
         );
-        assert_eq!(cases[3]["failure"]["detail"], "finalizer");
         if seed == "0" {
             assert_eq!(
                 cases[4]["failure"]["detail"],
-                r#"{"tag":"ExplicitBenchmarkFailure","value":"seseragi-test-xorshift64:-268139602:82026793:-203146438"}"#
+                "seseragi-test-xorshift64:-268139602:82026793:-203146438"
             );
         }
         for case in cases {
@@ -566,4 +566,55 @@ pub let benchmarks:b.Benchmark = b.suite "failures" [
     assert_eq!(native.status.code(), Some(1));
     assert_eq!(native.stdout, ts.stdout);
     assert_eq!(native.stderr, ts.stderr);
+}
+
+#[test]
+fn benchmark_text_reports_the_failure_its_position_and_the_captured_output() {
+    let scratch = tempfile::tempdir().unwrap();
+    let directory = scratch.path();
+    let package = package(directory);
+    let write = |source: &str| {
+        fs::write(
+            package.join("benchmarks/basic.ssrg"),
+            format!(
+                "import * as b from \"std/benchmark\"\nimport * as e from \"std/effect\"\nfn divide n:Int -> Int = 1 / n\n{source}\n"
+            ),
+        )
+        .unwrap();
+    };
+    let compare = |code: i32| {
+        let ts = run(&package, directory, "node", &[]);
+        let native = run(&package, directory, "native", &[]);
+        assert_eq!(ts.status.code(), Some(code), "{ts:?}");
+        assert_eq!(native.status.code(), Some(code), "{native:?}");
+        assert_eq!(native.stdout, ts.stdout);
+        assert_eq!(native.stderr, ts.stderr);
+        (
+            String::from_utf8(ts.stdout).unwrap(),
+            String::from_utf8(ts.stderr).unwrap(),
+        )
+    };
+    write(
+        r#"effect fn draw -> Unit with Console fails b.BenchmarkFailure = do {
+  println "before" |> mapError (\error -> b.ExplicitBenchmarkFailure (show error))
+  b.fail "show"
+}
+pub let benchmarks:b.Benchmark = b.suite "s" [
+  b.benchmark "draw" (draw ()),
+  b.benchmark "divides" (e.defer (\u -> if divide 0 == 0 then e.succeed () else e.succeed ()))
+]"#,
+    );
+    let (stdout, stderr) = compare(1);
+    assert_eq!(
+        stdout,
+        "FAIL basic::s::draw: typed-failure: show\nFAIL basic::s::divides: defect: benchmarks/basic.ssrg:3:26: Seseragi Int division by zero\n"
+    );
+    assert_eq!(stderr, "basic::s::draw stdout:\nbefore\n");
+    write("let zero:Int = divide 0\npub let benchmarks:b.Benchmark = b.inputSize zero (b.benchmark \"x\" (e.succeed ()))");
+    let (stdout, stderr) = compare(2);
+    assert_eq!(stdout, "");
+    assert_eq!(
+        stderr,
+        "benchmark: benchmarks/basic.ssrg:3:26: Seseragi Int division by zero\n"
+    );
 }

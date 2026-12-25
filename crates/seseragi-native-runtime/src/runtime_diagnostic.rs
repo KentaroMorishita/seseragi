@@ -22,6 +22,18 @@ impl<T> From<T> for NativeDiagnostic<T> {
         }
     }
 }
+impl NativeDiagnostic<String> {
+    /// The message after the position of the source that raised it.
+    fn located(&self) -> String {
+        match self.source {
+            Some(source) => format!(
+                "{}:{}:{}: {}",
+                source.file, source.line, source.column, self.value
+            ),
+            None => self.value.clone(),
+        }
+    }
+}
 impl From<&str> for NativeDiagnostic<String> {
     fn from(value: &str) -> Self {
         value.to_owned().into()
