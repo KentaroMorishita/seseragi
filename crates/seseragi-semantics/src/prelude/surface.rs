@@ -460,6 +460,8 @@ mod tests {
             let Some((name, traits)) = rest.split_once(" deriving ") else {
                 continue;
             };
+            // The audit names a type without its parameters.
+            let name = name.split('<').next().unwrap_or(name);
             let traits = traits.trim_end_matches(['=', '{', ' ']);
             for trait_name in traits.split(',').map(str::trim) {
                 let trait_name = TRAITS
