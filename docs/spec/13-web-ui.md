@@ -672,7 +672,7 @@ type DomError deriving Eq, Show, Debug =
   | DomTargetRemoved
   | DomOperationFailed String
 
-type DomRuntimeError<E> =
+type DomRuntimeError<E> deriving Eq, Show, Debug =
   | DomFailure DomError
   | DispatchFailure E
 

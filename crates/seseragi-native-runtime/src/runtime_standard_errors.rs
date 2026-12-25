@@ -246,6 +246,7 @@ fn native_standard_error_text(
         | "std/web/file::BlobBuildError"
         | "std/web/file::BlobReadError"
         | "std/sse::SseBuildError"
+        | "std/websocket::WebSocketError"
         | "std/sse::SseParseError" => match payload {
             V::Unit => tag.into(),
             _ => format!("{tag} {}", native_error_payload(payload, debug)),

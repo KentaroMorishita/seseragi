@@ -615,7 +615,7 @@ where Functor<F> {
   where Applicative<G>
 }
 
-type ReduceStep<A> =
+type ReduceStep<A> deriving Eq, Show, Debug =
   | Next A
   | Done A
 
@@ -1878,7 +1878,7 @@ failureで直ちに終了します。delay中または再実行中のcancellatio
 ### resource scope
 
 ```seseragi
-type EffectExit<E, A> =
+type EffectExit<E, A> deriving Eq, Show, Debug =
   | EffectSucceeded A
   | EffectFailed E
   | EffectCancelled
@@ -1916,7 +1916,7 @@ failure禁止、cancellation mask、defect時の継続規則も5.11に従いま�
 ### concurrency
 
 ```seseragi
-type FiberExit<E, A> =
+type FiberExit<E, A> deriving Eq, Show, Debug =
   | FiberSucceeded A
   | FiberFailed E
   | FiberCancelled
@@ -3258,7 +3258,7 @@ type WebSocketConnection
 type WebSocketEvent
 type WebSocketClose
 
-type WebSocketError =
+type WebSocketError deriving Eq, Show, Debug =
   | InvalidWebSocketUrl String
   | WebSocketConnectionFailed String
   | WebSocketProtocolMismatch String
@@ -3306,6 +3306,10 @@ fn errorMessage error: WebSocketError -> String
 fragment境界は公開せず、一つのWebSocket messageを一つのeventに復元します。remote closeは
 `WebSocketClose`を持つ最後のeventを一件出してからStreamを正常終了し、typed failureへ変換しません。
 transport failure、invalid frame、handshake failure、明示capacity超過だけがWebSocketErrorです。
+
+`errorMessage`は、constructorの名前を付けずに中の文だけを返します。`Show`と`Debug`は
+`WebSocketClosed ...`のようにconstructorも書きます。標準のproviderが作る文は、接続先のURLも、
+相手から受信した内容も含みません。証明書がほかの名前のものだったときも、その名前を文に入れません。
 
 受信はhost callbackを直接Streamへ漏らさず、Provider subscription bridgeを使います。`receiveBuffer`は
 message数による正の有限capacityで、consumer demandのない間だけFIFO保持します。満杯後の次のmessageは
