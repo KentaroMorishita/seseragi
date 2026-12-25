@@ -253,15 +253,17 @@ export function signals(
         handlers.set(name, handler)
         nodeProcess.on(name, handler)
       }
+      let unregisterClose = (): void => undefined
       const close = (): void => {
         if (closed) return
         closed = true
+        unregisterClose()
         for (const [name, handler] of handlers) nodeProcess.off(name, handler)
         handlers.clear()
         settlePending({ done: true, value: undefined })
         queue.length = 0
       }
-      context.onCancel(close)
+      unregisterClose = context.onCancel(close)
       return {
         pull: async (pullContext: EffectContext) => {
           if (closed) return { done: true, value: undefined } as const
@@ -273,10 +275,15 @@ export function signals(
           }
           return await new Promise<IteratorResult<ProcessSignal>>((resolve) => {
             let unregister = (): void => undefined
+            pending = Object.freeze({
+              resolve,
+              get unregister() {
+                return unregister
+              },
+            })
             unregister = pullContext.onCancel(() => {
               settlePending({ done: true, value: undefined })
             })
-            pending = Object.freeze({ resolve, unregister })
           })
         },
         close,
