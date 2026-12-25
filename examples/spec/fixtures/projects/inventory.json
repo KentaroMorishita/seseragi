@@ -635,11 +635,19 @@
         "crates/seseragi-cli/tests/dev.rs"
       ]
     },
+    "web-nested-scroll": {
+      "availability": "current",
+      "phase": "compile",
+      "runners": ["cli-build"],
+      "evidence": ["apps/playground/tests/web-nested-scroll-browser.test.ts"]
+    },
     "web-scene-interaction": {
       "availability": "current",
       "phase": "compile",
       "runners": ["cli-build"],
-      "evidence": ["apps/playground/tests/web-scene-interaction-browser.test.ts"]
+      "evidence": [
+        "apps/playground/tests/web-scene-interaction-browser.test.ts"
+      ]
     }
   }
 }

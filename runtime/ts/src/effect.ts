@@ -656,6 +656,14 @@ export function atSource<Value>(
   }
 }
 
+/** The Defect of a top-level value that is read before its initializer ran. */
+export function uninitialized(name: string, source?: RuntimeSource): never {
+  throw locateRuntimeDefect(
+    new ReferenceError(`\`${name}\` is read before it is initialized`),
+    source
+  )
+}
+
 function locateEffectDefect(
   error: unknown,
   source: RuntimeSource | undefined
