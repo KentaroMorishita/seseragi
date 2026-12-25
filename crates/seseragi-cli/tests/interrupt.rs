@@ -113,7 +113,7 @@ fn interrupt(command: &mut Command, directory: &Path, program: &str) -> Output {
 }
 
 /// The time of the process in the group that runs `program`, named at the
-/// start of its command line.
+/// start of its command line, after the options of Bun.
 fn processor_seconds(group: u32, program: &str) -> f64 {
     let output = Command::new("ps")
         .args(["-axo", "pgid=,pid=,time=,command="])
@@ -126,7 +126,7 @@ fn processor_seconds(group: u32, program: &str) -> f64 {
             let same = fields.next()? == group.to_string();
             let other = fields.next()? != group.to_string();
             let time = fields.next()?;
-            (same && other && fields.take(3).any(|word| word.ends_with(program))).then(|| {
+            (same && other && fields.take(5).any(|word| word.ends_with(program))).then(|| {
                 time.split(':').fold(0.0, |total, part| {
                     total * 60.0 + part.parse::<f64>().unwrap_or(0.0)
                 })
