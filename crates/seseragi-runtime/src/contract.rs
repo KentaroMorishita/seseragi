@@ -38,6 +38,7 @@ pub enum HostService {
     WebSocketServer,
     Postgres,
     Sqlite,
+    D1,
 }
 
 impl HostService {
@@ -71,6 +72,7 @@ impl HostService {
             Self::WebSocketServer => "webSocketServer",
             Self::Postgres => "postgres",
             Self::Sqlite => "sqlite",
+            Self::D1 => "d1",
         }
     }
 }
@@ -176,6 +178,11 @@ const HOST_SERVICES: &[HostServiceSpec] = &[
         spelling: "Sqlite",
         canonical: "seseragi/sqlite::Sqlite",
         service: HostService::Sqlite,
+    },
+    HostServiceSpec {
+        spelling: "D1",
+        canonical: "seseragi/d1::D1",
+        service: HostService::D1,
     },
 ];
 

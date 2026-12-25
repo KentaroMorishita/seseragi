@@ -117,7 +117,7 @@ export type Sqlite = Readonly<{
 }>
 export type SqliteEnvironment = Readonly<{ sqlite: Sqlite }>
 
-type DecodeResult<Value> =
+export type DecodeResult<Value> =
   | Readonly<{ tag: "DecodeFailure"; value: SqliteRowDecodeError }>
   | Readonly<{ tag: "Decoded"; value: Value }>
 type SqliteDecoderFunction<Value> = (row: SqliteRow) => DecodeResult<Value>
@@ -153,8 +153,9 @@ export const int = (column: string): SqliteDecoder<number> =>
   decodeColumn(column, (value) => {
     if (typeof value !== "number" && typeof value !== "bigint")
       return unexpected(column)
+    // Int has no negative zero, which a REAL column can hold.
     return typeof value === "number" && Number.isSafeInteger(value)
-      ? decoded(value)
+      ? decoded(value + 0)
       : decodeFailure({ tag: "IntOutsideRange", value: column })
   })
 
@@ -398,7 +399,7 @@ function decodeQueryResult<Value>(
   }
 }
 
-function decodeRows<Value>(
+export function decodeRows<Value>(
   rows: ReadonlyArray<SqliteRow>,
   decoder: SqliteDecoder<Value>
 ): DecodeResult<ReadonlyArray<Value>> {

@@ -17,6 +17,7 @@
     "timezones.ts",
     "node/**/*.ts",
     "postgres/**/*.ts",
-    "sqlite/**/*.ts"
+    "sqlite/**/*.ts",
+    "workers/**/*.ts"
   ]
 }

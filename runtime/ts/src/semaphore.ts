@@ -1,11 +1,13 @@
 import {
   awaitEffectValue,
+  completeWait,
   createEffectExecution,
   type Effect,
   EffectCancellation,
   fail,
-  type Unit,
   passCheckpoint,
+  reachCheckpoint,
+  type Unit,
 } from "./effect"
 
 export type SemaphoreCreateError = Readonly<{
@@ -135,12 +137,16 @@ export function acquire(semaphore: Semaphore): Effect<unknown, never, Permit> {
     }
     const activeContext = context ?? createEffectExecution().context
     return new Promise<Permit>((resolve, reject) => {
+      reachCheckpoint(activeContext)
       const waiter: AcquireWaiter = {
         active: true,
         detach: () => undefined,
         prev: undefined,
         next: undefined,
-        settle: resolve,
+        settle(permit) {
+          completeWait(activeContext)
+          resolve(permit)
+        },
       }
       waiter.detach = activeContext.onCancel(() => {
         if (!waiter.active) return

@@ -14,6 +14,32 @@ pub struct ProviderManifest {
     pub targets: Vec<String>,
     pub entry: ProviderEntry,
     pub requires: ProviderRequirements,
+    /// What the host of a Host Embedding passes to the factory (spec 15.63).
+    /// A compiler that does not know the member rejects the manifest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub binding: Option<ProviderBinding>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProviderBinding {
+    pub kind: ProviderBindingKind,
+}
+
+/// The kinds are closed: the adapter of a target knows the shape of each.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ProviderBindingKind {
+    CloudflareD1,
+}
+
+impl ProviderBindingKind {
+    /// The only target whose host has a value of this kind.
+    pub fn target(self) -> &'static str {
+        match self {
+            Self::CloudflareD1 => "workers",
+        }
+    }
 }
 
 impl ProviderManifest {
@@ -76,6 +102,14 @@ impl ProviderManifest {
                 })?;
             validate_module_specifier(module)?;
             validate_typescript_export(&self.entry.export_name)?;
+        }
+        if let Some(binding) = &self.binding {
+            let target = binding.kind.target();
+            if self.targets.iter().any(|name| name != target) {
+                return Err(ProviderManifestError::new(format!(
+                    "a provider with this binding kind can only target {target}"
+                )));
+            }
         }
         validate_runtime_features(&self.requires.runtime_features)?;
         validate_host_packages(&self.requires.host_packages)
@@ -410,6 +444,31 @@ mod tests {
             let raw = std::fs::read_to_string(artifacts.join(case).join("provider.json")).unwrap();
             ProviderManifest::from_json(&raw).unwrap();
         }
+    }
+
+    #[test]
+    fn a_binding_has_a_known_kind_and_the_target_that_has_it() {
+        let raw = include_str!(
+            "../../../examples/spec/artifacts/provider-manifest-schema-1/workers-clock/provider.json"
+        );
+        assert_eq!(ProviderManifest::from_json(raw).unwrap().binding, None);
+        let with = |raw: &str, kind: &str| {
+            ProviderManifest::from_json(&raw.replace(
+                "\"requires\":",
+                &format!("\"binding\": {{ \"kind\": \"{kind}\" }}, \"requires\":"),
+            ))
+            .map_err(|error| error.to_string())
+        };
+        assert!(with(raw, "cloudflare-d1").unwrap().binding.is_some());
+        assert!(with(raw, "cloudflare-kv")
+            .unwrap_err()
+            .contains("unknown variant `cloudflare-kv`"));
+        assert!(with(
+            &raw.replace("\"workers\"]", "\"workers\", \"bun-process\"]"),
+            "cloudflare-d1"
+        )
+        .unwrap_err()
+        .contains("can only target workers"));
     }
 
     #[test]

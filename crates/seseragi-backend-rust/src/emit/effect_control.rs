@@ -108,7 +108,7 @@ pub(super) fn with_clock(requirements: &CoreType) -> Result<CoreType> {
 /// Whether an operation that produces `actual` can stand where the checker
 /// wrote `expected`. An Effect may be used where more services or a failure
 /// are allowed, and a requirement row lists its fields in any order.
-fn fits_result(actual: &CoreType, expected: &CoreType) -> bool {
+pub(super) fn fits_result(actual: &CoreType, expected: &CoreType) -> bool {
     let actual = records_in_name_order(actual);
     let expected = records_in_name_order(expected);
     local::widened_binding(&expected, &actual)

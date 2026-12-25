@@ -1,5 +1,24 @@
 # Change Log
 
+## [0.89.0] - 2026-12-26
+
+### Changed
+
+- A Fiber that has just started, or whose wait has completed, runs to its next checkpoint before it observes a cancellation. A Fiber that ends before that checkpoint is `FiberSucceeded` or `FiberFailed`, where it used to be `FiberCancelled`. To let a cancellation stop it earlier, call `effects.yieldNow ()` there (#2285).
+
+### Added
+
+- The package `seseragi/d1` uses a Cloudflare D1 database in a Host Embedding for Workers, with `query`, `execute` and `batch`. The host passes the database to `create` as `bindings: { d1: env.DB }` (#1558).
+
+### Fixed
+
+- On the TypeScript targets, a resource that `acquireRelease` has just acquired is released when `interrupt` comes right after `fork` (#2285).
+- A value that a Fiber took from a `Queue` or a `Deferred` is no longer lost when a cancellation comes right after the wait (#2285).
+- With `--target native`, `withPermit` can be passed as an Effect that can fail or that needs more services (#2285).
+- The reader of `fromSignalBuffered` goes on before the `set` that waited for it returns, in the same order on every target (#2285).
+- On the TypeScript targets, a PostgreSQL transaction whose commit fails is rolled back, and a failed rollback is a typed failure instead of a defect. SQLite reads `-0` as the integer `0` (#2289).
+- A type name in an annotation that is not imported is the only error shown. A type mismatch between two types that look the same used to follow it (#2291).
+
 ## [0.88.1] - 2026-12-25
 
 ### Fixed

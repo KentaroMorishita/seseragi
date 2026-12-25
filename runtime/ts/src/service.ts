@@ -5,6 +5,7 @@ import {
   type EffectContext,
   fail,
   passCheckpoint,
+  reachCheckpoint,
   throwIfCancelled,
   type Unit,
 } from "./effect"
@@ -94,7 +95,8 @@ function liftService<Environment, Failure, Success>(
 ): Effect<Environment, Failure, Success> {
   return async (environment, context) => {
     const activeContext = context ?? createEffectExecution().context
-    throwIfCancelled(activeContext)
+    if (checkpoint) reachCheckpoint(activeContext)
+    else throwIfCancelled(activeContext)
     const pending = operation(environment, activeContext)
     const result: unknown = await (hosted
       ? awaitHost(pending, activeContext)

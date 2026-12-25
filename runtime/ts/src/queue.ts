@@ -1,11 +1,13 @@
 import {
+  completeWait,
   createEffectExecution,
   type Effect,
   EffectCancellation,
   fail,
   fromEither,
-  type Unit,
   passCheckpoint,
+  reachCheckpoint,
+  type Unit,
 } from "./effect"
 import { type Either, Just, Left, type Maybe, Nothing, Right } from "./sum"
 
@@ -265,13 +267,17 @@ export function offer<Value>(
     }
     const activeContext = context ?? createEffectExecution().context
     return new Promise<Either<QueueClosed, Unit>>((resolve, reject) => {
+      reachCheckpoint(activeContext)
       const waiter: OfferWaiter<Value> = {
         active: true,
         detach: () => undefined,
         prev: undefined,
         next: undefined,
         value,
-        settle: resolve,
+        settle(result) {
+          completeWait(activeContext)
+          resolve(result)
+        },
       }
       waiter.detach = activeContext.onCancel(() => {
         if (!waiter.active) return
@@ -311,12 +317,16 @@ export function take<Value>(
     }
     const activeContext = context ?? createEffectExecution().context
     return new Promise<Either<QueueClosed, Value>>((resolve, reject) => {
+      reachCheckpoint(activeContext)
       const waiter: TakeWaiter<Value> = {
         active: true,
         detach: () => undefined,
         prev: undefined,
         next: undefined,
-        settle: resolve,
+        settle(result) {
+          completeWait(activeContext)
+          resolve(result)
+        },
       }
       waiter.detach = activeContext.onCancel(() => {
         if (!waiter.active) return

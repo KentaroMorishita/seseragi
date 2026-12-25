@@ -23,7 +23,7 @@ import {
   type ProviderRuntimeTarget,
 } from "./provider-package"
 
-export type HostEmbeddingTarget = "node-process" | "bun-process" | "workers"
+export type HostEmbeddingTarget = Exclude<ProviderRuntimeTarget, "browser">
 
 export type HostInvokeResult<Failure, Success> =
   | Readonly<{ kind: "success"; value: Success }>
@@ -53,8 +53,8 @@ export type HostOpenedService = Readonly<{
 export type HostServiceField = Readonly<{
   field: string
   provider?: ProviderModuleSelection
-  /** The host may give `bindings` to the factory of `provider`. */
-  acceptsBindings?: boolean
+  /** The host must give `provider` a value that has these methods. */
+  binding?: Readonly<{ methods: ReadonlyArray<string> }>
   open: (
     loaded: LoadedProviderEntry | undefined
   ) => HostOpenedService | Promise<HostOpenedService>
@@ -338,11 +338,33 @@ function validateServices(
       throw new TypeError(`unknown host binding: ${field}`)
     }
     if (
-      service.acceptsBindings !== true ||
+      service.binding === undefined ||
       service.provider?.factoryExportName === undefined
     ) {
       throw new TypeError(`host binding is not accepted: ${field}`)
     }
+  }
+  for (const { field, binding } of services) {
+    if (binding === undefined) continue
+    if (!Object.hasOwn(bindings, field)) {
+      throw new TypeError(`host binding is missing: ${field}`)
+    }
+    if (!hasMethods(bindings[field], binding.methods)) {
+      throw new TypeError(`host binding has the wrong type: ${field}`)
+    }
+  }
+}
+
+/** Looks for the methods without calling them. */
+function hasMethods(value: unknown, methods: ReadonlyArray<string>): boolean {
+  if (typeof value !== "object" || value === null) return false
+  try {
+    return methods.every(
+      (method) =>
+        typeof (value as Record<string, unknown>)[method] === "function"
+    )
+  } catch {
+    return false
   }
 }
 

@@ -376,6 +376,18 @@ async wait、`yieldNow`、Queue / Deferred / Semaphoreの待機、sleep、I/O境
 cancellationもcheckpointで観測します。Effectを作らない長時間のpure計算や無限loopは自動preempt
 されず、ほかのFiberをstarveさせられます。そのような計算は明示的に分割して `yieldNow` を挟みます。
 
+待機が完了した後に取り消しを要求されたFiberは、待機の結果を受け取って再開し、次のcheckpointで取り消しを観測します。
+`fork` などで始まったばかりのFiberも同じで、最初のcheckpointまで動きます。
+checkpointに着く前に終われば、その成功またはfailureがFiberの結果です。
+
+- checkpointになる操作は、取り消しを観測したら始まりません。Queueの値は減らず、`println` は何も出力しません。
+- ほかのFiberの終了を待ち始めるときにも、取り消しを観測します。
+- resourceの解放が終わっただけでは、取り消しを観測しません。
+- `interrupt` は、checkpointに着く前に終わるFiberの終了も待ちます。Fiberが成功やfailureで終わっても、`interrupt` は成功します。
+- checkpointに着かないまま動き続けるFiberには上限を設け、上限を超えたら、その場で取り消しを観測してよいこととします。
+  上限の大きさは保証しません。
+- 取り消しが待機の完了より先なら、待機は取り消しで終わります。`take` は値を取らず、`offer` の値はQueueに入りません。
+
 scheduler turnは、Fiberごとに数える実行の区切りです。Fiberは、終わるかcheckpointに着くまで、同じ
 turnの中にいます。checkpointから再開すると、新しいturnに入ります。
 

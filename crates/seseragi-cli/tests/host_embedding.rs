@@ -169,25 +169,7 @@ if (ticket.kind === "success") ticket.value.id
 "#,
     )
     .unwrap();
-    let checked = Command::new("bun")
-        .arg(repository().join("node_modules/typescript/bin/tsc"))
-        .args([
-            "--noEmit",
-            "--strict",
-            "--exactOptionalPropertyTypes",
-            "--target",
-            "es2022",
-            "--module",
-            "esnext",
-            "--moduleResolution",
-            "bundler",
-            "--lib",
-            "es2022,dom",
-            "host.ts",
-        ])
-        .current_dir(root)
-        .output()
-        .unwrap();
+    let checked = typecheck(root, "es2022,dom", &["host.ts"]);
     assert!(
         checked.status.success(),
         "{}\n{declarations}",
@@ -441,6 +423,35 @@ fn a_host_calls_the_exported_functions() {
 }
 
 /// A package whose only module is `source`, with the given exports.
+fn typecheck(root: &Path, lib: &str, files: &[&str]) -> Output {
+    Command::new("bun")
+        .arg(repository().join("node_modules/typescript/bin/tsc"))
+        .args(["--noEmit", "--strict", "--exactOptionalPropertyTypes"])
+        .args(["--target", "es2022", "--module", "esnext"])
+        .args(["--moduleResolution", "bundler"])
+        .args(["--lib", lib])
+        .args(files)
+        .current_dir(root)
+        .output()
+        .unwrap()
+}
+
+fn d1_package(root: &Path) {
+    let library = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/spec/packages/d1");
+    fs::create_dir_all(root.join("d1/src")).unwrap();
+    for file in ["seseragi.toml", "src/lib.ssrg"] {
+        fs::copy(library.join(file), root.join("d1").join(file)).unwrap();
+    }
+    package(root, "exports = [\"add\", \"names\"]");
+    let manifest = root.join("seseragi.toml");
+    let mut text = fs::read_to_string(&manifest).unwrap();
+    text.push_str("\n[dependencies]\nd1 = { package = \"seseragi/d1\", path = \"d1\" }\n");
+    fs::write(manifest, text).unwrap();
+    fs::write(root.join("src/api.ssrg"), D1).unwrap();
+    let locked = seseragi(root, &["lock", "update", "."]);
+    assert!(locked.status.success(), "{locked:?}");
+}
+
 fn single(root: &Path, exports: &str, source: &str) {
     package(root, &format!("exports = {exports}"));
     fs::write(root.join("src/api.ssrg"), source).unwrap();
@@ -699,6 +710,112 @@ await runtime.close()
         "waited\n{\"kind\":\"success\",\"value\":7}\ntail\n",
         "{}",
         stderr(&ran)
+    );
+}
+
+const D1: &str = r#"import { D1, Error, Statement, emptyValues, execute, intValue, query, string, textValue } from "d1"
+import * as effects from "std/effect"
+
+pub effect fn add id: Int -> name: String -> Int with d1: D1 fails Error = do {
+  saved <- execute (Statement { sql: "insert into t(id, name) values (?, ?)", values: [intValue id, textValue name] })
+  effects.succeed saved.changes
+}
+
+pub effect fn names -> Array<String> with d1: D1 fails Error = do {
+  found <- query (Statement { sql: "select name from t order by id", values: emptyValues () }) (string "name")
+  effects.succeed found.rows
+}
+"#;
+
+/// The database of the host here records the calls; it is no D1.
+#[test]
+fn a_host_binds_the_database_of_a_d1_service() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    d1_package(root);
+    for (target, code) in [("bun-process", "SES-K0201"), ("node-process", "SES-K0201")] {
+        let refused = emit(root, "embedding", &["--host-target", target]);
+        assert_eq!(refused.status.code(), Some(2), "{refused:?}");
+        assert!(stderr(&refused).contains(code), "{}", stderr(&refused));
+    }
+    let built = emit(root, "embedding", &["--host-target", "workers"]);
+    assert_eq!(built.status.code(), Some(0), "{built:?}");
+    let declarations = fs::read_to_string(root.join("dist/host-embedding.d.ts")).unwrap();
+    assert!(
+        declarations.contains("  bindings: Readonly<{\n    d1: HostD1Database\n  }>"),
+        "{declarations}"
+    );
+    let ran = host(
+        root,
+        "bun",
+        r#"import { create } from "./dist/host-embedding.js"
+class Statement {
+  constructor(sql, values = []) { Object.assign(this, { sql, values }) }
+  bind(...values) { return new Statement(this.sql, values) }
+  async all() {
+    if (this.values[0] === 9) throw new Error("D1_ERROR: UNIQUE constraint failed: t.id: SQLITE_CONSTRAINT")
+    console.log(JSON.stringify([this.sql, this.values]))
+    return { results: [{ name: "a" }, { name: "b" }], meta: { changes: 1, last_row_id: 1 } }
+  }
+}
+class Database {
+  prepare(sql) { return new Statement(sql) }
+  async batch(statements) { return Promise.all(statements.map((s) => s.all())) }
+}
+for (const options of [undefined, { bindings: { d1: {} } }]) {
+  await create(options).catch((error) => console.log(error.message))
+}
+const runtime = await create({ bindings: { d1: new Database() } })
+console.log(JSON.stringify(await runtime.invoke("add", [1, "a"])))
+console.log(JSON.stringify(await runtime.invoke("names", [])))
+console.log(JSON.stringify(await runtime.invoke("add", [9, "a"])))
+await runtime.close()
+"#,
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        r#"host binding is missing: d1
+host binding has the wrong type: d1
+["insert into t(id, name) values (?, ?)",[1,"a"]]
+{"kind":"success","value":1}
+["select name from t order by id",[]]
+{"kind":"success","value":["a","b"]}
+{"kind":"failure","error":{"tag":"DriverFailure","value":{"operation":"execute","code":"SQLITE_CONSTRAINT","message":"UNIQUE constraint failed: t.id: SQLITE_CONSTRAINT"}}}
+"#,
+        "{}",
+        stderr(&ran)
+    );
+}
+
+/// The host passes the database of Cloudflare as it is.
+#[test]
+fn the_type_of_a_d1_database_fits_the_declared_binding() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    d1_package(root);
+    let emitted = emit(root, "declarations", &[]);
+    assert_eq!(emitted.status.code(), Some(0), "{emitted:?}");
+    let types = repository().join("node_modules/@cloudflare/workers-types/index.d.ts");
+    fs::write(
+        root.join("host.ts"),
+        format!(
+            r#"/// <reference path={types:?} />
+import {{ create }} from "./dist/host-embedding.js"
+declare const env: {{ DB: D1Database }}
+await create({{ bindings: {{ d1: env.DB }} }})
+// @ts-expect-error the database is required
+await create()
+// @ts-expect-error the binding must be a database
+await create({{ bindings: {{ d1: {{}} }} }})
+"#
+        ),
+    )
+    .unwrap();
+    let checked = typecheck(root, "es2022", &["host.ts"]);
+    assert!(
+        checked.status.success(),
+        "{}",
+        String::from_utf8_lossy(&checked.stdout)
     );
 }
 
