@@ -486,6 +486,41 @@ snapshotでは現在のpointerを除きます。mouse / touch / penを同じledg
 scroll eventはbubbleしないためDOM rootのcapture listenerで観測しますが、mapperへ渡すoffsetはmarkerを持つcurrent targetの値です。
 `onScroll`はその要素自身がscrollしたときだけ呼び、子孫のscrollでは呼びません。
 
+### 入れ子のhandler
+
+同じ種類のhandlerを親と子の両方が持つとき、eventが起きた要素から外側へ、順にすべて呼びます。
+途中のhandlerが止めると、その外側のhandlerは呼びません。
+
+| 子の書き方 | 親のhandler |
+| --- | --- |
+| `Dispatch action`、`DispatchPreventDefault action`、`IgnoreEvent` | 呼ばれる |
+| `DispatchStopPropagation action`、`DispatchPreventDefaultAndStop action` | 呼ばれない |
+| `onClick: action` | 呼ばれる |
+| `onClick: action`と`stopClickPropagation: True` | 呼ばれない |
+
+```seseragi
+// 背景のclickで閉じる。中の箱は、clickを止めて背景へ届かせない
+fn dialog content: html.Html<Action> -> html.Html<Action> = html.div {
+  onClick: Close,
+  children: html.div {
+    onClick: Stay,
+    stopClickPropagation: True,
+    children: content
+  }
+}
+```
+
+- 呼ぶhandlerはeventの始めに決める。先に出たActionで外側の要素が消えても、そのhandlerを呼ぶ。
+- 子のmapper、子のbrowser制御、子のActionのenqueueを済ませてから、親のmapperを呼ぶ。Actionはこの順で
+  queueに入る。途中でqueueの上限を超えたときは`DomEventQueueOverflow`で終わり、残りのhandlerは呼ばない。
+- mapperがdefectになったときも、残りのhandlerは呼ばない。
+- `preventDefault`は、どれか一つのhandlerが指定すれば効く。外側のhandlerを呼ぶのは止めない。
+- `onFocus`と`onBlur`も同じ規則に従う。focusが子から別の子へ動くと、親の両方のhandlerを呼ぶ。
+- 子と親の両方が`capturePointer`を返したら、後から呼ばれる親がpointerをcaptureする。
+- `onScroll`は例外で、scrollした要素のhandlerだけを呼ぶ。
+- 一回の操作でbrowserが二つのeventを出すと、それぞれに規則を当てはめる。例えば`label`のclickは、
+  対応するinputのclickも起こすので、両方を囲む親の`onClick`は二回呼ばれる。
+
 event mapperはnative listener内で同期的に一度だけ評価します。modifierを付けない`IgnoreEvent`ならbrowser制御も
 Action dispatchも行いません。
 ほかのconstructorでは、指定された`preventDefault`、`stopPropagation`の順に同期実行してからActionをqueueへ入れます。
