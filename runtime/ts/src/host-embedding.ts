@@ -23,7 +23,7 @@ import {
   type ProviderRuntimeTarget,
 } from "./provider-package"
 
-export type HostEmbeddingTarget = "node-process" | "bun-process"
+export type HostEmbeddingTarget = "node-process" | "bun-process" | "workers"
 
 export type HostInvokeResult<Failure, Success> =
   | Readonly<{ kind: "success"; value: Success }>
@@ -103,7 +103,11 @@ export class HostInvokeError extends Error {
 export async function createHostRuntime(
   config: HostEmbeddingConfig
 ): Promise<HostRuntime> {
-  if (config.target !== "node-process" && config.target !== "bun-process") {
+  if (
+    config.target !== "node-process" &&
+    config.target !== "bun-process" &&
+    config.target !== "workers"
+  ) {
     throw new TypeError(
       `unsupported host embedding target: ${String(config.target)}`
     )

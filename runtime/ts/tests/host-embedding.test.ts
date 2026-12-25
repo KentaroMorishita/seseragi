@@ -634,6 +634,12 @@ describe("Host Embedding runtime API (#1558)", () => {
         })
       ).rejects.toThrow("unsupported host embedding target")
     }
+    const workersRuntime = await createHostRuntime({
+      target: "workers",
+      services: [],
+      exports: {},
+    })
+    await workersRuntime.close()
     for (const badExport of [null, {}, { call: "nope" }]) {
       await expect(
         createHostRuntime({
