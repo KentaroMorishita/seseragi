@@ -3325,8 +3325,10 @@ send Effectはhost APIへの同期投入だけでは完了せず、そのmessage
 heartbeatはapplicationが明示的に構成します。
 
 `protocols`はapplicationの優先順で、RFC tokenとして有効な重複のない値です。clientはserverが選択した値を
-`selectedProtocol`で返し、未選択は空Stringです。serverは設定順でclient offerとの最初の共通値を選び、serverが
-protocolを要求して共通値がなければupgradeを拒否します。ping / pongはprotocol維持のhost責務でありportable
+`selectedProtocol`で返し、候補を渡さなかったときは空Stringです。候補を渡したのにserverが選ばなかった接続は、
+どのtargetでも`WebSocketConnectionFailed`です。RFC 6455は接続の継続も許しますが、browserの規格（WHATWG
+WebSockets）が失敗と決めているので、それに合わせます。serverは設定順でclient offerとの最初の共通値を選び、
+`protocols`が空なら何も選びません。serverがprotocolを要求して共通値がなければupgradeを拒否します。ping / pongはprotocol維持のhost責務でありportable
 application eventやsend operationへ公開しません。
 
 close codeは1000または3000から4999、reasonはUTF-8で123 bytes以下です。`closeConnection`はclose frameを一度だけ
@@ -3527,8 +3529,8 @@ decodeします。`Storage`はJSON codec、schema migration、namespacing、encr
 
 Provider Contractは`get`、`set`、`remove`、`clear`、`keys`を所有します。lookupのwire上の
 `null`は登録済み`StorageLookup` codecだけがmissingとして解釈し、一般の`null`から`Maybe`を
-推測しません。browser provider manifestだけを既定候補にし、process targetではprovider resolutionの
-`SES-K0201 provider.missing`でentry評価前に拒否します。storage eventはこのsliceへ含めず、必要なら
+推測しません。browser provider manifestだけを既定候補にし、process targetではimportの検査の
+`SES-K0203 provider.target-mismatch`でentry評価前に拒否します。storage eventはこのsliceへ含めず、必要なら
 Signalのdistinct / lifetime contractと合わせて別途追加します。
 
 Playground adapterは同一originにあるeditor設定やworkspace persistenceをapplicationから隔離するため、

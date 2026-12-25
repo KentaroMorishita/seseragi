@@ -412,7 +412,12 @@ fn accepted(
         [protocol] => protocol,
         _ => return None,
     };
-    let offered = protocol.is_empty() || protocols.iter().any(|offered| offered == protocol);
+    // WHATWG WebSockets fails a connection whose offer the server ignored.
+    let offered = if protocols.is_empty() {
+        protocol.is_empty()
+    } else {
+        protocols.iter().any(|offered| offered == protocol)
+    };
     (upgraded && offered).then(|| protocol.to_owned())
 }
 

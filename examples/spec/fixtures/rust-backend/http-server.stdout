@@ -3,6 +3,7 @@
 /typed: 200 [text/html] [] <b>
 /empty: 204 [] [] 
 /bytes: 202 [application/octet-stream] [] 雪
+/untyped: 200 [] [] 雪
 /missing: 404 [text/plain; charset=utf-8] [] not found
 /late: 599 [text/plain; charset=utf-8] [] late
 /echo: 200 [text/plain; charset=utf-8] [] POST http://127.0.0.1:PORT/echo?a=1&b=%20x /echo Just a=1&b=%20x 1, 2 x-other,x-test, 6 雪abc

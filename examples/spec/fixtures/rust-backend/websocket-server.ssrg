@@ -104,6 +104,13 @@ effect fn scoped port: Int -> Unit with Console, { webSocketServer: server.WebSo
   say "scoped connected"
 }
 
+// The server has no subprotocol, so it selects none of the client's.
+effect fn unselected port: Int -> Unit with { webSocketServer: server.WebSocketServer, webSocketClient: websocket.WebSocketClient } fails websocket.WebSocketError = do {
+  _ <- server.listen { hostname: "127.0.0.1", port, path: "/unselected", protocols: [], receiveBuffer: capacityOf 4, handler: \_ -> effects.succeed () }
+  _ <- websocket.connect { url: "ws://127.0.0.1:" + show port + "/unselected", protocols: ["chat.v1"], receiveBuffer: capacityOf 4 }
+  effects.succeed ()
+}
+
 // A second server on the same port.
 effect fn listenAgain port: Int -> done: deferred.Deferred<Never, Unit> -> server.WebSocketServerHandle with Console, { webSocketServer: server.WebSocketServer } fails websocket.WebSocketError =
   server.listen { hostname: "127.0.0.1", port, path: "/socket", protocols: [], receiveBuffer: capacityOf 4, handler: handle done }
@@ -131,4 +138,6 @@ pub effect fn main -> Unit with Console, { webSocketServer: server.WebSocketServ
   say "closed"
   scopedResult <- effects.attempt (effects.scoped (scoped port))
   say ("scoped " + outcome scopedResult)
+  unselectedResult <- effects.attempt (effects.scoped (unselected port))
+  say ("unselected " + outcome unselectedResult)
 }
