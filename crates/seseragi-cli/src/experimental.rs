@@ -491,11 +491,12 @@ pub(crate) fn native_host_embedding(
     let manifest_path = root.root().join("seseragi.toml");
     let lockfile = seseragi_project::read_and_validate_lockfile(root.root())
         .map_err(|error| format!("{}: {error}", error.code()))?;
+    let artifacts = crate::provider_artifacts::read(project)?;
     let mut explicit = native_providers::explicit_selections(
         NativeSelection::ToolchainDefault,
         Some((&manifest.providers, manifest_path.as_path())),
     )?
-    .with_externals(native_provider_crates::load(project, &lockfile.packages)?);
+    .with_artifacts(&artifacts, &lockfile.packages)?;
     let providers = match seseragi_driver::resolve_host_service_providers(
         project,
         &requirements,
