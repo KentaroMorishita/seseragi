@@ -119,6 +119,10 @@ const FILES: &[(&str, &str)] = &[
         include_str!("../../../runtime/ts/src/foreign.ts"),
     ),
     (
+        "src/host-source-map.ts",
+        include_str!("../../../runtime/ts/src/host-source-map.ts"),
+    ),
+    (
         "src/test.ts",
         include_str!("../../../runtime/ts/src/test.ts"),
     ),

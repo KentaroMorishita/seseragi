@@ -1,5 +1,40 @@
 # Change Log
 
+## [0.85.0] - 2026-12-25
+
+### Changed
+
+- A type argument that a declaration uses as the environment of an `Effect` or a `Stream` must be a record type without optional fields, as the specification says. With `struct Job<R> { run: Effect<R, Never, Int> }`, the types `Job<Int>` and `Job<{ seed?: Int }>` are now `SES-E0001` at the type argument. The same holds for an explicit type argument of a function, as in `pass<Int>`, for the types and functions of other modules, and for `Body` and `Multipart` of `std/http`. To migrate, pass a record type whose fields are all required (#2177).
+- Type arguments written for `succeed`, `fail`, `fromEither`, `mapError`, `print`, `println`, `printValue` and `readLine` are checked inside an Effect body as anywhere else. `succeed<Int> 1` and `println<Int> "x"` used to be accepted there and ignored. To migrate, write every type argument in the order of the declaration, as in `succeed<{}, Never, Int> 1`, or leave them out (#2187).
+- `fromEither` and `fromMaybe` of `std/effect` take the type arguments `<R, E, A>`, as the specification says, instead of `<E, A>`. To migrate, add the environment first, as in `effects.fromEither<{}, String, Int>` (#2187).
+- A type argument of a method or of a Prelude function that is the environment of an `Effect` or a `Stream` must be a record type without optional fields (#2187).
+- `json.parse` returns `InvalidJsonSyntax` for JSON that nests deeper than 1024 levels. Before, such a text could stop the program, depending on its depth (#2154).
+- `ExpectedJsonType` names the types `boolean` and `string`, not `JsonBool` and `JsonString`. Update code that compares these names (#2154).
+- `timeZoneId` returns the primary IANA name: `Etc/UTC` for `UTC` instead of `Etc/UCT`, and `Europe/Kyiv` instead of `Europe/Kiev` (#2154).
+- `query` of `seseragi/postgres` refuses several statements separated by `;` before it runs any of them. Before, it ran them all and then failed (#2180).
+- `seseragi/postgres` fails with `DriverFailure` and the code `POSTGRES_MISUSE` for an empty SQL text, SQL with a NUL, an empty connection string or an invalid `maxConnections`. These used to be defects (#2180).
+- When a foreign call fails, `seseragi run` prints where it was thrown and observed below the message, without `--show-internals`. The first line, the exit code, standard output and the JSON diagnostics stay the same. Update tools that expect a single line on standard error (#2126).
+
+### Added
+
+- A failure in a host file with a source map points at the original source file (#2126).
+- `string` of `seseragi/postgres` reads a column of any type as the text of PostgreSQL, and `floatValue` and `float` accept NaN and the infinities (#2180).
+
+### Fixed
+
+- An alias that stands for its argument, such as `alias Same<R> = R`, can be the environment of an `Effect` or a `Stream` again. In 0.84.0, `pub fn a<R> e: Effect<Same<R>, Never, Int> -> Int` stopped with `SES-E0001` (#2177).
+- `fromEither`, `mapError` and `printValue` work as ordinary functions outside an Effect body and as values. A call in a pure function used to be `SES-T0101`, and a value such as `let f = fromEither` stopped the program with "not defined" (#2187).
+- `printValue` of `std/console` works in a pure function and as a value on the TypeScript targets. It used to stop with "undefined is not an object" (#2187).
+- `fail` can be the argument of a function that takes an Effect with another success type inside an Effect body, as in `run (fail 1)` (#2187).
+- A method used as a value, as in `job.map<Int, String>`, uses the type arguments written for it instead of ignoring them (#2187).
+- Inside an Effect body, a Prelude Effect function can be passed by its name, as in `forEach printValue [3, 4]` and `traverse succeed [1]`. It used to be `SES-T0101`. native also accepts `console.printValue` and `effects.fromEither` in this form (#2187).
+- A lost PostgreSQL connection no longer stops the program or the pool. The running operation fails with `DriverFailure`, and the next one uses a new connection (#2180).
+- `int` of `seseragi/postgres` reads `bigint` columns, such as the result of `count(*)`. A value outside the range is `IntOutsideRange` (#2180).
+- A row with date, time, `jsonb` or array columns no longer stops the program when it does not read them (#2180).
+- The values in the result of `resolveLocal` can be passed to the functions of `std/time` (#2154).
+- `formatOffsetDateTime` writes an offset with seconds, as in `-04:56:02`, and `parseOffsetDateTime` reads it (#2154).
+- On the native target, a value that nests 128 levels or deeper can be converted to JSON (#2154).
+
 ## [0.84.2] - 2026-12-25
 
 ### Changed

@@ -365,6 +365,7 @@ fn ensure_dependency_method(
         return;
     }
     let export = seseragi_syntax::InterfaceExport {
+        environment_parameters: method.environment_parameters.clone(),
         symbol: canonical,
         namespace: "method".to_owned(),
         name: method.name.clone(),
@@ -425,6 +426,7 @@ fn ensure_dependency_trait_methods(
         let mut type_parameters = trait_export.scheme.type_parameters.clone();
         type_parameters.extend(method.scheme.type_parameters.clone());
         let export = seseragi_syntax::InterfaceExport {
+            environment_parameters: Vec::new(),
             symbol: canonical,
             namespace: "method".to_owned(),
             name: method.name.clone(),

@@ -127,6 +127,10 @@ impl Backend<'_> {
         {
             return Ok(None);
         }
+        // The name alone, as in `traverse effects.fromEither values`.
+        if valid && arguments.is_empty() {
+            return self.from_either_reference(callee, &[], &output, scope);
+        }
         if !valid || arguments.len() != 1 {
             return Err("Rust backend: unproven fromEither source application".into());
         }

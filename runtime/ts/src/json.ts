@@ -178,6 +178,9 @@ function hexDigitValue(unit: number): number {
   return -1
 }
 
+/** Text from outside must not be able to exhaust the call stack. */
+const MAX_PARSE_NESTING = 1024
+
 class ParseFailure {
   constructor(readonly error: JsonParseError) {}
 }
@@ -235,6 +238,12 @@ class Parser {
     }
     const unit = this.source.charCodeAt(this.index)
     if (unit === 0x22) return JsonString(this.string())
+    if (
+      (unit === 0x5b || unit === 0x7b) &&
+      this.path.length === MAX_PARSE_NESTING
+    ) {
+      this.fail(`JSON nesting exceeds ${MAX_PARSE_NESTING} levels`)
+    }
     if (unit === 0x5b) return this.array()
     if (unit === 0x7b) return this.object()
     if (unit === 0x74) return this.literal("true", JsonBool(true))
@@ -833,11 +842,15 @@ export function decodeString<A>(
 }
 
 const expect =
-  <A>(tag: Json["tag"], project: (value: Json) => A): Decoder<A> =>
+  <A>(
+    tag: Json["tag"],
+    name: string,
+    project: (value: Json) => A
+  ): Decoder<A> =>
   (value) =>
     value.tag === tag
       ? Right(project(value))
-      : decodeError(ExpectedJsonType(tag))
+      : decodeError(ExpectedJsonType(name))
 
 export const boolJsonEncode: JsonEncode<boolean> =
   /* @__PURE__ */ Object.freeze({
@@ -847,6 +860,7 @@ export const boolJsonDecode: JsonDecode<boolean> =
   /* @__PURE__ */ Object.freeze({
     decodeJson: expect(
       "JsonBool",
+      "boolean",
       (value) => (value as { value: boolean }).value
     ),
   })
@@ -858,6 +872,7 @@ export const stringJsonDecode: JsonDecode<string> =
   /* @__PURE__ */ Object.freeze({
     decodeJson: expect(
       "JsonString",
+      "string",
       (value) => (value as { value: string }).value
     ),
   })

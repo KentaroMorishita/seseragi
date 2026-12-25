@@ -287,14 +287,7 @@ fn native_postgres_decode_column(
                     "float" => {
                         if value.tagged(NATIVE_POSTGRES_VALUE_FLOAT) {
                             if let V::Float(number) = value.payload() {
-                                if number.is_finite() {
-                                    V::adt(tags.decoded, V::Float(number))
-                                } else {
-                                    V::adt(
-                                        tags.decode_failure,
-                                        V::adt(tags.unexpected_column_type, V::text(column)),
-                                    )
-                                }
+                                V::adt(tags.decoded, V::Float(number))
                             } else {
                                 V::adt(
                                     tags.decode_failure,

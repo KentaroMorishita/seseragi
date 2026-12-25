@@ -119,6 +119,7 @@ pub(super) fn prelude_method_interface(
         name: method.name.to_owned(),
         scheme,
         origin,
+        environment_parameters: Vec::new(),
     }
 }
 
@@ -464,6 +465,7 @@ fn typed_value_exports(
         } if *visibility == Visibility::Public => bindings
             .iter()
             .map(|binding| InterfaceExport {
+                environment_parameters: Vec::new(),
                 symbol: binding.symbol.clone(),
                 namespace: "value".to_owned(),
                 name: binding.name.clone(),
@@ -520,6 +522,7 @@ fn typed_value_export(
             && !is_operator_symbol(module, symbol) =>
         {
             Some(InterfaceExport {
+                environment_parameters: Vec::new(),
                 symbol: symbol.clone(),
                 namespace: "value".to_owned(),
                 name: local_name(symbol),
@@ -546,6 +549,7 @@ fn typed_value_export(
             effect,
             ..
         } if *visibility == Visibility::Public => Some(InterfaceExport {
+            environment_parameters: Vec::new(),
             symbol: symbol.clone(),
             namespace: "value".to_owned(),
             name: local_name(symbol),

@@ -352,18 +352,23 @@ export function parseOffsetDateTime(
   let offsetSecs = 0
   if (len >= 1 && text.charCodeAt(len - 1) === 90) {
     localEnd = len - 1
-  } else if (len >= 6) {
-    const signPos = len - 6
-    const signCode = text.charCodeAt(signPos)
+  } else {
+    // `+HH:mm`, or `+HH:mm:ss` for an offset with seconds.
+    const size = isOffsetSign(text, len - 6) ? 6 : 9
+    const signPos = len - size
     if (
-      (signCode === 43 || signCode === 45) &&
-      text.charCodeAt(signPos + 3) === 58
+      isOffsetSign(text, signPos) &&
+      text.charCodeAt(signPos + 3) === 58 &&
+      (size === 6 || text.charCodeAt(signPos + 6) === 58)
     ) {
       const hour = parseTwoDigits(text, signPos + 1)
       const minute = parseTwoDigits(text, signPos + 4)
-      if (hour >= 0 && minute >= 0) {
+      const second = size === 6 ? 0 : parseTwoDigits(text, signPos + 7)
+      if (hour >= 0 && minute >= 0 && second >= 0) {
         localEnd = signPos
-        offsetSecs = (signCode === 45 ? -1 : 1) * (hour * 3600 + minute * 60)
+        offsetSecs =
+          (text.charCodeAt(signPos) === 45 ? -1 : 1) *
+          (hour * 3600 + minute * 60 + second)
       }
     }
   }
@@ -396,6 +401,9 @@ export function parseOffsetDateTime(
   if (localEnd < len - 1) {
     const minute = parseTwoDigits(text, localEnd + 4)
     if (minute > 59) return textFailureAt(localEnd + 4)
+    if (localEnd < len - 6 && parseTwoDigits(text, localEnd + 7) > 59) {
+      return textFailureAt(localEnd + 7)
+    }
   }
   if (Math.abs(offsetSecs) > 18 * 60 * 60) {
     return Left(InvalidUtcOffsetSeconds(offsetSecs))
@@ -625,9 +633,7 @@ export const localResolutionEq: Eq<LocalResolution> =
   })
 
 function offsetText(offset: UtcOffset): string {
-  const seconds = offsetSeconds(offset)
-  const remainder = Math.abs(seconds) % 60
-  return formatOffset(seconds) + (remainder === 0 ? "" : `:${two(remainder)}`)
+  return formatOffset(offsetSeconds(offset))
 }
 
 function zonedText(value: ZonedDateTime): string {
@@ -981,7 +987,13 @@ function formatOffset(seconds: number): string {
   if (seconds === 0) return "Z"
   const sign = seconds < 0 ? "-" : "+"
   const absolute = Math.abs(seconds)
-  return `${sign}${two((absolute / 3600) | 0)}:${two(((absolute % 3600) / 60) | 0)}`
+  const second = absolute % 60
+  return `${sign}${two((absolute / 3600) | 0)}:${two(((absolute % 3600) / 60) | 0)}${second === 0 ? "" : `:${two(second)}`}`
+}
+
+function isOffsetSign(text: string, index: number): boolean {
+  const code = text.charCodeAt(index)
+  return code === 43 || code === 45
 }
 
 function two(value: number): string {
@@ -1040,7 +1052,9 @@ function invalidTextIndex(text: string, shape: TextShape): number {
     if (!take("00:00:00")) return index
     if (take(".") && takeDigits(9) === 0) return index
   }
-  if (shape === "offsetDateTime" && !take("Z") && takeSign()) take("00:00")
+  if (shape === "offsetDateTime" && !take("Z") && takeSign() && take("00:00")) {
+    take(":00")
+  }
   return index
 }
 

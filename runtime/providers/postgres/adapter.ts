@@ -14,6 +14,8 @@ export type DriverQuery = Readonly<{
 export type DriverCursor = Readonly<{
   read: (limit: number) => Promise<ReadonlyArray<unknown>>
   close: () => Promise<void>
+  /** Whether the statement or its connection failed. */
+  failed: () => boolean
 }>
 export type DriverClient = Readonly<{
   query: (
@@ -26,7 +28,8 @@ export type DriverClient = Readonly<{
       command?: string
     }>
   >
-  release: () => void
+  /** Returns the connection to the pool, or ends it when `discard` is true. */
+  release: (discard?: boolean) => void
 }>
 export type DriverPool = Readonly<{
   query: (
@@ -68,6 +71,7 @@ type TransactionToken = {
   commitCompletion?: Promise<void>
   rollbackCompletion?: Promise<void>
   closeCompletion?: Promise<void>
+  released: boolean
 }
 type Operation =
   | "openPool"
@@ -138,11 +142,15 @@ export function createPostgresProvider(
           ensureOpen(pool.closeCompletion, "PostgreSQL pool")
           client = await pool.pool.connect()
           await client.query("BEGIN")
-          const token: TransactionToken = { parent: pool, client }
+          const token: TransactionToken = {
+            parent: pool,
+            client,
+            released: false,
+          }
           pool.transactions.add(token)
           return { kind: "success", value: token }
         } catch (cause) {
-          client?.release()
+          client?.release(true)
           return failure("begin", cause)
         }
       },
@@ -195,7 +203,7 @@ export function createPostgresProvider(
           cursors.add(token)
           return { kind: "success", value: token }
         } catch (cause) {
-          client?.release()
+          client?.release(true)
           return failure("openCursor", cause)
         }
       },
@@ -243,10 +251,12 @@ export function createPostgresProvider(
 
   function closeCursor(token: CursorToken): Promise<void> {
     token.closeCompletion ??= (async () => {
+      let discard = true
       try {
         await token.cursor.close()
+        discard = token.cursor.failed()
       } finally {
-        token.client.release()
+        token.client.release(discard)
         token.parent.cursors.delete(token)
       }
     })()
@@ -287,7 +297,7 @@ export function createPostgresProvider(
     if (command === "COMMIT") {
       if (token.rollbackCompletion !== undefined)
         return token.rollbackCompletion
-      token.commitCompletion ??= runTransactionCommand(token, "COMMIT")
+      token.commitCompletion ??= commitTransaction(token)
       token.closeCompletion ??= token.commitCompletion
       return token.commitCompletion
     }
@@ -302,19 +312,39 @@ export function createPostgresProvider(
         await token.commitCompletion
         return
       } catch {
-        // A failed commit retains ownership for the rollback below.
+        // The connection of a failed commit is already gone.
       }
     }
-    await runTransactionCommand(token, "ROLLBACK")
+    if (!token.released) {
+      try {
+        await token.client.query("ROLLBACK")
+        releaseTransaction(token, false)
+      } catch {
+        // PostgreSQL rolls back when the connection ends.
+        releaseTransaction(token, true)
+      }
+    }
+    token.parent.transactions.delete(token)
   }
 
-  async function runTransactionCommand(
-    token: TransactionToken,
-    command: "COMMIT" | "ROLLBACK"
-  ): Promise<void> {
-    await token.client.query(command)
-    token.client.release()
+  async function commitTransaction(token: TransactionToken): Promise<void> {
+    try {
+      const result = await token.client.query("COMMIT")
+      // PostgreSQL answers this way when a statement had failed.
+      if (result.command === "ROLLBACK")
+        throw new Error("PostgreSQL rolled the transaction back")
+    } catch (cause) {
+      // The token stays owned, so that a rollback can still follow.
+      releaseTransaction(token, true)
+      throw cause
+    }
+    releaseTransaction(token, false)
     token.parent.transactions.delete(token)
+  }
+
+  function releaseTransaction(token: TransactionToken, discard: boolean): void {
+    token.released = true
+    token.client.release(discard)
   }
 }
 

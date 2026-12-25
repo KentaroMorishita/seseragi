@@ -6,11 +6,12 @@ import {
 } from "./effect"
 import {
   type Postgres,
+  type PostgresColumnValue,
+  type PostgresConfig,
   type PostgresCursor,
   type PostgresError,
   type PostgresOperation,
   type PostgresPool,
-  type PostgresConfig,
   type PostgresQuery,
   type PostgresRawQueryResult,
   type PostgresRow,
@@ -176,6 +177,8 @@ export function createProviderPostgres(loaded: LoadedProviderEntry): Postgres {
   const transactions = new WeakMap<object, TransactionState>()
   return Object.freeze({
     async openPool(options: PostgresConfig, context: EffectContext) {
+      const problem = configProblem(options)
+      if (problem !== undefined) return refused("openPool", problem)
       const outcome = await invoke(loaded, contracts.openPool, options, context)
       if (outcome.kind !== "success")
         return operationResult<PostgresPool>(outcome)
@@ -202,6 +205,8 @@ export function createProviderPostgres(loaded: LoadedProviderEntry): Postgres {
       context: EffectContext
     ) {
       ensureOpen(pools.get(pool), "PostgreSQL pool")
+      const problem = queryProblem(query)
+      if (problem !== undefined) return refused("query", problem)
       const outcome = await invoke(
         loaded,
         contracts.query,
@@ -239,6 +244,8 @@ export function createProviderPostgres(loaded: LoadedProviderEntry): Postgres {
       context: EffectContext
     ) {
       ensureOpen(transactions.get(transaction), "PostgreSQL transaction")
+      const problem = queryProblem(query)
+      if (problem !== undefined) return refused("transactionQuery", problem)
       const outcome = await invoke(
         loaded,
         contracts.transactionQuery,
@@ -269,6 +276,8 @@ export function createProviderPostgres(loaded: LoadedProviderEntry): Postgres {
     ) {
       const poolState = pools.get(pool)
       ensureOpen(poolState, "PostgreSQL pool")
+      const problem = queryProblem(query)
+      if (problem !== undefined) return refused("openCursor", problem)
       const outcome = await invoke(
         loaded,
         contracts.openCursor,
@@ -295,6 +304,8 @@ export function createProviderPostgres(loaded: LoadedProviderEntry): Postgres {
     },
     async fetch(cursor: PostgresCursor, limit: number, context: EffectContext) {
       ensureOpen(cursors.get(cursor), "PostgreSQL cursor")
+      if (!validCount(limit))
+        return refused("fetch", "the fetch limit is out of range")
       const outcome = await invoke(
         loaded,
         contracts.fetch,
@@ -446,6 +457,40 @@ async function cleanup(
   }
 }
 
+/** The failure for a value that a program may pass but PostgreSQL cannot take. */
+function refused(
+  operation: PostgresOperation,
+  message: string
+): ServiceResult<PostgresError, never> {
+  return postgresFailure(
+    Object.freeze({
+      tag: "DriverFailure",
+      value: Object.freeze({ operation, code: "POSTGRES_MISUSE", message }),
+    })
+  )
+}
+
+function validCount(value: number): boolean {
+  return Number.isSafeInteger(value) && value > 0 && value <= 0x7fff_ffff
+}
+
+function configProblem(config: PostgresConfig): string | undefined {
+  if (config.connectionString.length === 0)
+    return "the connection string is empty"
+  if (config.connectionString.includes("\0"))
+    return "the connection string contains NUL"
+  if (!validCount(config.maxConnections))
+    return "the maximum number of connections is out of range"
+  return undefined
+}
+
+function queryProblem(query: PostgresQuery): string | undefined {
+  if (query.text.length === 0) return "the SQL is empty"
+  // The protocol would end the text there.
+  if (query.text.includes("\0")) return "the SQL contains NUL"
+  return undefined
+}
+
 function operationResult<Success>(
   outcome: ProviderBridgeOutcome
 ): ServiceResult<PostgresError, Success> {
@@ -491,7 +536,7 @@ function snapshotQuery(value: unknown): PostgresQuery {
 function snapshotRow(value: unknown): PostgresRow {
   if (!isPlainRecord(value))
     throw new TypeError("PostgreSQL row must be a record")
-  const row: Record<string, PostgresValue> = {}
+  const row: Record<string, PostgresColumnValue> = {}
   for (const key of Reflect.ownKeys(value)) {
     if (typeof key !== "string")
       throw new TypeError("PostgreSQL row key is invalid")
@@ -509,7 +554,7 @@ function snapshotRow(value: unknown): PostgresRow {
       enumerable: true,
       writable: true,
       configurable: true,
-      value: snapshotValue(descriptor.value),
+      value: snapshotColumnValue(descriptor.value),
     })
   }
   return Object.freeze(row)
@@ -532,12 +577,16 @@ function snapshotQueryResult(value: unknown): PostgresRawQueryResult {
   })
 }
 
+function snapshotColumnValue(value: unknown): PostgresColumnValue {
+  return typeof value === "bigint" ? value : snapshotValue(value)
+}
+
 function snapshotValue(value: unknown): PostgresValue {
   if (
     value === null ||
     typeof value === "string" ||
     typeof value === "boolean" ||
-    (typeof value === "number" && Number.isFinite(value))
+    typeof value === "number"
   ) {
     return value
   }

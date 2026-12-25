@@ -498,6 +498,9 @@ generated flagを持つmachine-readable formをdiagnostic JSONへ出せます。
 
 source mapが欠落・破損していても元errorを隠さず、unmapped frameとsource-map warningを出します。path traversalを
 含むsource URI、artifact外のsourcesContent読込、network source map取得は行いません。
+source mapは、hostのファイルの `sourceMappingURL` が指すdata URLか、同じpackageの中のファイルから読みます。
+`sourceMappingURL` がなければ、JS locationのまま警告も出しません。警告は通常の文字表示だけに出します。JSON診断は
+形を変えず、JS locationを持つframeをそのまま出します。
 host stackにabsolute pathが含まれる場合、known package root内はpackage-relative URIへ変換し、それ以外はbasename
 だけを既定表示します。machine path全体をdiagnostic artifactへ保存するには明示debug optionを要求します。
 known package root内のhost source URIは `package://<package-name>/<relative-path>`、外部host packageは

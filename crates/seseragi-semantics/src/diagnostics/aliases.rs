@@ -7,10 +7,12 @@ use seseragi_syntax::{
 use std::collections::{BTreeMap, BTreeSet};
 
 mod argument_kinds;
+mod environment_parameters;
 mod environments;
 mod private_exposure;
 mod service_requirements;
 
+pub(crate) use environment_parameters::EnvironmentParameters;
 pub(crate) use private_exposure::private_type_origins;
 
 pub(super) fn collect_alias_diagnostics(
@@ -741,6 +743,17 @@ trait TypeAnnotationVisitor {
     /// type argument. `walk_type` visits the same node afterwards.
     fn visit_constructor_position(&mut self, _type_ref: &TypeRef) {}
 
+    /// The type arguments written after the name of a struct literal.
+    /// `walk_type` visits each of them afterwards.
+    fn visit_struct_type_arguments(&mut self, _name: ByteSpan, _arguments: &[TypeRef]) {}
+
+    /// The type arguments written after the name of a value, as in `f<Int>`.
+    /// Nothing else visits them.
+    fn visit_value_type_arguments(&mut self, _name: ByteSpan, _arguments: &[TypeRef]) {}
+
+    /// A function declared in a block.
+    fn visit_block_function(&mut self, _function: &SurfaceBlockItem) {}
+
     /// A part of a body whose types are worked out together: a statement, a
     /// final expression, a function body or a function signature.
     fn visit_inference_part(&mut self, _span: ByteSpan) {}
@@ -1058,9 +1071,13 @@ fn walk_expression_types(expression: &SurfaceExpr, visit: &mut impl TypeAnnotati
             receiver,
             field,
             field_span,
-            ..
+            type_arguments,
+            span,
         } => {
             visit.visit_member_name(field, *field_span);
+            if let Some(type_arguments) = type_arguments {
+                visit.visit_value_type_arguments(*span, type_arguments);
+            }
             walk_expression_types(receiver, visit);
         }
         SurfaceExpr::Prefix {
@@ -1129,12 +1146,23 @@ fn walk_expression_types(expression: &SurfaceExpr, visit: &mut impl TypeAnnotati
                 walk_expression_types(item.value(), visit);
             }
         }
+        SurfaceExpr::Name {
+            type_arguments,
+            span,
+            ..
+        } => {
+            if let Some(type_arguments) = type_arguments {
+                visit.visit_value_type_arguments(*span, type_arguments);
+            }
+        }
         SurfaceExpr::Struct {
+            name_span,
             type_arguments,
             items,
             ..
         } => {
             if let Some(type_arguments) = type_arguments {
+                visit.visit_struct_type_arguments(*name_span, type_arguments);
                 for type_argument in type_arguments {
                     walk_constructor_position(type_argument, visit);
                 }
@@ -1211,7 +1239,7 @@ fn walk_expression_types(expression: &SurfaceExpr, visit: &mut impl TypeAnnotati
                         }
                         walk_expression_types(value, visit);
                     }
-                    SurfaceBlockItem::Function {
+                    function @ SurfaceBlockItem::Function {
                         type_parameters,
                         parameters,
                         return_type,
@@ -1222,6 +1250,7 @@ fn walk_expression_types(expression: &SurfaceExpr, visit: &mut impl TypeAnnotati
                         span,
                         ..
                     } => {
+                        visit.visit_block_function(function);
                         let inferred = effect.as_ref().is_some_and(|effect| effect.inferred);
                         visit_function_parts(*span, Some(value), inferred, visit);
                         visit.visit_type_parameters(type_parameters, *span);
@@ -1279,7 +1308,6 @@ fn walk_expression_types(expression: &SurfaceExpr, visit: &mut impl TypeAnnotati
         | SurfaceExpr::String { .. }
         | SurfaceExpr::Char { .. }
         | SurfaceExpr::Boolean { .. }
-        | SurfaceExpr::Name { .. }
         | SurfaceExpr::Error { .. } => {}
     }
 }
