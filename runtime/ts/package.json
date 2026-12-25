@@ -4,6 +4,12 @@
   "private": true,
   "description": "Minimal TypeScript runtime ABI for the Rust Seseragi compiler",
   "type": "module",
+  "sideEffects": [
+    "./src/hash.ts",
+    "./src/timezone-rules.js",
+    "./src/unicode-version-data.ts",
+    "./src/unicode-version.ts"
+  ],
   "exports": {
     ".": {
       "types": "./src/index.ts",
