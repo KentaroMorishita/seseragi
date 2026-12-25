@@ -321,7 +321,7 @@ JSONのfieldはcamelCaseです。
 | `schema` | `1`。互換でない変更はschemaを上げる |
 | `profile` / `target` | `development` または `release` / `process` または `web` |
 | `entryModule` | compiler graphの論理entry module identity |
-| `entry` | artifact rootからの実行entry相対path。process developmentは`entry.ts`、first-party releaseは`entry.js`、Webは`assets/app.js` |
+| `entry` | artifact rootからの実行entry相対path。processは`entry.js`、Webは`assets/app.js` |
 | `provenance` | `compilerVersion`、実際にembeddedされたruntime packageの`runtimeVersion`、`buildId` |
 | `generatedModules` | compilerが生成したmodule inventory。各要素は`module`、`exports`、`runtimeRequirements`、UTF-8の`typescriptBytes` |
 | `files` | manifest自身を除く全公開fileの`path`、`bytes`、小文字hexの`sha256`。ownership marker、asset、mapも含む |
@@ -395,7 +395,8 @@ helper、self recursion、unused exported/private declaration、unused imported 
 seed設定とentropy失敗がapplication評価より先であることを実行fixtureで検証します。
 
 first-party process releaseはruntimeを含む`entry.js`を生成し、staged runtime/sourceを配布物から
-除去します。development processは`entry.ts`とstaged runtimeを保ちます。foreign host/packageの
+除去します。development processはstaged runtimeを保ち、生成したTypeScriptの`entry.ts`と、それを変換した実行用の`entry.js`を
+両方置きます。foreign host/packageの
 bundlingはこの段階の対象外で、そうしたprocess buildは従来のstaged出力を保持します。
 Webは既存の`assets/app.js`を使います。bundleを実施した場合、manifestは実際のbundler output
 input evidenceで保持されたruntime sourceだけを列挙し、分類と`referenced-by-bundled-code`の理由を
@@ -435,27 +436,30 @@ source contentはUTF-8を保持します。compiler mapがない生成glue位置
 omitではcompiler/bundler mapとsourceMappingURLを配布しません。sourceから選択したruntime
 診断境界はmap配布設定と独立して保持します。foreign process stagingのminifyは本契約の対象外です。
 
+## 14.18 配布物の回帰検査
 
-### 14.18 Production artifact regression gate
+full gateとrelease gateは、この検査を実行します。
 
-`bun run check:production` builds six first-party representative applications in
-release/omit mode. It checks semantic shape independently from tolerant byte
-budgets in `examples/spec/fixtures/production/budgets.json`: required startup
-initializers, forbidden runtime modules, dead declarations/exports, bundle/module
-provenance, source-map absence, complete file inventory and SHA-256 digests.
-A repeated build in another output directory must reproduce the build identity.
-The CLI regression adds an unused module and an unused math-backed export and
-requires identical emitted files, sizes, and runtime retention. Mutation tests
-prove missing initializers and shape violations fail the gate.
+`bun run check:production`は、代表的なfirst-party application 6件をreleaseかつ`omit`でbuildし、次を検査します。
 
-Budgets are upper limits, not exact-size snapshots; deterministic comparisons
-apply within the same compiler/runtime/bundler environment. Current Web bundles
-retain the shared browser provider dispatcher and its adapters, including the
-timezone database. These are reachable bootstrap dependencies, not external npm
-application dependencies. Their cost must remain visible until a separate
-provider-specialization change proves safe removal. The gate does not substitute
-for #342 compiler-stage semantic shape tests, which remain required.
+- 必要なstartup initializerが残っている。
+- 使わないruntime moduleと、到達しない宣言やexportが残っていない。
+- bundleとmoduleの対応、すべてのfileの一覧、SHA-256 digestが実物と一致する。
+- source mapを配布していない。
+- byte数が`examples/spec/fixtures/production/budgets.json`の上限以下である。
+- 別の出力directoryへもう一度buildしても、`buildId`が同じである。
 
-The full and release source gates execute this lane. Reports under
-`target/production-artifacts/report.json` include actual sizes, retained source
-modules and runtime modules with reasons; generated outputs are not committed.
+byte数の上限は、実測値の記録ではありません。形の検査とは独立に判定します。byte単位の比較は、同じcompiler、runtime、
+bundlerの間でだけ行います。
+
+CLIの回帰testは、使わないmoduleと、`std/math`を使う未使用のexportを足しても、出力するfile、size、runtime retentionが
+変わらないことを検査します。mutation testは、initializerの欠けや形の違反でこの検査が失敗することを確かめます。
+
+Webのbundleは、共有のbrowser provider dispatcherとそのadapterを、timezone databaseも含めて保持します。
+startupから到達する依存なので、外部npm packageの依存とは区別します。安全に外せると示すまで、そのsizeを
+報告に残します。
+
+この検査は、14.12のcompiler段階のshape testの代わりになりません。
+
+結果は`target/production-artifacts/report.json`に出力します。実際のsize、保持したsource module、保持したruntime moduleと
+その理由を含みます。生成した出力はcommitしません。
