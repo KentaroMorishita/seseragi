@@ -878,6 +878,9 @@ structural valueとして扱いますが、direct childrenがすべて`key`を�
 reconciliationを行います。keyが一つもない場合は従来どおりcoarse replacementです。一つでもkeyがある場合はすべてのdirect
 childがkey付きElementでなければならず、空key、重複key、keyed / unkeyed混在は`DomOperationFailed`です。
 
+region内の`select`に`value`を書くと、その選択肢を選びます。更新の後も`select`が残り、書いた値も選択肢も変わって
+いなければ、利用者の選択を残します。
+
 keyは現在のregion内だけで一意なsibling identityです。同じkeyかつ同じnamespace / tagのElementはinsert、remove、move、
 attribute / child更新をまたいでhost node identityを維持し、期待順へ既存nodeを移動します。同じkeyでもnamespaceまたはtagが
 変わる場合は別nodeへ置換します。retained nodeのevent markerは現在のhandler tableへ更新し、focus、text selection、IME、

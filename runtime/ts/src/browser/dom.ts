@@ -1137,6 +1137,7 @@ export function createBrowserDom(
                   pointerLifecycle.releaseWithin(node as Element)
                 }
               }
+              const selects = renderedSelects(root)
               const keyed = reconcileKeyedRegionChildren(
                 root,
                 expected,
@@ -1174,6 +1175,12 @@ export function createBrowserDom(
                   pointerLifecycle.releaseWithin(root)
                   root.replaceChildren(expected.cloneNode(true))
                 }
+              }
+              // What the user chose stays unless the select changes.
+              for (const [select, rendered] of renderedSelects(root)) {
+                const next = select.getAttribute("value")
+                if (next === null || selects.get(select) === rendered) continue
+                selectValue(select, next)
               }
               bindings.set(scope, snapshot)
             }
@@ -2380,12 +2387,7 @@ function showSelection(
   const options = [...actual.options]
   const value = after.getAttribute("value")
   if (value !== null) {
-    if (
-      actual.value !== value &&
-      options.some((option) => option.value === value)
-    ) {
-      actual.value = value
-    }
+    selectValue(actual, value)
     return
   }
   const rendered = [...after.querySelectorAll("option")]
@@ -2410,6 +2412,27 @@ function showSelection(
   if (shown === undefined || !writesState(tree, shown, "selected")) return
   actual.selectedIndex =
     actual.size > 1 ? -1 : options.findIndex((option) => !option.disabled)
+}
+
+function selectValue(select: HTMLSelectElement, value: string): void {
+  if (
+    select.value !== value &&
+    [...select.options].some((option) => option.value === value)
+  ) {
+    select.value = value
+  }
+}
+
+/** The HTML that decides what each select under `root` shows. */
+function renderedSelects(
+  root: Element
+): ReadonlyMap<HTMLSelectElement, string> {
+  return new Map(
+    [...root.querySelectorAll("select")].map((select) => [
+      select,
+      JSON.stringify([select.getAttribute("value"), select.innerHTML]),
+    ])
+  )
 }
 
 /** A `value` on `select` is not HTML, so the browser does not read it. */
