@@ -5,7 +5,7 @@
 ### Changed
 
 - `seseragi build` and `seseragi lock update` stop when the `provider.json` of a direct dependency is broken, even if no provider of it is selected (#2222).
-- `seseragi build --emit embedding` uses the choices in `[providers]`. It used to ignore them without a message (#2222).
+- `seseragi build --emit embedding` uses the choices in `[providers]`, which it used to ignore without a message. It stops with `SES-K0208` when a chosen provider does not support the host target. To migrate, choose a provider for that target or remove the entry (#2222).
 - `seseragi dts convert` keeps `Promise` and optional parameters in the type of a callback, so `Js.Callback<String, String>` can become `Js.Callback<String, Js.Promise<String>>`. The same holds for a callback approved as `during-call` and `sync`. To migrate, change the adapters that pass such a callback (#2236, #2239).
 - `seseragi dts convert` stops with `SES-F0101` at a callback with a rest parameter, such as `(...values: string[]) => void`. To migrate, approve `Js.Unknown` for it in `parameters`, or bind it with a hand-written adapter (#2236).
 - In the binding settings, `symbols."Foo"` always names the function when an interface and a function are both called `Foo`. To migrate, write `symbols."Foo#type"` for the type. A namespace is `symbols."Foo#namespace"` (#2239).
@@ -29,6 +29,7 @@
 - A defect in `seseragi test` and `seseragi benchmark` shows `file:line:column`, as in `seseragi run` (#2231).
 - A failed benchmark shows the text given to `fail` instead of internal JSON, also in `detail` of `--json`, with the console and log output of the case (#2231).
 - An invalid test or benchmark name is reported with its module, the name and the rule that it breaks (#2231).
+- On `node`, a defect in the cleanup of a test case fails only that case. It used to end the whole test run (#2231).
 - When both the use of a resource and its cleanup end in a defect, both are shown. The second one is a `suppressed Defect` (#2237).
 - The TypeScript runtime does not keep a waiter of `Deferred` that was already cancelled, and `createByteStdin` refuses an invalid `initialOffset` (#2241, #2245).
 - On Node, writing to standard output or the log after the reader has closed the pipe, as in `| head`, fails with `ConsoleError` or `LogError`. It used to end the program with an uncaught exception (#2247).
