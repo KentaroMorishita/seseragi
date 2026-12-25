@@ -285,7 +285,21 @@ export class ProviderPackageLoader {
           `provider package selection is duplicated: ${selection.provider}`
         )
       }
-      indexed.set(selection.provider, Object.freeze({ ...selection }))
+      indexed.set(
+        selection.provider,
+        Object.freeze({
+          ...selection,
+          ...(selection.source === undefined
+            ? {}
+            : {
+                source: Object.freeze({
+                  path: selection.source.path,
+                  start: selection.source.start,
+                  end: selection.source.end,
+                }),
+              }),
+        })
+      )
     }
     this.#selections = indexed
     this.#runtimeOwner = owner
@@ -429,11 +443,15 @@ export class ProviderPackageLoader {
     if (defects.length > 0) {
       const primary = defects[0]
       if (primary === undefined) return
+      const primarySelection = this.#selections.get(primary.provider)
       throw new ProviderPackageDefect(
         {
           provider: primary.provider,
           service: primary.service,
           module: primary.module,
+          ...(primarySelection?.source === undefined
+            ? {}
+            : { source: primarySelection.source }),
         },
         "shutdown",
         primary.cause,
@@ -588,9 +606,7 @@ function validateSource(source: ProviderSourceLocation): void {
     source === null ||
     typeof source.path !== "string" ||
     source.path.trim().length === 0 ||
-    source.path.includes("\0") ||
-    source.path.includes("\r") ||
-    source.path.includes("\n") ||
+    hasProviderControl(source.path) ||
     !Number.isSafeInteger(source.start) ||
     !Number.isSafeInteger(source.end) ||
     source.start < 0 ||
