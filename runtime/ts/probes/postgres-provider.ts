@@ -75,8 +75,8 @@ const driver: PostgresDriver = Object.freeze({
             }
             return { rows, rowCount: rows.length, command: text }
           },
-          release() {
-            trace.push("client-release")
+          release(discard) {
+            trace.push(discard === true ? "client-discard" : "client-release")
           },
         }
       },
@@ -94,6 +94,7 @@ const driver: PostgresDriver = Object.freeze({
         offset += chunk.length
         return chunk
       },
+      failed: () => false,
       async close() {
         trace.push("cursor-close")
       },
@@ -187,8 +188,8 @@ failCommit = false
 assert(commitFailed.kind === "failure", "commit failure must stay typed")
 assert(
   commitFailed.error.tag === "DriverFailure" &&
-    trace.slice(-3).join(",") === "commit,rollback,client-release",
-  "failed commit must rollback before releasing the client"
+    trace.slice(-2).join(",") === "commit,client-discard",
+  "failed commit must close the connection without a rollback"
 )
 const rolledBack = await run(
   transactionFixture(opened.value, "fail"),
