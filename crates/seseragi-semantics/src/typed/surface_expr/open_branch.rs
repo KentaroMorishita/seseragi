@@ -550,8 +550,10 @@ fn may_be_open(value: &SemanticValueType, context: &PureExpressionContext<'_>) -
         )
 }
 
+/// A module that never writes `Ordering` has no symbol for it, although
+/// `compare 1 2` has that type.
 fn names_declared_type(name: &str, context: &PureExpressionContext<'_>) -> bool {
-    crate::prelude::is_standalone_symbol(SymbolNamespace::Type, name)
+    crate::prelude::type_constructor_arity(name).is_some()
         || context.resolution.resolved().symbols.iter().any(|symbol| {
             symbol.namespace == SymbolNamespace::Type
                 && symbol.kind != SymbolKind::TypeParameter
