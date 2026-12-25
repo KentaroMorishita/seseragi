@@ -504,8 +504,9 @@ fn native_decode_text(bytes: Vec<u8>) -> NativeOutcome {
         ))),
     }
 }
-static NATIVE_EXTERNAL_FILESYSTEM: std::sync::OnceLock<NativeExternalStart> =
-    std::sync::OnceLock::new();
+thread_local! {
+    static NATIVE_EXTERNAL_FILESYSTEM: std::cell::Cell<Option<NativeExternalStart>> = const { std::cell::Cell::new(None) };
+}
 
 /// The `std/fs` functions an external provider runs (spec 15.58); the
 /// emitter rejects a program that uses another one with an external
@@ -531,7 +532,7 @@ const NATIVE_EXTERNAL_FILESYSTEM_FUNCTIONS: [&str; 14] = [
 /// calls it once, before `main` runs. The task receives the function name,
 /// then its arguments.
 pub fn native_use_external_filesystem(start: NativeExternalStart) {
-    let _ = NATIVE_EXTERNAL_FILESYSTEM.set(start);
+    NATIVE_EXTERNAL_FILESYSTEM.set(Some(start));
 }
 
 /// The `FileSystemError` of a provider's `FileError` code, as the built-in
@@ -647,7 +648,7 @@ pub fn native_filesystem_operation(name: &'static str, arguments: Vec<V>) -> V {
         if NATIVE_EXTERNAL_FILESYSTEM_FUNCTIONS.contains(&name) {
             let mut captures = vec![V::text(name)];
             captures.extend(arguments);
-            return native_external_effect(*start, captures);
+            return native_external_effect(start, captures);
         }
     }
     if name.starts_with("std/path::") {

@@ -172,11 +172,29 @@ pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
         if source_map.is_some() {
             return Err("--source-map is not supported by the native target".into());
         }
-        if emit.is_some() {
-            return Err("--emit is not supported by the native target".into());
-        }
+        let embedding = match emit {
+            None => false,
+            Some(Emit::Host(HostOutput::Embedding(_))) if host_target.is_none() => true,
+            Some(Emit::Host(HostOutput::Embedding(_))) => {
+                return Err("--host-target is not supported by the native target".into())
+            }
+            Some(_) => return Err("the native target supports only --emit embedding".into()),
+        };
         if stale()? {
             return Ok(1);
+        }
+        if embedding {
+            let built = crate::host_embedding::build(
+                Path::new(&path),
+                Path::new(&output_directory),
+                None,
+                profile,
+                reporting.format,
+                reporting.deny_warnings,
+                None,
+                HostOutput::NativeEmbedding,
+            );
+            return crate::lock::stale_status(locked, built);
         }
         let built = crate::experimental::build_native(
             Path::new(&path),

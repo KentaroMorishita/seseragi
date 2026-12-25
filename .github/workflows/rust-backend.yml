@@ -68,6 +68,7 @@ on:
       - "examples/spec/fixtures/diagnostics/**"
       - "crates/seseragi-cli/tests/async_filesystem.rs"
       - "crates/seseragi-cli/tests/host_embedding.rs"
+      - "crates/seseragi-cli/tests/native_host_embedding.rs"
       - "crates/seseragi-cli/tests/program_wasm.rs"
       - "crates/seseragi-cli/tests/program_wasm_host_effect.rs"
       - "crates/seseragi-cli/tests/fixtures/program-wasm-host-effect.mjs"
@@ -164,6 +165,7 @@ on:
       - "examples/spec/fixtures/diagnostics/**"
       - "crates/seseragi-cli/tests/async_filesystem.rs"
       - "crates/seseragi-cli/tests/host_embedding.rs"
+      - "crates/seseragi-cli/tests/native_host_embedding.rs"
       - "crates/seseragi-cli/tests/program_wasm.rs"
       - "crates/seseragi-cli/tests/program_wasm_host_effect.rs"
       - "crates/seseragi-cli/tests/fixtures/program-wasm-host-effect.mjs"
@@ -336,6 +338,7 @@ jobs:
           --test prelude_effect_values
           --test provider_selection
           --test typescript_external_provider
+          --test native_host_embedding
           --test program_wasm
           --test program_wasm_host_effect
           --test alias_constructor_sections

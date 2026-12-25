@@ -12,6 +12,8 @@ use std::path::Path;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum HostOutput {
     Embedding(HostTarget),
+    /// A Rust crate, for `--target native`.
+    NativeEmbedding,
     Declarations,
     Interface,
 }
@@ -47,6 +49,7 @@ impl HostOutput {
     fn file_name(self) -> &'static str {
         match self {
             Self::Embedding(_) => "host-embedding.js",
+            Self::NativeEmbedding => "Cargo.toml",
             Self::Declarations => "host-embedding.d.ts",
             Self::Interface => "host-embedding.json",
         }
@@ -153,9 +156,31 @@ pub(crate) fn build(
             Ok(interface) => interface,
             Err(error) => return report_error(&error, &project, &manifest_path, format),
         };
+    if output == HostOutput::NativeEmbedding {
+        let embedding = match crate::experimental::native_host_embedding(
+            &project, &checked, &interface, &exports,
+        )? {
+            Ok(embedding) => embedding,
+            Err(error) => return report_error(&error, &project, &manifest_path, format),
+        };
+        if warned && deny_warnings {
+            return Ok(1);
+        }
+        for (name, content) in &embedding.files {
+            let destination = output_directory.join(name);
+            let directory = destination.parent().expect("a file has a directory");
+            let file = destination.file_name().and_then(|name| name.to_str());
+            write(directory, file.expect("a generated name"), content)
+                .map_err(|error| format!("failed to write {}: {error}", destination.display()))?;
+        }
+        println!("Built {} -> {}", path.display(), output_directory.display());
+        return Ok(0);
+    }
     let content = match output {
         HostOutput::Interface => Ok(interface.to_json()),
-        HostOutput::Embedding(_) | HostOutput::Declarations => interface.declarations(),
+        HostOutput::Embedding(_) | HostOutput::NativeEmbedding | HostOutput::Declarations => {
+            interface.declarations()
+        }
     };
     let content = match content {
         Ok(content) => content,

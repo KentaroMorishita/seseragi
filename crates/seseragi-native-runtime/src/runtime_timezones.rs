@@ -280,14 +280,15 @@ fn native_time_resolve_local(local: &V, zone: &V) -> V {
     }
 }
 
-static NATIVE_EXTERNAL_TIMEZONES: std::sync::OnceLock<NativeExternalStart> =
-    std::sync::OnceLock::new();
+thread_local! {
+    static NATIVE_EXTERNAL_TIMEZONES: std::cell::Cell<Option<NativeExternalStart>> = const { std::cell::Cell::new(None) };
+}
 
 /// Routes `std/time::databaseVersion` and `std/time::loadTimeZone` to an
 /// external provider (spec 15.58). A program calls it once, before `main`
 /// runs. The task receives the function name, then its argument.
 pub fn native_use_external_timezones(start: NativeExternalStart) {
-    let _ = NATIVE_EXTERNAL_TIMEZONES.set(start);
+    NATIVE_EXTERNAL_TIMEZONES.set(Some(start));
 }
 
 /// The `TimeZone` of a provider's `id` and `version` (spec 15.57). As in the
@@ -311,7 +312,7 @@ pub fn native_timezone_operation(name: &str, arguments: Vec<V>) -> V {
     {
         let mut captures = vec![V::text(name)];
         captures.extend(arguments);
-        return native_external_effect(*start, captures);
+        return native_external_effect(start, captures);
     }
     match (name, arguments.as_slice()) {
         ("std/time::databaseVersion", [V::Unit]) => V::leaf(vec![], |_, _| {

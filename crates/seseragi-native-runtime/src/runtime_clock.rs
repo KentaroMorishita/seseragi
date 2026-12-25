@@ -34,14 +34,17 @@ fn native_duration_nanoseconds(value: &V) -> Result<u64, String> {
 }
 // An external Clock provider's start functions for `now` and `sleep`, which a
 // program registers before `main` (spec 15.58). Without one, the built-in
-// host runs.
-static NATIVE_EXTERNAL_CLOCK: std::sync::OnceLock<(NativeExternalStart, NativeExternalStart)> =
-    std::sync::OnceLock::new();
+// host runs. Each start function of an external provider belongs to the
+// thread that registered it: a program runs on one thread, and two programs
+// in one process must not take each other's provider.
+thread_local! {
+    static NATIVE_EXTERNAL_CLOCK: std::cell::Cell<Option<(NativeExternalStart, NativeExternalStart)>> = const { std::cell::Cell::new(None) };
+}
 
 /// Routes `std/clock::now` and `std/clock::sleep` to an external provider.
 /// A program calls it once, before `main` runs.
 pub fn native_use_external_clock(now: NativeExternalStart, sleep: NativeExternalStart) {
-    let _ = NATIVE_EXTERNAL_CLOCK.set((now, sleep));
+    NATIVE_EXTERNAL_CLOCK.set(Some((now, sleep)));
 }
 
 /// The Rust named codec of `std/time::Duration` and `std/time::Instant`
@@ -82,8 +85,8 @@ pub fn native_clock_instant_from_parts(seconds: u64, nanoseconds: u32) -> Result
 pub fn native_clock_operation(name: &str, arguments: Vec<V>) -> V {
     if let Some((now, sleep)) = NATIVE_EXTERNAL_CLOCK.get() {
         match (name, arguments.as_slice()) {
-            ("std/clock::now", [V::Unit]) => return native_external_effect(*now, vec![]),
-            ("std/clock::sleep", [_]) => return native_external_effect(*sleep, arguments),
+            ("std/clock::now", [V::Unit]) => return native_external_effect(now, vec![]),
+            ("std/clock::sleep", [_]) => return native_external_effect(sleep, arguments),
             _ => {}
         }
     }

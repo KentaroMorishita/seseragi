@@ -176,7 +176,7 @@ fn native_file_action(action: NativeFileAction, file: V, path: V, data: V) -> V 
             NativeFileAction::CloseWrite => "closeWrite",
         };
         return native_external_effect(
-            *start,
+            start,
             vec![V::text("session"), V::text(name), file, path, data],
         );
     }

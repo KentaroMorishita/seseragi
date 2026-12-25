@@ -1175,7 +1175,7 @@ fn native_http_server_close_effect(handle: V) -> V {
                     // the requests ended (spec 15.53).
                     match NATIVE_EXTERNAL_HTTP_SERVER.get() {
                         Some(start) => V::bind(
-                            native_external_effect(*start, vec![V::text("close"), c[0].clone()]),
+                            native_external_effect(start, vec![V::text("close"), c[0].clone()]),
                             V::fun(vec![c[0].clone()], forget),
                         ),
                         None => forget(c, V::Unit),
@@ -1198,7 +1198,7 @@ fn native_http_server_open(options: V, once: bool) -> V {
         Some(start) => {
             let mut arguments = vec![V::text("listen")];
             arguments.extend(captures);
-            native_external_effect(*start, arguments)
+            native_external_effect(start, arguments)
         }
         None => V::leaf(captures, native_http_server_listen),
     };
@@ -1267,8 +1267,9 @@ fn native_http_server_serve_once(options: V) -> V {
 // provider owns the listener and writes the responses; its requests enter
 // the same queue as the built-in host's, so the dispatcher, the request
 // scopes, and the close order stay the runtime's.
-static NATIVE_EXTERNAL_HTTP_SERVER: std::sync::OnceLock<NativeExternalStart> =
-    std::sync::OnceLock::new();
+thread_local! {
+    static NATIVE_EXTERNAL_HTTP_SERVER: std::cell::Cell<Option<NativeExternalStart>> = const { std::cell::Cell::new(None) };
+}
 
 /// Runs `listen` and `close` through an external provider's start function.
 /// It gets `listen` with the optional hostname, the port, and whether only
@@ -1276,7 +1277,7 @@ static NATIVE_EXTERNAL_HTTP_SERVER: std::sync::OnceLock<NativeExternalStart> =
 /// [`native_http_server_external_open`]; or `close` with that number, after
 /// the server's requests ended.
 pub fn native_use_external_http_server(start: NativeExternalStart) {
-    let _ = NATIVE_EXTERNAL_HTTP_SERVER.set(start);
+    NATIVE_EXTERNAL_HTTP_SERVER.set(Some(start));
 }
 
 /// Opens a server whose requests an external provider hands over through

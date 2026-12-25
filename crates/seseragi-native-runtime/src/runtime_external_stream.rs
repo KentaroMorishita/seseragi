@@ -20,7 +20,7 @@ fn native_attached_call(service: &V, name: &str, arguments: Vec<V>) -> V {
     };
     let mut captures = vec![V::text(name)];
     captures.extend(arguments);
-    native_external_effect(*start, captures)
+    native_external_effect(start, captures)
 }
 // Pulls the input Stream each time the provider asks for an item. Captures:
 // the service, the input cursor and the session.

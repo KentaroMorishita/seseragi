@@ -24,8 +24,9 @@ const NATIVE_SQLITE_MAX_SAFE_INT: i64 = 9_007_199_254_740_991;
 
 static NATIVE_SQLITE_TAG_SETS: std::sync::Mutex<Vec<NativeSqliteTags>> =
     std::sync::Mutex::new(Vec::new());
-static NATIVE_EXTERNAL_SQLITE: std::sync::OnceLock<NativeExternalStart> =
-    std::sync::OnceLock::new();
+thread_local! {
+    static NATIVE_EXTERNAL_SQLITE: std::cell::Cell<Option<NativeExternalStart>> = const { std::cell::Cell::new(None) };
+}
 
 pub fn native_sqlite_register_tags(tags: NativeSqliteTags) -> i64 {
     let mut sets = NATIVE_SQLITE_TAG_SETS.lock().unwrap();
@@ -46,7 +47,7 @@ pub fn native_sqlite_tags_by_id(tag_id: i64) -> NativeSqliteTags {
 
 /// Routes `seseragi/sqlite` operations to an external Rust provider (spec 15.58).
 pub fn native_use_external_sqlite(start: NativeExternalStart) {
-    let _ = NATIVE_EXTERNAL_SQLITE.set(start);
+    NATIVE_EXTERNAL_SQLITE.set(Some(start));
 }
 
 pub fn native_sqlite_value_text(value: String) -> V {
@@ -166,7 +167,7 @@ fn native_sqlite_external_call(tag_id: i64, operation: &'static str, mut argumen
         captures.push(V::text(operation));
         captures.push(V::Int(tag_id));
         captures.append(&mut arguments);
-        native_external_effect(*start, captures)
+        native_external_effect(start, captures)
     } else {
         V::leaf(vec![V::text(operation)], |captures, _| {
             Err(NativeExit::defects(vec![format!(

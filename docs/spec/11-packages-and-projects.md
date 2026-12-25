@@ -684,8 +684,8 @@ provider の生成・寿命・所有の規則は 15.63 節で定めます。
 
 `Embedded` は logical target の名前にしません。
 未対応の組み合わせは 11.10 と同じく実行前に拒否し、別の組み合わせへ fallback しません。
-今の実装が受け付けるのは TypeScript backend の `bun-process`、`node-process`、`workers` の `Embedded` です。
-browser と native は各 adapter の実装後に受け付けます。
+今の実装が受け付ける `Embedded` は、TypeScript backend の `bun-process`、`node-process`、`workers` と、Rust backend の `native-process` です。
+browser は adapter の実装後に受け付けます。
 Host Target はビルド時に一つ選びます。provider は、選んだ target のものだけを使います。
 
 ### 公開 API と公開関数の選び方
@@ -769,6 +769,51 @@ export default {
 - 使える service は `Console`、`Logger`、`Clock`、`TimeZones`、`Random`、`Entropy`、`HttpClient`、`WebSocketClient` です。`Process` と標準入力は `SES-K0203`、そのほかの provider は `SES-K0201` で、ビルドを止めます。
 - `Console` と `Logger` は、ホストの `console` へ1行ずつ書きます。標準出力がないので、改行のない文字列は、改行が来るか、`flush` か `close` を呼ぶまで残します。エラー出力と `Logger` は `console.error` を使います。
 - Workers は、計算だけをしている間は時刻を進めないことがあります。`Clock` で測れるのは、`sleep` や通信を待った時間です。
+
+### Rust のホストで動かす
+
+`seseragi build --target native --emit embedding` は、ホストが依存に加えて使う Rust の crate を出力します。`main` は不要です。
+
+```toml
+[dependencies]
+seseragi-acme_reports = { path = "reports/dist" }
+```
+
+```rust
+use seseragi_acme_reports::{create, HostOutcome};
+
+let runtime = create()?;
+match runtime.invoke().total(vec![1, 2, 3]).await? {
+    HostOutcome::Success(total) => println!("{total}"),
+    HostOutcome::Failure(error) => eprintln!("{error}"),
+    HostOutcome::Cancelled => {}
+    HostOutcome::Defect(defect) => eprintln!("{defect}"),
+}
+runtime.close().await?;
+```
+
+- crate の名前は `seseragi-` に package の名前を続けたものです。`/` は `_` にします。package の名前には `_` を使えないので、違う package が同じ crate 名になることはありません。crate には、生成した compiler の版を記録します。
+- 最適化などの profile はホストの Cargo が決めます。ただし `panic = "abort"` ではコンパイルエラーになります。defect を結果として返せないからです。
+- 公開関数は `invoke()` が返す値の method です。Rust の予約語と同じ名前は `r#loop` のように書きます。`self`、`Self`、`super`、`crate` には後ろに `_` を付けます。`'` は `_` にします。変えた名前が重なるときは、後のものに `_2` からの番号を付けます。
+- 引数と結果に使える型は、`Unit`、`Bool`、`Int`、`Float`、`String`、`Bytes` と、それらの `Array` です（7.16）。Rust では `()`、`bool`、`i64`、`f64`、`String`、`Vec<u8>`、`Vec<T>` です。失敗の型には `Never` も使え、`std::convert::Infallible` になります。ほかの型を使う関数が `run.exports` にあれば、`SES-F0104` でビルドを止めます。
+
+呼び出しは、次のように動きます。
+
+- method を呼ぶと、すぐに始まります。返った値を `await` するか、`wait()` で thread を止めて待ちます。特定の非同期 runtime は要りません。
+- 結果は成功、失敗、取り消し、defect の4種類です。始められなかった呼び出しは、別の誤り `HostInvokeError` になります。閉じた後の呼び出しと、`Int` の範囲を超える引数がこれに当たります。
+- 返った値を捨てると、取り消しを頼みます。最後まで動かすには `detach()` を呼びます。待ちながら別の場所で取り消すには、`canceller()` で得た値を使います。
+- Runtime は専用の thread を一つ持ち、その Runtime の呼び出しをすべてそこで進めます。長い計算の間は、同じ Runtime のほかの呼び出しも取り消しも進みません。並列に計算したいホストは、Runtime を複数作ります。
+- その thread の上で `wait()` を呼ぶと、止まらずに `HostInvokeError::RuntimeThread` を返します。
+- Seseragi の関数の深い再帰は defect になります。
+
+Runtime とホストの境目は、次のとおりです。
+
+- `create` は top-level の値を評価し終えてから返ります。評価の途中で defect が起きると失敗します。Runtime は、同時にいくつでも、閉じた後にも作れます。
+- `close` は 15.63 の順で終わらせます。後始末を最後まで行うには、ホストの `main` が終わる前に `close()` の結果を待ちます。Runtime を捨てたときも同じ順で終わらせますが、待ちません。
+- ホストのプロセスを終わらせず、signal handler を登録しません。
+- defect は Rust の panic hook に表示しません。最初の `create` は、いまの hook を包んだものに一度だけ替えます。Runtime の thread 以外の panic は、元の hook へそのまま渡します。
+- ホストの `Waker` が `wake` の中で panic しても、Runtime とほかの呼び出しは続きます。この panic は元の hook へ渡します。
+- `Process`、標準入力、signal を使う関数があれば、`SES-K0203` でビルドを止めます。HTTP の client、WebSocket の client、PostgreSQL、package が持つ native の provider と `foreign` のブリッジも、今はビルドを止めます。
 
 ### 宣言と一覧の出力
 
