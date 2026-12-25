@@ -1,7 +1,10 @@
 // Trusted bootstrap. Program evaluation stays outside the editor realm.
 import { serveExecutionPort } from "./execution-session"
 import type { IsolatedExecutionRequest } from "./isolated-execution"
-import { installPreviewLinkBridge } from "./preview-links"
+import {
+  installPreviewEscapeBridge,
+  installPreviewLinkBridge,
+} from "./preview-links"
 import { type FrameTimingMarks, timingClock } from "./run-timing"
 
 declare const __SESERAGI_EXECUTION_WORKER__: string
@@ -40,6 +43,9 @@ window.addEventListener("message", function connect(event: MessageEvent) {
       // 利用者が押した外部リンクは、シェルに知らせて開いてもらう（#1375）
       installPreviewLinkBridge(window, (href) =>
         port.postMessage({ type: "open-link", href })
+      )
+      installPreviewEscapeBridge(window, () =>
+        port.postMessage({ type: "escape" })
       )
       // 外部の画像や通信が CSP に止められたら、シェルに知らせる（#1371）。
       // シェルは許可を確かめ、許可されたら実行し直す。何を止めたかは送らない

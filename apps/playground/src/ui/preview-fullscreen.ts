@@ -1,6 +1,8 @@
 export type PreviewFullscreenController = Readonly<{
   toggle: () => Promise<void>
   exit: () => Promise<void>
+  /** 疑似全画面だけを閉じる。Preview の中で押された Escape に使う */
+  exitFallback: () => void
   mode: () => "native" | "fallback" | undefined
 }>
 
@@ -94,6 +96,10 @@ export function connectPreviewFullscreen(
     setMode(undefined)
   }
 
+  const exitFallback = (): void => {
+    if (activeMode === "fallback") setMode(undefined)
+  }
+
   const toggle = async (): Promise<void> => {
     if (
       activeMode !== undefined ||
@@ -121,12 +127,13 @@ export function connectPreviewFullscreen(
   ownerDocument.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || activeMode !== "fallback") return
     event.preventDefault()
-    void exit()
+    exitFallback()
   })
   syncButton()
   return {
     toggle,
     exit,
+    exitFallback,
     mode: () => activeMode,
   }
 }
