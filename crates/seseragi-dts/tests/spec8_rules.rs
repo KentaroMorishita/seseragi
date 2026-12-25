@@ -1187,6 +1187,18 @@ fn a_union_field_without_a_json_codec_stops_the_conversion() {
         assert_eq!(error.code, "SES-F0101", "{field}");
         assert!(error.message.contains(missing), "{}", error.message);
     }
+    // Js.Unknown has no codec either, so the message does not suggest it.
+    for field in ["string | boolean", "any"] {
+        let result = convert(&source(field), &settings, None);
+        let error = errors(&result)[0];
+        assert_eq!(error.code, "SES-F0101", "{field}");
+        assert!(
+            error.message.contains("remove the `union` setting")
+                && !error.message.contains("Js.Unknown"),
+            "{}",
+            error.message
+        );
+    }
     for field in ["string", "readonly string[]", "readonly [string, boolean]"] {
         source_of(&convert(&source(field), &settings, None));
     }
