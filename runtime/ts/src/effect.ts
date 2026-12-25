@@ -1141,18 +1141,30 @@ export function scoped<Environment, Failure, Success>(
     const innerContext = contextWithResourceScope(activeContext, innerScope)
     const registration = outerScope.register(() => innerScope.close())
     await registration.ready
+    // A parent cancellation must observe this same lexical close, including
+    // its failure. Unregister only after success; otherwise an early abort
+    // can consume the source rejection before the parent drains cleanup.
+    let value: Success
     try {
-      return await awaitWithCancellation(
+      value = await awaitWithCancellation(
         effect(environment, innerContext),
         innerContext
       )
-    } finally {
-      // A parent cancellation must observe this same lexical close, including
-      // its failure. Unregister only after success; otherwise an early abort
-      // can consume the source rejection before the parent drains cleanup.
-      await innerScope.close()
+    } catch (error) {
+      try {
+        await innerScope.close()
+      } catch (cleanupDefect) {
+        // It wins over a typed failure, and follows a defect.
+        throw error instanceof TypedFailureSignal || isEffectCancellation(error)
+          ? cleanupDefect
+          : defectWithSuppressed([error, cleanupDefect])
+      }
       registration.unregister()
+      throw error
     }
+    await innerScope.close()
+    registration.unregister()
+    return value
   }
 }
 
@@ -1366,7 +1378,7 @@ function spawnFiber<Environment, Failure, Success>(
           await execution.close()
           rejectCompletion(error)
         } catch (cleanupDefect) {
-          rejectCompletion(cleanupDefect)
+          rejectCompletion(defectWithSuppressed([error, cleanupDefect]))
         }
       }
     } finally {

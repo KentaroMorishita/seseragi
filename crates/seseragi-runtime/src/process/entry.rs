@@ -69,16 +69,16 @@ pub(super) fn entry_source(
         });
     if options.diagnostic_format == DiagnosticFormat::Json {
         imports.push(
-            "import { renderCancellationDiagnostic, renderJsErrorDiagnostic, renderRuntimeDefectDiagnostic, renderTypedFailureDiagnostic } from \"@seseragi/runtime/foreign\";"
+            "import { defectWithSuppressed, renderCancellationDiagnostic, renderJsErrorDiagnostic, renderRuntimeDefectDiagnostic, renderTypedFailureDiagnostic } from \"@seseragi/runtime/foreign\";"
                 .to_owned(),
         );
     } else if !shows_frames {
         imports.push(
-            "import { renderRuntimeDefectText } from \"@seseragi/runtime/foreign\";".to_owned(),
+            "import { defectWithSuppressed, renderRuntimeDefectText } from \"@seseragi/runtime/foreign\";".to_owned(),
         );
     } else {
         imports.push(
-            "import { renderDiagnosticFrames, renderRuntimeDefectText } from \"@seseragi/runtime/foreign\";"
+            "import { defectWithSuppressed, renderDiagnosticFrames, renderRuntimeDefectText } from \"@seseragi/runtime/foreign\";"
                 .to_owned(),
         );
         imports
@@ -680,7 +680,7 @@ pub(super) fn entry_source(
         })
         .collect::<Vec<_>>();
     Ok(format!(
-        "{}\n{}\nconst rootExecution = createEffectExecution();\nconst processShutdown = installProcessShutdown(rootExecution, {{ mode: {:?}, graceMs: {} }});\nconst environment = {{ {} }};\nlet result;\nlet hasRuntimeDefect = false;\nlet runtimeDefect;\nlet wasCancelled = false;\ntry {{\n  result = await run(main(undefined), environment, rootExecution.context);\n}} catch (runDefect) {{\n  if (isEffectCancellation(runDefect)) wasCancelled = true;\n  else {{ hasRuntimeDefect = true; runtimeDefect = runDefect; }}\n}}\ntry {{\n  await rootExecution.close();\n  await processShutdown.close();\n{}\n}} catch (cleanupDefect) {{\n  hasRuntimeDefect = true;\n  runtimeDefect ??= cleanupDefect;\n}}\nif (hasRuntimeDefect) {{\n  {}\n}} else if (wasCancelled) {{\n  {}\n}} else if (result?.kind === \"failure\") {{\n  {}\n}}\n",
+        "{}\n{}\nconst rootExecution = createEffectExecution();\nconst processShutdown = installProcessShutdown(rootExecution, {{ mode: {:?}, graceMs: {} }});\nconst environment = {{ {} }};\nlet result;\nlet hasRuntimeDefect = false;\nlet runtimeDefect;\nlet wasCancelled = false;\ntry {{\n  result = await run(main(undefined), environment, rootExecution.context);\n}} catch (runDefect) {{\n  if (isEffectCancellation(runDefect)) wasCancelled = true;\n  else {{ hasRuntimeDefect = true; runtimeDefect = runDefect; }}\n}}\ntry {{\n  await rootExecution.close();\n  await processShutdown.close();\n{}\n}} catch (cleanupDefect) {{\n  runtimeDefect = hasRuntimeDefect ? defectWithSuppressed([runtimeDefect, cleanupDefect]) : cleanupDefect;\n  hasRuntimeDefect = true;\n}}\nif (hasRuntimeDefect) {{\n  {}\n}} else if (wasCancelled) {{\n  {}\n}} else if (result?.kind === \"failure\") {{\n  {}\n}}\n",
         format!("{}\n{}\n{}", imports.join("\n"), startup.join("\n"), application_imports.join("\n")),
         setup.join("\n"),
         signal_mode,
@@ -843,7 +843,7 @@ mod tests {
             .contains("failureRenderShow(failureShow, result.error, { layout: \"compact\" })"));
         assert!(source.contains("stdinAdapter1.close()"));
         assert!(source.contains("catch (cleanupDefect)"));
-        assert!(source.contains("runtimeDefect ??= cleanupDefect"));
+        assert!(source.contains("defectWithSuppressed([runtimeDefect, cleanupDefect])"));
         assert!(source.contains("renderRuntimeDefectText(runtimeDefect)"));
         assert!(source.contains("process.exitCode = 70"));
         assert!(!source.contains("target mismatch"));

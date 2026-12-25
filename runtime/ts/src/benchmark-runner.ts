@@ -244,7 +244,7 @@ async function invoke(
         kind: "resource-leak",
         detail: "benchmark resource cleanup did not complete",
       }
-    else if (clean !== "done")
+    else if (clean !== "done" && failure?.kind !== "defect")
       failure = { kind: "defect", detail: detail(clean.error) }
   }
   if (failure) throw new CaseFailure(failure)
