@@ -4,6 +4,7 @@ import * as pg from "../src/postgres"
 import * as providerAbi from "../src/provider"
 import * as providerPackage from "../src/provider-package"
 import { createProviderPostgres } from "../src/provider-postgres"
+import type { Either } from "../src/sum"
 import { startServer } from "./postgres-server"
 
 mock.module("@seseragi/runtime/provider", () => providerAbi)
@@ -220,12 +221,71 @@ describe("PostgreSQL connections", () => {
       expect(server.log.slice(start)).toContain("ROLLBACK")
     }))
 
-  test("a failed commit gives the connection back", () =>
+  test("a statement that ends the transaction is a failure", () =>
     withPool(async (pool) => {
-      const program: pg.PostgresTransactionProgram<string> = () => async () => {
+      const program = (text: string) =>
+        pg.transactionQuery({ text, values: [] }, pg.int("n"))
+      for (const text of ["COMMIT", "ROLLBACK", "COMMIT AND CHAIN"]) {
+        expect(
+          await execute(pg.transaction(pool, program(text)))
+        ).toMatchObject(driverFailure("transactionQuery", "TRANSACTION_ENDED"))
+        expect(await rows(pool, "int4", pg.int("n"))).toEqual([5])
+      }
+      const start = server.log.length
+      await succeed(
+        pg.transaction(pool, program("ROLLBACK TO SAVEPOINT before"))
+      )
+      expect(server.log.slice(start)).toContain("COMMIT")
+    }))
+
+  test("a Left rolls back, also when the connection is lost", () =>
+    withPool(async (pool) => {
+      const program = (
+        value: Either<string, number>,
+        before: () => Promise<void> = async () => {}
+      ): pg.PostgresTransactionProgram<Either<string, number>> => ({
+        tag: "TransactionProgram",
+        value: () => async () => {
+          await before()
+          return value
+        },
+      })
+      const refused = { tag: "Left", value: "no" } as const
+      const accepted = { tag: "Right", value: 1 } as const
+      const ended = async (
+        used: pg.PostgresTransactionProgram<Either<string, number>>
+      ) => {
+        const start = server.log.length
+        const value = await succeed(pg.transactionEither(pool, used))
+        const log = server.log.slice(start)
+        return [value, log.includes("COMMIT"), log.includes("ROLLBACK")]
+      }
+      expect(await ended(program(refused))).toEqual([refused, false, true])
+      expect(await ended(program(accepted))).toEqual([accepted, true, false])
+      // Nothing was committed, so the server undoes the changes.
+      const lost = program(refused, async () => {
         server.dropConnections()
         await Bun.sleep(50)
-        return "done"
+      })
+      expect((await ended(lost)).slice(0, 2)).toEqual([refused, false])
+      expect(await rows(pool, "int4", pg.int("n"))).toEqual([5])
+      // `transaction` takes a Left for a success.
+      const start = server.log.length
+      expect(await succeed(pg.transaction(pool, program(refused)))).toEqual(
+        refused
+      )
+      expect(server.log.slice(start)).toContain("COMMIT")
+    }))
+
+  test("a failed commit gives the connection back", () =>
+    withPool(async (pool) => {
+      const program: pg.PostgresTransactionProgram<string> = {
+        tag: "TransactionProgram",
+        value: () => async () => {
+          server.dropConnections()
+          await Bun.sleep(50)
+          return "done"
+        },
       }
       expect(await execute(pg.transaction(pool, program))).toMatchObject({
         kind: "failure",

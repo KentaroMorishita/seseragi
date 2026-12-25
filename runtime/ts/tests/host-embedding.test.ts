@@ -623,4 +623,84 @@ describe("Host Embedding runtime API (#1558)", () => {
     })
     await runtime.close()
   })
+
+  test("rejects unsupported targets and exports without a call function", async () => {
+    for (const target of ["browser", "deno", ""]) {
+      await expect(
+        createHostRuntime({
+          target: target as never,
+          services: [],
+          exports: {},
+        })
+      ).rejects.toThrow("unsupported host embedding target")
+    }
+    const workersRuntime = await createHostRuntime({
+      target: "workers",
+      services: [],
+      exports: {},
+    })
+    await workersRuntime.close()
+    for (const badExport of [null, {}, { call: "nope" }]) {
+      await expect(
+        createHostRuntime({
+          target: "node-process",
+          services: [],
+          exports: { bad: badExport as never },
+        })
+      ).rejects.toThrow("invalid host export")
+    }
+  })
+
+  test("snapshots service.provider.source so later mutation cannot corrupt close defects", async () => {
+    const source = { path: "app/host.ssr", start: 3, end: 9 }
+    const runtime = await createHostRuntime({
+      target: "node-process",
+      services: [
+        {
+          field: "failing",
+          provider: {
+            provider: "acme/failing#f",
+            service: "acme/failing::Failing",
+            target: "node-process",
+            module: "acme/failing",
+            exportName: "provider",
+            loadMode: "eager",
+            source,
+            importModule: async () => ({
+              provider: defineProviderPackage({
+                abi: providerRuntimeAbi,
+                provider: "acme/failing#f",
+                service: "acme/failing::Failing",
+                targets: ["node-process"],
+                operations: {},
+              }),
+            }),
+          },
+          open: () => ({
+            service: {},
+            close: () => {
+              throw new Error("close boom")
+            },
+          }),
+        },
+      ],
+      exports: {},
+    })
+    source.path = ""
+    source.start = -1
+    source.end = -2
+    try {
+      await runtime.close()
+      throw new Error("expected ProviderPackageDefect")
+    } catch (error) {
+      expect(error).toBeInstanceOf(ProviderPackageDefect)
+      const defect = error as ProviderPackageDefect
+      expect(defect.frames[0]).toEqual({
+        kind: "seseragi",
+        path: "app/host.ssr",
+        start: 3,
+        end: 9,
+      })
+    }
+  })
 })

@@ -67,6 +67,7 @@ const statement = (
 function driverClient(connection: pg.PoolClient): DriverClient {
   const client: DriverClient = {
     query: (text, values) => connection.query(statement(text, values)),
+    inTransaction: () => connection.getTransactionStatus() !== "I",
     release: (discard) => connection.release(discard),
   }
   connections.set(client, connection)

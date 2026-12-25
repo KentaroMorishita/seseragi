@@ -296,13 +296,9 @@ fn read_options(input: &Value) -> Result<Options, Refusal> {
     let refused = |message: &str| Refusal::Failure("InvalidWebSocketUrl", message.into());
     let href = match native_url_parse(url) {
         None => return Err(refused("WebSocket URL is invalid")),
-        Some(NativeHttpUrl::WebSocket {
-            href,
-            fragment: true,
-        }) => {
-            return Err(Refusal::connection(format!(
-                "URL has fragment component {href}"
-            )))
+        // The URL stays out of the failure: its query can hold a token.
+        Some(NativeHttpUrl::WebSocket { fragment: true, .. }) => {
+            return Err(Refusal::connection("URL has fragment component"))
         }
         Some(NativeHttpUrl::WebSocket { href, .. }) => href,
         Some(_) => return Err(refused("WebSocket URL must use ws or wss")),
@@ -350,6 +346,10 @@ fn handshake(
     let target = &options.target;
     let Transport { reader, mut writer } =
         line.open(target, config).map_err(|error| match error {
+            // A program may log its failures, so they leave out the names.
+            OpenError::CertificateName(_) => Refusal::connection(
+                "WebSocket TLS handshake failed: the certificate is not valid for this host",
+            ),
             OpenError::Tls(message) => {
                 Refusal::connection(format!("WebSocket TLS handshake failed: {message}"))
             }
@@ -412,7 +412,12 @@ fn accepted(
         [protocol] => protocol,
         _ => return None,
     };
-    let offered = protocol.is_empty() || protocols.iter().any(|offered| offered == protocol);
+    // WHATWG WebSockets fails a connection whose offer the server ignored.
+    let offered = if protocols.is_empty() {
+        protocol.is_empty()
+    } else {
+        protocols.iter().any(|offered| offered == protocol)
+    };
     (upgraded && offered).then(|| protocol.to_owned())
 }
 

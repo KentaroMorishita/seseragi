@@ -12,7 +12,7 @@ version = "0.0.0"
 source_kind = "workspace"
 source = "."
 manifest_digest = "sha256:6f1500d8372be4cab39fff6920c0a6b2f80981895af56a14fe3a6d79aa9102a6"
-content_digest = "sha256:5ef25bac2421d2733523adaea8ad15a36c3a8bef700160486324091a964d8bb9"
+content_digest = "sha256:546a3489592ededcaa6f7054bcefcd1ad127ec9d21b5df9663782c204f490d3b"
 dependencies = [
   { import = "sqlite", package = "seseragi/sqlite@0.1.0#path:../../../packages/sqlite" },
 ]
@@ -24,7 +24,7 @@ version = "0.1.0"
 source_kind = "path"
 source = "../../../packages/sqlite"
 manifest_digest = "sha256:4dcd3d3be0df97b9049bf536e9a9a8307c118791891aec263e74b0a96be6d797"
-content_digest = "sha256:51a0090f2f099b5b2439daa9ecdb55391b53082f3cf21c018916e0cf5ab20931"
+content_digest = "sha256:9b7d9bdd0f92c7fdb1d8e02095b693c1cbceaa383c3487db064b06a54fab7757"
 dependencies = []
 
 [[providers]]
@@ -33,8 +33,8 @@ service = "seseragi/sqlite::Sqlite"
 required_contract = "1.0"
 provider_contract = "1.0"
 provider = "seseragi/runtime-sqlite#bun"
-package_version = "0.85.0"
-package_source = "toolchain:seseragi/runtime-bun@0.85.0"
+package_version = "0.86.0"
+package_source = "toolchain:seseragi/runtime-bun@0.86.0"
 package_digest = "sha256:8237aa2d4468dbd239df3feb2c0e6bef27d8fa1be975969386417a57e0d5821a"
 artifact_digest = "sha256:8ec1359356e1fd2070ee048c26ddf7b42b8b05d86e9f447c40070c6faadfed11"
 backend = "typescript"

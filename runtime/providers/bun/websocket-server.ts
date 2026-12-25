@@ -75,9 +75,9 @@ function createBunWebSocketServerProvider(): ProviderPackageEntry {
               }
               const upgraded = hostServer.upgrade(nativeRequest, {
                 data: { protocol: protocol ?? "" },
-                ...(protocol === undefined
-                  ? {}
-                  : { headers: { "Sec-WebSocket-Protocol": protocol } }),
+                // Bun answers with the first offer unless this header is
+                // given, and sends no header for an empty value.
+                headers: { "Sec-WebSocket-Protocol": protocol ?? "" },
               })
               return upgraded
                 ? undefined

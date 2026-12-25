@@ -568,6 +568,28 @@ impl<'a> TypedResolution<'a> {
         })
     }
 
+    /// The instances that a call of a trait method or its operator uses.
+    /// `parameters` are those of the function around the call.
+    pub(crate) fn standard_trait_instances(
+        &self,
+        expression: &SurfaceExpr,
+        parameters: &[seseragi_syntax::SurfaceParameter],
+    ) -> Vec<String> {
+        let parameters = super::functions::typed_parameters_from_surface(parameters, self);
+        let context = PureExpressionContext::new(&parameters, self);
+        let analysis = analyze_resolved_expression(expression, &context);
+        let crate::TypedExpr::Call { evidence, .. } = analysis.value else {
+            return Vec::new();
+        };
+        evidence
+            .into_iter()
+            .filter_map(|evidence| match evidence.evidence {
+                crate::TypedInstanceEvidence::Standard { identity, .. } => Some(identity),
+                _ => None,
+            })
+            .collect()
+    }
+
     pub(crate) fn local_trait_dispatch(
         &self,
         expression: &SurfaceExpr,

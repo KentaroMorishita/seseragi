@@ -5355,10 +5355,10 @@ function createPostgresProvider(driver) {
           const transaction = ownedTransaction(input.transaction, pools);
           ensureOpen(transaction.closeCompletion, "PostgreSQL transaction");
           const query = queryInput(input.query);
-          return {
-            kind: "success",
-            value: queryResult(await transaction.client.query(query.text, query.values))
-          };
+          const result = await transaction.client.query(query.text, query.values);
+          if (!transaction.client.inTransaction() || result.command === "COMMIT")
+            throw Object.assign(new Error("a statement ended the PostgreSQL transaction"), { code: "TRANSACTION_ENDED" });
+          return { kind: "success", value: queryResult(result) };
         } catch (cause) {
           return failure("transactionQuery", cause);
         }
@@ -5650,6 +5650,7 @@ var statement = (text, values = []) => ({
 function driverClient(connection) {
   const client = {
     query: (text, values) => connection.query(statement(text, values)),
+    inTransaction: () => connection.getTransactionStatus() !== "I",
     release: (discard) => connection.release(discard)
   };
   connections.set(client, connection);

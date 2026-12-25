@@ -7,6 +7,8 @@ use seseragi_syntax::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
+mod immediate_calls;
+
 pub(super) fn collect_top_level_initialization_diagnostics(
     resolved: &ResolvedModule,
     resolution: &TypedResolution<'_>,
@@ -22,6 +24,7 @@ pub(super) fn collect_top_level_initialization_diagnostics(
             reported_values: BTreeSet::new(),
             local_callables: BTreeMap::new(),
             callable_arguments: BTreeMap::new(),
+            typed_parameters: &[],
             diagnostics,
         };
         walker.walk_expr(binding.body, None);
@@ -42,6 +45,11 @@ pub(super) fn collect_top_level_initialization_diagnostics(
     }
 }
 
+/// Stands for a value that a standard function passes to its argument.
+static UNKNOWN_ARGUMENT: SurfaceExpr = SurfaceExpr::Unit {
+    span: ByteSpan { start: 0, end: 0 },
+};
+
 struct InitializationGraph<'a> {
     resolved: &'a ResolvedModule,
     resolution: &'a TypedResolution<'a>,
@@ -58,6 +66,7 @@ struct InitializationGraph<'a> {
 #[derive(Clone)]
 struct CallableBody<'a> {
     parameters: Vec<SymbolId>,
+    declared_parameters: &'a [SurfaceParameter],
     arity: usize,
     body: &'a SurfaceExpr,
 }
@@ -131,6 +140,7 @@ impl<'a> InitializationGraph<'a> {
                             symbol,
                             CallableBody {
                                 parameters: parameter_symbols(resolved, parameters),
+                                declared_parameters: parameters,
                                 arity: parameters.len().max(1),
                                 body,
                             },
@@ -150,6 +160,7 @@ impl<'a> InitializationGraph<'a> {
                             symbol,
                             CallableBody {
                                 parameters: parameter_symbols(resolved, parameters),
+                                declared_parameters: parameters,
                                 arity: parameters.len().max(1),
                                 body,
                             },
@@ -173,6 +184,7 @@ impl<'a> InitializationGraph<'a> {
                             symbol,
                             CallableBody {
                                 parameters: parameter_symbols(resolved, &method.parameters),
+                                declared_parameters: &method.parameters,
                                 arity: method.parameters.len().max(1),
                                 body,
                             },
@@ -203,6 +215,7 @@ impl<'a> InitializationGraph<'a> {
                             (identity.clone(), method.name.clone()),
                             CallableBody {
                                 parameters: parameter_symbols(resolved, &method.parameters),
+                                declared_parameters: &method.parameters,
                                 arity: method.parameters.len().max(1),
                                 body,
                             },
@@ -233,6 +246,30 @@ impl<'a> InitializationGraph<'a> {
             .iter()
             .find(|reference| reference.origin == span && reference.namespace == namespace)
             .and_then(|reference| reference.target)
+    }
+
+    /// The canonical name of a called function, or the operator it is.
+    fn callee_identity(&self, callee: &SurfaceExpr) -> Option<String> {
+        let spans = match callee {
+            SurfaceExpr::Name { span, .. } => vec![*span],
+            SurfaceExpr::Member {
+                span, field_span, ..
+            } => vec![*span, *field_span],
+            _ => return None,
+        };
+        let target = spans
+            .into_iter()
+            .find_map(|span| self.target_at(span, SymbolNamespace::Value));
+        match (target, callee) {
+            (Some(target), _) => self
+                .resolved
+                .symbols
+                .iter()
+                .find(|symbol| symbol.id == target)
+                .and_then(|symbol| symbol.canonical.clone()),
+            (None, SurfaceExpr::Name { name, .. }) => Some(name.clone()),
+            (None, _) => None,
+        }
     }
 
     fn inherent_method_symbol(&self, receiver: &SurfaceExpr, field: &str) -> Option<String> {
@@ -318,6 +355,8 @@ struct DependencyWalker<'graph, 'source, 'diagnostics> {
     reported_values: BTreeSet<SymbolId>,
     local_callables: BTreeMap<SymbolId, CallableBody<'source>>,
     callable_arguments: BTreeMap<SymbolId, &'source SurfaceExpr>,
+    /// The parameters of the function whose body is being walked.
+    typed_parameters: &'source [SurfaceParameter],
     diagnostics: &'diagnostics mut Vec<Diagnostic>,
 }
 
@@ -362,6 +401,7 @@ impl<'graph, 'source, 'diagnostics> DependencyWalker<'graph, 'source, 'diagnosti
                 }
                 self.walk_invoked_expr(callee, &arguments, root_call);
                 self.walk_trait_dispatch(expression, &arguments, root_call);
+                self.walk_standard_call(expression, &arguments, root_call);
             }
             SurfaceExpr::Prefix { operand, .. } => self.walk_expr(operand, root_call),
             SurfaceExpr::Assignment { target, value, .. } => {
@@ -473,6 +513,7 @@ impl<'graph, 'source, 'diagnostics> DependencyWalker<'graph, 'source, 'diagnosti
                                 symbol,
                                 CallableBody {
                                     parameters: parameter_symbols(self.graph.resolved, parameters),
+                                    declared_parameters: parameters,
                                     arity: parameters.len().max(1),
                                     body: value,
                                 },
@@ -626,10 +667,12 @@ impl<'graph, 'source, 'diagnostics> DependencyWalker<'graph, 'source, 'diagnosti
                 )
             })
             .collect::<Vec<_>>();
+        let outer = std::mem::replace(&mut self.typed_parameters, callable.declared_parameters);
         self.walk_expr(callable.body, root_call);
         if arguments.len() > callable.arity {
             self.walk_callable_value(callable.body, &arguments[callable.arity..], root_call);
         }
+        self.typed_parameters = outer;
         for (parameter, value) in previous {
             if let Some(value) = value {
                 self.callable_arguments.insert(parameter, value);
@@ -775,6 +818,49 @@ impl<'graph, 'source, 'diagnostics> DependencyWalker<'graph, 'source, 'diagnosti
         self.active_methods.remove(symbol);
     }
 
+    /// Follows the functions that a standard function calls before it returns.
+    fn walk_standard_call(
+        &mut self,
+        expression: &'source SurfaceExpr,
+        arguments: &[&'source SurfaceExpr],
+        root_call: Option<ByteSpan>,
+    ) {
+        let (callee, _) = flatten_application(expression);
+        let Some(call) = self
+            .graph
+            .callee_identity(callee)
+            .and_then(|identity| immediate_calls::find(&identity))
+        else {
+            return;
+        };
+        if arguments.len() < call.arity {
+            return;
+        }
+        let root_call = root_call.or(Some(callee.span()));
+        let found = self.diagnostics.len();
+        let reported = self.reported_values.clone();
+        for &(index, arity) in call.functions {
+            let unknown = vec![&UNKNOWN_ARGUMENT; arity];
+            for function in functions_in(arguments[index]) {
+                self.walk_callable_value(function, &unknown, root_call);
+            }
+        }
+        // An Effect or a Signal calls the function later. Which instance this
+        // is takes typing the call, so ask only when it matters.
+        if self.diagnostics.len() > found
+            && call.by_instance
+            && !self
+                .graph
+                .resolution
+                .standard_trait_instances(expression, self.typed_parameters)
+                .iter()
+                .any(|identity| immediate_calls::is_immediate_instance(identity))
+        {
+            self.diagnostics.truncate(found);
+            self.reported_values = reported;
+        }
+    }
+
     fn walk_trait_dispatch(
         &mut self,
         expression: &'source SurfaceExpr,
@@ -814,6 +900,27 @@ impl<'graph, 'source, 'diagnostics> DependencyWalker<'graph, 'source, 'diagnosti
             self.walk_callable_body(&callable, arguments, root_call.or(Some(expression.span())));
         }
         self.active_methods.remove(&key);
+    }
+}
+
+/// The function itself, or the functions written inside a collection or a
+/// constructor, as `apply` takes them.
+fn functions_in(argument: &SurfaceExpr) -> Vec<&SurfaceExpr> {
+    match argument {
+        SurfaceExpr::Grouped { value, .. } => functions_in(value),
+        SurfaceExpr::Array { elements, .. } | SurfaceExpr::List { elements, .. } => {
+            elements.iter().collect()
+        }
+        SurfaceExpr::Application {
+            function, argument, ..
+        } if matches!(
+            function.as_ref(),
+            SurfaceExpr::Name { name, .. } if matches!(name.as_str(), "Just" | "Right" | "Valid")
+        ) =>
+        {
+            vec![argument]
+        }
+        argument => vec![argument],
     }
 }
 

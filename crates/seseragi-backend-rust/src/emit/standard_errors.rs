@@ -101,6 +101,11 @@ const DERIVED_TYPES: &[(&str, &[&str], &[&str])] = &[
         &[],
     ),
     ("std/sse::SseBuildError", &["Eq", "Show", "Debug"], &[]),
+    (
+        "std/websocket::WebSocketError",
+        &["Eq", "Show", "Debug"],
+        &[],
+    ),
     ("std/sse::SseParseError", &["Eq", "Show", "Debug"], &[]),
     ("std/number::RoundingMode", &["Eq", "Show"], &[]),
     ("std/stream::DropStrategy", &["Eq", "Show"], &[]),
@@ -425,6 +430,23 @@ fn record_payload_fields(owner: &str) -> String {
         .map(|fields| fields.join(", "))
         .unwrap_or_default()
 }
+/// The `Eq` of a standard error, as Rust source.
+pub(super) fn error_eq_dictionary(name: &str) -> String {
+    // A nested standard error with record payloads brings its field
+    // declarations along, so the nested payload compares as its own derived Eq
+    // does.
+    let nested: &[&str] = match name {
+        "std/fs::FileTextError" => &["std/text::Utf8DecodeError"],
+        _ => &[],
+    };
+    let fields = std::iter::once(name)
+        .chain(nested.iter().copied())
+        .map(record_payload_fields)
+        .filter(|fields| !fields.is_empty())
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("native_standard_error_eq_dictionary(&[{fields}])")
+}
 fn constructors() -> &'static BTreeMap<String, (InterfaceExport, CoreType)> {
     static CONSTRUCTORS: OnceLock<BTreeMap<String, (InterfaceExport, CoreType)>> = OnceLock::new();
     CONSTRUCTORS.get_or_init(|| {
@@ -556,22 +578,7 @@ impl Backend<'_> {
             )));
         }
         if class == "Eq" {
-            // A nested standard error with record payloads brings its field
-            // declarations along, so the nested payload compares as its own
-            // derived Eq does.
-            let nested: &[&str] = match name {
-                "std/fs::FileTextError" => &["std/text::Utf8DecodeError"],
-                _ => &[],
-            };
-            let fields = std::iter::once(name)
-                .chain(nested.iter().copied())
-                .map(record_payload_fields)
-                .filter(|fields| !fields.is_empty())
-                .collect::<Vec<_>>()
-                .join(", ");
-            return Ok(Some(format!(
-                "native_standard_error_eq_dictionary(&[{fields}])"
-            )));
+            return Ok(Some(error_eq_dictionary(name)));
         }
         let children = self.evidence(evidence_arguments, scope)?;
         Ok(Some(format!(

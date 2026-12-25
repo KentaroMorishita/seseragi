@@ -42,6 +42,7 @@ fn standard_derived_instances_match_bun_node_and_native() {
         "std-sse-multipart-instances",
         "std-browser-errors",
         "std-json-equality",
+        "std-generic-instances",
     ] {
         let input = root.join(format!("examples/spec/fixtures/rust-backend/{name}.ssrg"));
         let expected = fs::read(input.with_extension("stdout")).unwrap();
@@ -73,17 +74,29 @@ fn standard_derived_instances_match_bun_node_and_native() {
             "{name} native: {output:?}"
         );
         let ts = directory.join("ts");
+        // These import modules that only a browser has.
+        let web = [
+            "std-web-instances",
+            "std-browser-errors",
+            "std-generic-instances",
+        ]
+        .contains(&name);
         successful(bounded(
             Command::new(env!("CARGO_BIN_EXE_seseragi"))
                 .arg("build")
                 .arg(&input)
-                .args(["--target", "process", "--out-dir"])
+                .args(["--target", if web { "web" } else { "process" }, "--out-dir"])
                 .arg(&ts),
             directory,
         ));
-        let manifest: serde_json::Value =
-            serde_json::from_slice(&fs::read(ts.join("artifact-manifest.json")).unwrap()).unwrap();
-        let entry = ts.join(manifest["entry"].as_str().unwrap());
+        let entry = if web {
+            process::web_host(&ts)
+        } else {
+            let manifest: serde_json::Value =
+                serde_json::from_slice(&fs::read(ts.join("artifact-manifest.json")).unwrap())
+                    .unwrap();
+            ts.join(manifest["entry"].as_str().unwrap())
+        };
         for engine in ["bun", "node"] {
             let output = successful(bounded(
                 Command::new(runtime(engine, directory))
@@ -102,7 +115,7 @@ fn standard_derived_instances_match_bun_node_and_native() {
 }
 
 // The mount options exist only where a DOM does, so native has no value of
-// them; a program on Bun can still build, compare and show them.
+// them; the program of a web build compares and shows them.
 #[test]
 fn mount_options_and_modes_compare_and_show() {
     let scratch = Scratch(
@@ -132,10 +145,17 @@ pub effect fn main -> Unit with console: Console fails ConsoleError = do {
 "#,
     )
     .unwrap();
-    let output = successful(bounded(
+    let web = scratch.0.join("web");
+    successful(bounded(
         Command::new(env!("CARGO_BIN_EXE_seseragi"))
-            .arg("run")
-            .arg(&input),
+            .arg("build")
+            .arg(&input)
+            .args(["--target", "web", "--out-dir"])
+            .arg(&web),
+        &scratch.0,
+    ));
+    let output = successful(bounded(
+        Command::new(runtime("bun", &scratch.0)).arg(process::web_host(&web)),
         &scratch.0,
     ));
     assert_eq!(

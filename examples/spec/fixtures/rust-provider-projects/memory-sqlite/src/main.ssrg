@@ -63,6 +63,38 @@ fn describeError error: sqlite.Error -> String =
 fn describePerson p: Person -> String =
   `${show p.id}:${p.name}:${show p.active}`
 
+fn selectIds -> sqlite.TransactionProgram<Array<Int>> =
+  (\found -> found.rows)
+  <$> sqlite.transactionQuery (statement "select id, name, active from people order by id" (sqlite.emptyValues ())) (sqlite.int "id")
+
+// The second statement uses what the first one read.
+fn addNext name: String -> sqlite.TransactionProgram<Int> = do {
+  ids <- selectIds ()
+  let next = arrays.length ids + 1
+  _ <- sqlite.transactionExecute (
+    statement "insert into people (id, name, active) values (?, ?, ?)" [
+      sqlite.intValue next,
+      sqlite.textValue name,
+      sqlite.boolValue True,
+    ]
+  )
+  pure next
+}
+
+fn readTimes count: Int -> sqlite.TransactionProgram<Int> =
+  (1 ..= count)
+  |> reduce (pure 0) (\program _ -> do {
+    total <- program
+    _ <- selectIds ()
+    pure $ total + 1
+  }
+)
+
+// Refuses after the row was written.
+fn addUpTo limit: Int -> name: String -> sqlite.TransactionProgram<Either<String, Int>> =
+  (\id -> if id <= limit then Right id else Left `over ${show limit}`)
+  <$> addNext name
+
 pub effect fn main -> Unit
 with Console, sqlite: sqlite.Sqlite
 fails sqlite.Error = do {
@@ -182,6 +214,28 @@ fails sqlite.Error = do {
     Left err -> say `busy-err:${describeError err}`
     Right _ -> say "busy-err:unexpected-ok"
   }
+
+  added <- sqlite.transaction database (addNext "Barbara")
+  say `tx-next:${show added}`
+  undone <- effects.attempt (sqlite.transaction database (do {
+        next <- addNext "Undone"
+        _ <- sqlite.transactionExecute (statement "insert into missing_table (id) values (?)" [sqlite.intValue next])
+        addNext "never"
+      }
+    )
+  )
+  match undone {
+    Left err -> say `tx-undone:${describeError err}`
+    Right _ -> say "tx-undone:unexpected-ok"
+  }
+  remaining <- sqlite.transaction database (selectIds ())
+  say `tx-remaining:${show remaining}`
+  many <- sqlite.transaction database (readTimes 10000)
+  say `tx-many:${show many}`
+  refused <- sqlite.transactionEither database (addUpTo 4 "Refused")
+  accepted <- sqlite.transactionEither database (addUpTo 5 "Accepted")
+  afterEither <- sqlite.transaction database (selectIds ())
+  say `tx-either:${show refused}:${show accepted}:${show afterEither}`
 
   _ <- sqlite.close database
   _ <- sqlite.close database

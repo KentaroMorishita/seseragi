@@ -1,0 +1,78 @@
+// The standard sum types compare by constructor and payload, and show their
+// payload with the instances of their type arguments.
+import { Done, Next, ReduceStep } from "std/collection"
+import * as effects from "std/effect"
+import {
+  EffectCancelled,
+  EffectExit,
+  EffectFailed,
+  EffectSucceeded,
+  FiberCancelled,
+  FiberExit,
+  FiberFailed,
+  FiberSucceeded
+} from "std/effect"
+import {
+  DispatchFailure,
+  DomFailure,
+  DomRuntimeError,
+  DomTargetRemoved,
+  HydrationMismatch
+} from "std/web/dom"
+import { WebSocketClosed, WebSocketError, WebSocketSendFailed } from "std/websocket"
+
+fn exits left: EffectExit<String, Int> -> right: EffectExit<String, Int> -> String =
+  show (left == right)
+
+fn fibers left: FiberExit<String, Int> -> right: FiberExit<String, Int> -> String =
+  show (left == right)
+
+fn doms left: DomRuntimeError<String> -> right: DomRuntimeError<String> -> String =
+  show (left == right)
+
+fn sockets left: WebSocketError -> right: WebSocketError -> String =
+  show (left == right)
+
+fn generic<A> left: ReduceStep<A> -> right: ReduceStep<A> -> String
+where Eq<A>, Show<A> =
+  if left == right then show left else "different"
+
+let mismatch: DomRuntimeError<String> = DomFailure (HydrationMismatch ({
+  path: [0, 1],
+  expected: "a",
+  actual: "b"
+}))
+
+pub effect fn main -> Unit with console: Console fails ConsoleError = do {
+  println $ show (Sum 1 == Sum 1, Sum 1 == Sum 2, Product [1] == Product [1])
+  println $ show (Sum (-1))
+  println $ show (Just (Product (Just 2)))
+  println $ debug [Sum "a b"]
+  println $ generic (Next (Just 1)) (Next (Just 1))
+  println $ generic (Next 1) (Done 1)
+  println $ debug (Done "x")
+  println $ exits (EffectSucceeded 1) (EffectSucceeded 1)
+  println $ exits (EffectFailed "a") (EffectFailed "b")
+  println $ exits EffectCancelled EffectCancelled
+  println $ exits EffectCancelled (EffectSucceeded 1)
+  let failed: EffectExit<String, Int> = EffectFailed "a"
+  println $ show failed
+  println $ debug (Just failed)
+  let stopped: EffectExit<String, Int> = EffectCancelled
+  println $ show (Just stopped)
+  let finished: EffectExit<Never, Unit> = EffectSucceeded ()
+  println $ show (Just finished)
+  fiber <- effects.fork (effects.succeed 3)
+  exit <- effects.await fiber
+  println $ show exit
+  println $ fibers (FiberFailed "a") (FiberFailed "a")
+  println $ fibers FiberCancelled (FiberFailed "a")
+  println $ doms mismatch mismatch
+  println $ doms (DomFailure DomTargetRemoved) mismatch
+  println $ doms (DispatchFailure "a") (DispatchFailure "a")
+  println $ doms (DispatchFailure "a") (DispatchFailure "b")
+  println $ sockets (WebSocketClosed "a") (WebSocketClosed "a")
+  println $ sockets (WebSocketClosed "a") (WebSocketSendFailed "a")
+  println $ show (WebSocketClosed "a b")
+  println $ debug (Just (WebSocketClosed "a b"))
+}

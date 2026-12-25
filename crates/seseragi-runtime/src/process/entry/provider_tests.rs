@@ -92,6 +92,7 @@ fn every_provider_required_service_rejects_missing_selection_without_panicking()
                 "./main.ts",
                 providers.as_ref(),
                 ProcessRunOptions::default(),
+                true,
             )
             .unwrap_err();
             assert!(error.contains("`missing`"), "{error}");
@@ -117,6 +118,7 @@ fn selection_is_matched_to_each_environment_field_and_service() {
         "./main.ts",
         Some(&resolution(vec![second.clone(), clock, first.clone()])),
         ProcessRunOptions::default(),
+        true,
     )
     .unwrap();
     assert!(source.contains("providerLoader0.load(\"fixture/first#provider\")"));
@@ -127,6 +129,7 @@ fn selection_is_matched_to_each_environment_field_and_service() {
         "./main.ts",
         Some(&resolution(vec![first, second])),
         ProcessRunOptions::default(),
+        true,
     )
     .unwrap_err();
     assert!(partial.contains("`clock`"), "{partial}");
@@ -162,6 +165,7 @@ fn malformed_provider_selections_are_errors_before_entry_generation() {
             "./main.ts",
             Some(&resolution(selected)),
             ProcessRunOptions::default(),
+            true,
         )
         .unwrap_err();
         assert!(error.contains(expected), "{error}");
@@ -179,6 +183,7 @@ fn existing_optional_native_adapters_keep_their_standalone_fallbacks() {
         "./main.ts",
         None,
         ProcessRunOptions::default(),
+        true,
     )
     .unwrap();
     assert!(source.contains("seseragi/runtime#timezones"));

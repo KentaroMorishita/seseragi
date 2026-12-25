@@ -3,17 +3,11 @@ import {
   createEffectExecution,
   type Effect,
   type EffectContext,
-  registerResourceFinalizer,
   run,
   type Unit,
 } from "./effect"
 import type { ProviderHandle } from "./provider"
-import {
-  type ServiceResult,
-  serviceEffect,
-  serviceFailure,
-  serviceSuccess,
-} from "./service"
+import { type ServiceResult, serviceEffect, serviceFailure } from "./service"
 import type { BufferCapacity, Stream } from "./stream"
 
 export type WebSocketMessage =
@@ -205,15 +199,9 @@ export function messages(
 export function connect(
   options: WebSocketConnectOptions
 ): Effect<WebSocketClientEnvironment, WebSocketError, WebSocketConnection> {
-  return serviceEffect(async (environment, context) => {
-    const result = await environment.webSocketClient.connect(options, context)
-    if (result.kind === "failure") return result
-    const registration = registerResourceFinalizer(context, () =>
-      result.value.close(1000, "").then(() => undefined)
-    )
-    await registration.ready
-    return serviceSuccess(result.value)
-  })
+  return serviceEffect((environment, context) =>
+    environment.webSocketClient.connect(options, context)
+  )
 }
 
 export function sendText(
@@ -252,7 +240,7 @@ export function listen<Environment>(
   WebSocketServerHandle
 > {
   return serviceEffect(async (environment, context) => {
-    const result = await environment.webSocketServer.listen(
+    return environment.webSocketServer.listen(
       {
         ...options,
         async handler(connection) {
@@ -275,12 +263,6 @@ export function listen<Environment>(
       },
       context
     )
-    if (result.kind === "failure") return result
-    const registration = registerResourceFinalizer(context, () =>
-      environment.webSocketServer.close(result.value).then(() => undefined)
-    )
-    await registration.ready
-    return serviceSuccess(result.value)
   })
 }
 

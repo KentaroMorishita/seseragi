@@ -57,6 +57,53 @@ fn describeError error: postgres.Error -> String =
 fn describePerson p: Person -> String =
   `${show p.id}:${p.name}:${show p.active}`
 
+// The second statement uses what the first one read.
+fn copyPerson id: Int -> postgres.TransactionProgram<Int> = do {
+  found <- postgres.transactionQuery (
+    Query {
+      text: "select id, name, active from people where id = $1",
+      values: [postgres.intValue id]
+    }
+  ) (personDecoder ())
+  match arrays.get 0 found.rows {
+    Just person -> (\copied -> copied.rowCount)
+      <$> postgres.transactionQuery (
+        Query {
+          text: "insert into people (name, active) values ($1, $2) returning id, name, active",
+          values: [postgres.textValue person.name, postgres.boolValue person.active]
+        }
+      ) (personDecoder ())
+    Nothing -> pure 0
+  }
+}
+
+fn readTimes count: Int -> postgres.TransactionProgram<Int> =
+  (1 ..= count)
+  |> reduce (pure 0) (\program _ -> do {
+    total <- program
+    _ <- postgres.transactionQuery (
+      Query {
+        text: "select id, name, active from people where id = $1",
+        values: [postgres.intValue 1]
+      }
+    ) (personDecoder ())
+    pure $ total + 1
+  }
+)
+
+fn countPeople -> postgres.TransactionProgram<Int> =
+  (\found -> arrays.length found.rows)
+  <$> postgres.transactionQuery (
+    Query { text: "select id, name, active from people order by id", values: postgres.emptyValues () }
+  ) (personDecoder ())
+
+// Refuses after the row was written.
+fn copyUpTo limit: Int -> postgres.TransactionProgram<Either<String, Int>> = do {
+  _ <- copyPerson 1
+  count <- countPeople ()
+  pure $ if count <= limit then Right count else Left `over ${show limit}`
+}
+
 pub effect fn main -> Unit
 with Console, postgres: postgres.Postgres
 fails postgres.Error = do {
@@ -127,6 +174,21 @@ fails postgres.Error = do {
   match overflowInt {
     Left err -> say `overflow-int:${describeError err}`
     Right _ -> say "overflow-int:unexpected-ok"
+  }
+
+  copied <- postgres.transaction pool ((+) <$> copyPerson 1 <*> copyPerson 99)
+  say `tx-copied:${show copied}`
+  many <- postgres.transaction pool (readTimes 10000)
+  say `tx-many:${show many}`
+  before <- postgres.transaction pool (countPeople ())
+  refused <- postgres.transactionEither pool (copyUpTo before)
+  afterRefusal <- postgres.transaction pool (countPeople ())
+  accepted <- postgres.transactionEither pool (copyUpTo (before + 1))
+  afterSuccess <- postgres.transaction pool (countPeople ())
+  say `tx-either:${show $ afterRefusal - before}:${show $ afterSuccess - before}`
+  match (refused, accepted) {
+    (Left _, Right _) -> say "tx-either:refused, accepted"
+    _ -> say "tx-either:unexpected"
   }
 
   _ <- postgres.closePool pool

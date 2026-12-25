@@ -25,7 +25,7 @@ import {
   type Instant,
   instantNanoseconds,
 } from "./clock-value"
-import type { SizeError } from "./collection"
+import type { ReduceStep, SizeError } from "./collection"
 import type { ConsoleError } from "./console-service"
 import {
   type Decimal,
@@ -43,6 +43,8 @@ import type {
   HydrationMode,
 } from "./dom"
 import type {
+  EffectExit,
+  FiberExit,
   LoopControl,
   ParallelismError,
   ScheduleDecision,
@@ -110,13 +112,14 @@ import type {
   DropStrategy,
   SignalStart,
 } from "./stream"
-import type { Either, Maybe, Ordering } from "./sum"
+import type { Either, Maybe, Ordering, Product, Sum } from "./sum"
 import type { TestFailure } from "./test"
 import type { TextSliceError, Utf8DecodeError } from "./text"
 import type { DateTimeError, TimeZoneError } from "./time"
 import type { NormalizationForm, UnicodeGeneralCategory } from "./unicode"
 import type { Validation } from "./validation"
 import type { BlobBuildError, BlobReadError } from "./web-file"
+import type { WebSocketError } from "./websocket"
 
 export type RenderLayout = "compact" | "multiline" | "auto"
 
@@ -290,7 +293,7 @@ export function renderDebug<Value>(
 /** Show gives a String as it is; Debug quotes and escapes it. */
 type StringDisplay = (value: string) => string
 const shown: StringDisplay = (value) => value
-const quoted: StringDisplay = (value) => JSON.stringify(value)
+const quoted: StringDisplay = (value) => `"${escapeText(value, '"')}"`
 
 export function defineShow<Value>(
   document: (value: Value) => RenderDocument,
@@ -686,8 +689,8 @@ export const charDebug = /* @__PURE__ */ defineDebug(
 
 /** String Debug is a quoted Seseragi literal with deterministic escapes. */
 export const stringDebug = /* @__PURE__ */ defineDebug(
-  (value: string) => text(`"${escapeText(value, '"')}"`),
-  (value: string) => `"${escapeText(value, '"')}"`
+  (value: string) => text(quoted(value)),
+  quoted
 )
 
 /** Ordered, recursively composed display dictionaries for standard containers. */
@@ -2353,6 +2356,152 @@ function blobReadErrorDocument(
       ])
     : scalarErrorDocument(error, string)
 }
+
+export function sumShow<A>(element: ShowEvidence<A>): Show<Sum<A>> {
+  return defineShow((value: Sum<A>) => {
+    return constructorDocument("Sum", showDocument(element, value.value))
+  })
+}
+
+export function sumDebug<A>(element: DebugEvidence<A>): Debug<Sum<A>> {
+  return defineDebug((value: Sum<A>) => {
+    return constructorDocument("Sum", debugDocument(element, value.value))
+  })
+}
+
+export function productShow<A>(element: ShowEvidence<A>): Show<Product<A>> {
+  return defineShow((value: Product<A>) => {
+    return constructorDocument("Product", showDocument(element, value.value))
+  })
+}
+
+export function productDebug<A>(element: DebugEvidence<A>): Debug<Product<A>> {
+  return defineDebug((value: Product<A>) => {
+    return constructorDocument("Product", debugDocument(element, value.value))
+  })
+}
+
+export function reduceStepShow<A>(
+  element: ShowEvidence<A>
+): Show<ReduceStep<A>> {
+  return defineShow((value: ReduceStep<A>) => {
+    switch (value.tag) {
+      case "Next":
+        return constructorDocument("Next", showDocument(element, value.value))
+      case "Done":
+        return constructorDocument("Done", showDocument(element, value.value))
+    }
+  })
+}
+
+export function reduceStepDebug<A>(
+  element: DebugEvidence<A>
+): Debug<ReduceStep<A>> {
+  return defineDebug((value: ReduceStep<A>) => {
+    switch (value.tag) {
+      case "Next":
+        return constructorDocument("Next", debugDocument(element, value.value))
+      case "Done":
+        return constructorDocument("Done", debugDocument(element, value.value))
+    }
+  })
+}
+
+export function effectExitShow<E, A>(
+  failure: ShowEvidence<E>,
+  success: ShowEvidence<A>
+): Show<EffectExit<E, A>> {
+  return defineShow((value: EffectExit<E, A>) => {
+    switch (value.tag) {
+      case "EffectSucceeded":
+        return constructorDocument(
+          "EffectSucceeded",
+          showDocument(success, value.value)
+        )
+      case "EffectFailed":
+        return constructorDocument(
+          "EffectFailed",
+          showDocument(failure, value.value)
+        )
+      case "EffectCancelled":
+        return text("EffectCancelled")
+    }
+  })
+}
+
+export function effectExitDebug<E, A>(
+  failure: DebugEvidence<E>,
+  success: DebugEvidence<A>
+): Debug<EffectExit<E, A>> {
+  return defineDebug((value: EffectExit<E, A>) => {
+    switch (value.tag) {
+      case "EffectSucceeded":
+        return constructorDocument(
+          "EffectSucceeded",
+          debugDocument(success, value.value)
+        )
+      case "EffectFailed":
+        return constructorDocument(
+          "EffectFailed",
+          debugDocument(failure, value.value)
+        )
+      case "EffectCancelled":
+        return text("EffectCancelled")
+    }
+  })
+}
+
+export function fiberExitShow<E, A>(
+  failure: ShowEvidence<E>,
+  success: ShowEvidence<A>
+): Show<FiberExit<E, A>> {
+  return defineShow((value: FiberExit<E, A>) => {
+    switch (value.tag) {
+      case "FiberSucceeded":
+        return constructorDocument(
+          "FiberSucceeded",
+          showDocument(success, value.value)
+        )
+      case "FiberFailed":
+        return constructorDocument(
+          "FiberFailed",
+          showDocument(failure, value.value)
+        )
+      case "FiberCancelled":
+        return text("FiberCancelled")
+    }
+  })
+}
+
+export function fiberExitDebug<E, A>(
+  failure: DebugEvidence<E>,
+  success: DebugEvidence<A>
+): Debug<FiberExit<E, A>> {
+  return defineDebug((value: FiberExit<E, A>) => {
+    switch (value.tag) {
+      case "FiberSucceeded":
+        return constructorDocument(
+          "FiberSucceeded",
+          debugDocument(success, value.value)
+        )
+      case "FiberFailed":
+        return constructorDocument(
+          "FiberFailed",
+          debugDocument(failure, value.value)
+        )
+      case "FiberCancelled":
+        return text("FiberCancelled")
+    }
+  })
+}
+
+export const webSocketErrorShow = /* @__PURE__ */ defineShow(
+  (error: WebSocketError) => scalarErrorDocument(error, stringShow)
+)
+
+export const webSocketErrorDebug = /* @__PURE__ */ defineDebug(
+  (error: WebSocketError) => scalarErrorDocument(error, stringDebug)
+)
 
 export const sseBuildErrorShow = /* @__PURE__ */ defineShow(
   (error: SseBuildError) => scalarErrorDocument(error, stringShow)

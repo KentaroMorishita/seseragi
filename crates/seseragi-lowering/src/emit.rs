@@ -1,5 +1,6 @@
 use crate::failure::{emission_error, Lowered};
 use crate::typescript::types::{render_typescript_kind_body, render_typescript_type};
+use crate::typescript::INITIALIZED;
 use crate::{
     source_uri, TypeScriptAdt, TypeScriptAdtVariant, TypeScriptAlias, TypeScriptBinding,
     TypeScriptExpr, TypeScriptForeignMember, TypeScriptForeignNamespace,
@@ -172,6 +173,15 @@ fn render_typescript_with_sources(module: &TypeScriptModule, source_text: &str) 
             origin.function.as_ref().map_or(String::new(), |name| format!(", function: {name:?}")),
         ));
     }
+    let checked_names = crate::self_tail_sources::referenced_names(module);
+    let initialized_flag = |name: &str| {
+        Some(format!("{INITIALIZED}{name}")).filter(|flag| checked_names.contains(flag))
+    };
+    for TypeScriptBinding::Const { name, .. } in &module.bindings {
+        if let Some(flag) = initialized_flag(name) {
+            output.push_str(&format!("let {flag} = false\n"));
+        }
+    }
     output.push_str(&format!(
         "$ssrg$assertUnicodeVersion({:?})\n",
         seseragi_syntax::unicode::UNICODE_VERSION
@@ -284,6 +294,9 @@ fn render_typescript_with_sources(module: &TypeScriptModule, source_text: &str) 
                         render_typescript_type(type_ref),
                         render_generic_function_initializer(initializer, type_parameters, type_ref)
                     ));
+                }
+                if let Some(flag) = initialized_flag(name) {
+                    output.push_str(&format!("{flag} = true\n"));
                 }
             }
         }

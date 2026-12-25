@@ -89,11 +89,12 @@ function applyValidation<E, A, B>(wrapped: Validation<E, (value: A) => B>) {
   }
 }
 
-export const validationApplicative = /* @__PURE__ */ Object.freeze({
-  ...validationFunctor,
-  pure: Valid,
-  apply: applyValidation,
-})
+export const validationApplicative = /* @__PURE__ */ (() =>
+  Object.freeze({
+    ...validationFunctor,
+    pure: Valid,
+    apply: applyValidation,
+  }))()
 
 export function validationEq<E, A>(
   errorEvidence: Eq<E> | RuntimeDictionary,
