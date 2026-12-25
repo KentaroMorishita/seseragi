@@ -276,6 +276,34 @@ export const BROWSER_DOM_EVENT_BINDINGS = /* @__PURE__ */ Object.freeze([
   }),
 ] as const)
 
+/**
+ * The handlers that an event reaches, from its target outwards. An event that
+ * does not bubble, such as scroll, belongs to its target alone.
+ */
+function handlerPath<Action>(
+  mount: Element,
+  target: Element,
+  kind: DomEventHandler<Action>["kind"],
+  bubbles: boolean,
+  bindings: DomEventBindings<Action>
+): ReadonlyArray<{
+  readonly matched: HTMLElement
+  readonly handler: DomEventHandler<Action>
+}> {
+  const attribute = `data-ssrg-event-${kind}`
+  const selector = `[${attribute}]`
+  const path: { matched: HTMLElement; handler: DomEventHandler<Action> }[] = []
+  if (!bubbles && !target.matches(selector)) return path
+  let matched = target.closest<HTMLElement>(selector)
+  while (matched !== null && mount.contains(matched)) {
+    const handler = bindings.handler(matched.getAttribute(attribute) ?? "")
+    if (handler?.kind === kind) path.push({ matched, handler })
+    if (!bubbles) break
+    matched = matched.parentElement?.closest<HTMLElement>(selector) ?? null
+  }
+  return path
+}
+
 export function applyDomEventResolution<Action>(
   event: Pick<Event, "preventDefault" | "stopPropagation">,
   resolution: DomEventResolution<Action>,
@@ -903,45 +931,48 @@ export function createBrowserDom(
               const eventTarget = event.target
               if (!(eventTarget instanceof document.defaultView!.Element))
                 return
-              const selector = `[data-ssrg-event-${handlerKind}]`
-              // An event that does not bubble, such as scroll, belongs to its
-              // target alone. Capturing it here must not reach a parent.
-              const matched =
-                event.bubbles || eventTarget.matches(selector)
-                  ? eventTarget.closest<HTMLElement>(selector)
-                  : null
-              if (matched === null || !element.contains(matched)) return
-              const id = matched.getAttribute(`data-ssrg-event-${handlerKind}`)
-              if (id === null) return
-              const handler = bindings.handler(id)
-              if (handler === undefined || handler.kind !== handlerKind) return
               if (handlerKind === "focus" && restoringFocus) return
-              if (
-                handlerKind === "input" &&
-                !ime.input(matched, nativeInputIsComposing(event))
-              ) {
-                return
-              }
+              const path = handlerPath(
+                element,
+                eventTarget,
+                handlerKind,
+                event.bubbles,
+                bindings
+              )
+              if (path.length === 0) return
               if (handlerKind === "submit" && ime.busy()) commitCompositions()
-              try {
-                const resolution = resolveDomEvent(handler, matched, event, {
-                  activePointerCount: pointerLifecycle.activeCount(),
-                })
-                applyDomEventResolution(
-                  event,
-                  resolution,
-                  (action) =>
-                    enqueue(
-                      action,
-                      handlerKind === "submit" ? flushDeferredRender : undefined
-                    ),
-                  (resolved) => {
-                    if (!handlerKind.startsWith("pointer")) return
-                    pointerLifecycle.applyControl(event, matched, resolved)
-                  }
-                )
-              } catch (error) {
-                void finishDefect(error)
+              for (const { matched, handler } of path) {
+                if (settled) return
+                if (
+                  handlerKind === "input" &&
+                  !ime.input(matched, nativeInputIsComposing(event))
+                ) {
+                  continue
+                }
+                try {
+                  const resolution = resolveDomEvent(handler, matched, event, {
+                    activePointerCount: pointerLifecycle.activeCount(),
+                  })
+                  applyDomEventResolution(
+                    event,
+                    resolution,
+                    (action) =>
+                      enqueue(
+                        action,
+                        handlerKind === "submit"
+                          ? flushDeferredRender
+                          : undefined
+                      ),
+                    (resolved) => {
+                      if (!handlerKind.startsWith("pointer")) return
+                      pointerLifecycle.applyControl(event, matched, resolved)
+                    }
+                  )
+                  if (resolution.stopPropagation) return
+                } catch (error) {
+                  void finishDefect(error)
+                  return
+                }
               }
             }
             listen(nativeKind, listener, capture)
