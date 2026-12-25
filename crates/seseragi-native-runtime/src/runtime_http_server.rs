@@ -78,6 +78,8 @@ struct NativeHttpServerEntry {
 
 struct NativeHttpServerRequest {
     server: i64,
+    // Whether the method is HEAD, whose responses have no body.
+    head: bool,
     replies: std::sync::mpsc::Sender<NativeHttpServerReply>,
     progress: std::sync::Arc<NativeHttpServerProgress>,
     sent: u64,
@@ -474,7 +476,7 @@ fn native_http_server_connection(
             .store(true, std::sync::atomic::Ordering::Release);
         shared.runtime.unpark();
     };
-    // Whether the chunks of the response stay unwritten.
+    // A response without a body has no last chunk.
     let mut silent = head;
     while let Ok(reply) = received.recv() {
         match reply {
@@ -507,7 +509,7 @@ fn native_http_server_connection(
                 }
             }
             NativeHttpServerReply::Chunk(bytes) => {
-                if !silent && native_http_server_chunk(&mut stream, &bytes).is_err() {
+                if native_http_server_chunk(&mut stream, &bytes).is_err() {
                     fail(&progress);
                     break;
                 }
@@ -751,12 +753,14 @@ fn native_http_server_take(id: i64) -> Option<NativeHttpServerTaken> {
             entry.claimed = true;
             entry.running += 1;
             let request = native_http_server_request_value(&incoming);
+            let head = incoming.method == "HEAD";
             let rid = host.next;
             host.next += 1;
             host.requests.insert(
                 rid,
                 NativeHttpServerRequest {
                     server: id,
+                    head,
                     replies: incoming.replies,
                     progress: incoming.progress,
                     sent: 0,
@@ -1040,28 +1044,25 @@ fn native_http_server_rid(value: &V) -> i64 {
 }
 
 // Captures: the request and the cursor of its body.
+// Ends a streamed response and waits for the connection to write the end.
+fn native_http_server_end(rid: V) -> V {
+    V::bind(
+        V::leaf(vec![rid.clone()], |c, _| {
+            native_http_server_send(native_http_server_rid(&c[0]), NativeHttpServerReply::End);
+            Ok(V::Unit)
+        }),
+        V::fun(vec![rid], |c, _| {
+            native_http_server_wait(NATIVE_HTTP_SERVER_ACKNOWLEDGE, c[0].clone(), V::Unit)
+        }),
+    )
+}
+
 fn native_http_server_pump(c: &[V]) -> V {
     V::bind(
         stream_pull(&c[1]),
         V::fun(c.to_vec(), |c, next| {
-            let rid = native_http_server_rid(&c[0]);
             if next.tagged("std/prelude::Nothing") {
-                return V::bind(
-                    V::leaf(vec![c[0].clone()], |c, _| {
-                        native_http_server_send(
-                            native_http_server_rid(&c[0]),
-                            NativeHttpServerReply::End,
-                        );
-                        Ok(V::Unit)
-                    }),
-                    V::fun(vec![V::Int(rid)], |c, _| {
-                        native_http_server_wait(
-                            NATIVE_HTTP_SERVER_ACKNOWLEDGE,
-                            c[0].clone(),
-                            V::Unit,
-                        )
-                    }),
-                );
+                return native_http_server_end(c[0].clone());
             }
             V::bind(
                 V::leaf(vec![c[0].clone(), next.payload()], |c, _| {
@@ -1104,18 +1105,27 @@ fn native_http_server_request_plan(rid: i64, request: V, handler: V) -> V {
             if matches!(stream, V::Unit) {
                 return stream_pure(response);
             }
+            let rid = native_http_server_rid(&c[0]);
             native_http_server_send(
-                native_http_server_rid(&c[0]),
+                rid,
                 NativeHttpServerReply::Response {
                     status,
                     headers,
                     body: None,
                 },
             );
-            V::bind(
-                native_http_server_pump(&[c[0].clone(), stream]),
-                V::fun(vec![], |_, _| stream_pure(V::Unit)),
-            )
+            // Nothing reads a body that is not sent, and the stream may never
+            // end, so it is not pulled. The request scope releases it.
+            let bodiless = native_http_server_bodiless(status)
+                || native_http_server_host(|host| {
+                    host.requests.get(&rid).is_some_and(|request| request.head)
+                });
+            let body = if bodiless {
+                native_http_server_end(c[0].clone())
+            } else {
+                native_http_server_pump(&[c[0].clone(), stream])
+            };
+            V::bind(body, V::fun(vec![], |_, _| stream_pure(V::Unit)))
         }),
     );
     V::bind(
