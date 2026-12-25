@@ -260,7 +260,8 @@ fn variable_names(node: Node<'_>, source: &str) -> Vec<String> {
 }
 
 fn parse_declaration(node: Node<'_>, source: &str) -> Result<Vec<Declaration>, ParseError> {
-    let node = if node.kind() == "ambient_declaration" {
+    // A namespace that is not exported is an expression to the grammar.
+    let node = if matches!(node.kind(), "ambient_declaration" | "expression_statement") {
         node.named_child(0).unwrap_or(node)
     } else {
         node
@@ -549,7 +550,7 @@ fn parse_parameters(node: Node<'_>, source: &str) -> Result<Vec<Parameter>, Pars
     for parameter in node.named_children(&mut cursor) {
         if !matches!(
             parameter.kind(),
-            "required_parameter" | "optional_parameter" | "rest_pattern"
+            "required_parameter" | "optional_parameter"
         ) {
             continue;
         }
@@ -566,11 +567,14 @@ fn parse_parameters(node: Node<'_>, source: &str) -> Result<Vec<Parameter>, Pars
                 message: "function parameter must have an explicit type".to_owned(),
                 span: Span::from_node(parameter),
             })?;
+        // The grammar puts `...name` in the pattern of a required parameter.
+        let rest = pattern.kind() == "rest_pattern";
+        let name = pattern.named_child(0).filter(|_| rest).unwrap_or(pattern);
         output.push(Parameter {
-            name: node_text(pattern, source).to_owned(),
-            name_span: Span::from_node(pattern),
+            name: node_text(name, source).to_owned(),
+            name_span: Span::from_node(name),
             optional: parameter.kind() == "optional_parameter",
-            rest: parameter.kind() == "rest_pattern",
+            rest,
             type_ref: parse_type(type_node, source)?,
         });
     }

@@ -132,10 +132,21 @@ pub foreign "typescript" from "number-format" {
 通常のTypeScript functionは既定で `task fn` にします。`.d.ts` はpurity、同期throw、I/Oを
 表現しないためです。userがsymbol単位でpure保証を承認した場合だけ `pure fn` を生成します。
 
+rest parameterは、`readonly T[]` でも `T[]` でも `...name: Array<T>` にします。hostは要素を1つずつ引数として
+受け取り、配列そのものは受け取らないためです。tupleのrest parameterのように配列でないものは
+`SES-F0101` Errorです。
+
+parameter名は、Seseragiの名前として使えるなら、そのまま使います。予約語、`_`、`$el` のように使えない名前だけを
+8.17の規則で変えます。変えた名前が同じfunctionのほかのparameterやmethodの `self` と重なる場合は、
+`<readableStem>__<hash8>` にします。parameter名はhostの呼び出しに影響しないので、変えてもWarningを出しません。binding設定では
+元の名前を使います。
+
 戻り型が `Promise<T>` または `PromiseLike<T>` なら必ずtask modeとし、success型を `T` に
 します。同期throwとrejectionはどちらも `Js.Error` です。
 
-function型のparameterは既定で `Js.Callback<Args, Result>` にします。`.d.ts` だけではcallbackを
+function型のparameterは既定で `Js.Callback<Args, Result>` にします。callbackがPromiseLikeを返すなら `Result` を
+`Js.Promise<A>` に、callbackのparameterが省略可能ならその型を `Js.UndefinedOr<A>` にします。rest parameterを持つcallbackは、hostが
+要素を1つずつ渡すため型を書けず、`SES-F0101` Errorです。`.d.ts` だけではcallbackを
 同期的に一度だけ呼ぶのか、保持・再入・非同期呼び出しするのか判別できないためです。
 userがcallback contractを承認したsymbolだけ、通常のSeseragi関数型へ変換できます。
 
@@ -359,7 +370,9 @@ canonical symbol identityは
 hash8は `utf8(symbol-identity) || 0x00 || utf8(public-export-path) || 0x00 || utf8(original-spelling)` を
 SHA-256した先頭8 lowercase hexで、source順や隣接symbolに依存しません。alias exportではsymbol identityにalias前の
 target、public-export-pathとoriginal-spellingにalias後の公開名を使います。自動fallback名はconversion Warningと
-metadata mappingを必ず残します。設定fileでlocal名を指定した場合はfallbackを使わず、不正名・collisionをErrorに
+metadata mappingを必ず残します。collisionしたsymbolのうち、元の名前がその名前と同じものがあれば、それは名前を
+保ち、ほかだけをfallback名にします。同じものがなければ、公開名の順で最初のものが名前を保ちます。型の参照も、
+変えた後の名前を使います。設定fileでlocal名を指定した場合はfallbackを使わず、不正名・collisionをErrorに
 します。
 
 discriminated unionのvariant名はdiscriminator literalをUpperCamelCase化します。discriminator fieldはpayloadから

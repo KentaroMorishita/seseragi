@@ -826,3 +826,176 @@ fn a_release_function_belongs_to_the_namespace_of_its_registration() {
         );
     }
 }
+
+fn warnings(result: &ConversionResult) -> Vec<&str> {
+    result
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.code == "SES-F0104")
+        .inspect(|diagnostic| assert_eq!(diagnostic.severity, DiagnosticSeverity::Warning))
+        .map(|diagnostic| diagnostic.message.as_str())
+        .collect()
+}
+
+#[test]
+fn a_rest_parameter_takes_an_array_after_optional_parameters() {
+    let result = convert(
+        "export declare function log(message?: string, ...rest: string[]): void;\n\
+         export declare function all(...r: readonly number[]): void;\n\
+         export declare class C { constructor(...x: string[]); m(...y: string[]): void; }\n",
+        TASK,
+        None,
+    );
+    let source = source_of(&result);
+    for expected in [
+        "task fn log message: Js.UndefinedOr<String> -> ...rest: Array<String> -> Unit",
+        "task fn all ...r: Array<Float> -> Unit",
+        "task constructor fn newC ...x: Array<String> -> C",
+        "task method fn m self: C -> ...y: Array<String> -> Unit",
+    ] {
+        assert!(source.contains(expected), "{source}");
+    }
+
+    let tuple = convert(
+        "export declare function t(...r: readonly [string, number]): void;\n",
+        TASK,
+        None,
+    );
+    assert!(tuple.generated.is_none());
+    assert_eq!(errors(&tuple)[0].code, "SES-F0101");
+}
+
+#[test]
+fn a_parameter_name_that_seseragi_rejects_is_replaced_without_a_warning() {
+    let result = convert(
+        "export declare function f(type: string, fn: string, $el: string, _: string, Value: string): void;\n",
+        TASK,
+        None,
+    );
+    let source = source_of(&result);
+    assert!(
+        source.contains("task fn f type: String -> fn__"),
+        "{source}"
+    );
+    assert!(source.contains("-> el: String -> tsValue__"), "{source}");
+    assert!(source.contains("-> Value: String"), "{source}");
+    assert_eq!(result.diagnostics, []);
+}
+
+#[test]
+fn names_that_collide_or_cannot_be_written_get_a_reported_fallback() {
+    let result = convert(
+        "export declare function dup_name(x: string): string;\n\
+         export declare function dupName(x: string): string;\n\
+         export interface foo_bar { x: number }\n\
+         export interface FooBar { y: number }\n\
+         export declare function use(x: foo_bar, y: FooBar): void;\n\
+         export declare namespace user_data { interface T { a: number } }\n\
+         export declare namespace userData { function b(x: user_data.T): void }\n\
+         export declare function 日本(x: string): string;\n",
+        TASK,
+        None,
+    );
+    let source = source_of(&result);
+    let metadata: serde_json::Value =
+        serde_json::from_str(&result.generated.as_ref().unwrap().metadata).unwrap();
+    let local = |path: &str| {
+        metadata["symbols"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|symbol| symbol["publicPath"] == path)
+            .unwrap()["localName"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(local("dupName"), "dupName");
+    assert_eq!(local("FooBar"), "FooBar");
+    assert_eq!(local("userData"), "userData");
+    let (function, ty, namespace) = (local("dup_name"), local("foo_bar"), local("user_data"));
+    assert!(function.starts_with("dupName__"), "{function}");
+    assert!(ty.starts_with("FooBar__"), "{ty}");
+    assert!(namespace.starts_with("userData__"), "{namespace}");
+    assert!(local("日本").starts_with("tsValue__"));
+    assert!(
+        source.contains(&format!("task fn use x: {ty} -> y: FooBar -> Unit")),
+        "{source}"
+    );
+    assert!(
+        source.contains(&format!("task fn b x: {namespace}.T -> Unit")),
+        "{source}"
+    );
+    assert_eq!(warnings(&result).len(), 4, "{:?}", result.diagnostics);
+}
+
+#[test]
+fn a_nested_namespace_without_export_is_converted() {
+    let result = convert(
+        "export declare namespace M {\n\
+           function a(): void;\n\
+           namespace deep { function z(): void }\n\
+         }\n",
+        TASK,
+        None,
+    );
+    let source = source_of(&result);
+    assert!(source.contains("namespace deep {"), "{source}");
+    assert!(source.contains("task fn z -> Unit"), "{source}");
+}
+
+#[test]
+fn a_callback_keeps_its_promise_and_its_optional_parameters() {
+    let result = convert(
+        "export declare function each(cb: (x: string) => Promise<string>): void;\n\
+         export declare function some(cb: (x?: string) => void): void;\n",
+        TASK,
+        None,
+    );
+    let source = source_of(&result);
+    assert!(
+        source.contains("each cb: Js.Callback<String, Js.Promise<String>> -> Unit"),
+        "{source}"
+    );
+    assert!(
+        source.contains("some cb: Js.Callback<Js.UndefinedOr<String>, Unit> -> Unit"),
+        "{source}"
+    );
+}
+
+#[test]
+fn the_parameters_of_one_function_have_different_names() {
+    let result = convert(
+        "export declare function f($el: string, el: string): void;\n\
+         export declare function g($rest: string, ...rest: string[]): void;\n\
+         export declare function h(True: string, self: string): void;\n\
+         export declare class C { constructor($a: string, a: string); m(self: string): void; }\n",
+        TASK,
+        None,
+    );
+    let source = source_of(&result);
+    for expected in [
+        "fn f el__",
+        "-> el: String -> Unit",
+        "fn g rest__",
+        "-> ...rest: Array<String> -> Unit",
+        "fn h true__",
+        "-> self: String -> Unit",
+        "fn newC a__",
+        "-> a: String -> C",
+        "fn m self: C -> self__",
+    ] {
+        assert!(source.contains(expected), "{expected}: {source}");
+    }
+}
+
+#[test]
+fn a_callback_with_a_rest_parameter_needs_an_adapter() {
+    let result = convert(
+        "export declare function f(cb: (...values: string[]) => void): void;\n",
+        TASK,
+        None,
+    );
+    assert!(result.generated.is_none());
+    assert_eq!(errors(&result)[0].code, "SES-F0101");
+}
