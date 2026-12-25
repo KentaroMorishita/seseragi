@@ -196,8 +196,8 @@ IntにはcanonicalなMonoid instanceを定義しません。加算と乗算の�
 反するため、nominal wrapperで選びます。
 
 ```seseragi
-type Sum<A> = | Sum A
-type Product<A> = | Product A
+type Sum<A> deriving Eq, Show, Debug = | Sum A
+type Product<A> deriving Eq, Show, Debug = | Product A
 ```
 
 数値の `Sum` は加算、`Product` は乗算のMonoid instanceを持ちます。WriterTの `W` もこの
@@ -522,6 +522,20 @@ Array、List、Maybe、Eitherは次のconditional standard instanceを持ちま�
 - `Show<Maybe<A>> where Show<A>` / `Debug<Maybe<A>> where Debug<A>`
 - `Show<Either<E, A>> where Show<E>, Show<A>` /
   `Debug<Either<E, A>> where Debug<E>, Debug<A>`
+
+標準ライブラリの公開型は、宣言の`deriving`に書いたinstanceだけを持ちます。型parameterを持つ型の
+instanceは、payloadに現れるすべての型parameterに同じtraitを要求します。例えば
+`Show<EffectExit<E, A>>`は`Show<E>`と`Show<A>`を要求します。
+
+次の型には、理由があってinstanceを足しません。
+
+| 型 | 持たないinstance | 理由 |
+| --- | --- | --- |
+| `LogValue`、`LogEvent` | `Eq` | `Float`を含む |
+| `Json` | `Show`、`Debug` | 文字列にする方法は`std/json`の`stringify`が決める |
+| `MaybeT`などのtransformer | `Eq`、`Show`、`Debug` | 中身が任意の`M`の値で、`Effect`や関数のこともある |
+| `EventAction`、DOMのevent | `Eq`、`Show`、`Debug` | handlerの中だけで使う値で、比べたり表示したりしない |
+| service、handle、streamなどのopaqueな型 | `Eq`、`Show`、`Debug` | 中身を公開しない |
 
 Arrayは`[a, b]`、Listは`` `[a, b] ``としてsource順に描画します。Maybeは
 `Nothing`または`Just value`、Eitherは`Left error`または`Right value`です。

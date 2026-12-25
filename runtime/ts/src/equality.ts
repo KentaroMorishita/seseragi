@@ -5,7 +5,9 @@ import {
   type Instant,
   instantNanoseconds,
 } from "./clock-value"
-import type { DomError, DomOptions } from "./dom"
+import type { ReduceStep } from "./collection"
+import type { DomError, DomOptions, DomRuntimeError } from "./dom"
+import type { EffectExit, FiberExit } from "./effect"
 import type { Headers } from "./http-client"
 import type { List, NonEmptyList } from "./list"
 import { type Path, render as renderPath } from "./path"
@@ -18,6 +20,8 @@ import {
   Less,
   type Maybe,
   type Ordering,
+  type Product,
+  type Sum,
 } from "./sum"
 
 export type { Ord } from "./sequence"
@@ -162,6 +166,9 @@ export const logLevelEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
 
 /** Standard `Eq<SseBuildError>` dictionary. */
 export const sseBuildErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<WebSocketError>` dictionary. */
+export const webSocketErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
 
 /** Standard `Eq<SseParseError>` dictionary. */
 export const sseParseErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
@@ -710,6 +717,54 @@ export const eitherEq = <Error, Value>(
           ? right.tag === "Left" && error.eq(left.value)(right.value)
           : right.tag === "Right" && element.eq(left.value)(right.value),
   })
+
+/** Compares constructors, then the payload with the evidence for its tag. */
+function payloadEq<Value extends Readonly<{ tag: string }>>(
+  payloads: Readonly<Record<string, Eq<never>>>
+): Eq<Value> {
+  return Object.freeze({
+    eq: (left: Value) => (right: Value) => {
+      if (left.tag !== right.tag) return false
+      const payload = payloads[left.tag] as Eq<unknown> | undefined
+      return (
+        payload === undefined ||
+        payload.eq((left as { value?: unknown }).value)(
+          (right as { value?: unknown }).value
+        )
+      )
+    },
+  })
+}
+
+/** Standard `Eq<Sum<A>>` dictionary. */
+export const sumEq = <A>(element: Eq<A>): Eq<Sum<A>> =>
+  payloadEq({ Sum: element })
+
+/** Standard `Eq<Product<A>>` dictionary. */
+export const productEq = <A>(element: Eq<A>): Eq<Product<A>> =>
+  payloadEq({ Product: element })
+
+/** Standard `Eq<ReduceStep<A>>` dictionary. */
+export const reduceStepEq = <A>(element: Eq<A>): Eq<ReduceStep<A>> =>
+  payloadEq({ Next: element, Done: element })
+
+/** Standard `Eq<EffectExit<E, A>>` dictionary. */
+export const effectExitEq = <E, A>(
+  failure: Eq<E>,
+  success: Eq<A>
+): Eq<EffectExit<E, A>> =>
+  payloadEq({ EffectSucceeded: success, EffectFailed: failure })
+
+/** Standard `Eq<FiberExit<E, A>>` dictionary. */
+export const fiberExitEq = <E, A>(
+  failure: Eq<E>,
+  success: Eq<A>
+): Eq<FiberExit<E, A>> =>
+  payloadEq({ FiberSucceeded: success, FiberFailed: failure })
+
+/** Standard `Eq<DomRuntimeError<E>>` dictionary. */
+export const domRuntimeErrorEq = <E>(failure: Eq<E>): Eq<DomRuntimeError<E>> =>
+  payloadEq({ DomFailure: domErrorEq, DispatchFailure: failure })
 
 export const tupleOrd = <Value extends readonly unknown[]>(
   ...elements: {

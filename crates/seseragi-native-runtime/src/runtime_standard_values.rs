@@ -1,3 +1,49 @@
+// The type argument in a constructor's payload, or None without a payload.
+// The DomError of DomFailure follows the type arguments.
+fn native_sum_slot(tag: &str) -> Option<usize> {
+    match tag {
+        "std/prelude::Sum"
+        | "std/prelude::Product"
+        | "std/collection::Next"
+        | "std/collection::Done"
+        | "std/effect::EffectFailed"
+        | "std/effect::FiberFailed"
+        | "std/web/dom::DispatchFailure" => Some(0),
+        "std/effect::EffectSucceeded"
+        | "std/effect::FiberSucceeded"
+        | "std/web/dom::DomFailure" => Some(1),
+        "std/effect::EffectCancelled" | "std/effect::FiberCancelled" => None,
+        _ => panic!("Rust ABI: standard sum constructor {tag}"),
+    }
+}
+
+pub fn native_standard_sum_eq_dictionary(children: Vec<V>) -> V {
+    V::dict(vec![(
+        "eq",
+        V::fun(children, |children, left| {
+            let mut captures = children.to_vec();
+            captures.push(left);
+            V::fun(captures, |captures, right| {
+                let left = captures.last().unwrap();
+                let V::Adt(value) = left else {
+                    panic!("Rust ABI: expected sum value")
+                };
+                let tag = value.get().0;
+                if !right.tagged(tag) {
+                    return V::Bool(false);
+                }
+                match native_sum_slot(tag) {
+                    Some(index) => captures[index]
+                        .field("eq")
+                        .apply(left.payload())
+                        .apply(right.payload()),
+                    None => V::Bool(true),
+                }
+            })
+        }),
+    )])
+}
+
 pub fn native_standard_display_dictionary(
     provider: &'static str,
     children: Vec<V>,
@@ -18,7 +64,19 @@ pub fn native_standard_display_dictionary(
         captures.push(child.field(method));
         captures.push(native_display_grouping(child));
     }
-    let grouped = !matches!(provider, "std/non-empty-list");
+    let grouped = match provider {
+        "std/non-empty-list" => None,
+        // The cancelled exits have no payload, and a Unit payload looks alike.
+        "std/effect::EffectExit" => Some(native_grouped_tags(vec![
+            "std/effect::EffectSucceeded",
+            "std/effect::EffectFailed",
+        ])),
+        "std/effect::FiberExit" => Some(native_grouped_tags(vec![
+            "std/effect::FiberSucceeded",
+            "std/effect::FiberFailed",
+        ])),
+        _ => Some(native_grouped_always()),
+    };
     V::dict(Vec::from_iter(
         [(
             method,
@@ -50,6 +108,21 @@ pub fn native_standard_display_dictionary(
                                 _ => panic!("Rust ABI: expected canonical sum constructor"),
                             };
                             format!("{tag} {}", payload(index, value.payload()))
+                        }
+                        "std/sum"
+                        | "std/product"
+                        | "std/collection::ReduceStep"
+                        | "std/effect::EffectExit"
+                        | "std/effect::FiberExit" => {
+                            let V::Adt(adt) = &value else {
+                                panic!("Rust ABI: expected sum value")
+                            };
+                            let tag = adt.get().0;
+                            let name = native_error_tag(&value);
+                            match native_sum_slot(tag) {
+                                Some(index) => format!("{name} {}", payload(index, value.payload())),
+                                None => name.to_owned(),
+                            }
                         }
                         "std/non-empty-list" => format!(
                             "`[{}]",
@@ -102,7 +175,7 @@ pub fn native_standard_display_dictionary(
             }),
         )]
         .into_iter()
-        .chain(grouped.then(|| ("grouped", native_grouped_always()))),
+        .chain(grouped.map(|grouped| ("grouped", grouped))),
     ))
 }
 

@@ -1,0 +1,26 @@
+(True, False, True)
+Sum (-1)
+Just (Product (Just 2))
+[Sum "a b"]
+Next (Just 1)
+different
+Done "x"
+True
+False
+True
+False
+EffectFailed a
+Just (EffectFailed "a")
+Just EffectCancelled
+Just (EffectSucceeded ())
+FiberSucceeded 3
+True
+False
+True
+False
+True
+False
+True
+False
+WebSocketClosed a b
+Just (WebSocketClosed "a b")

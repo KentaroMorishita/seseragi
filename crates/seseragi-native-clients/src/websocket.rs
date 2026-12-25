@@ -296,13 +296,9 @@ fn read_options(input: &Value) -> Result<Options, Refusal> {
     let refused = |message: &str| Refusal::Failure("InvalidWebSocketUrl", message.into());
     let href = match native_url_parse(url) {
         None => return Err(refused("WebSocket URL is invalid")),
-        Some(NativeHttpUrl::WebSocket {
-            href,
-            fragment: true,
-        }) => {
-            return Err(Refusal::connection(format!(
-                "URL has fragment component {href}"
-            )))
+        // The URL stays out of the failure: its query can hold a token.
+        Some(NativeHttpUrl::WebSocket { fragment: true, .. }) => {
+            return Err(Refusal::connection("URL has fragment component"))
         }
         Some(NativeHttpUrl::WebSocket { href, .. }) => href,
         Some(_) => return Err(refused("WebSocket URL must use ws or wss")),
