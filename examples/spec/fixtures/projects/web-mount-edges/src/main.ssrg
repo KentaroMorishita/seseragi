@@ -21,6 +21,8 @@ let choice: html.ElementRef = html.elementRef "choice"
 
 let early: html.ElementRef = html.elementRef "early"
 
+let first: html.ElementRef = html.elementRef "first"
+
 let formSlot: html.ElementRef = html.elementRef "formSlot"
 
 let written: html.ElementRef = html.elementRef "written"
@@ -77,6 +79,12 @@ fn page state: signals.MutableSignal<Page> -> dom.DomContent<Outer> = dom.conten
       },
       html.select { id: "choice", elementRef: choice, children: html.fragment [] },
       html.select { id: "early", elementRef: early, children: html.fragment [] },
+      html.select {
+        id: "first",
+        elementRef: first,
+        value: "b",
+        children: html.option { value: "x", children: "x" }
+      },
       html.div { elementRef: formSlot, children: html.fragment [] },
       write "form-b" "b" ["x", "a", "b"],
       write "form-c" "c" ["x", "a", "b"],
@@ -97,6 +105,7 @@ fn page state: signals.MutableSignal<Page> -> dom.DomContent<Outer> = dom.conten
   dom.bind (dom.valueTarget choice) (signals.constant "b"),
   dom.bind (dom.valueTarget early) (signals.constant "b"),
   dom.bind (dom.regionTarget early) (signals.map choices state),
+  dom.bind (dom.regionTarget first) (signals.map choices state),
   dom.bind (dom.regionTarget formSlot) (signals.map formContent state),
   dom.bind (dom.styleTarget box "backgroundColor") (signals.constant (Just "red")),
   dom.bind (dom.styleTarget box "Border-Top-Width") (signals.constant (Just "2px"))

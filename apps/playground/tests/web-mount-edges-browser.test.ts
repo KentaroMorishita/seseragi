@@ -120,7 +120,7 @@ for (const engine of testEngines) {
         await page.locator(`#${names}`).click()
         await page.waitForFunction(
           (expected) =>
-            ["choice", "early"].every((id) => {
+            ["choice", "early", "first"].every((id) => {
               const select = document.getElementById(id) as HTMLSelectElement
               const options = [...select.options].map(({ value }) => value)
               return options.join("") === expected
@@ -128,16 +128,20 @@ for (const engine of testEngines) {
           names
         )
         return Promise.all(
-          ["#choice", "#early"].map((id) => page.locator(id).inputValue())
+          ["#choice", "#early", "#first"].map((id) =>
+            page.locator(id).inputValue()
+          )
         )
       }
+      // "#first" has the option "x" and the written value "b" at the start.
+      expect(await page.locator("#first").inputValue()).toBe("b")
       // The browser shows "x" while "b" is missing. Nobody chose it.
-      expect(await offer("x")).toEqual(["x", "x"])
-      expect(await offer("xb")).toEqual(["b", "b"])
-      expect(await offer("xzw")).toEqual(["x", "x"])
+      expect(await offer("x")).toEqual(["x", "x", "x"])
+      expect(await offer("xb")).toEqual(["b", "b", "b"])
+      expect(await offer("xzw")).toEqual(["x", "x", "x"])
       await page.locator("#early").selectOption("z")
-      expect(await offer("xzb")).toEqual(["b", "z"])
-      expect(await offer("xb")).toEqual(["b", "b"])
+      expect(await offer("xzb")).toEqual(["b", "z", "b"])
+      expect(await offer("xb")).toEqual(["b", "b", "b"])
     })
   }, 30_000)
 

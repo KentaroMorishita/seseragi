@@ -2496,9 +2496,7 @@ function selectChoice(
     bound: false,
     wanted: written,
     chosen:
-      known === undefined && select.selectedIndex !== -1
-        ? select.value
-        : undefined,
+      known === undefined && select.value === written ? written : undefined,
   }
   selections.set(select, choice)
   return choice

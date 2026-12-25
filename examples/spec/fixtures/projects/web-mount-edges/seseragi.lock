@@ -12,5 +12,5 @@ version = "0.0.0"
 source_kind = "workspace"
 source = "."
 manifest_digest = "sha256:c49270ced9416a9775e8cad19e18dee0608233accd69ed15f22a70f7e430900e"
-content_digest = "sha256:89976130995b313ced225891d7faf8390a3cb7e7f64473fed35cfd17b203d518"
+content_digest = "sha256:9dae3549323a58e4aa4fcbbdf5c94f90e66446deb12d1e055cb8784907babf2a"
 dependencies = []
