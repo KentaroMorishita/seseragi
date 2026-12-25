@@ -9,6 +9,7 @@ type Outer =
   | Pressed
   | Zoomed
   | Load
+  | Offer Array<String>
 
 type Inner =
   | Close
@@ -21,6 +22,12 @@ let box: html.ElementRef = html.elementRef "box"
 
 fn option name: String -> html.Html<Outer> = html.option { value: name, children: name }
 
+fn offer id: String -> options: Array<String> -> html.Html<Outer> = html.button {
+  id: id,
+  onClick: Offer options,
+  children: id
+}
+
 fn choices page: Page -> dom.DomContent<Outer> =
   dom.content (html.fragment (page.options |> map option)) []
 
@@ -30,6 +37,10 @@ fn page state: signals.MutableSignal<Page> -> dom.DomContent<Outer> = dom.conten
       html.p { id: "log", children: "" },
       html.button { id: "save", onClick: Save, children: "save" },
       html.button { id: "load", onClick: Load, children: "load" },
+      offer "x" ["x"],
+      offer "xb" ["x", "b"],
+      offer "xzw" ["x", "z", "w"],
+      offer "xzb" ["x", "z", "b"],
       html.div {
         id: "around",
         onClick: Pressed,
@@ -62,16 +73,21 @@ fn note state: signals.MutableSignal<Page> -> entry: String -> Effect<{}, Never,
     state := Page { ...current, log: `${current.log}${entry};` }
   }
 
+fn offerOptions state: signals.MutableSignal<Page> -> options: Array<String>
+  -> Effect<{}, Never, Unit> =
+  do {
+    current <- *state
+    state := Page { ...current, options: options }
+  }
+
 fn update state: signals.MutableSignal<Page> -> action: Outer
   -> Effect<{}, Never, Unit> =
   match action {
     Save -> note state "save"
     Pressed -> note state "pressed"
     Zoomed -> note state "zoomed"
-    Load -> do {
-      current <- *state
-      state := Page { ...current, options: ["c", "b", "a"] }
-    }
+    Load -> offerOptions state ["c", "b", "a"]
+    Offer options -> offerOptions state options
   }
 
 fn failed _error: dom.DomError -> String = "DOM failed"

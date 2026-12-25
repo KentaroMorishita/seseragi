@@ -889,7 +889,8 @@ childがkey付きElementでなければならず、空key、重複key、keyed / 
 region内の`select`に`value`を書くと、その選択肢を選びます。更新の後も`select`が残り、書いた値も選択肢も変わって
 いなければ、利用者の選択を残します。`select`自身をregionにして`option`だけを流し込むときは、いまの選択が新しい
 `option`にもあれば残し、なければ書いた値を選びます。その`select`に`valueTarget`か`bindValue`のbindingがあれば、
-書いた値の代わりに、そのSignalの値を選びます。bindingの並び順には左右されません。
+書いた値の代わりに、そのSignalの値を選びます。bindingの並び順には左右されません。選ぶ値がまだ`option`にない間に
+browserが自動で選んだものは、いまの選択に数えません。後の更新でその値が届けば、それを選びます。
 
 keyは現在のregion内だけで一意なsibling identityです。同じkeyかつ同じnamespace / tagのElementはinsert、remove、move、
 attribute / child更新をまたいでhost node identityを維持し、期待順へ既存nodeを移動します。同じkeyでもnamespaceまたはtagが

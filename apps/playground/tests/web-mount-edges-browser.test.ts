@@ -114,6 +114,33 @@ for (const engine of testEngines) {
     })
   }, 30_000)
 
+  test(`${engine}: a bound select shows its value once the options have it`, async () => {
+    await withPage(engine, async (page) => {
+      const offer = async (names: string) => {
+        await page.locator(`#${names}`).click()
+        await page.waitForFunction(
+          (expected) =>
+            ["choice", "early"].every((id) => {
+              const select = document.getElementById(id) as HTMLSelectElement
+              const options = [...select.options].map(({ value }) => value)
+              return options.join("") === expected
+            }),
+          names
+        )
+        return Promise.all(
+          ["#choice", "#early"].map((id) => page.locator(id).inputValue())
+        )
+      }
+      // The browser shows "x" while "b" is missing. Nobody chose it.
+      expect(await offer("x")).toEqual(["x", "x"])
+      expect(await offer("xb")).toEqual(["b", "b"])
+      expect(await offer("xzw")).toEqual(["x", "x"])
+      await page.locator("#early").selectOption("z")
+      expect(await offer("xzb")).toEqual(["b", "z"])
+      expect(await offer("xb")).toEqual(["b", "b"])
+    })
+  }, 30_000)
+
   test(`${engine}: styleTarget takes the names of html.style and of CSS`, async () => {
     await withPage(engine, async (page) => {
       expect(

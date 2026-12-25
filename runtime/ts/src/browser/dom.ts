@@ -755,7 +755,7 @@ export function createBrowserDom(
           // What a region renders into a control outlives the content that
           // rendered it: the next one writes only what it changes.
           const deferredControlWrites = new Map<Element, () => void>()
-          const boundValues = new Map<Element, string>()
+          const selections = new WeakMap<Element, SelectChoice>()
           // A render moves focus on its own; no Action comes from that.
           let rendering = false
           let rendered: RenderedTree | undefined
@@ -903,6 +903,15 @@ export function createBrowserDom(
               if (!pointerLifecycle.consumeCompatibilityClick(event)) return
               event.preventDefault()
               event.stopImmediatePropagation()
+            },
+            true
+          )
+
+          listen(
+            "change",
+            ({ target }) => {
+              const selection = selections.get(target as Element)
+              if (selection !== undefined) selection.chosen = true
             },
             true
           )
@@ -1158,7 +1167,7 @@ export function createBrowserDom(
                 }
               }
               const selects = renderedSelects(root)
-              const showRegionSelection = regionSelection(root, boundValues)
+              const showRegionSelection = regionSelection(root, selections)
               const keyed = reconcileKeyedRegionChildren(
                 root,
                 expected,
@@ -1395,12 +1404,21 @@ export function createBrowserDom(
                   case "value": {
                     const control = valueControl(target, document)
                     childCleanups.add(async () => {
-                      boundValues.delete(control)
+                      selections.delete(control)
                     })
                     await watch(binding.source, (next) => {
-                      boundValues.set(control, next)
-                      const write = () =>
-                        updateControlValue(control, next, document)
+                      const write = () => {
+                        const wrote = updateControlValue(
+                          control,
+                          next,
+                          document
+                        )
+                        selections.set(control, {
+                          wanted: next,
+                          chosen: control.value === next,
+                        })
+                        return wrote
+                      }
                       if (ime.targets().includes(control)) {
                         deferredLeafWrites.set(control, write)
                         return "deferred"
@@ -2450,24 +2468,41 @@ function selectValue(select: HTMLSelectElement, value: string): void {
   }
 }
 
+type SelectChoice = {
+  /** The value of the binding, or else the `value` that the content writes. */
+  readonly wanted: string
+  /** Whether the select shows `wanted` or what the user chose since. */
+  chosen: boolean
+}
+
 /**
- * For a region that owns the options of a select. What the select shows stays
- * while the new options have it; after that comes the value of its binding, or
- * the `value` that the content writes.
+ * For a region that owns the options of a select. A choice stays while the
+ * new options have it. Without one, the select shows `wanted` as soon as it is
+ * among the options; the option that the browser picks meanwhile is no choice.
  */
 function regionSelection(
   root: Element,
-  boundValues: ReadonlyMap<Element, string>
+  selections: WeakMap<Element, SelectChoice>
 ): () => void {
   const select = root.closest("select")
   if (select === null) return () => {}
-  const wanted = boundValues.get(select) ?? select.getAttribute("value")
-  if (wanted === null) return () => {}
+  const written = select.getAttribute("value")
   const shown = select.selectedIndex === -1 ? undefined : select.value
+  const selection =
+    selections.get(select) ??
+    (written === null
+      ? undefined
+      : { wanted: written, chosen: shown !== undefined })
+  if (selection === undefined) return () => {}
   if (shown !== undefined && select.multiple) return () => {}
+  selections.set(select, selection)
   return () => {
-    selectValue(select, wanted)
-    if (shown !== undefined) selectValue(select, shown)
+    if (selection.chosen && shown !== undefined) {
+      selectValue(select, shown)
+      if (select.value === shown) return
+    }
+    selectValue(select, selection.wanted)
+    selection.chosen = select.value === selection.wanted
   }
 }
 
