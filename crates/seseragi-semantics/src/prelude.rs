@@ -4538,6 +4538,78 @@ pub(crate) fn trait_method_by_canonical(canonical: &str) -> Option<&'static Prel
         .find(|method| method.canonical == canonical)
 }
 
+/// The Prelude's traits as the declarations a module would hold for them.
+pub fn standard_trait_declarations() -> (
+    Vec<crate::TypedTraitMethodDeclaration>,
+    Vec<crate::TypedTraitSupertraits>,
+) {
+    let origin = seseragi_syntax::ByteSpan { start: 0, end: 0 };
+    let parameters = |spec: &PreludeTrait| {
+        spec.type_parameters
+            .iter()
+            .map(|parameter| match parameter.arity {
+                0 => TypeParameter::value(parameter.name),
+                arity => TypeParameter::constructor(parameter.name, arity),
+            })
+            .collect::<Vec<_>>()
+    };
+    let methods = TRAIT_METHODS
+        .iter()
+        .map(|method| {
+            let spec = trait_by_name(method.trait_name).expect("Prelude method trait must exist");
+            let trait_parameters = parameters(spec);
+            let signature = trait_method_signature(method);
+            crate::TypedTraitMethodDeclaration {
+                trait_identity: spec.canonical.to_owned(),
+                method: method.name.to_owned(),
+                signature: crate::TypedCallSignature {
+                    // The registry lists the trait's parameters first.
+                    type_parameters: signature
+                        .type_parameters
+                        .into_iter()
+                        .filter(|own| !trait_parameters.iter().any(|t| t.name == own.name))
+                        .collect(),
+                    parameters: signature.parameters,
+                    result: signature.result,
+                    argument_types: Vec::new(),
+                    instantiated_type_arguments: Vec::new(),
+                },
+                trait_parameters,
+                constraint_identities: signature
+                    .constraints
+                    .iter()
+                    .map(|constraint| {
+                        trait_by_name(&constraint.name).map(|spec| spec.canonical.to_owned())
+                    })
+                    .collect(),
+                constraints: signature.constraints,
+                origin,
+            }
+        })
+        .collect();
+    let supertraits = TRAITS
+        .iter()
+        .filter_map(|spec| {
+            let parent = trait_by_name(spec.supertrait?).expect("Prelude supertrait must exist");
+            Some(crate::TypedTraitSupertraits {
+                trait_identity: spec.canonical.to_owned(),
+                trait_parameters: parameters(spec),
+                supertraits: vec![crate::TypedConstraint {
+                    name: parent.name.to_owned(),
+                    arguments: spec
+                        .type_parameters
+                        .iter()
+                        .map(|parameter| named(parameter.name))
+                        .collect(),
+                }],
+                supertrait_identities: vec![parent.canonical.to_owned()],
+                origin,
+            })
+        })
+        .collect();
+    (methods, supertraits)
+}
+
 pub(crate) fn trait_method_signature(method: &PreludeTraitMethod) -> PreludeTraitMethodSignature {
     let trait_spec = trait_by_name(method.trait_name).expect("Prelude method trait must exist");
     let mut trait_parameters = trait_spec

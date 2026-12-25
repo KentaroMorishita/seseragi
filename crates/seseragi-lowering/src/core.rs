@@ -775,56 +775,8 @@ pub fn lower_typed_module(module: TypedModule) -> Result<CoreModule, crate::Lowe
         .map(module_import)
         .collect();
     let instances = lower_instances(&module.source, module.instances)?;
-    let trait_methods = module
-        .trait_methods
-        .into_iter()
-        .map(|method| CoreTraitMethodDeclaration {
-            trait_identity: method.trait_identity,
-            method: method.method,
-            trait_parameters: method.trait_parameters,
-            signature: CoreCallSignature {
-                type_parameters: method.signature.type_parameters,
-                parameters: method
-                    .signature
-                    .parameters
-                    .into_iter()
-                    .map(types::lower_typed_type)
-                    .collect(),
-                result: types::lower_typed_type(method.signature.result),
-                argument_types: Vec::new(),
-                instantiated_type_arguments: Vec::new(),
-            },
-            constraints: method
-                .constraints
-                .into_iter()
-                .enumerate()
-                .map(|(index, constraint)| {
-                    instances::lower_constraint_with_identity(
-                        constraint,
-                        method.constraint_identities.get(index).cloned().flatten(),
-                    )
-                })
-                .collect(),
-            origin: source_span(&module.source, method.origin),
-        })
-        .collect();
-    let trait_supertraits = module
-        .trait_supertraits
-        .into_iter()
-        .map(|declaration| CoreTraitSupertraits {
-            trait_identity: declaration.trait_identity,
-            trait_parameters: declaration.trait_parameters,
-            supertraits: declaration
-                .supertraits
-                .into_iter()
-                .zip(declaration.supertrait_identities)
-                .map(|(constraint, identity)| {
-                    instances::lower_constraint_with_identity(constraint, Some(identity))
-                })
-                .collect(),
-            origin: source_span(&module.source, declaration.origin),
-        })
-        .collect();
+    let trait_methods = lower_trait_methods(&module.source, module.trait_methods);
+    let trait_supertraits = lower_trait_supertraits(&module.source, module.trait_supertraits);
     let mut adts = Vec::new();
     let mut aliases = Vec::new();
     let mut structs = Vec::new();
@@ -1184,4 +1136,106 @@ fn lower_foreign_member(source: &str, member: TypedForeignMember) -> CoreForeign
 
 fn is_false(value: &bool) -> bool {
     !*value
+}
+
+fn lower_trait_methods(
+    source: &str,
+    declarations: Vec<seseragi_semantics::TypedTraitMethodDeclaration>,
+) -> Vec<CoreTraitMethodDeclaration> {
+    declarations
+        .into_iter()
+        .map(|method| CoreTraitMethodDeclaration {
+            trait_identity: method.trait_identity,
+            method: method.method,
+            trait_parameters: method.trait_parameters,
+            signature: CoreCallSignature {
+                type_parameters: method.signature.type_parameters,
+                parameters: method
+                    .signature
+                    .parameters
+                    .into_iter()
+                    .map(types::lower_typed_type)
+                    .collect(),
+                result: types::lower_typed_type(method.signature.result),
+                argument_types: Vec::new(),
+                instantiated_type_arguments: Vec::new(),
+            },
+            constraints: method
+                .constraints
+                .into_iter()
+                .enumerate()
+                .map(|(index, constraint)| {
+                    instances::lower_constraint_with_identity(
+                        constraint,
+                        method.constraint_identities.get(index).cloned().flatten(),
+                    )
+                })
+                .collect(),
+            origin: source_span(source, method.origin),
+        })
+        .collect()
+}
+
+fn lower_trait_supertraits(
+    source: &str,
+    declarations: Vec<seseragi_semantics::TypedTraitSupertraits>,
+) -> Vec<CoreTraitSupertraits> {
+    declarations
+        .into_iter()
+        .map(|declaration| CoreTraitSupertraits {
+            trait_identity: declaration.trait_identity,
+            trait_parameters: declaration.trait_parameters,
+            supertraits: declaration
+                .supertraits
+                .into_iter()
+                .zip(declaration.supertrait_identities)
+                .map(|(constraint, identity)| {
+                    instances::lower_constraint_with_identity(constraint, Some(identity))
+                })
+                .collect(),
+            origin: source_span(source, declaration.origin),
+        })
+        .collect()
+}
+
+/// The Prelude's trait declarations, which no compiled module holds.
+pub fn standard_trait_declarations() -> (Vec<CoreTraitMethodDeclaration>, Vec<CoreTraitSupertraits>)
+{
+    let (methods, supertraits) = seseragi_semantics::standard_trait_declarations();
+    (
+        lower_trait_methods("std/prelude", methods),
+        lower_trait_supertraits("std/prelude", supertraits),
+    )
+}
+
+#[cfg(test)]
+mod standard_trait_tests {
+    #[test]
+    fn standard_traits_have_methods_and_direct_parents() {
+        let (methods, supertraits) = super::standard_trait_declarations();
+        let names = |identity: &str| {
+            methods
+                .iter()
+                .filter(|method| method.trait_identity == identity)
+                .map(|method| (method.method.as_str(), method.signature.parameters.len()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names("std/prelude::Eq"), [("eq", 2)]);
+        assert_eq!(names("std/prelude::Ord"), [("compare", 2)]);
+        let ord = supertraits
+            .iter()
+            .find(|declaration| declaration.trait_identity == "std/prelude::Ord")
+            .unwrap();
+        assert_eq!(
+            ord.supertraits[0].trait_identity.as_deref(),
+            Some("std/prelude::Eq")
+        );
+        // A method's own parameters are apart from its trait's.
+        let map = methods
+            .iter()
+            .find(|method| method.trait_identity == "std/prelude::Functor")
+            .unwrap();
+        assert_eq!(map.trait_parameters.len(), 1);
+        assert_eq!(map.signature.type_parameters.len(), 2);
+    }
 }

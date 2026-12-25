@@ -19,6 +19,7 @@ mod provider_artifacts;
 mod run;
 mod target;
 mod test;
+mod trait_settings;
 mod upgrade;
 
 /// The error of a command that already wrote its diagnostics to stderr.

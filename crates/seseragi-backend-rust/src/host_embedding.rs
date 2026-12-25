@@ -10,9 +10,11 @@ use serde::Serialize;
 use seseragi_lowering::{CoreModule, CoreType};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod dictionary;
 mod library;
 mod native;
 mod native_types;
+pub use dictionary::TraitSetting;
 pub use library::{library, Library, LibraryFile, LibraryFiles, APPLICATION, LIBRARY_TYPES};
 pub use native::{emit_native_host_embedding, NativeHostEmbedding};
 
@@ -162,7 +164,7 @@ pub fn host_interface(
     };
     let functions = exports
         .iter()
-        .map(|export| reader.function(module, export))
+        .map(|export| reader.function(module, export, false))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(HostInterface {
         schema: 1,
@@ -191,6 +193,8 @@ impl Reader<'_> {
         &mut self,
         module: &CoreModule,
         export: &HostExportSelection,
+        // The caller gives the dictionaries of the constraints itself.
+        takes_dictionaries: bool,
     ) -> Result<HostFunction, RustBackendError> {
         let symbol = format!("{}::{}", module.module, export.function);
         let error = |message: String, origin: &crate::SourceSpan| {
@@ -239,7 +243,7 @@ impl Reader<'_> {
                 (ty, Vec::new())
             }
             None => {
-                if !function.constraints.is_empty() {
+                if !takes_dictionaries && !function.constraints.is_empty() {
                     return Err(error(format!(
                         "`{0}` has a trait constraint; select type arguments, as {0}<Type>",
                         export.function
@@ -1066,6 +1070,8 @@ struct Writer<'a> {
     uses_decimal: bool,
     /// Writes arrays as 7.14 does: `readonly A[]`.
     short_arrays: bool,
+    /// The names of the trait dictionaries, which a type parameter must not hide.
+    dictionaries: BTreeSet<String>,
 }
 
 /// TypeScript names of the type parameters in scope.
@@ -1105,6 +1111,7 @@ impl<'a> Writer<'a> {
             uses_list: false,
             uses_decimal: false,
             short_arrays: false,
+            dictionaries: BTreeSet::new(),
         }
     }
 
@@ -1126,6 +1133,7 @@ impl<'a> Writer<'a> {
             .iter()
             .cloned()
             .chain(self.names.values().map(|(name, _)| name.clone()))
+            .chain(self.dictionaries.iter().cloned())
             .collect();
         parameters
             .iter()
