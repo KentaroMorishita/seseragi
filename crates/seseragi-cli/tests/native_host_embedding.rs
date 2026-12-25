@@ -1011,7 +1011,7 @@ fn show<T, E>(
 fn main() {
     let runtime = create().unwrap();
     let call = runtime.invoke();
-    // A JavaScript host refuses these.
+    // A JavaScript host refuses such an argument, and such a result is a defect.
     assert!(matches!(call.scale(f64::NAN, 1.0).wait(), Ok(HostOutcome::Success(value)) if value.is_nan()));
     assert_eq!(call.quotient(1.0, 0.0).wait(), Ok(HostOutcome::Success(f64::INFINITY)));
     macro_rules! pure {
