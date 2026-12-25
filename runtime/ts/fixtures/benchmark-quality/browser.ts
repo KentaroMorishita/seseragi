@@ -17,7 +17,7 @@ import {
   numberAttributeTarget,
   unmount,
 } from "../../src/dom"
-import { type Effect, run, unit } from "../../src/effect"
+import { createEffectExecution, type Effect, run, unit } from "../../src/effect"
 import { div, elementRef, fragment, input, span } from "../../src/html"
 import {
   combine,
@@ -113,7 +113,9 @@ const mounted = await run(
       ]
     )
   ),
-  { dom: dom.service }
+  { dom: dom.service },
+  // The mount ends with the scope of its run, so the page keeps one open.
+  createEffectExecution().context
 )
 assert(mounted.kind === "success", "mount failed")
 const staticNode = root.querySelector("#static")

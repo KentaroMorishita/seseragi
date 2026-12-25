@@ -84,7 +84,7 @@ nominalなstruct、ADT、newtypeのEqは、型を定義したmoduleが明示的�
 ## 9.4 EqとOrd
 
 ```seseragi
-type Ordering =
+type Ordering deriving Eq, Show, Debug =
   | Less
   | Equal
   | Greater
@@ -280,13 +280,13 @@ fn die message: String -> Effect<{}, Never, Never>
 fn defer<R, E, A>
   thunk: (Unit -> Effect<R, E, A>) -> Effect<R, E, A>
 fn mapError<R, E, F, A>
-  f: (E -> F) -> effect: Effect<R, E, A> -> Effect<R, F, A>
+  f: (E -> F) -> operation: Effect<R, E, A> -> Effect<R, F, A>
 fn recover<R, E, F, A>
   f: (E -> Effect<R, F, A>)
-  -> effect: Effect<R, E, A>
+  -> operation: Effect<R, E, A>
   -> Effect<R, F, A>
 fn provide<R, E, A>
-  environment: R -> effect: Effect<R, E, A> -> Effect<{}, E, A>
+  environment: R -> operation: Effect<R, E, A> -> Effect<{}, E, A>
 fn parallel<R, E, A>
   effects: Array<Effect<R, E, A>> -> Effect<R, E, Array<A>>
 fn forEach<C, R, E, A>
@@ -295,7 +295,7 @@ fn forEach<C, R, E, A>
   -> Effect<R, E, Unit>
 where Iterable<C, A>
 
-type LoopControl =
+type LoopControl deriving Eq, Show, Debug =
   | Continue
   | Break
 
@@ -579,7 +579,8 @@ closed structural recordは、全fieldの対応するdictionaryを満たすと�
 昇順をcanonical順とし、compilerがfield名・optional flag・dictionaryを同じ順序でruntimeへ
 渡します。required fieldは`name: value`、optional fieldは存在時に
 `name?: Just value`、欠如時に`name?: Nothing`と表示するため、Unit等のpresent値とabsenceを
-混同しません。open recordは未知のfieldを失わず描画できないため構造的instanceを持ちません。
+混同しません。optional fieldの`value`は`Just`のpayloadなので、負の数やconstructorの適用は上の規則で
+`name?: Just (-2)`のように囲みます。open recordは未知のfieldを失わず描画できないため構造的instanceを持ちません。
 runtimeは`Object.keys`、`JSON.stringify`、host inspectionを使用しません。
 
 tuple / closed structural recordのcompiler提供instanceはsealedです。同じ構造headへの明示的な
@@ -690,20 +691,20 @@ EOFやinput failureを空Stringへまとめません。binary read、明示limit
 application logはConsole文字列出力と分け、Logger serviceを使います。
 
 ```seseragi
-type LogLevel =
+type LogLevel deriving Eq, Show, Debug =
   | LogTrace
   | LogDebug
   | LogInfo
   | LogWarn
   | LogFailure
 
-type LogValue =
+type LogValue deriving Show, Debug =
   | LogString String
   | LogInt Int
   | LogFloat Float
   | LogBool Bool
 
-struct LogEvent {
+struct LogEvent deriving Show, Debug {
   level: LogLevel,
   message: String,
   fields: List<(String, LogValue)>,
@@ -712,6 +713,9 @@ struct LogEvent {
 fn log event: LogEvent
   -> Effect<{ logger: Logger }, LogError, Unit>
 ```
+
+`LogValue` と `LogEvent` は `Float` を含むため、`Eq` を持ちません。`LogEvent` の `Show` と `Debug` は
+messageとfieldsの中身を伏せずに表示します。秘密の値を入れたeventは、表示も出力もしないでください。
 
 実際のtimestamp、JSON化、送信先、batchingはLogger implementationの責務です。library codeが
 直接consoleへ書かず、必要なLogger requirementをEffectの `R` に現します。

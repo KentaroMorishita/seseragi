@@ -1,4 +1,5 @@
 use crate::json_ops::runtime_json_operation_for_feature;
+use crate::typescript::OBSERVE_FOREIGN_TASK;
 use crate::{
     bytes_ops::runtime_bytes_operation_for_feature,
     display_ops::runtime_display_dictionary_for_feature,
@@ -25,6 +26,11 @@ pub(super) fn render_import_lines(module: &TypeScriptModule) -> Vec<String> {
         lines.push(
             "import { atSource as $ssrg$atSource } from \"@seseragi/runtime/effect\"".to_owned(),
         );
+        if crate::self_tail_sources::referenced_names(module).contains(OBSERVE_FOREIGN_TASK) {
+            lines.push(format!(
+                "import {{ observeForeignTask as {OBSERVE_FOREIGN_TASK} }} from \"@seseragi/runtime/foreign\""
+            ));
+        }
     }
     if module.functions.iter().any(|function| {
         let crate::TypeScriptFunction::ConstFunction {

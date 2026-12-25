@@ -432,11 +432,13 @@ impl Backend<'_> {
                 | "std/websocket::sendBytes"
                 | "std/websocket::closeConnection"
         ) {
-            self.capabilities.extend([
-                "effect-sync".into(),
-                "stream".into(),
-                "websocket-client".into(),
-            ]);
+            self.capabilities
+                .extend(["effect-sync".into(), "stream".into()]);
+            // A server's connections take the other functions too, and a
+            // program that only serves links no client.
+            if name == "std/websocket::connect" {
+                self.capabilities.insert("websocket-client".into());
+            }
             // The Contract operations an external provider runs for it.
             let operations: &[&'static str] = match name {
                 "std/websocket::connect" => &["connect", "protocol", "closeConnection"],

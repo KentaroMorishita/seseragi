@@ -166,7 +166,7 @@ fn collect_local_expr_names(expr: &CoreExpr, names: &mut BTreeSet<String>) {
         } => {
             for statement in statements {
                 match statement {
-                    CoreStatement::Effect { value } => collect_local_expr_names(value, names),
+                    CoreStatement::Effect { value, .. } => collect_local_expr_names(value, names),
                     CoreStatement::PureLet { name, value, .. }
                     | CoreStatement::Bind { name, value, .. } => {
                         names.insert(safe_identifier(name));

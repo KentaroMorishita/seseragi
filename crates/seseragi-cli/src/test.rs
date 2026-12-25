@@ -15,8 +15,10 @@ pub(crate) fn test(arguments: &[String]) -> Result<i32, String> {
             root.display()
         ));
     }
-    seseragi_project::read_and_validate_lockfile(&root)
-        .map_err(|error| format!("{}: {error}", error.code()))?;
+    if let Err(error) = seseragi_project::read_and_validate_lockfile(&root) {
+        crate::local_project::report_lock_error(&error, seseragi_runtime::DiagnosticFormat::Text)?;
+        return Ok(2);
+    }
     let project = match seseragi_project::load_local_tests(&root) {
         Ok(project) => project,
         Err(error) => {
@@ -61,7 +63,9 @@ pub(crate) fn test(arguments: &[String]) -> Result<i32, String> {
         Err(error) => return render_compile_error(&project, error),
     };
     if compiled.test_modules.is_empty() {
-        return Err("test discovery found no .ssrg modules under the test root".to_owned());
+        return Err(
+            "test discovery found no `pub let tests: test.Test` under the test root".to_owned(),
+        );
     }
     let options = TestRunOptions {
         filter: invocation.filter,
@@ -127,16 +131,21 @@ fn run_native_tests(
             module.map(|module| module.source()),
         )
     })?;
+    seseragi_runtime::hold_interrupts();
     let scratch = tempfile::tempdir().map_err(|error| error.to_string())?;
     let executable = scratch.path().join(crate::experimental::output::EXECUTABLE);
-    crate::experimental::native_cargo::build(
+    let built = crate::experimental::native_cargo::build(
         root,
         "tests",
         seseragi_project::BuildProfile::Development,
         &artifact.source,
         &executable,
         &Default::default(),
-    )?;
+    );
+    if let Some(code) = seseragi_runtime::interrupted() {
+        return Ok(code);
+    }
+    built?;
     let mut command = std::process::Command::new(executable);
     command.current_dir(root).args([
         "--jobs",
@@ -154,9 +163,8 @@ fn run_native_tests(
     if let Some(exact) = &options.exact {
         command.args(["--exact", exact]);
     }
-    command
-        .status()
-        .map(|status| status.code().unwrap_or(1))
+    seseragi_runtime::run_program(&mut command)
+        .map(|outcome| outcome.unwrap_or(1))
         .map_err(|error| error.to_string())
 }
 
@@ -198,7 +206,7 @@ pub(crate) fn render_tool_compile_error(
                 return Ok(2);
             }
             Err(format!(
-                "{tool} compiler rejected package: {:?}",
+                "{tool} compiler rejected package: {}",
                 error.error()
             ))
         }

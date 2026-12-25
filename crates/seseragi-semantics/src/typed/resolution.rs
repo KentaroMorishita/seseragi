@@ -610,15 +610,24 @@ impl<'a> TypedResolution<'a> {
     }
 
     pub(crate) fn local_nominal_owner(&self, target: &TypeRef) -> Option<SymbolId> {
-        match self
+        let owner = match self
             .semantic_types
             .key_from_type_ref_as_written(self.resolved, target)
         {
-            SemanticTypeKey::Adt { owner, .. } | SemanticTypeKey::Struct { owner, .. } => {
-                Some(owner)
-            }
-            _ => None,
-        }
+            SemanticTypeKey::Adt { owner, .. } | SemanticTypeKey::Struct { owner, .. } => owner,
+            _ => return None,
+        };
+        // An imported or Prelude type also has an owner key, but another
+        // module defines it.
+        self.symbol(owner)
+            .and_then(|symbol| {
+                symbol
+                    .canonical
+                    .as_deref()?
+                    .strip_prefix(&self.resolved.module)
+            })
+            .is_some_and(|name| name.starts_with("::"))
+            .then_some(owner)
     }
 
     pub(crate) fn same_semantic_type(&self, left: &TypeRef, right: &TypeRef) -> bool {

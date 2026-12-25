@@ -100,7 +100,7 @@ test("preserves only the namespaced Storage capability across isolated runs", as
   )
   const source = `import * as storage from "std/web/storage"
 
-type AppError deriving Show =
+pub type AppError deriving Show =
   | StorageFailure storage.StorageError
 
 pub effect fn main -> Unit
@@ -176,7 +176,7 @@ test("keeps Navigation history private while preserving push and replace", async
   await page.goto("/")
   const source = `import * as navigation from "std/web/navigation"
 
-type AppError deriving Show =
+pub type AppError deriving Show =
   | NavigationFailure navigation.NavigationError
   | ConsoleFailure ConsoleError
 
@@ -223,7 +223,7 @@ test("Storage cannot write under an unsaved identity, while console execution st
   await page.goto("/")
   const editor = page.getByRole("textbox", { name: "Seseragi source editor" })
   await editor.fill(`import * as storage from "std/web/storage"
-type AppError deriving Show =
+pub type AppError deriving Show =
   | StorageFailure storage.StorageError
 pub effect fn main -> Unit
 with storage: storage.Storage

@@ -302,6 +302,11 @@ pub enum CoreRecordValueItem {
     },
     Spread {
         value: CoreExpr,
+        /// The record type that the checker saw. The value may hold more
+        /// fields than it, and the spread must not copy those. Absent when
+        /// the value holds exactly the fields of its type.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        visible: Option<CoreType>,
         origin: SourceSpan,
     },
 }
@@ -646,6 +651,9 @@ pub enum CoreExpr {
 pub enum CoreStatement {
     Effect {
         value: CoreExpr,
+        /// The action can fail with a `Js.Error`, which a `do` receives here.
+        #[serde(default, skip_serializing_if = "is_false")]
+        observes_js_error: bool,
     },
     PureLet {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -661,6 +669,9 @@ pub enum CoreStatement {
         #[serde(rename = "type")]
         type_ref: CoreType,
         value: CoreExpr,
+        /// The action can fail with a `Js.Error`, which a `do` receives here.
+        #[serde(default, skip_serializing_if = "is_false")]
+        observes_js_error: bool,
         origin: SourceSpan,
     },
     LocalFunction {

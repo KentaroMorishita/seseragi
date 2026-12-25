@@ -40,11 +40,9 @@ pub effect fn main = do {
   let wide = doubled 40 leaf
   println "built a wide page"
   println (html.renderToString (doubled 3 leaf))
-  // Values a renderer checks are checked when the page is written.
-  let late = sized { width: 1.0, title: 4 }
-  println "built with a late error"
+  // A field that the parameter type does not show never reaches the tag.
+  println (html.renderToString (svg.toHtml (sized { width: 1.0, title: 4 })))
   println (html.renderToString<Unit> (svg.toHtml (svg.rect { width: 1.0, tabIndex: 2.0 })))
-  // Unit is left out and a Char is text, as on TS.
   println (html.renderToString (svg.toHtml (sized { width: 1.0, tabIndex: (), children: () })))
   println (html.renderToString (svg.toHtml (sized { width: 1.0, children: '<' })))
   println (html.renderToString (svg.toHtml (sized { width: 1.0, attributes: () })))

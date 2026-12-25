@@ -1,0 +1,92 @@
+alias N = { y: Int }
+alias W = { x?: String, y: Int }
+type T = | C W
+struct S { w: W }
+
+fn hidden -> N = { x: 1, y: 2 }
+fn shown r: W -> String = match r {
+  { x?: Just s, y } -> "hidden " + s
+  { x?: Nothing, y } -> show y
+}
+fn numbered i: Int -> N = hidden ()
+fn same<A> a: A -> b: A -> A = b
+
+fn lines rs: Array<W> -> String = show [shown r | r <- rs]
+
+fn direct r: N -> W = r
+fn inTuple r: (N, Int) -> (W, Int) = r
+fn tupleLiteral r: N -> (W, Int) = (r, 1)
+fn inMaybe r: N -> Maybe<W> = Just r
+fn inArray r: N -> Array<W> = [r]
+fn inList r: N -> List<W> = `[r]
+fn result f: (Int -> N) -> (Int -> W) = f
+fn argument f: (W -> String) -> (N -> String) = f
+fn curried f: (Int -> W -> String) -> (Int -> N -> String) = f
+fn constructed r: N -> T = C r
+fn field r: N -> S = S { w: r }
+fn lambda r: N -> (Int -> W) = \_ -> r
+fn each rs: Array<N> -> Array<W> = [r | r <- rs]
+fn generic r: N -> W = same { x: "d", y: 0 } r
+fn fallback r: Maybe<W> -> d: N -> W = r ?? d
+fn cons rs: List<W> -> r: N -> List<W> = r : rs
+fn annotated r: N -> String = {
+  let w: W = r
+  shown w
+}
+fn first pair: (W, Int) -> W = match pair { (w, _) -> w }
+fn saved r: N -> String = {
+  let { x?, y }: W = r
+  show (x, y)
+}
+effect fn say r: W -> Unit with Console fails ConsoleError = println (shown r)
+fn choose b: Bool -> r: N -> W = if b then { y: 3 } else r
+fn chooseCopy b: Bool -> r: N -> W = if b then { ...r } else r
+fn matched b: Bool -> r: N -> W = match b {
+  True -> { y: 3 }
+  False -> r
+}
+fn mixed r: N -> Array<W> = [{ y: 3 }, r, { x: "s", y: 4 }]
+fn mixedList r: N -> List<W> = `[r, { y: 3 }]
+fn mixedTuple b: Bool -> r: N -> (W, Int) = if b then ({ y: 3 }, 1) else (r, 1)
+
+fn over r: N -> { x: Int, y: Int } = { ...{ x: 5 }, ...r }
+fn keep o: { x?: Int } -> { x: Int } = { ...{ x: 1 }, ...o }
+fn join r: N -> o: { x?: Int } -> { x?: Int, y: Int } = { ...r, ...o }
+fn settle o: { x?: String } -> { x: Bool } = { ...{ x: 1 }, ...o, x: True }
+fn copy<A> r: { v: A, n?: Int } -> { v: A, n?: Int } = { ...r }
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  let r = hidden ()
+  println $ shown (direct r)
+  println $ shown (first (inTuple (r, 1)))
+  println $ shown (first (tupleLiteral r))
+  println $ shown (inMaybe r ?? { y: 0 })
+  println $ lines [w | w <- inArray r]
+  println $ lines [w | w <- inList r]
+  println $ shown (result numbered 0)
+  println $ argument shown r
+  println $ curried (\_ -> shown) 0 r
+  println $ match constructed r { C w -> shown w }
+  println $ shown (field r).w
+  println $ shown (lambda r 0)
+  println $ lines [w | w <- each [r]]
+  println $ shown (generic r)
+  println $ shown (fallback Nothing r)
+  println $ lines [w | w <- cons `[] r]
+  println $ annotated r
+  println $ saved r
+  println $ shown r
+  println (r |> shown)
+  say r
+  println $ lines [choose True r, choose False r]
+  println $ lines [chooseCopy True r, chooseCopy False r]
+  println $ lines [matched True r, matched False r]
+  println $ lines (mixed r)
+  println $ lines [w | w <- mixedList r]
+  println $ lines [first (mixedTuple True r), first (mixedTuple False r)]
+  println $ show ((over { x: "hidden", y: 1 }).x + 1)
+  println $ show [(keep {}).x, (keep { x: 7 }).x]
+  println $ show [(join { x: "hidden", y: 1 } {}).x, (join { x: "hidden", y: 1 } { x: 3 }).x]
+  println $ show (settle { x: "a" }).x
+  println $ show [(copy { v: "a" }).n, (copy { v: "a", n: 2 }).n]
+}

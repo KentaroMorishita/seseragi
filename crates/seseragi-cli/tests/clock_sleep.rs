@@ -484,6 +484,12 @@ fn race_and_timeout_boundaries_and_user_schedules_match_the_ts_target() {
 }
 
 #[test]
+fn effect_control_results_fit_wider_parameters_like_the_ts_target() {
+    // A parameter that allows more services and a failure takes each result.
+    compare_clock_fixture("effect-control-wider-services", CLOCK_PROVIDER, false);
+}
+
+#[test]
 fn parallel_traversals_match_the_ts_target() {
     // Result order, the concurrency limit, the failure that wins in one turn,
     // finalizers of cancelled Fibers and collections other than Array.

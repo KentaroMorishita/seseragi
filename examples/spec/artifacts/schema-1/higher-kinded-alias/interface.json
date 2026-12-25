@@ -5,13 +5,72 @@
   "dependencies": [],
   "exports": [
     {
+      "symbol": "artifact/higher-kinded-alias::Box",
+      "namespace": "type",
+      "name": "Box",
+      "visibility": "public",
+      "declarationKind": "type",
+      "declaration": {
+        "start": 178,
+        "end": 207
+      },
+      "scheme": {
+        "typeParameters": [
+          "A"
+        ],
+        "constraints": [],
+        "type": {
+          "kind": "type-constructor",
+          "name": "Box",
+          "arity": 1
+        }
+      }
+    },
+    {
+      "symbol": "artifact/higher-kinded-alias::Boxed",
+      "namespace": "value",
+      "name": "Boxed",
+      "constructorOf": "artifact/higher-kinded-alias::Box",
+      "visibility": "public",
+      "declarationKind": "constructor",
+      "declaration": {
+        "start": 200,
+        "end": 205
+      },
+      "scheme": {
+        "typeParameters": [
+          "A"
+        ],
+        "constraints": [],
+        "type": {
+          "kind": "function",
+          "parameter": {
+            "kind": "named",
+            "name": "A",
+            "arguments": []
+          },
+          "result": {
+            "kind": "named",
+            "name": "Box",
+            "arguments": [
+              {
+                "kind": "named",
+                "name": "A",
+                "arguments": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
       "symbol": "artifact/higher-kinded-alias::optional",
       "namespace": "value",
       "name": "optional",
       "visibility": "public",
       "declaration": {
-        "start": 244,
-        "end": 291
+        "start": 248,
+        "end": 295
       },
       "scheme": {
         "typeParameters": [],
@@ -40,8 +99,8 @@
       "name": "either",
       "visibility": "public",
       "declaration": {
-        "start": 292,
-        "end": 350
+        "start": 296,
+        "end": 354
       },
       "scheme": {
         "typeParameters": [],
@@ -79,8 +138,8 @@
       "name": "boxed",
       "visibility": "public",
       "declaration": {
-        "start": 351,
-        "end": 392
+        "start": 355,
+        "end": 396
       },
       "scheme": {
         "typeParameters": [],
@@ -105,8 +164,8 @@
       "visibility": "public",
       "declarationKind": "function",
       "declaration": {
-        "start": 394,
-        "end": 484
+        "start": 398,
+        "end": 488
       },
       "scheme": {
         "typeParameters": [],
@@ -160,8 +219,8 @@
       "visibility": "public",
       "declarationKind": "function",
       "declaration": {
-        "start": 486,
-        "end": 589
+        "start": 490,
+        "end": 593
       },
       "scheme": {
         "typeParameters": [],

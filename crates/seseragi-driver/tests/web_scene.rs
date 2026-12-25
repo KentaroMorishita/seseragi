@@ -40,7 +40,7 @@ import * as html from "std/web/html"
 import * as signals from "std/signal"
 import * as svg from "std/web/svg"
 
-type Action =
+pub type Action =
   | Changed
 
 pub fn content
@@ -106,7 +106,7 @@ import * as dom from "std/web/dom"
 import * as html from "std/web/html"
 import * as signals from "std/signal"
 
-type Action =
+pub type Action =
   | Changed
 
 pub fn invalid source: signals.Signal<Bool> -> dom.DomBinding<Action> = {
@@ -140,7 +140,7 @@ fn rejects_pointer_control_from_a_non_pointer_event_mapper() {
     let source = r#"
 import * as html from "std/web/html"
 
-type Action =
+pub type Action =
   | Submitted
 
 pub fn invalid event: html.KeyboardEvent -> html.EventAction<Action> =

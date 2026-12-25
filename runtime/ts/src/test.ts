@@ -14,6 +14,7 @@ import {
   run,
   type Unit,
   unit,
+  passVirtualSleep,
 } from "./effect"
 import type { LogEvent, Logger } from "./logger-service"
 import { renderLogEvent } from "./logger-service"
@@ -318,12 +319,30 @@ type CaseResult = Readonly<{
   readonly stderr: string
 }>
 
+type TestModuleSource =
+  | TestModule
+  | Readonly<{
+      readonly name: string
+      readonly load: () => Promise<Test>
+    }>
+
+/** The exit code of a run that Ctrl-C or a termination request stopped. */
+const INTERRUPTED = 130
+
 export async function runTestModules(
-  modules: ReadonlyArray<TestModule>,
+  sources: ReadonlyArray<TestModuleSource>,
   options: TestRunOptions
 ): Promise<number> {
   let cases: FlatCase[]
   try {
+    const modules: TestModule[] = []
+    for (const source of sources) {
+      modules.push(
+        "load" in source
+          ? { name: source.name, tests: await source.load() }
+          : source
+      )
+    }
     cases = discover(modules)
   } catch (error) {
     process.stderr.write(`seseragi: ${messageOf(error)}\n`)
@@ -339,27 +358,42 @@ export async function runTestModules(
     return 2
   }
 
-  const results = new Array<CaseResult>(cases.length)
+  const results = new Array<CaseResult | undefined>(cases.length)
   let next = 0
+  let stopped = false
+  let interrupt = (): void => {}
+  const interruption = new Promise<"interrupted">((resolve) => {
+    interrupt = () => {
+      if (stopped) process.exit(INTERRUPTED)
+      stopped = true
+      resolve("interrupted")
+    }
+  })
+  process.on("SIGINT", interrupt)
+  process.on("SIGTERM", interrupt)
   const workers = Array.from(
     { length: Math.min(options.jobs, cases.length) },
     async () => {
-      while (next < cases.length) {
+      while (next < cases.length && !stopped) {
         const position = next
         next += 1
         const entry = cases[position]
         if (entry !== undefined) {
-          results[position] = await runCase(entry, options)
+          results[position] = await runCase(entry, options, interruption)
         }
       }
     }
   )
   await Promise.all(workers)
+  process.off("SIGINT", interrupt)
+  process.off("SIGTERM", interrupt)
 
   let passed = 0
   let failed = 0
   let skipped = 0
   for (const result of results) {
+    // An interrupted run does not start the cases that are left.
+    if (result === undefined) continue
     if (result.status === "passed") {
       passed += 1
       process.stdout.write(`PASS ${result.name}\n`)
@@ -385,6 +419,7 @@ export async function runTestModules(
   process.stdout.write(
     `${passed} passed; ${failed} failed; ${skipped} skipped\n`
   )
+  if (stopped) return INTERRUPTED
   return failed === 0 ? 0 : 1
 }
 
@@ -460,7 +495,8 @@ export function validateName(kind: string, value: string): void {
 
 async function runCase(
   entry: FlatCase,
-  options: TestRunOptions
+  options: TestRunOptions,
+  interruption: Promise<"interrupted">
 ): Promise<CaseResult> {
   if (entry.skipReason !== undefined) {
     return {
@@ -482,9 +518,18 @@ async function runCase(
   const body = run(entry.body, environment, execution.context)
     .then((result) => ({ kind: "result" as const, result }))
     .catch((error: unknown) => ({ kind: "defect" as const, error }))
-  const outcome = await Promise.race([body, timeoutSignal])
+  const outcome = await Promise.race([body, timeoutSignal, interruption])
   if (timer !== undefined) clearTimeout(timer)
 
+  if (outcome === "interrupted") {
+    const clean = await within(execution.cancel(), options.cleanupGraceMs)
+    return {
+      status: "failed",
+      name: entry.name,
+      detail: clean ? "interrupted" : "resource leak after interruption",
+      ...output,
+    }
+  }
   if (outcome === "timeout") {
     const clean = await within(execution.cancel(), options.cleanupGraceMs)
     return {
@@ -551,6 +596,7 @@ export function testEnvironment(
     async sleep(duration, context) {
       if (context.cancelled) return unit
       instant += durationNanoseconds(duration)
+      passVirtualSleep(context)
       return unit
     },
   })

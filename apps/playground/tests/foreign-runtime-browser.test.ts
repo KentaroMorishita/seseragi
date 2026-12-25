@@ -132,7 +132,7 @@ test("computed imports cannot escape runtime identity preflight", async () => {
 
 test("task module cache invalidates when only its transitive dependency changes", async () => {
   const inputSource =
-    'import * as effects from "std/effect"\nforeign "typescript" from "browser-api" {\n task fn label value: String -> String\n}\ntype AppError deriving Show =\n | ConsoleFailure ConsoleError\n | ForeignFailure Js.Error\npub effect fn main -> Unit\nwith Console\nfails AppError = do {\n value <- label "hello" |> effects.mapError ForeignFailure\n println value |> effects.mapError ConsoleFailure\n}\n'
+    'import * as effects from "std/effect"\nforeign "typescript" from "browser-api" {\n task fn label value: String -> String\n}\npub type AppError deriving Show =\n | ConsoleFailure ConsoleError\n | ForeignFailure Js.Error\npub effect fn main -> Unit\nwith Console\nfails AppError = do {\n value <- label "hello" |> effects.mapError ForeignFailure\n println value |> effects.mapError ConsoleFailure\n}\n'
   const compiled = compile(inputSource)
   const modules = compiled.modules.map(({ path, generated }) => ({
     path,

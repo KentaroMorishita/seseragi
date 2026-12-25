@@ -440,7 +440,7 @@ pub(crate) fn references(node: &SemanticType) -> Vec<TypeId> {
             .chain(constructors.iter().copied())
             .chain(static_members.values().map(|field| field.type_ref))
             .collect(),
-        SemanticType::Tuple { elements } => elements.clone(),
+        SemanticType::Tuple { elements, .. } => elements.clone(),
         SemanticType::Overload { signatures } => signatures.clone(),
         SemanticType::Union { members } | SemanticType::Intersection { members } => members.clone(),
         SemanticType::Collection { element, .. } => vec![*element],

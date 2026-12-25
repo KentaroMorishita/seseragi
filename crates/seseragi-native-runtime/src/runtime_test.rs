@@ -484,6 +484,32 @@ struct NativeTestExecution {
     deadline: std::time::Instant,
     timeout: u64,
     timed_out: bool,
+    interrupted: bool,
+}
+
+/// Collects Ctrl-C and termination requests while the tests run. The host
+/// ends the process on the second one.
+struct NativeTestInterrupts {
+    _handlers: Vec<native_process_signal_host::Handler>,
+}
+impl NativeTestInterrupts {
+    fn install() -> Self {
+        native_process_signal_host::shutdown(true);
+        Self {
+            _handlers: [0, 1]
+                .into_iter()
+                .filter_map(|signal| native_process_signal_host::Handler::install(signal).ok())
+                .collect(),
+        }
+    }
+    fn received(&self) -> bool {
+        native_process_signal_host::first_termination().is_some()
+    }
+}
+impl Drop for NativeTestInterrupts {
+    fn drop(&mut self) {
+        native_process_signal_host::shutdown(false);
+    }
 }
 
 fn native_test_timer_delay(milliseconds: u64) -> std::time::Duration {
@@ -531,11 +557,28 @@ fn native_test_run(modules: Vec<(String, V)>, options: &NativeTestOptions) -> i3
     let mut results = (0..cases.len())
         .map(|_| NativeTestResult::default())
         .collect::<Vec<_>>();
+    let interrupts = NativeTestInterrupts::install();
+    let mut interrupted = false;
     let mut scheduler = NativeScheduler::default();
     let mut active = BTreeMap::<usize, NativeTestExecution>::new();
     let mut next = 0;
-    while next < cases.len() || !active.is_empty() {
-        while next < cases.len() && active.len() < options.jobs {
+    while (next < cases.len() && !interrupted) || !active.is_empty() {
+        if !interrupted && interrupts.received() {
+            interrupted = true;
+            for (root, execution) in &mut active {
+                let mut environment = execution.environment.borrow_mut();
+                if environment.cleanup.is_none() {
+                    execution.interrupted = true;
+                    environment.cleanup = Some((
+                        std::time::Instant::now()
+                            + native_test_cleanup_delay(options.cleanup, true),
+                        "after interruption",
+                    ));
+                    scheduler.cancel(*root);
+                }
+            }
+        }
+        while next < cases.len() && !interrupted && active.len() < options.jobs {
             let position = next;
             next += 1;
             let case = &cases[position];
@@ -559,6 +602,7 @@ fn native_test_run(modules: Vec<(String, V)>, options: &NativeTestOptions) -> i3
                     deadline: std::time::Instant::now() + native_test_timer_delay(timeout),
                     timeout,
                     timed_out: false,
+                    interrupted: false,
                 },
             );
         }
@@ -604,7 +648,9 @@ fn native_test_run(modules: Vec<(String, V)>, options: &NativeTestOptions) -> i3
         if let Some((root, _context, outcome)) = scheduler.tick(options.cleanup) {
             if let Some(execution) = active.remove(&root) {
                 let mut environment = execution.environment.borrow_mut();
-                let detail = if execution.timed_out {
+                let detail = if execution.interrupted {
+                    Some("interrupted".to_owned())
+                } else if execution.timed_out {
                     Some(format!("timed out after {} ms", execution.timeout))
                 } else {
                     match outcome {
@@ -641,14 +687,17 @@ fn native_test_run(modules: Vec<(String, V)>, options: &NativeTestOptions) -> i3
                         .unwrap_or(execution.deadline)
                 })
                 .min()
-                .unwrap();
+                .unwrap()
+                // A signal does not wake the scheduler.
+                .min(std::time::Instant::now() + std::time::Duration::from_millis(10));
             scheduler.park_until_ready(Some(
                 deadline.saturating_duration_since(std::time::Instant::now()),
             ));
         }
     }
     let (mut passed, mut failed, mut skipped) = (0, 0, 0);
-    for (case, result) in cases.iter().zip(results) {
+    // An interrupted run does not start the cases that are left.
+    for (case, result) in cases.iter().zip(results).take(next) {
         if let Some(reason) = &case.skip {
             skipped += 1;
             println!("SKIP {} -- {reason}", case.name);
@@ -668,6 +717,9 @@ fn native_test_run(modules: Vec<(String, V)>, options: &NativeTestOptions) -> i3
         }
     }
     println!("{passed} passed; {failed} failed; {skipped} skipped");
+    if interrupted {
+        return 130;
+    }
     i32::from(failed > 0)
 }
 

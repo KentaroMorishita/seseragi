@@ -3,7 +3,7 @@ use seseragi_driver::{compile_module, CompileInput};
 #[test]
 fn comparison_operators_select_ord_for_infix_and_function_values() {
     let source = r#"
-struct Score { value: Int }
+pub struct Score { value: Int }
 instance Eq<Score> {
   fn eq left: Score -> right: Score -> Bool = left.value == right.value
 }
@@ -76,7 +76,7 @@ pub fn decimalAtLeast left: decimal.Decimal -> right: decimal.Decimal -> Bool = 
 
 #[test]
 fn a_nominal_type_without_ord_reports_missing_instance_at_the_operator() {
-    let source = "struct Score { value: Int }\npub fn invalid left: Score -> right: Score -> Bool = left < right\n";
+    let source = "pub struct Score { value: Int }\npub fn invalid left: Score -> right: Score -> Bool = left < right\n";
     let diagnostics = compile_module(CompileInput::new("main.ssrg", "test/no-ord", source))
         .expect_err("nominal values must not fall back to host object comparison");
     let operator = source.find(" < ").unwrap() + 1;

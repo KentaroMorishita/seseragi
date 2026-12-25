@@ -1,0 +1,57 @@
+// An update made while an observer receives the value current at the
+// subscription reaches it afterwards, in order. TS and native print the same
+// lines.
+import * as effects from "std/effect"
+import * as deferred from "std/deferred"
+import * as signals from "std/signal"
+
+effect fn say message: String -> Unit with Console = do {
+  _ <- effects.attempt (println message)
+  succeed ()
+}
+
+// The observer updates its own Signal.
+effect fn own -> Unit with Console = do {
+  count <- signals.make 0
+  let doubled = signals.map (\n: Int -> n * 2) count
+  other <- signals.subscribe (\n: Int -> say `doubled ${n}`) doubled
+  _ <- signals.subscribe (\n: Int -> do {
+    say `own ${n}`
+    if n < 2 then signals.set (n + 1) count else succeed ()
+    say `own ${n} end`
+  }) count
+  now <- *count
+  say `now ${now}`
+  signals.unsubscribe other
+}
+
+// Another Fiber updates the Signal while the observer waits.
+effect fn others -> Unit with Console = do {
+  count <- signals.make 0
+  started <- deferred.make<Never, Unit> ()
+  updated <- deferred.make<Never, Unit> ()
+  writer <- effects.fork (do {
+    deferred.await started
+    signals.set 1 count
+    signals.transaction [signals.planSet 2 count, signals.planUpdate (\n: Int -> n + 1) count]
+    say "updated"
+    deferred.succeed () updated
+  })
+  subscription <- signals.subscribe (\n: Int -> do {
+    say `others ${n}`
+    if n == 0 then do {
+      _ <- deferred.succeed () started
+      deferred.await updated
+    } else succeed ()
+    say `others ${n} end`
+  }) count
+  _ <- effects.join writer
+  signals.set 4 count
+  signals.unsubscribe subscription
+  signals.set 5 count
+}
+
+pub effect fn main -> Unit with Console = do {
+  own ()
+  others ()
+}

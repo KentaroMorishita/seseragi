@@ -52,7 +52,7 @@ fn every_spelling_of_clock_requires_the_standard_field() {
     ] {
         // The body needs the field `clock`.
         compiles(&format!(
-            "{import}import {{ now }} from \"std/clock\"\npub effect fn six -> Int with {requirement}, Console = do {{\n  _ <- now ()\n  succeed 6\n}}\npub effect fn main = do {{\n  _ <- six ()\n  println \"x\"\n}}\n"
+            "import {{ now }} from \"std/clock\"\n{import}pub effect fn six -> Int with {requirement}, Console = do {{\n  _ <- now ()\n  succeed 6\n}}\npub effect fn main = do {{\n  _ <- six ()\n  println \"x\"\n}}\n"
         ));
     }
 }
@@ -132,7 +132,7 @@ fn a_type_that_is_not_a_standard_service_needs_a_field_name() {
         ("", "Maybe<Int>", "`Maybe` is not a service"),
         ("", "Console<Int>", "`Console` takes no type arguments"),
         (
-            "struct Database { size: Int }\n",
+            "pub struct Database { size: Int }\n",
             "Database",
             "`Database` has no field name of its own; write one, as in `database: Database`",
         ),
@@ -156,7 +156,7 @@ fn a_type_that_is_not_a_standard_service_needs_a_field_name() {
         assert_eq!(diagnostic.related[0].message, label);
     }
     compiles(&format!(
-        "struct Database {{ size: Int }}\npub effect fn six -> Int with primary: Database, replica: Database = succeed 6\n{MAIN}"
+        "pub struct Database {{ size: Int }}\npub effect fn six -> Int with primary: Database, replica: Database = succeed 6\n{MAIN}"
     ));
 }
 

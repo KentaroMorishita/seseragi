@@ -34,6 +34,7 @@ pub(super) fn register_module_pattern(resolver: &mut Resolver, pattern: &Surface
         }
         SurfacePattern::Record { fields, .. } | SurfacePattern::Struct { fields, .. } => {
             for field in fields {
+                resolver.note_field(field.name_span, field.pattern.span(), field.span);
                 register_module_pattern(resolver, &field.pattern);
             }
         }
@@ -170,6 +171,7 @@ fn resolve_pattern_with(
         }
         SurfacePattern::Record { fields, .. } => {
             for field in fields {
+                resolver.note_field(field.name_span, field.pattern.span(), field.span);
                 resolve_pattern_with(resolver, scope, &field.pattern, binding_kind);
             }
         }
@@ -181,6 +183,7 @@ fn resolve_pattern_with(
         } => {
             resolver.struct_reference(scope, name, *name_span);
             for field in fields {
+                resolver.note_field(field.name_span, field.pattern.span(), field.span);
                 resolve_pattern_with(resolver, scope, &field.pattern, binding_kind);
             }
         }

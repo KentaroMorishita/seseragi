@@ -171,6 +171,9 @@ pub enum SemanticType {
     },
     Tuple {
         elements: Vec<TypeId>,
+        /// Omitted when false, as in graphs written before it was recorded.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        mutable: bool,
     },
     Union {
         members: Vec<TypeId>,

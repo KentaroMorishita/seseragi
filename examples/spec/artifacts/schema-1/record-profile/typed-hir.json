@@ -1377,14 +1377,53 @@
                   "callee": "artifact/record-profile::renderProfile",
                   "arguments": [
                     {
-                      "kind": "variable",
-                      "name": "base",
+                      "kind": "record",
+                      "items": [
+                        {
+                          "kind": "spread",
+                          "value": {
+                            "kind": "variable",
+                            "name": "base",
+                            "type": {
+                              "kind": "record",
+                              "closed": true,
+                              "fields": [
+                                {
+                                  "name": "name",
+                                  "type": {
+                                    "kind": "named",
+                                    "name": "String",
+                                    "arguments": []
+                                  }
+                                },
+                                {
+                                  "name": "score",
+                                  "type": {
+                                    "kind": "named",
+                                    "name": "Int",
+                                    "arguments": []
+                                  }
+                                }
+                              ]
+                            },
+                            "origin": {
+                              "start": 625,
+                              "end": 629
+                            }
+                          },
+                          "origin": {
+                            "start": 625,
+                            "end": 629
+                          }
+                        }
+                      ],
                       "type": {
                         "kind": "record",
                         "closed": true,
                         "fields": [
                           {
-                            "name": "name",
+                            "name": "label",
+                            "optional": true,
                             "type": {
                               "kind": "named",
                               "name": "String",
@@ -1392,10 +1431,10 @@
                             }
                           },
                           {
-                            "name": "score",
+                            "name": "name",
                             "type": {
                               "kind": "named",
-                              "name": "Int",
+                              "name": "String",
                               "arguments": []
                             }
                           }

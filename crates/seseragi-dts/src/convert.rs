@@ -2966,7 +2966,17 @@ fn render_type_node(
                 if mutable { "Js.MutableArray" } else { "Array" }
             )
         }),
-        SemanticType::Tuple { elements } => elements
+        // A Seseragi tuple is a snapshot; the host may still write to this one (8.6).
+        SemanticType::Tuple { mutable: true, .. } => unsupported_type(
+            id,
+            "a mutable tuple is not converted to an immutable Seseragi tuple",
+            context,
+            symbol_path,
+        ),
+        SemanticType::Tuple {
+            elements,
+            mutable: false,
+        } => elements
             .into_iter()
             .map(|id| {
                 render_type(

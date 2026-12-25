@@ -1,11 +1,14 @@
-use crate::{TypedDoStatement, TypedExpr, TypedType};
-use seseragi_syntax::{ByteSpan, SurfaceDecl, SurfaceExpr, Token, TokenKind};
+use crate::diagnostics::private_type_origins;
+use crate::{SymbolId, TypedDoStatement, TypedExpr, TypedType};
+use seseragi_syntax::{ByteSpan, SurfaceDecl, SurfaceExpr, Token, TokenKind, Visibility};
+use std::collections::BTreeSet;
 
 use super::effect_body::analyze_effect_body;
 use super::functions::typed_parameters_from_surface;
 use super::pure_issues::{
     ArrayIssue, MatchIssue, MonadDoIssue, PureCallIssue, RangeIssue, RecordIssue,
 };
+use super::semantic_types::{SemanticTypeKey, SemanticValueType};
 use super::type_ref::{effect_from_value_type, inferred_type_from_expr};
 use super::TypedResolution;
 
@@ -13,8 +16,8 @@ pub(super) mod contracts;
 mod intrinsics;
 
 use contracts::{
-    compact_failure_conflict, explicit_environment_mismatch, explicit_failure_mismatch,
-    explicit_success_mismatch,
+    compact_failure_conflict, compact_service_conflict, explicit_environment_mismatch,
+    explicit_failure_mismatch, explicit_success_mismatch,
 };
 use intrinsics::invalid_intrinsic_issues;
 
@@ -100,6 +103,12 @@ pub(crate) enum EffectFunctionIssue {
         primary: ByteSpan,
         actual: TypedType,
     },
+    /// The contract left out of a public function names a private type.
+    InferredPrivateType {
+        primary: ByteSpan,
+        name: String,
+        declared: ByteSpan,
+    },
     Conditional(super::pure_issues::ConditionalIssue),
     Call(PureCallIssue),
     MonadDo(MonadDoIssue),
@@ -156,6 +165,8 @@ pub(crate) fn validate_effect_function(
     body_analysis: super::effect_body::EffectBodyAnalysis,
 ) -> Vec<EffectFunctionIssue> {
     let SurfaceDecl::EffectFn {
+        visibility,
+        name_span,
         inferred_contract,
         return_type,
         requirements,
@@ -292,9 +303,74 @@ pub(crate) fn validate_effect_function(
         return issues;
     }
 
-    compact_failure_conflict(&typed_body, &body_analysis.action_types, resolution)
+    let conflicts = compact_failure_conflict(&typed_body, &body_analysis.action_types, resolution)
         .into_iter()
+        .chain(compact_service_conflict(
+            &typed_body,
+            &body_analysis.action_types,
+            resolution,
+        ))
+        .collect::<Vec<_>>();
+    if !conflicts.is_empty() || *visibility != Visibility::Public {
+        return conflicts;
+    }
+    let mut owners = BTreeSet::new();
+    declared_types(&body_analysis.semantic_type, &mut owners);
+    private_type_origins(resolution.resolved(), &owners)
+        .into_iter()
+        .map(
+            |(name, declared)| EffectFunctionIssue::InferredPrivateType {
+                primary: *name_span,
+                name,
+                declared,
+            },
+        )
         .collect()
+}
+
+/// The structs, types and newtypes of this module that a type names.
+fn declared_types(key: &SemanticTypeKey, owners: &mut BTreeSet<SymbolId>) {
+    let mut values = |values: &[SemanticValueType]| {
+        for value in values {
+            declared_types(&value.key, owners);
+        }
+    };
+    match key {
+        SemanticTypeKey::Adt { owner, arguments }
+        | SemanticTypeKey::Struct { owner, arguments } => {
+            values(arguments);
+            owners.insert(*owner);
+        }
+        SemanticTypeKey::ExternalNominal { arguments, .. }
+        | SemanticTypeKey::NamedGeneric { arguments, .. }
+        | SemanticTypeKey::RequirementMerge(arguments) => values(arguments),
+        SemanticTypeKey::Application {
+            constructor,
+            arguments,
+        } => {
+            values(std::slice::from_ref(&**constructor));
+            values(arguments);
+        }
+        SemanticTypeKey::TypeFunction { body, .. } => values(std::slice::from_ref(&**body)),
+        SemanticTypeKey::Function { parameter, result } => {
+            values(std::slice::from_ref(&**parameter));
+            values(std::slice::from_ref(&**result));
+        }
+        SemanticTypeKey::Record(fields) => {
+            for field in fields.values() {
+                declared_types(&field.key, owners);
+            }
+        }
+        SemanticTypeKey::Tuple(elements) => {
+            for element in elements {
+                declared_types(element, owners);
+            }
+        }
+        SemanticTypeKey::TypeParameter(_)
+        | SemanticTypeKey::SchemeParameter(_)
+        | SemanticTypeKey::Other
+        | SemanticTypeKey::Invalid => {}
+    }
 }
 
 fn invalid_bind_issues(
@@ -398,7 +474,7 @@ fn compact_contract_clause(tokens: &[Token], span: ByteSpan) -> Option<ByteSpan>
         .map(token_span)
 }
 
-pub(super) fn expression_origin(expression: &TypedExpr) -> ByteSpan {
+pub(in crate::typed) fn expression_origin(expression: &TypedExpr) -> ByteSpan {
     match expression {
         TypedExpr::Unit { origin, .. }
         | TypedExpr::Integer { origin, .. }

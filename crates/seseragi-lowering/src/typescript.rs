@@ -23,6 +23,7 @@ pub(crate) mod types;
 use crate::LoweringInternalError;
 use adt::lower_core_adt_to_typescript;
 pub use closed_display::TypeScriptClosedDisplayDictionary;
+pub(crate) use expr::OBSERVE_FOREIGN_TASK;
 use expr::{lower_core_expr_to_typescript, typescript_expr_contains_await};
 use imports::freshen_runtime_imports;
 pub(crate) use instances::evidence_parameter_name;
@@ -461,14 +462,22 @@ pub struct TypeScriptRecordTypeField {
     rename_all_fields = "camelCase"
 )]
 pub enum TypeScriptRecordValueItem {
-    Field { name: String, value: TypeScriptExpr },
-    Spread { value: TypeScriptExpr },
+    Field {
+        name: String,
+        value: TypeScriptExpr,
+    },
+    Spread {
+        value: TypeScriptExpr,
+        /// Copy only the fields of this record type.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        visible: Option<TypeScriptType>,
+    },
 }
 
 impl TypeScriptRecordValueItem {
     pub fn value(&self) -> &TypeScriptExpr {
         match self {
-            Self::Field { value, .. } | Self::Spread { value } => value,
+            Self::Field { value, .. } | Self::Spread { value, .. } => value,
         }
     }
 }
@@ -1011,10 +1020,7 @@ pub fn lower_core_module_to_typescript_ir_with_options(
         &module.foreign_modules,
         &mut expression_value_names,
     );
-    expression_value_names.insert(
-        "__ssrg$foreign$module".to_owned(),
-        diagnostic_module_name(&module.module),
-    );
+    expression_value_names.insert("__ssrg$foreign$module".to_owned(), module.module.clone());
     for function in &module.functions {
         expression_value_names.insert(
             function.symbol.clone(),
@@ -1708,12 +1714,6 @@ fn collect_foreign_task_markers(
     for module in modules {
         collect(module_name, &module.members, names);
     }
-}
-
-fn diagnostic_module_name(module: &str) -> String {
-    let (package, path) = module.split_once("::").unwrap_or((module, "main"));
-    let package = package.split_once('@').map_or(package, |(name, _)| name);
-    format!("{package}/{path}")
 }
 
 fn lower_foreign_opaque_type(

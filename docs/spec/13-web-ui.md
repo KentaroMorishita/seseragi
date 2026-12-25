@@ -467,9 +467,9 @@ type EventAction<Action> =
   | DispatchStopPropagation Action
   | DispatchPreventDefaultAndStop Action
 
-fn capturePointer event: PointerEvent -> action: EventAction<Action> -> EventAction<Action>
-fn releasePointer event: PointerEvent -> action: EventAction<Action> -> EventAction<Action>
-fn suppressCompatibilityClick event: PointerEvent -> action: EventAction<Action> -> EventAction<Action>
+fn capturePointer<Action> event: PointerEvent -> action: EventAction<Action> -> EventAction<Action>
+fn releasePointer<Action> event: PointerEvent -> action: EventAction<Action> -> EventAction<Action>
+fn suppressCompatibilityClick<Action> event: PointerEvent -> action: EventAction<Action> -> EventAction<Action>
 ```
 
 `onFocus: action`と`onBlur: action`は、bubbleする`focusin` / `focusout`をruntime内で正規化してActionをqueueへ
@@ -656,6 +656,9 @@ NewContext linkは `target="_blank"` とし、relにnoopenerがなければ自�
 
 SSRはeventを実行せずDOM serviceを要求しません。render結果を再parseしても同じHTML tree semanticsを持ちますが、
 browserが行うtable補正などHTML parser固有normalizationが必要な構造はhydration時に13.11の規則で検査します。
+
+textとattribute値のCRは `&#13;` と書きます。`textarea` と `pre` の中身が改行で始まるときは、開始tagの直後に
+改行を一つ足します。どちらもHTML parserが元の値を読み取れるようにするためです。
 
 ## 13.8 Dom serviceとtarget
 
@@ -994,6 +997,9 @@ selectorが0件または複数件、event fieldの型違い、afterHtml不一致
 不一致はfixture failureです。programがevent処理中に終了した場合はそのeventを完了させてcleanupを待ち、後続eventを
 送信しません。real browser、network、wall clockへfallbackせず、scenario外のhost mutationを生成しません。
 
+HTMLを比べるときは、runtimeがelementへ付ける内部用のattribute（名前が`data-ssrg-`で始まるもの）と、programを読み込む
+`script` elementを除きます。
+
 ### Document metadata
 
 `html.meta`はchildrenを持たないvoid elementです。共通propsに加え、optionalな
@@ -1075,9 +1081,9 @@ fn measure target: DomTarget
 fn observeResize<R, Failure> target: DomTarget
   -> callback: (ElementRect -> Effect<R, Failure, Unit>)
   -> Effect<R & { dom: Dom }, DomError, DomObservation<Failure>>
-fn awaitObservation observation: DomObservation<Failure>
+fn awaitObservation<Failure> observation: DomObservation<Failure>
   -> Effect<{}, Failure, Unit>
-fn disconnect observation: DomObservation<Failure>
+fn disconnect<Failure> observation: DomObservation<Failure>
   -> Effect<{}, Never, Unit>
 ```
 

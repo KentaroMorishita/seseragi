@@ -3,8 +3,8 @@ import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/ru
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { stringAdd as _ssrg_string_add_dictionary } from "@seseragi/runtime/string"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source185 = { file: "project/imported-struct/src/main.ssrg", line: 8, column: 24, uri: "seseragi://fixture/imported-struct::main", start: 185, end: 211, function: "render" };
-const $ssrg$source240 = { file: "project/imported-struct/src/main.ssrg", line: 12, column: 3, uri: "seseragi://fixture/imported-struct::main", start: 240, end: 286, function: "main" };
+const $ssrg$source185 = { file: "project/imported-struct/src/main.ssrg", line: 8, column: 24, uri: "seseragi://fixture/imported-struct/main", start: 185, end: 211, function: "render" };
+const $ssrg$source240 = { file: "project/imported-struct/src/main.ssrg", line: 12, column: 3, uri: "seseragi://fixture/imported-struct/main", start: 240, end: 286, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 const improve = (player: Player) => (({ ...player, "score": 42 } as const) as unknown as Player)

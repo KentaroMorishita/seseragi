@@ -1,4 +1,4 @@
-use crate::typed::pure_issues::ArrayIssue;
+use crate::typed::pure_issues::{record_pattern_source, ArrayIssue, SavedConflict, TypeSource};
 use crate::typed::semantic_types::{
     semantic_values_are_compatible, SemanticTypeKey, SemanticValueType,
 };
@@ -90,6 +90,7 @@ fn type_comprehension(
         match_issues.push(crate::typed::pure_issues::MatchIssue::PatternMismatch {
             pattern: span,
             message: "comprehension clauses must begin with a generator".to_owned(),
+            conflict: None,
         });
     }
 
@@ -109,6 +110,7 @@ fn type_comprehension(
                         Err(constraint) => {
                             missing_instance =
                                 Some(crate::typed::pure_issues::PureCallIssue::MissingInstance {
+                                    scoped: current_context.scoped_evidence(),
                                     callee: source.span(),
                                     constraint,
                                     unfixed_arguments: false,
@@ -118,7 +120,12 @@ fn type_comprehension(
                         }
                     };
                 let expected = current_context.semantic_value_from_typed_type(&element_type);
-                let pattern_analysis = type_pattern(pattern, &expected, &current_context);
+                let mut pattern_analysis = type_pattern(pattern, &expected, &current_context);
+                record_pattern_source(
+                    &mut pattern_analysis.issues,
+                    pattern.span(),
+                    TypeSource::Value(source.span()),
+                );
                 match_issues.extend(pattern_analysis.issues);
                 locals.extend(pattern_analysis.locals);
                 current_context = context.with_locals(locals.clone()).without_expected();
@@ -138,6 +145,13 @@ fn type_comprehension(
                 {
                     match_issues.push(crate::typed::pure_issues::MatchIssue::GuardNotBool {
                         guard: condition.span(),
+                        conflict: Some(SavedConflict::bool_position(
+                            "guard",
+                            condition.span(),
+                            condition.span(),
+                            &actual,
+                            context.resolution,
+                        )),
                         actual,
                     });
                 }
@@ -154,6 +168,7 @@ fn type_comprehension(
         match_issues.push(crate::typed::pure_issues::MatchIssue::PatternMismatch {
             pattern: span,
             message: "comprehension requires at least one generator".to_owned(),
+            conflict: None,
         });
     }
 
@@ -177,7 +192,12 @@ fn type_comprehension(
                 element: element.span(),
                 index: 0,
                 expected: expected_element.type_ref.clone(),
-                actual: actual_element.type_ref,
+                conflict: Some(SavedConflict::element(
+                    element.span(),
+                    &expected_element,
+                    &actual_element,
+                )),
+                actual: actual_element.type_ref.clone(),
             }
         });
     let element_type = expected_element.type_ref.clone();

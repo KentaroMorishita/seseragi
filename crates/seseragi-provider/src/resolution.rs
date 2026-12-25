@@ -657,11 +657,114 @@ impl CandidateRejectionReason {
 
 impl std::fmt::Display for ProviderResolutionError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            formatter,
-            "{} provider resolution failed: {self:?}",
-            self.code()
-        )
+        match self {
+            Self::InvalidCatalog(message) => {
+                write!(formatter, "the provider catalog is invalid: {message}")
+            }
+            Self::Missing { context } => write!(
+                formatter,
+                "no provider of {} is available for {}",
+                context.service, context.target
+            ),
+            Self::Ambiguous { context, providers } => write!(
+                formatter,
+                "{} has more than one provider for {}: {}; select one in the root manifest's [providers]",
+                context.service,
+                context.target,
+                providers.join(", ")
+            ),
+            Self::NoCompatible {
+                context,
+                rejections,
+            } => {
+                write!(
+                    formatter,
+                    "no provider of {} works on {}",
+                    context.service, context.target
+                )?;
+                for rejection in rejections {
+                    write!(
+                        formatter,
+                        "; {} {}",
+                        rejection.provider,
+                        rejection.describe(context)
+                    )?;
+                }
+                Ok(())
+            }
+            Self::Incompatible {
+                context,
+                provider,
+                rejection,
+                selection,
+            } => write!(
+                formatter,
+                "{} selects {provider}, which {}",
+                selection.describe(&context.service),
+                rejection.describe(context)
+            ),
+            Self::RequirementConflict {
+                service, majors, ..
+            } => write!(
+                formatter,
+                "the program requires incompatible Contract versions of {service}: {}",
+                majors
+                    .iter()
+                    .map(u64::to_string)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            Self::SelectionUnavailable {
+                context,
+                provider,
+                selection,
+            } => write!(
+                formatter,
+                "{} selects {provider}, which is not an available provider of it for {}",
+                selection.describe(&context.service),
+                context.target
+            ),
+        }
+    }
+}
+
+impl ProviderSelectionSource {
+    fn describe(self, service: &str) -> String {
+        match self {
+            Self::Explicit => format!("the provider selection for {service}"),
+            Self::ToolchainDefault => format!("the toolchain default for {service}"),
+        }
+    }
+}
+
+impl CandidateRejection {
+    /// Why the provider cannot be used, as the rest of a sentence about it.
+    fn describe(&self, context: &ProviderErrorContext) -> String {
+        std::iter::once(&self.primary)
+            .chain(&self.notes)
+            .map(|reason| match reason {
+                CandidateRejectionReason::TargetMismatch => {
+                    format!("does not support {}", context.target)
+                }
+                CandidateRejectionReason::ContractMismatch => format!(
+                    "does not implement Contract {}.{}",
+                    context.required_contract_version.major,
+                    context.required_contract_version.minor
+                ),
+                CandidateRejectionReason::AbiMismatch => format!(
+                    "does not use {} ABI {}",
+                    context.backend_family, context.backend_abi_major
+                ),
+                CandidateRejectionReason::RuntimeFeatureMismatch { missing } => {
+                    format!("needs runtime features it lacks: {}", missing.join(", "))
+                }
+                CandidateRejectionReason::HostPackageMismatch { packages } => format!(
+                    "needs host packages that are missing or have another version: {}",
+                    packages.join(", ")
+                ),
+            })
+            .collect::<Vec<_>>()
+            .join(", and ")
     }
 }
 

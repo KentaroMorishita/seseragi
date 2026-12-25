@@ -1,0 +1,15 @@
+race: Right 1
+race without a failure: Right 1
+attempt: Right (Right 1)
+timeout: Right (Just 1)
+timeoutFail: Right 1
+fromMaybe: Right 1
+parallel: Right [1, 2]
+forEachUntil: Right ()
+forEachParallel: Right ()
+traverseParallel: Right [1, 2]
+retry: Right 1
+retry without a failure: Right 1
+repeat: Right 1
+attempt without a failure: Right 1
+attempts in parallel: Right [Right 1]

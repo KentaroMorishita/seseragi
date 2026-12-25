@@ -1926,7 +1926,7 @@ fn binary_serves_analysis_features_and_quick_fixes_over_stdio() {
         signature["signatures"][0]["documentation"]["kind"],
         "markdown"
     );
-    assert_eq!(signature["activeParameter"], 1);
+    assert_eq!(signature["activeParameter"], 0);
 
     let definition = &response(&messages, 5)["result"];
     assert_eq!(definition["uri"], uri);
@@ -3851,7 +3851,7 @@ fn a_module_level_rec_group_is_checked_navigated_and_formatted() {
 
 const EDITOR_FEATURES: &str = "import * as clock from \"std/clock\"
 
-struct User { name: String }
+pub struct User { name: String }
 
 trait Describe<A> {
   fn describe self: A -> String
@@ -4174,4 +4174,641 @@ fn binary_selects_the_instance_by_the_trait_parameter_the_argument_fills() {
         methods[0]["range"]["start"],
         position_of(source, "convert value: String", 0)
     );
+}
+
+#[test]
+fn binary_explains_a_missing_instance() {
+    let uri = "untitled:explain.ssrg";
+    let source = "let x = 1 + \"a\"\n";
+    let messages = run_server(&[
+        json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"capabilities": {}}}),
+        json!({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {"textDocument": {"uri": uri, "languageId": "seseragi", "version": 1, "text": source}}}),
+        json!({"jsonrpc": "2.0", "id": 2, "method": "textDocument/codeAction", "params": {
+            "textDocument": {"uri": uri},
+            "range": {"start": {"line": 0, "character": 10}, "end": {"line": 0, "character": 10}},
+            "context": {"diagnostics": []}
+        }}),
+        json!({"jsonrpc": "2.0", "id": 3, "method": "workspace/executeCommand", "params": {
+            "command": "seseragi.explainDiagnostic", "arguments": [{"uri": uri, "id": "d1"}]
+        }}),
+        json!({"jsonrpc": "2.0", "id": 4, "method": "shutdown"}),
+        json!({"jsonrpc": "2.0", "method": "exit"}),
+    ]);
+    let actions = response(&messages, 2)["result"].as_array().unwrap();
+    assert!(
+        actions
+            .iter()
+            .any(|action| action["title"] == "Explain the missing instance"),
+        "{actions:#?}"
+    );
+    let nodes = response(&messages, 3)["result"]["nodes"]
+        .as_array()
+        .unwrap();
+    assert_eq!(nodes[0]["rule"], "constraint");
+    assert_eq!(nodes[0]["inputTypes"], json!(["Int", "String"]));
+    assert_eq!(nodes[0]["outputType"], "Add<Int, String, <unknown>>");
+    assert!(
+        nodes
+            .iter()
+            .any(|node| node["rule"] == "candidate Add<Int, Int, Int>"
+                && node["outputType"] == "rejected, argument 2 must be Int, got String"),
+        "{nodes:#?}"
+    );
+}
+
+#[test]
+fn binary_explains_a_type_mismatch_from_the_saved_constraints() {
+    let uri = "untitled:explain.ssrg";
+    let position = |line: u64, character: u64| json!({"line": line, "character": character});
+    let source =
+        "fn size text: String -> Int = 1\n\nfn f -> String = \"水\"\n\nlet n = (\"水\", size 1)\n";
+    let changed = format!("// moved\n{source}");
+    let action = |id: u64| {
+        json!({"jsonrpc": "2.0", "id": id, "method": "textDocument/codeAction", "params": {
+            "textDocument": {"uri": uri},
+            "range": {"start": position(4, 19), "end": position(4, 19)},
+            "context": {"diagnostics": []}
+        }})
+    };
+    let explain = |id: u64, argument: Value| {
+        json!({"jsonrpc": "2.0", "id": id, "method": "workspace/executeCommand", "params": {
+            "command": "seseragi.explainDiagnostic", "arguments": [argument]
+        }})
+    };
+    let messages = run_server(&[
+        json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"capabilities": {}}}),
+        json!({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {"textDocument": {"uri": uri, "languageId": "seseragi", "version": 1, "text": source}}}),
+        action(2),
+        explain(3, json!({"uri": uri, "version": 1, "id": "d1"})),
+        explain(4, json!({"uri": uri, "version": 1, "id": "d9"})),
+        json!({"jsonrpc": "2.0", "method": "textDocument/didChange", "params": {
+            "textDocument": {"uri": uri, "version": 2}, "contentChanges": [{"text": changed}]
+        }}),
+        explain(5, json!({"uri": uri, "version": 1, "id": "d1"})),
+        explain(6, json!({"uri": uri, "id": "d1"})),
+        explain(7, json!({"id": "d1"})),
+        json!({"jsonrpc": "2.0", "id": 8, "method": "workspace/executeCommand", "params": {"command": "other"}}),
+        json!({"jsonrpc": "2.0", "id": 9, "method": "shutdown"}),
+        json!({"jsonrpc": "2.0", "method": "exit"}),
+    ]);
+    assert_eq!(
+        response(&messages, 1)["result"]["capabilities"]["executeCommandProvider"]["commands"],
+        json!(["seseragi.explainDiagnostic"])
+    );
+    let actions = response(&messages, 2)["result"].as_array().unwrap();
+    assert_eq!(actions.len(), 1, "{actions:#?}");
+    assert_eq!(
+        actions[0]["command"]["arguments"],
+        json!([{"uri": uri, "version": 1, "id": "d1"}])
+    );
+    assert_eq!(
+        response(&messages, 3)["result"],
+        json!({
+            "id": "d1",
+            "uri": uri,
+            "nodes": [
+                {
+                    "id": "d1.1",
+                    "rule": "parameter 1",
+                    "range": {"start": position(4, 14), "end": position(4, 18)},
+                    "inputTypes": [],
+                    "outputType": "String"
+                },
+                {
+                    "id": "d1.2",
+                    "rule": "argument 1",
+                    "range": {"start": position(4, 19), "end": position(4, 20)},
+                    "inputTypes": [],
+                    "outputType": "Int"
+                },
+                {
+                    "id": "d1.3",
+                    "rule": "conflict(d1.1, d1.2)",
+                    "range": {"start": position(4, 19), "end": position(4, 20)},
+                    "inputTypes": ["String", "Int"],
+                    "outputType": "<unknown>"
+                }
+            ],
+            "text": "explain d1 (untitled:explain.ssrg)\n  d1.1 5:15 parameter 1: [] -> String\n  d1.2 5:20 argument 1: [] -> Int\n  d1.3 5:20 conflict(d1.1, d1.2): [String, Int] -> <unknown>\n"
+        })
+    );
+    // After an edit the id can name another diagnostic, so an explanation for
+    // the old version is refused. Without a version the current one is used.
+    for (id, code) in [(4, -32803), (5, -32801), (7, -32602), (8, -32602)] {
+        assert_eq!(response(&messages, id)["error"]["code"], code, "{id}");
+    }
+    assert_eq!(
+        response(&messages, 6)["result"]["nodes"][1]["range"]["start"],
+        position(5, 19)
+    );
+}
+
+#[test]
+fn stdio_adds_the_missing_arms_of_a_match() {
+    let uri = "file:///match.ssrg";
+    let source = "type Color = | Red | Green | Blue Int\n\npub fn name color: Color -> Int = match color {\n  Red -> 1\n}\n";
+    let position = |line: usize, character: usize| json!({"line": line, "character": character});
+    let messages = run_server(&[
+        json!({
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {"processId": null, "rootUri": null, "capabilities": {}}
+        }),
+        json!({"jsonrpc": "2.0", "method": "initialized", "params": {}}),
+        json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": {"textDocument": {
+                "uri": uri, "languageId": "seseragi", "version": 1, "text": source
+            }}
+        }),
+        json!({
+            "jsonrpc": "2.0", "id": 2, "method": "textDocument/codeAction",
+            "params": {
+                "textDocument": {"uri": uri},
+                "range": {"start": position(2, 36), "end": position(2, 36)},
+                "context": {"diagnostics": []}
+            }
+        }),
+        json!({"jsonrpc": "2.0", "id": 3, "method": "shutdown"}),
+        json!({"jsonrpc": "2.0", "method": "exit"}),
+    ]);
+    let actions = response(&messages, 2)["result"].as_array().unwrap();
+    let add = |title: &str| {
+        let action = actions
+            .iter()
+            .find(|action| action["title"] == title)
+            .unwrap_or_else(|| panic!("{title}: {actions:#?}"));
+        action.to_string()
+    };
+    let arms = add("Add the missing arms");
+    assert!(arms.contains("Green -> todo") && arms.contains("Blue _ -> todo"));
+    // A catch-all hides the missing patterns, so it is not preferred.
+    assert!(!add("Add a catch-all arm").contains("\"isPreferred\":true"));
+}
+
+fn session(source: &str, capabilities: Value, requests: &[(&str, Value)]) -> Vec<Value> {
+    let uri = "file:///ranges.ssrg";
+    let mut input = vec![
+        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":capabilities}}),
+        json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"languageId":"seseragi","version":1,"text":source}}}),
+    ];
+    for (index, (method, extra)) in requests.iter().enumerate() {
+        let mut params = extra.clone();
+        params["textDocument"] = json!({"uri":uri});
+        input.push(json!({"jsonrpc":"2.0","id":index + 10,"method":method,"params":params}));
+    }
+    input.push(json!({"jsonrpc":"2.0","id":2,"method":"shutdown"}));
+    input.push(json!({"jsonrpc":"2.0","method":"exit"}));
+    let messages = run_server(&input);
+    let facts = &published(&messages, uri)["params"]["diagnostics"];
+    assert!(
+        facts
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|fact| fact["severity"] != 1),
+        "{source}\n{facts:#}"
+    );
+    (0..requests.len())
+        .map(|index| response(&messages, index as i64 + 10).clone())
+        .collect()
+}
+
+fn position_at(source: &str, byte: usize) -> Value {
+    let line = source[..byte].matches('\n').count();
+    let column = byte - source[..byte].rfind('\n').map_or(0, |newline| newline + 1);
+    json!({"line":line,"character":column})
+}
+
+/// Renames the name at the start of `at` and returns the edited source, or the
+/// error message.
+fn renamed(source: &str, at: &str, new_name: &str) -> Result<String, String> {
+    let byte = source.find(at).unwrap();
+    let answer = session(
+        source,
+        json!({}),
+        &[(
+            "textDocument/rename",
+            json!({"position":position_at(source, byte),"newName":new_name}),
+        )],
+    )
+    .remove(0);
+    if let Some(error) = answer.get("error") {
+        assert_eq!(error["code"], -32803);
+        return Err(error["message"].as_str().unwrap().to_owned());
+    }
+    let offset = |position: &Value| {
+        source
+            .split_inclusive('\n')
+            .take(position["line"].as_u64().unwrap() as usize)
+            .map(str::len)
+            .sum::<usize>()
+            + position["character"].as_u64().unwrap() as usize
+    };
+    let mut edits = answer["result"]["documentChanges"][0]["edits"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{answer:#}"))
+        .iter()
+        .map(|edit| {
+            (
+                offset(&edit["range"]["start"]),
+                offset(&edit["range"]["end"]),
+                edit["newText"].as_str().unwrap(),
+            )
+        })
+        .collect::<Vec<_>>();
+    edits.sort_unstable();
+    let mut text = source.to_owned();
+    for (start, end, new_text) in edits.into_iter().rev() {
+        text.replace_range(start..end, new_text);
+    }
+    Ok(text)
+}
+
+#[test]
+fn renames_only_the_name_of_a_type_parameter() {
+    for (source, at, expected) in [
+        (
+            "fn keep<A> x: A -> A = x\n",
+            "A>",
+            "fn keep<Item> x: Item -> Item = x\n",
+        ),
+        (
+            "fn first<A, B> x: A -> y: B -> A = x\n",
+            "B>",
+            "fn first<A, Item> x: A -> y: Item -> A = x\n",
+        ),
+        (
+            "struct Box<A> { value: A }\n",
+            "A>",
+            "struct Box<Item> { value: Item }\n",
+        ),
+        (
+            "type Choice<A> = | Picked A | Empty\n",
+            "A>",
+            "type Choice<Item> = | Picked Item | Empty\n",
+        ),
+        (
+            "trait Wrap<F<_>> {\n  fn wrap<A> value: A -> F<A>\n}\n",
+            "F<_>",
+            "trait Wrap<Item<_>> {\n  fn wrap<A> value: A -> Item<A>\n}\n",
+        ),
+        (
+            "trait Wrap<F<_>> {\n  fn wrap<A> value: A -> F<A>\n}\n",
+            "A> value",
+            "trait Wrap<F<_>> {\n  fn wrap<Item> value: Item -> F<Item>\n}\n",
+        ),
+        (
+            "fn outer n: Int -> Int = {\n  fn inner<A> x: A -> A = x\n  inner n\n}\n",
+            "A>",
+            "fn outer n: Int -> Int = {\n  fn inner<Item> x: Item -> Item = x\n  inner n\n}\n",
+        ),
+    ] {
+        assert_eq!(renamed(source, at, "Item").as_deref(), Ok(expected));
+    }
+}
+
+#[test]
+fn renaming_a_generic_type_keeps_the_arguments_of_its_uses() {
+    let source = "struct Box<A> { value: A }\nfn open box: Box<Int> -> Int = box.value\nfn all boxes: Maybe<Box<Maybe<Int>>> -> Int = 1\n";
+    assert_eq!(
+        renamed(source, "Box<A>", "Case").as_deref(),
+        Ok("struct Case<A> { value: A }\nfn open box: Case<Int> -> Int = box.value\nfn all boxes: Maybe<Case<Maybe<Int>>> -> Int = 1\n")
+    );
+    assert_eq!(
+        renamed(source, "Box<Maybe", "Case").as_deref(),
+        renamed(source, "Box<A>", "Case").as_deref()
+    );
+}
+
+#[test]
+fn rename_follows_the_scopes_of_names_rather_than_their_positions() {
+    // The element of a comprehension is written before the names it uses.
+    let comprehension = "fn f a: Int -> Array<Int> = [a + b | b <- [1, 2]]\n";
+    assert!(renamed(comprehension, "a: Int", "b").is_err());
+    assert!(renamed(comprehension, "b <- ", "a").is_err());
+    // The source of a generator does not see the name that it binds.
+    let source = "fn f a: Int -> Array<Int> = [b | b <- [a]]\n";
+    assert_eq!(
+        renamed(source, "a: Int", "b").as_deref(),
+        Ok("fn f b: Int -> Array<Int> = [b | b <- [b]]\n")
+    );
+
+    // A `let` does not see its own name either.
+    let binding = "fn outer a: Int -> Int = {\n  fn helper x: Int -> Int = x + 1\n  let k = {\n    let b = helper a\n    b\n  }\n  k\n}\n";
+    assert!(renamed(binding, "b = helper", "helper").is_ok());
+
+    // An import is in scope under its alias only.
+    let import = "import { length as len } from \"std/array\"\nfn f n: Int -> Int = n + len [1]\n";
+    assert!(renamed(import, "n: Int", "len").is_err());
+    assert_eq!(
+        renamed(import, "n: Int", "length").as_deref(),
+        Ok("import { length as len } from \"std/array\"\nfn f length: Int -> Int = length + len [1]\n")
+    );
+    let namespace =
+        "import * as arrays from \"std/array\"\nfn f n: Int -> Int = n + arrays.length [1]\n";
+    assert!(renamed(namespace, "n: Int", "length").is_ok());
+
+    // A trait method is used by its bare name.
+    let method = "trait Named<A> {\n  fn name self: A -> String\n}\nfn label<A> x: A -> String\nwhere Named<A> = name x\n";
+    assert!(renamed(method, "x: A", "name").is_err());
+    // So is a name of the prelude.
+    let prelude = "fn label x: Int -> String = show x\nfn other y: Int -> Int = y\n";
+    assert!(renamed(prelude, "x: Int", "show").is_err());
+    assert!(renamed(prelude, "label", "show").is_err());
+    assert!(renamed(prelude, "y: Int", "show").is_ok());
+}
+
+#[test]
+fn rename_stops_when_a_name_would_bind_to_another_symbol() {
+    let nested = "fn outer n: Int -> Int = {\n  let size = 3\n  fn inner k: Int -> Int = size + n\n  inner size\n}\n";
+    // A nearer symbol would capture a use of the renamed one.
+    for (at, new_name) in [("size = 3", "k"), ("n: Int -> Int = {", "k")] {
+        assert!(renamed(nested, at, new_name)
+            .unwrap_err()
+            .contains(&format!("conflicts with {new_name}")));
+    }
+    // The renamed symbol would capture a use of an outer one.
+    for new_name in ["size", "n"] {
+        assert!(renamed(nested, "k: Int", new_name)
+            .unwrap_err()
+            .contains(&format!("conflicts with {new_name}")));
+    }
+    let module = "let total: Int = 1\nfn add amount: Int -> Int = total + amount\n";
+    assert!(renamed(module, "total: Int", "amount").is_err());
+    assert!(renamed(module, "amount: Int", "total").is_err());
+
+    // Every name keeps its symbol, so the shadowing is allowed.
+    let unused = "let total: Int = 1\nfn double amount: Int -> Int = amount + amount\n";
+    assert_eq!(
+        renamed(unused, "amount: Int", "total").as_deref(),
+        Ok("let total: Int = 1\nfn double total: Int -> Int = total + total\n")
+    );
+    assert_eq!(
+        renamed(unused, "total: Int", "amount").as_deref(),
+        Ok("let amount: Int = 1\nfn double amount: Int -> Int = amount + amount\n")
+    );
+}
+
+#[test]
+fn renaming_a_variable_keeps_the_record_field_written_with_it() {
+    for (source, at, expected) in [
+        (
+            "fn make size: Int -> { size: Int } = { size, }\n",
+            "size: Int ->",
+            "fn make width: Int -> { size: Int } = { size: width, }\n",
+        ),
+        (
+            "struct Box { size: Int }\nfn make size: Int -> Box = Box { size, }\n",
+            "size: Int ->",
+            "struct Box { size: Int }\nfn make width: Int -> Box = Box { size: width, }\n",
+        ),
+        (
+            "fn read r: { size: Int } -> Int = {\n  let { size } = r\n  size\n}\n",
+            "size } =",
+            "fn read r: { size: Int } -> Int = {\n  let { size: width } = r\n  width\n}\n",
+        ),
+        (
+            "fn read r: { size?: Int } -> Maybe<Int> = match r {\n  { size? } -> size\n}\n",
+            "size? }",
+            "fn read r: { size?: Int } -> Maybe<Int> = match r {\n  { size?: width } -> width\n}\n",
+        ),
+        (
+            "fn read r: { size: Int } -> Int = {\n  let { size: inner } = r\n  inner\n}\n",
+            "inner }",
+            "fn read r: { size: Int } -> Int = {\n  let { size: width } = r\n  width\n}\n",
+        ),
+    ] {
+        assert_eq!(renamed(source, at, "width").as_deref(), Ok(expected));
+    }
+}
+
+#[test]
+fn outline_nests_local_functions_for_clients_that_accept_a_hierarchy() {
+    let source = "fn outer n: Int -> Int = {\n  fn inner k: Int -> Int = {\n    fn deep j: Int -> Int = j\n    deep k\n  }\n  inner n\n}\nlet start: Int = {\n  fn local k: Int -> Int = k\n  local 1\n}\nfn last n: Int -> Int = n\n";
+    let request = [("textDocument/documentSymbol", json!({}))];
+    let nested = session(
+        source,
+        json!({"textDocument":{"documentSymbol":{"hierarchicalDocumentSymbolSupport":true}}}),
+        &request,
+    )
+    .remove(0);
+    fn names(items: &Value) -> Value {
+        items
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| json!([item["name"], names(&item["children"])]))
+            .collect()
+    }
+    assert_eq!(
+        names(&nested["result"]),
+        json!([
+            ["outer", [["inner", [["deep", []]]]]],
+            ["start", [["local", []]]],
+            ["last", []]
+        ])
+    );
+    let outer = &nested["result"][0];
+    assert_eq!(outer["selectionRange"]["start"], position_at(source, 3));
+    assert_eq!(outer["range"]["start"], position_at(source, 0));
+    assert_eq!(outer["range"]["end"]["line"], 6);
+
+    let flat = session(source, json!({}), &request).remove(0);
+    let flat = flat["result"].as_array().unwrap();
+    assert_eq!(flat.len(), 3);
+    assert!(flat
+        .iter()
+        .all(|item| item["location"]["range"].is_object()));
+}
+
+#[test]
+fn hover_signature_help_and_completion_follow_the_argument_at_the_cursor() {
+    let uri = "file:///arguments.ssrg";
+    // `|` marks the cursor of the request that the line is about.
+    let lines = [
+        "fn add a: Int -> b: Int -> c: Int -> Int = a + b + c",
+        "fn apply f: (Int -> Int) -> value: Int -> Int = f value",
+        "alias Opt = { first: Int, second?: String }",
+        "fn use o: Opt -> Int = o.first",
+        "let n = 3",
+        "let text = show |n",
+        "let literal = add |10 20 30",
+        "let part = |add 10",
+        "let first = add 1|0 200 3000",
+        "let second = add 10 2|00 3000",
+        "let third = add 10 200 300|0",
+        "let blank = add |",
+        "let next = add 10 |",
+        "let done = add 10 20 30 |",
+        "let nested = (add 1 |)",
+        "let outer = apply (add 1 2) |5",
+        "let named = apply part |",
+        "let piped = 5 |> add 1 |",
+        "let made = use { | }",
+        "let open = \\unsolved -> |unsolved",
+        "fn neg x: Int -> Int = 0 - x",
+        "fn greet name: String -> times: Int -> String = name",
+        "fn both o: Opt -> k: Int -> Int = o.first",
+        "struct V { n: Int }",
+        "impl V { fn plus self: V -> k: Int -> j: Int -> Int = self.n + k + j }",
+        "let v = V { n: 1 }",
+        "let binary = add (1 + |2) 200 3000",
+        "let middle = add (n + n) (n * |n) 1",
+        "let string = greet \"a |b\" 2",
+        "let record = both { first: |1 } 2",
+        "let lambda = apply (\\x -> |x + 1) 5",
+        "let branch = add 1 (if True then |1 else 2) 3",
+        "let closed = add (neg 1)| 200 3000",
+        "let after = add (neg 1) |200 3000",
+        "let inner = add (neg 1 |) 200 3000",
+        "let method = v.plus |1 2",
+        "let method2 = v.plus 1 |2",
+        "let piped2 = 5 |> add |",
+        "let operator = add (n |+ 2) 2 3",
+    ];
+    let mut text = Vec::new();
+    let mut cursors = std::collections::BTreeMap::new();
+    for (index, line) in lines.iter().enumerate() {
+        // The pipe operator is not a cursor.
+        let cursor = line
+            .char_indices()
+            .filter(|(at, _)| line[*at..].starts_with('|') && !line[*at..].starts_with("|>"))
+            .map(|(at, _)| at)
+            .last();
+        let Some(cursor) = cursor else {
+            text.push((*line).to_owned());
+            continue;
+        };
+        let name = line.split(' ').nth(1).unwrap();
+        cursors.insert(name, (index, cursor));
+        text.push(format!("{}{}", &line[..cursor], &line[cursor + 1..]));
+    }
+    let requests = [
+        ("text", "hover"),
+        ("literal", "hover"),
+        ("part", "hover"),
+        ("first", "signatureHelp"),
+        ("second", "signatureHelp"),
+        ("third", "signatureHelp"),
+        ("blank", "signatureHelp"),
+        ("next", "signatureHelp"),
+        ("done", "signatureHelp"),
+        ("nested", "signatureHelp"),
+        ("outer", "signatureHelp"),
+        ("named", "signatureHelp"),
+        ("piped", "signatureHelp"),
+        ("binary", "signatureHelp"),
+        ("middle", "signatureHelp"),
+        ("string", "signatureHelp"),
+        ("record", "signatureHelp"),
+        ("lambda", "signatureHelp"),
+        ("branch", "signatureHelp"),
+        ("closed", "signatureHelp"),
+        ("after", "signatureHelp"),
+        ("inner", "signatureHelp"),
+        ("method", "signatureHelp"),
+        ("method2", "signatureHelp"),
+        ("piped2", "signatureHelp"),
+        ("operator", "hover"),
+        ("made", "completion"),
+        ("open", "completion"),
+    ];
+    let mut input = vec![
+        json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+            "processId": null, "rootUri": null, "capabilities": {}
+        }}),
+        json!({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {
+            "textDocument": {
+                "uri": uri, "languageId": "seseragi", "version": 1,
+                "text": text.join("\n") + "\n",
+            }
+        }}),
+    ];
+    for (index, (name, method)) in requests.iter().enumerate() {
+        let (line, character) = cursors[name];
+        input.push(json!({
+            "jsonrpc": "2.0", "id": 10 + index, "method": format!("textDocument/{method}"),
+            "params": {
+                "textDocument": {"uri": uri},
+                "position": {"line": line, "character": character}
+            }
+        }));
+    }
+    input.push(json!({"jsonrpc": "2.0", "id": 2, "method": "shutdown"}));
+    input.push(json!({"jsonrpc": "2.0", "method": "exit"}));
+    let messages = run_server(&input);
+    let result = |name: &str| {
+        let index = requests
+            .iter()
+            .position(|(other, _)| *other == name)
+            .unwrap();
+        &response(&messages, 10 + index as i64)["result"]
+    };
+
+    let hover = |name: &str| result(name)["contents"]["value"].as_str().unwrap();
+    assert!(hover("text").starts_with("n:\nInt"), "{}", hover("text"));
+    assert!(!hover("literal").contains("add"), "{}", hover("literal"));
+    assert!(hover("literal").contains("Int"), "{}", hover("literal"));
+    assert!(hover("part").contains("Remaining: b: Int → c: Int"));
+
+    assert!(
+        hover("operator").starts_with("+ via Add.add"),
+        "{}",
+        hover("operator")
+    );
+
+    for (name, callee, active) in [
+        ("first", "add", 0),
+        ("second", "add", 1),
+        ("third", "add", 2),
+        ("blank", "add", 0),
+        ("next", "add", 1),
+        ("nested", "add", 1),
+        ("outer", "apply", 1),
+        ("named", "apply", 1),
+        ("piped", "add", 1),
+        ("binary", "add", 0),
+        ("middle", "add", 1),
+        ("string", "greet", 0),
+        ("record", "both", 0),
+        ("lambda", "apply", 0),
+        ("branch", "add", 1),
+        ("closed", "add", 0),
+        ("after", "add", 1),
+        ("inner", "add", 0),
+        ("method", "plus", 1),
+        ("method2", "plus", 2),
+        ("piped2", "add", 0),
+    ] {
+        let help = result(name);
+        let signature = &help["signatures"][0];
+        let label = signature["label"].as_str().unwrap_or_default();
+        assert!(label.starts_with(&format!("{callee} ")), "{name}: {help}");
+        assert_eq!(help["activeParameter"], active, "{name}: {help}");
+        for parameter in signature["parameters"].as_array().unwrap() {
+            assert!(
+                label.contains(parameter["label"].as_str().unwrap()),
+                "{help}"
+            );
+        }
+    }
+    assert!(result("done").is_null(), "{}", result("done"));
+
+    let items = |name: &str| result(name).as_array().unwrap().clone();
+    let fields = items("made")
+        .iter()
+        .map(|item| {
+            let text = item["documentation"]["value"].as_str().unwrap();
+            (item["label"].as_str().unwrap().to_owned(), text.to_owned())
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(fields.len(), 2);
+    assert!(fields[0].1.contains("Required field of"), "{fields:?}");
+    assert!(fields[1].1.contains("Optional field of"), "{fields:?}");
+    let open = items("open");
+    let unsolved = open
+        .iter()
+        .find(|item| item["label"] == "unsolved")
+        .unwrap();
+    assert_eq!(unsolved["detail"], "unknown");
 }

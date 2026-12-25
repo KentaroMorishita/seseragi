@@ -121,8 +121,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 71,
-        "end": 110
+        "start": 86,
+        "end": 87
       }
     },
     {
@@ -232,8 +232,8 @@
     },
     {
       "range": {
-        "start": 71,
-        "end": 110
+        "start": 86,
+        "end": 87
       },
       "symbol": 7
     },

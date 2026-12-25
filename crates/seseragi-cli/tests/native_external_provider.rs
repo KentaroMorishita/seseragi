@@ -461,7 +461,7 @@ fn a_provider_builds_with_the_crates_it_vendors() {
 }
 
 #[test]
-fn an_external_provider_and_the_toolchain_http_client_share_a_build() {
+fn an_external_provider_and_the_toolchain_clients_share_a_build() {
     let scratch = tempfile::tempdir().unwrap();
     let package = fixture(scratch.path());
     vendor_step(&package);
@@ -470,26 +470,38 @@ fn an_external_provider_and_the_toolchain_http_client_share_a_build() {
     // A server without TLS.
     std::thread::spawn(move || {
         use std::io::{Read, Write};
-        let (mut peer, _) = listener.accept().unwrap();
-        let _ = peer.read(&mut [0; 1024]);
-        let _ = peer.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n");
+        for _ in 0..2 {
+            let (mut peer, _) = listener.accept().unwrap();
+            let _ = peer.read(&mut [0; 1024]);
+            let _ = peer.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n");
+        }
     });
     let source = r#"import * as clock from "std/clock"
 import { Clock } from "std/clock"
 import * as effects from "std/effect"
 import * as http from "std/http"
+import * as streams from "std/stream"
 import * as time from "std/time"
+import * as websocket from "std/websocket"
+
+fn connected result: Either<websocket.WebSocketError, websocket.WebSocketConnection> -> String = match result {
+  Left (websocket.WebSocketConnectionFailed _) -> "WebSocketConnectionFailed"
+  _ -> "unexpected connection"
+}
 
 fn result response: Either<http.HttpError, http.Response> -> String = match response {
   Left (http.HttpTlsFailure _) -> "HttpTlsFailure"
   _ -> "unexpected response"
 }
 
-pub effect fn main -> Unit with Clock, Console, { httpClient: http.HttpClient } fails String = do {
+pub effect fn main -> Unit with Clock, Console, { httpClient: http.HttpClient, webSocketClient: websocket.WebSocketClient } fails String = do {
   clock.sleep (time.zeroDuration ())
   url <- http.parseUrl "https://ADDRESS/" |> effects.fromEither |> effects.mapError show
   response <- effects.attempt (http.sendEmpty (http.defaultBodyLimit ()) (http.request http.get url))
   println (result response) |> effects.mapError show
+  capacity <- streams.bufferCapacity 4 |> effects.fromEither |> effects.mapError (\_ -> "capacity")
+  connection <- effects.attempt (websocket.connect { url: "wss://ADDRESS/", protocols: [], receiveBuffer: capacity })
+  println (connected connection) |> effects.mapError show
 }
 "#;
     fs::write(
@@ -499,7 +511,7 @@ pub effect fn main -> Unit with Clock, Console, { httpClient: http.HttpClient } 
     .unwrap();
     lock(&package);
     successful(build(&package));
-    assert_eq!(run(&package), "HttpTlsFailure\n");
+    assert_eq!(run(&package), "HttpTlsFailure\nWebSocketConnectionFailed\n");
 }
 
 #[test]
@@ -1255,7 +1267,7 @@ pub effect fn main -> Unit with Console, Clock, fileSystem: FileSystem fails Str
     let run = successful(bounded(&mut Command::new(program(&package)), &package));
     let stdout = String::from_utf8_lossy(&run.stdout);
     assert!(
-        stdout.contains("kind: OtherFileSystemError \"EIO\""),
+        stdout.contains("kind: OtherFileSystemError EIO"),
         "{stdout}"
     );
     assert!(
@@ -1326,7 +1338,7 @@ pub effect fn main -> Unit with Console, Clock, fileSystem: FileSystem fails Str
     assert!(stdout.starts_with("list timed out\n"), "{stdout}");
     // The cleanup failure names the temporary, not `.`.
     assert!(
-        stdout.contains("operation: RemovePath, path: \"tmp/note-file\""),
+        stdout.contains("operation: RemovePath, path: tmp/note-file"),
         "{stdout}"
     );
     // The directory that opened after the timeout was released with
@@ -2335,6 +2347,70 @@ pub effect fn main -> Unit with sqlite: sqlite.Sqlite fails sqlite.Error = do {
         stderr.contains("provider-boundary defect") && stderr.contains("sqlite-provider: close"),
         "{stderr}"
     );
+}
+
+#[test]
+fn sqlite_input_that_sqlite_cannot_take_is_a_failure() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = sqlite_fixture(scratch.path());
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as effects from "std/effect"
+import * as sqlite from "sqlite"
+import { DriverError, FileConfig, Statement } from "sqlite"
+
+fn told result: Either<sqlite.Error, Unit> -> String = match result {
+  Left (sqlite.DriverFailure DriverError { message: message }) -> message
+  Left _ -> "another failure"
+  Right _ -> "success"
+}
+
+effect fn select database: sqlite.Database -> sql: String -> values: Array<sqlite.Value>
+  -> Unit with sqlite: sqlite.Sqlite fails sqlite.Error = do {
+  _ <- sqlite.query database (Statement { sql: sql, values: values }) (sqlite.int "id")
+  succeed ()
+}
+
+effect fn file name: String -> readOnly: Bool -> timeout: Int
+  -> Unit with sqlite: sqlite.Sqlite fails sqlite.Error = do {
+  _ <- sqlite.openFile FileConfig {
+    filename: name, readOnly: readOnly, create: True, busyTimeoutMillis: timeout
+  }
+  succeed ()
+}
+
+effect fn say result: Either<sqlite.Error, Unit> -> Unit with Console fails sqlite.Error =
+  println (told result) |> mapError (\_ -> sqlite.DriverFailure DriverError {
+    operation: "println", code: "", message: ""
+  })
+
+pub effect fn main -> Unit with sqlite: sqlite.Sqlite, Console fails sqlite.Error = do {
+  database <- sqlite.openMemory 1000
+  empty <- effects.attempt $ select database "" []
+  say empty
+  nul <- effects.attempt $ select database "select 1\0" []
+  say nul
+  nan <- effects.attempt $ select database "select ?" [sqlite.floatValue (0.0 / 0.0)]
+  say nan
+  both <- effects.attempt $ file "a.db" True 1
+  say both
+  late <- effects.attempt $ file "a.db" False (-1)
+  say late
+  sqlite.close database
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "the SQL is empty\nthe SQL contains NUL\nNaN cannot be bound\n\
+         a read-only database cannot be created\nthe busy timeout is out of range\n",
+        "{run:?}"
+    );
+    assert_eq!(run.status.code(), Some(0), "{run:?}");
 }
 
 #[test]

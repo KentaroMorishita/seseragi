@@ -2,8 +2,8 @@ import { UserId, type UserId as UserId_1 } from "./domain.js"
 import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/runtime/unicode-version"
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source147 = { file: "project/imported-newtype/src/main.ssrg", line: 9, column: 9, uri: "seseragi://fixture/imported-newtype::main", start: 147, end: 153, function: "render" };
-const $ssrg$source256 = { file: "project/imported-newtype/src/main.ssrg", line: 15, column: 3, uri: "seseragi://fixture/imported-newtype::main", start: 256, end: 270, function: "main" };
+const $ssrg$source147 = { file: "project/imported-newtype/src/main.ssrg", line: 9, column: 9, uri: "seseragi://fixture/imported-newtype/main", start: 147, end: 153, function: "render" };
+const $ssrg$source256 = { file: "project/imported-newtype/src/main.ssrg", line: 15, column: 3, uri: "seseragi://fixture/imported-newtype/main", start: 256, end: 270, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 const raw = (id: UserId) => (($ssrg_match: UserId): number => $ssrg_match.tag === "UserId" ? ((value: number): number => value)($ssrg_match.value) : ((): never => { throw new globalThis.Error("non-exhaustive Seseragi match"); })())(id)

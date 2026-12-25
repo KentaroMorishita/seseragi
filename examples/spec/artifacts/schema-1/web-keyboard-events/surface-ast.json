@@ -28,69 +28,69 @@
   "declarations": [
     {
       "kind": "type",
-      "visibility": "private",
+      "visibility": "public",
       "name": "Action",
       "nameSpan": {
-        "start": 43,
-        "end": 49
+        "start": 47,
+        "end": 53
       },
       "variants": [
         {
           "name": "Focused",
           "nameSpan": {
-            "start": 56,
-            "end": 63
+            "start": 60,
+            "end": 67
           },
           "span": {
-            "start": 54,
-            "end": 63
+            "start": 58,
+            "end": 67
           }
         },
         {
           "name": "Blurred",
           "nameSpan": {
-            "start": 68,
-            "end": 75
+            "start": 72,
+            "end": 79
           },
           "span": {
-            "start": 66,
-            "end": 75
+            "start": 70,
+            "end": 79
           }
         },
         {
           "name": "KeyPressed",
           "nameSpan": {
-            "start": 80,
-            "end": 90
+            "start": 84,
+            "end": 94
           },
           "payload": {
             "kind": "named",
             "name": "String",
             "span": {
-              "start": 91,
-              "end": 97
+              "start": 95,
+              "end": 101
             }
           },
           "span": {
-            "start": 78,
-            "end": 97
+            "start": 82,
+            "end": 101
           }
         },
         {
           "name": "ControlKey",
           "nameSpan": {
-            "start": 102,
-            "end": 112
+            "start": 106,
+            "end": 116
           },
           "span": {
-            "start": 100,
-            "end": 112
+            "start": 104,
+            "end": 116
           }
         }
       ],
       "span": {
         "start": 38,
-        "end": 112
+        "end": 116
       }
     },
     {
@@ -98,22 +98,22 @@
       "visibility": "private",
       "name": "keyAction",
       "nameSpan": {
-        "start": 117,
-        "end": 126
+        "start": 121,
+        "end": 130
       },
       "parameters": [
         {
           "name": "event",
           "nameSpan": {
-            "start": 127,
-            "end": 132
+            "start": 131,
+            "end": 136
           },
           "type": {
             "kind": "named",
             "name": "html.KeyboardEvent",
             "span": {
-              "start": 134,
-              "end": 152
+              "start": 138,
+              "end": 156
             }
           }
         }
@@ -126,14 +126,14 @@
             "kind": "named",
             "name": "Action",
             "span": {
-              "start": 173,
-              "end": 179
+              "start": 177,
+              "end": 183
             }
           }
         ],
         "span": {
-          "start": 156,
-          "end": 180
+          "start": 160,
+          "end": 184
         }
       },
       "body": {
@@ -144,18 +144,18 @@
             "kind": "name",
             "name": "html",
             "span": {
-              "start": 185,
-              "end": 189
+              "start": 189,
+              "end": 193
             }
           },
           "field": "Dispatch",
           "fieldSpan": {
-            "start": 190,
-            "end": 198
+            "start": 194,
+            "end": 202
           },
           "span": {
-            "start": 185,
-            "end": 198
+            "start": 189,
+            "end": 202
           }
         },
         "argument": {
@@ -168,26 +168,26 @@
                 "kind": "name",
                 "name": "event",
                 "span": {
-                  "start": 203,
-                  "end": 208
+                  "start": 207,
+                  "end": 212
                 }
               },
               "field": "controlKey",
               "fieldSpan": {
-                "start": 209,
-                "end": 219
+                "start": 213,
+                "end": 223
               },
               "span": {
-                "start": 203,
-                "end": 219
+                "start": 207,
+                "end": 223
               }
             },
             "thenBranch": {
               "kind": "name",
               "name": "ControlKey",
               "span": {
-                "start": 225,
-                "end": 235
+                "start": 229,
+                "end": 239
               }
             },
             "elseBranch": {
@@ -196,8 +196,8 @@
                 "kind": "name",
                 "name": "KeyPressed",
                 "span": {
-                  "start": 241,
-                  "end": 251
+                  "start": 245,
+                  "end": 255
                 }
               },
               "argument": {
@@ -206,43 +206,43 @@
                   "kind": "name",
                   "name": "event",
                   "span": {
-                    "start": 252,
-                    "end": 257
+                    "start": 256,
+                    "end": 261
                   }
                 },
                 "field": "key",
                 "fieldSpan": {
-                  "start": 258,
-                  "end": 261
+                  "start": 262,
+                  "end": 265
                 },
                 "span": {
-                  "start": 252,
-                  "end": 261
+                  "start": 256,
+                  "end": 265
                 }
               },
               "span": {
-                "start": 241,
-                "end": 261
+                "start": 245,
+                "end": 265
               }
             },
             "span": {
-              "start": 200,
-              "end": 261
+              "start": 204,
+              "end": 265
             }
           },
           "span": {
-            "start": 199,
-            "end": 262
+            "start": 203,
+            "end": 266
           }
         },
         "span": {
-          "start": 185,
-          "end": 262
+          "start": 189,
+          "end": 266
         }
       },
       "span": {
-        "start": 114,
-        "end": 262
+        "start": 118,
+        "end": 266
       }
     },
     {
@@ -250,15 +250,15 @@
       "visibility": "private",
       "name": "taskKey",
       "nameSpan": {
-        "start": 267,
-        "end": 274
+        "start": 271,
+        "end": 278
       },
       "parameters": [
         {
           "name": "action",
           "nameSpan": {
-            "start": 275,
-            "end": 281
+            "start": 279,
+            "end": 285
           },
           "type": {
             "kind": "named",
@@ -268,29 +268,29 @@
                 "kind": "named",
                 "name": "Unit",
                 "span": {
-                  "start": 288,
-                  "end": 292
+                  "start": 292,
+                  "end": 296
                 }
               }
             ],
             "span": {
-              "start": 283,
-              "end": 293
+              "start": 287,
+              "end": 297
             }
           }
         },
         {
           "name": "event",
           "nameSpan": {
-            "start": 297,
-            "end": 302
+            "start": 301,
+            "end": 306
           },
           "type": {
             "kind": "named",
             "name": "html.KeyboardEvent",
             "span": {
-              "start": 304,
-              "end": 322
+              "start": 308,
+              "end": 326
             }
           }
         }
@@ -307,20 +307,20 @@
                 "kind": "named",
                 "name": "Unit",
                 "span": {
-                  "start": 348,
-                  "end": 352
+                  "start": 352,
+                  "end": 356
                 }
               }
             ],
             "span": {
-              "start": 343,
-              "end": 353
+              "start": 347,
+              "end": 357
             }
           }
         ],
         "span": {
-          "start": 326,
-          "end": 354
+          "start": 330,
+          "end": 358
         }
       },
       "body": {
@@ -331,36 +331,36 @@
             "kind": "name",
             "name": "html",
             "span": {
-              "start": 359,
-              "end": 363
+              "start": 363,
+              "end": 367
             }
           },
           "field": "Dispatch",
           "fieldSpan": {
-            "start": 364,
-            "end": 372
+            "start": 368,
+            "end": 376
           },
           "span": {
-            "start": 359,
-            "end": 372
+            "start": 363,
+            "end": 376
           }
         },
         "argument": {
           "kind": "name",
           "name": "action",
           "span": {
-            "start": 373,
-            "end": 379
+            "start": 377,
+            "end": 383
           }
         },
         "span": {
-          "start": 359,
-          "end": 379
+          "start": 363,
+          "end": 383
         }
       },
       "span": {
-        "start": 264,
-        "end": 379
+        "start": 268,
+        "end": 383
       }
     },
     {
@@ -368,22 +368,22 @@
       "visibility": "private",
       "name": "ignoreKey",
       "nameSpan": {
-        "start": 384,
-        "end": 393
+        "start": 388,
+        "end": 397
       },
       "parameters": [
         {
           "name": "event",
           "nameSpan": {
-            "start": 394,
-            "end": 399
+            "start": 398,
+            "end": 403
           },
           "type": {
             "kind": "named",
             "name": "html.KeyboardEvent",
             "span": {
-              "start": 401,
-              "end": 419
+              "start": 405,
+              "end": 423
             }
           }
         }
@@ -396,14 +396,14 @@
             "kind": "named",
             "name": "Action",
             "span": {
-              "start": 440,
-              "end": 446
+              "start": 444,
+              "end": 450
             }
           }
         ],
         "span": {
-          "start": 423,
-          "end": 447
+          "start": 427,
+          "end": 451
         }
       },
       "body": {
@@ -412,23 +412,23 @@
           "kind": "name",
           "name": "html",
           "span": {
-            "start": 452,
-            "end": 456
+            "start": 456,
+            "end": 460
           }
         },
         "field": "IgnoreEvent",
         "fieldSpan": {
-          "start": 457,
-          "end": 468
+          "start": 461,
+          "end": 472
         },
         "span": {
-          "start": 452,
-          "end": 468
+          "start": 456,
+          "end": 472
         }
       },
       "span": {
-        "start": 381,
-        "end": 468
+        "start": 385,
+        "end": 472
       }
     },
     {
@@ -436,8 +436,8 @@
       "visibility": "public",
       "name": "view",
       "nameSpan": {
-        "start": 477,
-        "end": 481
+        "start": 481,
+        "end": 485
       },
       "parameters": [],
       "returnType": {
@@ -448,14 +448,14 @@
             "kind": "named",
             "name": "Action",
             "span": {
-              "start": 495,
-              "end": 501
+              "start": 499,
+              "end": 505
             }
           }
         ],
         "span": {
-          "start": 485,
-          "end": 502
+          "start": 489,
+          "end": 506
         }
       },
       "body": {
@@ -466,18 +466,18 @@
             "kind": "name",
             "name": "html",
             "span": {
-              "start": 507,
-              "end": 511
+              "start": 511,
+              "end": 515
             }
           },
           "field": "button",
           "fieldSpan": {
-            "start": 512,
-            "end": 518
+            "start": 516,
+            "end": 522
           },
           "span": {
-            "start": 507,
-            "end": 518
+            "start": 511,
+            "end": 522
           }
         },
         "argument": {
@@ -487,136 +487,136 @@
               "kind": "field",
               "name": "id",
               "nameSpan": {
-                "start": 525,
-                "end": 527
+                "start": 529,
+                "end": 531
               },
               "value": {
                 "kind": "string",
                 "raw": "\"keyboard-target\"",
                 "span": {
-                  "start": 529,
-                  "end": 546
+                  "start": 533,
+                  "end": 550
                 }
               },
               "span": {
-                "start": 525,
-                "end": 546
+                "start": 529,
+                "end": 550
               }
             },
             {
               "kind": "field",
               "name": "onFocus",
               "nameSpan": {
-                "start": 552,
-                "end": 559
+                "start": 556,
+                "end": 563
               },
               "value": {
                 "kind": "name",
                 "name": "Focused",
                 "span": {
-                  "start": 561,
-                  "end": 568
+                  "start": 565,
+                  "end": 572
                 }
               },
               "span": {
-                "start": 552,
-                "end": 568
+                "start": 556,
+                "end": 572
               }
             },
             {
               "kind": "field",
               "name": "onBlur",
               "nameSpan": {
-                "start": 574,
-                "end": 580
+                "start": 578,
+                "end": 584
               },
               "value": {
                 "kind": "name",
                 "name": "Blurred",
                 "span": {
-                  "start": 582,
-                  "end": 589
+                  "start": 586,
+                  "end": 593
                 }
               },
               "span": {
-                "start": 574,
-                "end": 589
+                "start": 578,
+                "end": 593
               }
             },
             {
               "kind": "field",
               "name": "onKeyDown",
               "nameSpan": {
-                "start": 595,
-                "end": 604
+                "start": 599,
+                "end": 608
               },
               "value": {
                 "kind": "name",
                 "name": "keyAction",
                 "span": {
-                  "start": 606,
-                  "end": 615
+                  "start": 610,
+                  "end": 619
                 }
               },
               "span": {
-                "start": 595,
-                "end": 615
+                "start": 599,
+                "end": 619
               }
             },
             {
               "kind": "field",
               "name": "onKeyUp",
               "nameSpan": {
-                "start": 621,
-                "end": 628
+                "start": 625,
+                "end": 632
               },
               "value": {
                 "kind": "name",
                 "name": "ignoreKey",
                 "span": {
-                  "start": 630,
-                  "end": 639
+                  "start": 634,
+                  "end": 643
                 }
               },
               "span": {
-                "start": 621,
-                "end": 639
+                "start": 625,
+                "end": 643
               }
             },
             {
               "kind": "field",
               "name": "children",
               "nameSpan": {
-                "start": 645,
-                "end": 653
+                "start": 649,
+                "end": 657
               },
               "value": {
                 "kind": "string",
                 "raw": "\"Keyboard target\"",
                 "span": {
-                  "start": 655,
-                  "end": 672
+                  "start": 659,
+                  "end": 676
                 }
               },
               "span": {
-                "start": 645,
-                "end": 672
+                "start": 649,
+                "end": 676
               }
             }
           ],
           "span": {
-            "start": 519,
-            "end": 676
+            "start": 523,
+            "end": 680
           }
         },
         "span": {
-          "start": 507,
-          "end": 676
+          "start": 511,
+          "end": 680
         }
       },
       "span": {
-        "start": 470,
-        "end": 676
+        "start": 474,
+        "end": 680
       }
     },
     {
@@ -624,15 +624,15 @@
       "visibility": "public",
       "name": "taskView",
       "nameSpan": {
-        "start": 685,
-        "end": 693
+        "start": 689,
+        "end": 697
       },
       "parameters": [
         {
           "name": "action",
           "nameSpan": {
-            "start": 694,
-            "end": 700
+            "start": 698,
+            "end": 704
           },
           "type": {
             "kind": "named",
@@ -642,14 +642,14 @@
                 "kind": "named",
                 "name": "Unit",
                 "span": {
-                  "start": 707,
-                  "end": 711
+                  "start": 711,
+                  "end": 715
                 }
               }
             ],
             "span": {
-              "start": 702,
-              "end": 712
+              "start": 706,
+              "end": 716
             }
           }
         }
@@ -666,20 +666,20 @@
                 "kind": "named",
                 "name": "Unit",
                 "span": {
-                  "start": 731,
-                  "end": 735
+                  "start": 735,
+                  "end": 739
                 }
               }
             ],
             "span": {
-              "start": 726,
-              "end": 736
+              "start": 730,
+              "end": 740
             }
           }
         ],
         "span": {
-          "start": 716,
-          "end": 737
+          "start": 720,
+          "end": 741
         }
       },
       "body": {
@@ -690,18 +690,18 @@
             "kind": "name",
             "name": "html",
             "span": {
-              "start": 742,
-              "end": 746
+              "start": 746,
+              "end": 750
             }
           },
           "field": "button",
           "fieldSpan": {
-            "start": 747,
-            "end": 753
+            "start": 751,
+            "end": 757
           },
           "span": {
-            "start": 742,
-            "end": 753
+            "start": 746,
+            "end": 757
           }
         },
         "argument": {
@@ -711,28 +711,28 @@
               "kind": "field",
               "name": "onFocus",
               "nameSpan": {
-                "start": 760,
-                "end": 767
+                "start": 764,
+                "end": 771
               },
               "value": {
                 "kind": "name",
                 "name": "action",
                 "span": {
-                  "start": 769,
-                  "end": 775
+                  "start": 773,
+                  "end": 779
                 }
               },
               "span": {
-                "start": 760,
-                "end": 775
+                "start": 764,
+                "end": 779
               }
             },
             {
               "kind": "field",
               "name": "onKeyDown",
               "nameSpan": {
-                "start": 781,
-                "end": 790
+                "start": 785,
+                "end": 794
               },
               "value": {
                 "kind": "application",
@@ -740,62 +740,62 @@
                   "kind": "name",
                   "name": "taskKey",
                   "span": {
-                    "start": 792,
-                    "end": 799
+                    "start": 796,
+                    "end": 803
                   }
                 },
                 "argument": {
                   "kind": "name",
                   "name": "action",
                   "span": {
-                    "start": 800,
-                    "end": 806
+                    "start": 804,
+                    "end": 810
                   }
                 },
                 "span": {
-                  "start": 792,
-                  "end": 806
+                  "start": 796,
+                  "end": 810
                 }
               },
               "span": {
-                "start": 781,
-                "end": 806
+                "start": 785,
+                "end": 810
               }
             },
             {
               "kind": "field",
               "name": "children",
               "nameSpan": {
-                "start": 812,
-                "end": 820
+                "start": 816,
+                "end": 824
               },
               "value": {
                 "kind": "string",
                 "raw": "\"Effect target\"",
                 "span": {
-                  "start": 822,
-                  "end": 837
+                  "start": 826,
+                  "end": 841
                 }
               },
               "span": {
-                "start": 812,
-                "end": 837
+                "start": 816,
+                "end": 841
               }
             }
           ],
           "span": {
-            "start": 754,
-            "end": 841
+            "start": 758,
+            "end": 845
           }
         },
         "span": {
-          "start": 742,
-          "end": 841
+          "start": 746,
+          "end": 845
         }
       },
       "span": {
-        "start": 678,
-        "end": 841
+        "start": 682,
+        "end": 845
       }
     }
   ]

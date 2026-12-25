@@ -68,7 +68,7 @@ fn read_line(reader: &mut impl std::io::BufRead, budget: &mut usize) -> Result<V
 }
 
 // The minor HTTP/1 version, the status and the headers of one response head.
-type Head = (u8, u16, Vec<(String, String)>);
+pub(crate) type Head = (u8, u16, Vec<(String, String)>);
 
 fn field_text(bytes: &[u8]) -> bool {
     bytes
@@ -91,7 +91,7 @@ fn header_line(line: &[u8]) -> Result<(String, String), ReadError> {
     Ok((name, value.trim_matches([' ', '\t']).to_owned()))
 }
 
-fn read_head(reader: &mut impl std::io::BufRead) -> Result<Head, ReadError> {
+pub(crate) fn read_head(reader: &mut impl std::io::BufRead) -> Result<Head, ReadError> {
     let mut budget = HEAD_BYTES;
     let line = read_line(reader, &mut budget)?;
     // `HTTP/1.x NNN` with an optional reason, as the TS HTTP/1 reader takes.

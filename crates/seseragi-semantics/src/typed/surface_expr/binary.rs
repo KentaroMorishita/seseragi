@@ -6,7 +6,7 @@ use super::{
     named_type, primitive_type_is, type_surface_expression, PureExpressionContext,
     SurfaceExpressionAnalysis,
 };
-use crate::typed::pure_issues::{ExpectedBy, PureCallIssue, RangeIssue};
+use crate::typed::pure_issues::{ExpectedBy, PureCallIssue, RangeIssue, SavedConflict};
 use crate::typed::semantic_types::{semantic_values_have_same_identity, SemanticValueType};
 use crate::typed::type_ref::{inferred_type_from_expr, typed_type_contains_hole};
 
@@ -95,6 +95,7 @@ pub(super) fn type_binary(
                 }
                 Err(constraint) => {
                     missing_instance = Some(PureCallIssue::MissingInstance {
+                        scoped: context.scoped_evidence(),
                         callee: operator_span,
                         constraint,
                         unfixed_arguments: false,
@@ -135,6 +136,7 @@ pub(super) fn type_binary(
                 Ok(evidence) => (named_type("Bool"), vec![evidence]),
                 Err(constraint) => {
                     missing_instance = Some(PureCallIssue::MissingInstance {
+                        scoped: context.scoped_evidence(),
                         callee: operator_span,
                         constraint,
                         unfixed_arguments: false,
@@ -173,7 +175,12 @@ pub(super) fn type_binary(
         let result_type = binary_result_type(operator, &left, &right);
         (result_type, Vec::new())
     };
-    let range_issue = range_issue(operator, [left_span, right_span], [&left, &right]);
+    let range_issue = range_issue(
+        (operator, operator_span),
+        [left_span, right_span],
+        [&left, &right],
+        context,
+    );
     let semantic_type = if missing_instance.is_some() || result_type == TypedType::Hole {
         crate::typed::semantic_types::SemanticTypeKey::Invalid
     } else if let Some(key) = arithmetic_output_identity {
@@ -202,7 +209,7 @@ pub(super) fn type_binary(
     );
     result.merge_issues_from(left);
     result.merge_issues_from(right);
-    result.range_issue = result.range_issue.or(range_issue);
+    result.range_issue = result.range_issue.or(range_issue.map(Box::new));
     result.pure_call_issue = result.pure_call_issue.or(missing_instance);
     if retyped {
         if let Some(known) = &operand_context.retyped {
@@ -358,6 +365,7 @@ fn unfilled_arithmetic(
         return None;
     }
     Some(PureCallIssue::MissingInstance {
+        scoped: Vec::new(),
         callee: operator,
         constraint: crate::TypedConstraint {
             name: trait_name.to_owned(),
@@ -439,10 +447,13 @@ fn operand_is(operand: &SurfaceExpressionAnalysis, primitive: &str) -> bool {
     )
 }
 
+// Out of the frames of the recursion over nested operators.
+#[inline(never)]
 fn range_issue(
-    operator: &str,
+    (operator, operator_span): (&str, ByteSpan),
     spans: [ByteSpan; 2],
     operands: [&SurfaceExpressionAnalysis; 2],
+    context: &PureExpressionContext<'_>,
 ) -> Option<RangeIssue> {
     if !matches!(operator, ".." | "..=") {
         return None;
@@ -452,9 +463,18 @@ fn range_issue(
         .zip(spans)
         .zip(operands)
         .find(|(_, operand)| !operand_is(operand, "Int"))
-        .map(|((position, endpoint), operand)| RangeIssue {
-            endpoint,
-            position,
-            actual: inferred_type_from_expr(&operand.value),
+        .map(|((position, endpoint), operand)| {
+            let actual = inferred_type_from_expr(&operand.value);
+            RangeIssue {
+                position,
+                conflict: SavedConflict::primitive(
+                    "Int",
+                    ("operator", operator_span),
+                    ("operand", endpoint),
+                    &actual,
+                    context.resolution,
+                ),
+                actual,
+            }
         })
 }

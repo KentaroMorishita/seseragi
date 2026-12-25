@@ -6,8 +6,11 @@ use seseragi_syntax::{ByteSpan, SurfaceExpr, SurfaceRecordItem};
 use super::open_branch::open_names;
 use super::{type_name, type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
 use crate::typed::pure_issues::RecordIssue;
-use crate::typed::semantic_types::{is_standard_never_value, SemanticTypeKey, SemanticValueType};
+use crate::typed::semantic_types::{
+    is_standard_never_value, semantic_values_have_same_identity, SemanticTypeKey, SemanticValueType,
+};
 use crate::typed::type_ref::inferred_type_from_expr;
+use crate::typed::typed_type_contains_hole;
 
 pub(super) fn type_record(
     items: &[SurfaceRecordItem],
@@ -44,6 +47,9 @@ pub(super) fn type_record(
     let mut field_values = BTreeMap::new();
     let mut children = Vec::with_capacity(items.len());
     let mut issue = None;
+    // Fields that an optional field of another type may or may not replace. A
+    // later item that always writes the field settles its type.
+    let mut unsettled = BTreeMap::new();
 
     for (index, item) in items.iter().enumerate() {
         match item {
@@ -62,6 +68,7 @@ pub(super) fn type_record(
                 let field_expected = expected_field(name);
                 let analysis =
                     type_surface_expression(value, &context.with_expected(field_expected.clone()));
+                unsettled.remove(name);
                 let raw_value = SemanticValueType {
                     type_ref: inferred_type_from_expr(&analysis.value),
                     key: analysis.semantic_type.clone(),
@@ -114,7 +121,6 @@ pub(super) fn type_record(
                 match &spread_type {
                     TypedType::Record { fields, .. } => {
                         for field in fields {
-                            field_types.insert(field.name.clone(), field.clone());
                             let value = match &analysis.semantic_type {
                                 SemanticTypeKey::Record(values) => values.get(&field.name).cloned(),
                                 _ => None,
@@ -122,6 +128,43 @@ pub(super) fn type_record(
                             .unwrap_or_else(|| {
                                 context.semantic_value_from_typed_type(&field.type_ref)
                             });
+                            let mut merged = field.clone();
+                            match (field.optional, field_types.get(&field.name)) {
+                                // An absent field keeps the earlier one.
+                                (
+                                    true,
+                                    Some(TypedRecordField {
+                                        optional, type_ref, ..
+                                    }),
+                                ) => {
+                                    merged.optional = *optional;
+                                    let earlier = SemanticValueType {
+                                        type_ref: type_ref.clone(),
+                                        key: field_values.get(&field.name).map_or(
+                                            SemanticTypeKey::Other,
+                                            |value: &SemanticValueType| value.key.clone(),
+                                        ),
+                                    };
+                                    if !semantic_values_have_same_identity(&earlier, &value)
+                                        && !typed_type_contains_hole(&earlier.type_ref)
+                                        && !typed_type_contains_hole(&value.type_ref)
+                                    {
+                                        unsettled.entry(field.name.clone()).or_insert_with(|| {
+                                            RecordIssue::SpreadOptionalField {
+                                                spread: *span,
+                                                name: field.name.clone(),
+                                                earlier: earlier.type_ref,
+                                                actual: value.type_ref.clone(),
+                                            }
+                                        });
+                                    }
+                                }
+                                (true, None) => {}
+                                (false, _) => {
+                                    unsettled.remove(&field.name);
+                                }
+                            }
+                            field_types.insert(field.name.clone(), merged);
                             field_values.insert(field.name.clone(), value);
                         }
                     }
@@ -140,6 +183,9 @@ pub(super) fn type_record(
                 children.push(analysis);
             }
         }
+    }
+    if issue.is_none() {
+        issue = unsettled.into_values().next();
     }
     let type_ref = TypedType::Record {
         closed: true,

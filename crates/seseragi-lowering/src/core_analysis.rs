@@ -245,7 +245,7 @@ fn core_references(expr: &CoreExpr, include_effects: bool) -> Option<CoreFreeVar
                         free.names.remove(name);
                         free.merge(core_references(value, include_effects)?);
                     }
-                    crate::CoreStatement::Effect { value } if include_effects => {
+                    crate::CoreStatement::Effect { value, .. } if include_effects => {
                         free.merge(core_references(value, include_effects)?);
                     }
                     _ => return None,

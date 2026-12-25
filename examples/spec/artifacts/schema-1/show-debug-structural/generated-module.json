@@ -32,6 +32,8 @@
     ]
   },
   "exports": [
+    "Active",
+    "Paused",
     "showTuple",
     "debugRecord",
     "debugNested",

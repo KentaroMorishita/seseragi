@@ -213,6 +213,9 @@ fn signal_subscribe(source: V, observer: V, context: &mut NativeContext) -> V {
         // The epoch of the last commit the subscriber has already seen. A
         // publication still notifying when it subscribes skips it.
         ("since", V::Int(SIGNAL_EPOCH.with(Cell::get))),
+        // The values that arrived while the observer received the value
+        // current at the subscription, or Unit once it has caught up.
+        ("missed", V::Unit),
     ]));
     let V::Reference(handle) = &subscription else {
         unreachable!()
@@ -231,6 +234,68 @@ fn signal_subscribe(source: V, observer: V, context: &mut NativeContext) -> V {
         .retain(|s| !matches!(s.read_reference(), V::Unit));
     scope.subscriptions.push(subscription.clone());
     subscription
+}
+// Registers the observer before it receives the current value, so an update
+// made while it runs is not lost. It receives that update afterwards.
+fn signal_start_subscription(
+    source: V,
+    observer: V,
+    context: &mut NativeContext,
+    stack: &mut Vec<NativeFrame>,
+) -> NativeState {
+    let subscription = catch_native(|| {
+        let value = signal_current(&source);
+        let subscription = signal_subscribe(source, observer, context);
+        signal_fields(
+            &subscription,
+            vec![("missed", V::Array(Shared::new(vec![value])))],
+        );
+        Ok(subscription)
+    });
+    match subscription {
+        Ok(subscription) => signal_resume_subscription(subscription, Ok(V::Unit), context, stack),
+        Err(error) => NativeState::Return(Err(error)),
+    }
+}
+fn signal_resume_subscription(
+    subscription: V,
+    result: NativeOutcome,
+    context: &mut NativeContext,
+    stack: &mut Vec<NativeFrame>,
+) -> NativeState {
+    let plan = result.and_then(|_| {
+        // A scope that closed meanwhile has cancelled the subscription.
+        if matches!(subscription.read_reference(), V::Unit) {
+            return Ok(None);
+        }
+        let V::Array(missed) = signal_field(&subscription, "missed") else {
+            panic!("Rust ABI: Signal subscription")
+        };
+        let Some((value, rest)) = missed.get().split_first() else {
+            signal_fields(&subscription, vec![("missed", V::Unit)]);
+            return Ok(None);
+        };
+        signal_fields(
+            &subscription,
+            vec![("missed", V::Array(Shared::new(rest.to_vec())))],
+        );
+        let observer = signal_field(&subscription, "observer");
+        context
+            .checkpoint()
+            .and_then(|_| catch_native(|| Ok(observer.apply(value.clone()))))
+            .map(Some)
+    });
+    match plan {
+        Ok(Some(plan)) => {
+            stack.push(NativeFrame::SignalSubscribe(subscription));
+            NativeState::Evaluate(plan)
+        }
+        Ok(None) => NativeState::Return(Ok(subscription)),
+        Err(error) => {
+            signal_unsubscribe(&subscription);
+            NativeState::Return(Err(error))
+        }
+    }
 }
 
 // Calculate every staged value before mutating a source. A defective mapper
@@ -333,6 +398,12 @@ impl SignalPublication {
             if let Some(notification) = self.notifications.pop_front() {
                 let subscriber = notification.index(0);
                 if matches!(subscriber.read_reference(), V::Unit) {
+                    continue;
+                }
+                if let V::Array(missed) = signal_field(&subscriber, "missed") {
+                    let mut missed = missed.get().to_vec();
+                    missed.push(notification.index(1));
+                    signal_fields(&subscriber, vec![("missed", V::Array(Shared::new(missed)))]);
                     continue;
                 }
                 let plan = catch_native(|| {

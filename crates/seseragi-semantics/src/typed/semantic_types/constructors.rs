@@ -174,6 +174,11 @@ impl SemanticTypeCatalog {
         })
     }
 
+    /// The type that a constructor of `owner` gives, with its own parameters.
+    pub(crate) fn constructed_type(&self, owner: SymbolId) -> Option<SemanticValueType> {
+        self.polymorphic_adt_value(owner)
+    }
+
     fn polymorphic_adt_value(&self, owner: SymbolId) -> Option<SemanticValueType> {
         let adt = self.adts.get(&owner)?;
         let arguments = adt

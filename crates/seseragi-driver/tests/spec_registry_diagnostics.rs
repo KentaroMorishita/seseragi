@@ -66,9 +66,9 @@ fn foreign(member: &str) -> String {
          import * as bytes from \"std/bytes\"\n\
          import {{ BigInt }} from \"std/big-int\"\n\
          import {{ Decimal }} from \"std/decimal\"\n\
-         type Shape = | Circle Int\n\
-         struct Point {{ x: Int }}\n\
-         newtype Id = Int\n\
+         pub type Shape = | Circle Int\n\
+         pub struct Point {{ x: Int }}\n\
+         pub newtype Id = Int\n\
          alias Props = {{ id?: String, size: Int }}\n\
          pub foreign \"typescript\" from \"./host.js\" {{\n\
          \x20 opaque type Handle\n\
