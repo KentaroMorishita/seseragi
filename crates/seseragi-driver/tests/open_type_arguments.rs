@@ -65,3 +65,22 @@ fn an_explicit_type_argument_fixes_the_call() {
         assert_eq!(errors(&declaration), [], "{declaration}");
     }
 }
+
+/// `Ordering` is the type of these results even though the module never names
+/// it. A type of the same name that the module declares stays its own.
+#[test]
+fn the_result_of_compare_has_a_type_without_naming_it() {
+    for declaration in [
+        "fn text left: Int -> right: Int -> String = show (compare left right)",
+        "fn text left: Int -> right: Int -> String = debug (Just (compare left right))",
+        "fn text left: Int -> right: Int -> String = `${compare left right}`",
+        "fn same left: Int -> right: Int -> Bool = compare left right == compare right left",
+        "type Ordering deriving Show =\n  | Up\n  | Down\nfn text -> String = show Up",
+    ] {
+        assert_eq!(errors(declaration), [], "{declaration}");
+    }
+    assert_eq!(
+        errors("type Ordering =\n  | Up\n  | Down\nfn text -> String = show Up"),
+        [("instance.missing".to_owned(), "show".to_owned())]
+    );
+}

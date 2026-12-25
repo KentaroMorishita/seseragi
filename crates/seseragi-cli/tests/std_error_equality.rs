@@ -38,6 +38,7 @@ fn standard_derived_instances_match_bun_node_and_native() {
         "std-time-instances",
         "std-web-instances",
         "std-enum-instances",
+        "std-ordering-instances",
         "std-log-instances",
         "std-sse-multipart-instances",
         "std-browser-errors",
