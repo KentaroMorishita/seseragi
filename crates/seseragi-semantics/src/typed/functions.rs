@@ -10,7 +10,8 @@ mod widening;
 pub(crate) use generic::{
     evidence_type, infer_type_parameters, instantiated_application,
     instantiated_application_indexed, instantiated_application_result_type, is_effect_or_stream,
-    split_constructor_application, substitute_type_parameters, InstantiatedApplication,
+    result_widening_minimums, split_constructor_application, substitute_type_parameters,
+    InstantiatedApplication,
 };
 pub(crate) use widening::{
     reopen_annotated_parameters, reopen_widened_channels, widens_into, widens_services,

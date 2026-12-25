@@ -460,6 +460,8 @@ mod tests {
             let Some((name, traits)) = rest.split_once(" deriving ") else {
                 continue;
             };
+            // The audit names a type without its parameters.
+            let name = name.split('<').next().unwrap_or(name);
             let traits = traits.trim_end_matches(['=', '{', ' ']);
             for trait_name in traits.split(',').map(str::trim) {
                 let trait_name = TRAITS
@@ -606,7 +608,7 @@ mod tests {
                 .count(),
             24
         );
-        assert_eq!(surface.instances.len(), 456);
+        assert_eq!(surface.instances.len(), 475);
         assert_eq!(surface.builtin_instances.len(), 44);
         let parse_error_show = surface
             .instances
@@ -661,7 +663,7 @@ mod tests {
             .iter()
             .filter(|row| row.status == StandardInstanceAuditStatus::SpecifiedAndImplemented)
             .collect::<Vec<_>>();
-        assert_eq!(implemented.len(), 456 + 44 + 12);
+        assert_eq!(implemented.len(), 475 + 44 + 12);
         for instance in SPECIAL_STANDARD_INSTANCES {
             assert!(implemented
                 .iter()

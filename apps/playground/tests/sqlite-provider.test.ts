@@ -13,10 +13,18 @@ import {
   openMemory,
   query,
   type SqliteDecoder,
+  type SqliteTransactionProgram,
   transaction,
 } from "../../../runtime/ts/src/sqlite"
 
 let fixture = 0
+
+const program = <Value>(
+  body: () => Promise<Value>
+): SqliteTransactionProgram<Value> => ({
+  tag: "TransactionProgram",
+  value: () => body,
+})
 
 async function environment(operations: ProviderEntry) {
   fixture += 1
@@ -142,10 +150,13 @@ describe("SQLite provider vertical slice", () => {
     if (opened.kind !== "success") return
 
     const pending = run(
-      transaction(opened.value, () => () => {
-        trace.push("program")
-        return new Promise(() => undefined)
-      }),
+      transaction(
+        opened.value,
+        program(() => {
+          trace.push("program")
+          return new Promise(() => undefined)
+        })
+      ),
       runtimeEnvironment,
       execution.context
     )
@@ -316,7 +327,10 @@ describe("SQLite provider vertical slice", () => {
     expect(opened.kind).toBe("success")
     if (opened.kind !== "success") return
     const pending = run(
-      transaction(opened.value, () => async () => "done"),
+      transaction(
+        opened.value,
+        program(async () => "done")
+      ),
       runtimeEnvironment,
       execution.context
     )

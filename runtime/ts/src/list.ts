@@ -359,10 +359,11 @@ export const nonEmptyListSemigroup = /* @__PURE__ */ Object.freeze({
 })
 
 /** Runtime dictionary for the standard `Monoid<List<A>>` instance. */
-export const listMonoid = /* @__PURE__ */ Object.freeze({
-  ...listSemigroup,
-  empty: <A>(_unit: Unit): List<A> => Empty,
-})
+export const listMonoid = /* @__PURE__ */ (() =>
+  Object.freeze({
+    ...listSemigroup,
+    empty: <A>(_unit: Unit): List<A> => Empty,
+  }))()
 
 /** Runtime implementation of the standard `Reducible<List<A>, A>` instance. */
 export function reduce<A, B>(
@@ -628,40 +629,42 @@ export const listFunctor = /* @__PURE__ */ Object.freeze({
     },
 })
 
-export const listApplicative = /* @__PURE__ */ Object.freeze({
-  ...listFunctor,
-  pure: <Value>(value: Value): List<Value> => Cons(value, Empty),
-  apply:
-    <Value, Result>(functions: List<(value: Value) => Result>) =>
-    (values: List<Value>): List<Result> => {
-      const result: Result[] = []
-      let functionCursor = functions
-      while (functionCursor.tag === "Cons") {
-        let valueCursor = values
-        while (valueCursor.tag === "Cons") {
-          result.push(functionCursor.head(valueCursor.head))
-          valueCursor = valueCursor.tail
+export const listApplicative = /* @__PURE__ */ (() =>
+  Object.freeze({
+    ...listFunctor,
+    pure: <Value>(value: Value): List<Value> => Cons(value, Empty),
+    apply:
+      <Value, Result>(functions: List<(value: Value) => Result>) =>
+      (values: List<Value>): List<Result> => {
+        const result: Result[] = []
+        let functionCursor = functions
+        while (functionCursor.tag === "Cons") {
+          let valueCursor = values
+          while (valueCursor.tag === "Cons") {
+            result.push(functionCursor.head(valueCursor.head))
+            valueCursor = valueCursor.tail
+          }
+          functionCursor = functionCursor.tail
         }
-        functionCursor = functionCursor.tail
-      }
-      return fromArray(result)
-    },
-})
+        return fromArray(result)
+      },
+  }))()
 
-export const listMonad = /* @__PURE__ */ Object.freeze({
-  ...listApplicative,
-  flatMap:
-    <Value, Result>(f: (value: Value) => List<Result>) =>
-    (values: List<Value>): List<Result> => {
-      const result: Result[] = []
-      let cursor = values
-      while (cursor.tag === "Cons") {
-        appendToArray(f(cursor.head), result)
-        cursor = cursor.tail
-      }
-      return fromArray(result)
-    },
-})
+export const listMonad = /* @__PURE__ */ (() =>
+  Object.freeze({
+    ...listApplicative,
+    flatMap:
+      <Value, Result>(f: (value: Value) => List<Result>) =>
+      (values: List<Value>): List<Result> => {
+        const result: Result[] = []
+        let cursor = values
+        while (cursor.tag === "Cons") {
+          appendToArray(f(cursor.head), result)
+          cursor = cursor.tail
+        }
+        return fromArray(result)
+      },
+  }))()
 
 export const listTraversable = /* @__PURE__ */ (() =>
   Object.freeze({
@@ -698,40 +701,42 @@ export const nonEmptyListFunctor = /* @__PURE__ */ Object.freeze({
       NonEmptyList(f(values.head), listFunctor.map(f)(values.tail)),
 })
 
-export const nonEmptyListApplicative = /* @__PURE__ */ Object.freeze({
-  ...nonEmptyListFunctor,
-  pure: <Value>(value: Value): NonEmptyList<Value> => singleton(value),
-  apply:
-    <Value, Result>(functions: NonEmptyList<(value: Value) => Result>) =>
-    (values: NonEmptyList<Value>): NonEmptyList<Result> => {
-      const result: Result[] = []
-      let functionCursor = toListNonEmpty(functions)
-      while (functionCursor.tag === "Cons") {
-        let valueCursor = toListNonEmpty(values)
-        while (valueCursor.tag === "Cons") {
-          result.push(functionCursor.head(valueCursor.head))
-          valueCursor = valueCursor.tail
+export const nonEmptyListApplicative = /* @__PURE__ */ (() =>
+  Object.freeze({
+    ...nonEmptyListFunctor,
+    pure: <Value>(value: Value): NonEmptyList<Value> => singleton(value),
+    apply:
+      <Value, Result>(functions: NonEmptyList<(value: Value) => Result>) =>
+      (values: NonEmptyList<Value>): NonEmptyList<Result> => {
+        const result: Result[] = []
+        let functionCursor = toListNonEmpty(functions)
+        while (functionCursor.tag === "Cons") {
+          let valueCursor = toListNonEmpty(values)
+          while (valueCursor.tag === "Cons") {
+            result.push(functionCursor.head(valueCursor.head))
+            valueCursor = valueCursor.tail
+          }
+          functionCursor = functionCursor.tail
         }
-        functionCursor = functionCursor.tail
-      }
-      return fromNonEmptyArray(result)
-    },
-})
+        return fromNonEmptyArray(result)
+      },
+  }))()
 
-export const nonEmptyListMonad = /* @__PURE__ */ Object.freeze({
-  ...nonEmptyListApplicative,
-  flatMap:
-    <Value, Result>(f: (value: Value) => NonEmptyList<Result>) =>
-    (values: NonEmptyList<Value>): NonEmptyList<Result> => {
-      const result: Result[] = []
-      let cursor = toListNonEmpty(values)
-      while (cursor.tag === "Cons") {
-        appendNonEmptyToArray(f(cursor.head), result)
-        cursor = cursor.tail
-      }
-      return fromNonEmptyArray(result)
-    },
-})
+export const nonEmptyListMonad = /* @__PURE__ */ (() =>
+  Object.freeze({
+    ...nonEmptyListApplicative,
+    flatMap:
+      <Value, Result>(f: (value: Value) => NonEmptyList<Result>) =>
+      (values: NonEmptyList<Value>): NonEmptyList<Result> => {
+        const result: Result[] = []
+        let cursor = toListNonEmpty(values)
+        while (cursor.tag === "Cons") {
+          appendNonEmptyToArray(f(cursor.head), result)
+          cursor = cursor.tail
+        }
+        return fromNonEmptyArray(result)
+      },
+  }))()
 
 export const nonEmptyListTraversable = /* @__PURE__ */ (() =>
   Object.freeze({

@@ -55,8 +55,8 @@ pub use project_compile::{
     ProjectCompileError, ProjectModuleDiagnostics, ProjectModuleInput,
 };
 pub use provider_plan::{
-    resolve_main_providers, resolve_main_service_providers, ProjectProviderConfiguration,
-    ProjectProviderDiagnostic, ProviderDiagnosticDetails,
+    resolve_main_providers, resolve_main_service_providers, validate_module_targets,
+    ProjectProviderConfiguration, ProjectProviderDiagnostic, ProviderDiagnosticDetails,
 };
 pub use provider_requirements::{
     main_provider_requirements, stable_external_service_identity, ProviderRequirementError,

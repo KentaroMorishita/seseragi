@@ -5,6 +5,7 @@ import {
 } from "./decimal"
 import {
   awaitEffectValue,
+  awaitHost,
   type Effect,
   EffectCancellation,
   type EffectContext,
@@ -752,7 +753,7 @@ async function awaitTask<Value>(
 ): Promise<Value> {
   if (context === undefined) return await value
   try {
-    return await awaitEffectValue(value, context)
+    return await awaitHost(awaitEffectValue(value, context), context)
   } finally {
     passCheckpoint(context)
   }
@@ -1612,13 +1613,16 @@ function convertValue(
       if (optional) continue
       invalid(`${path}.${key}`, "present field")
     }
-    copy[key] = convertValue(
-      source[key],
-      fieldCodec,
-      `${path}.${key}`,
-      direction,
-      scope
-    )
+    Object.defineProperty(copy, key, {
+      enumerable: true,
+      value: convertValue(
+        source[key],
+        fieldCodec,
+        `${path}.${key}`,
+        direction,
+        scope
+      ),
+    })
   }
   return Object.freeze(copy)
 }

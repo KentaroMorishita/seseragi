@@ -2,6 +2,7 @@ import {
   type EffectContext,
   fail,
   registerResourceFinalizer,
+  throwIfCancelled,
   type Unit,
 } from "./effect"
 import {
@@ -84,35 +85,73 @@ export function createProviderWebSocketClient(
         return webSocketFailureResult(outcome.failure)
       }
       const handle = outcome.value as ProviderHandle
-      const connectionContracts = contractsFor(loaded.service)
+      // The connection is owned before anything else can fail or be cancelled,
+      // so one that opens late is still closed (spec 15.28).
+      const state = connectionState(loaded, handle)
+      const registration = registerResourceFinalizer(context, () =>
+        closeState(state, 1000, "").then(() => undefined)
+      )
+      state.unregisterCleanup = registration.unregister
+      await registration.ready
+      throwIfCancelled(context)
       const protocol = await invoke(
         loaded,
-        connectionContracts.protocol,
+        contractsFor(loaded.service).protocol,
         handle,
         context
       )
-      const connection = connectionFor(
-        loaded,
-        handle,
-        options,
-        protocol as string
-      )
-      const registration = registerResourceFinalizer(context, () =>
-        connection.close(1000, "").then(() => undefined)
-      )
-      await registration.ready
-      return serviceSuccess(connection)
+      return serviceSuccess(connectionFor(state, options, protocol as string))
     },
   })
 }
 
-function connectionFor(
+type ConnectionState = {
+  readonly loaded: LoadedProviderEntry
+  readonly handle: ProviderHandle
+  unregisterCleanup: () => void
+  closeCompletion?: Promise<ServiceResult<never, Unit>>
+}
+
+function connectionState(
   loaded: LoadedProviderEntry,
-  handle: ProviderHandle,
+  handle: ProviderHandle
+): ConnectionState {
+  return { loaded, handle, unregisterCleanup: () => undefined }
+}
+
+/** Closes a connection once; later closes wait for the first. */
+function closeState(
+  state: ConnectionState,
+  code: number,
+  reason: string
+): Promise<ServiceResult<never, Unit>> {
+  state.closeCompletion ??= (async () => {
+    const { loaded, handle } = state
+    const outcome = await invokeProviderOperation({
+      provider: loaded.provider,
+      service: loaded.service,
+      operation: contractsFor(loaded.service).close,
+      entry: loaded.entry,
+      input: { connection: handle, code, reason },
+      codecs,
+    })
+    if (outcome.kind === "defect") throw outcome.defect
+    if (outcome.kind === "failure") {
+      throw new TypeError("WebSocket close returned an impossible failure")
+    }
+    // The scope owns the connection until the close completes.
+    state.unregisterCleanup()
+    return serviceSuccess(undefined)
+  })()
+  return state.closeCompletion
+}
+
+function connectionFor(
+  state: ConnectionState,
   options: WebSocketConnectOptions,
   protocol: string
 ): WebSocketConnection {
-  let closed = false
+  const { loaded, handle } = state
   const contracts = contractsFor(loaded.service)
   const events = fromPull<unknown, WebSocketError, WebSocketEvent>(() => {
     const source = openProviderSubscription({
@@ -149,7 +188,7 @@ function connectionFor(
     protocol,
     events,
     async send(message: WebSocketMessage, context: EffectContext) {
-      if (closed)
+      if (state.closeCompletion !== undefined)
         return webSocketFailure("WebSocketClosed", "WebSocket is closed")
       const outcome = await invokeProviderOperation({
         provider: loaded.provider,
@@ -162,24 +201,9 @@ function connectionFor(
       })
       return unitResult(outcome)
     },
-    async close(code: number, reason: string, context?: EffectContext) {
-      if (closed) return serviceSuccess(undefined)
-      validateCloseCode(code, reason)
-      closed = true
-      const outcome = await invokeProviderOperation({
-        provider: loaded.provider,
-        service: loaded.service,
-        operation: contracts.close,
-        entry: loaded.entry,
-        input: { connection: handle, code, reason },
-        codecs,
-        ...(context === undefined ? {} : { context }),
-      })
-      if (outcome.kind === "defect") throw outcome.defect
-      if (outcome.kind === "failure") {
-        throw new TypeError("WebSocket close returned an impossible failure")
-      }
-      return serviceSuccess(undefined)
+    async close(code: number, reason: string) {
+      if (state.closeCompletion === undefined) validateCloseCode(code, reason)
+      return closeState(state, code, reason)
     },
   })
 }
@@ -307,7 +331,10 @@ function readClosedError(value: unknown): WebSocketProviderFailure | undefined {
     return undefined
   }
   const keys = Reflect.ownKeys(value)
-  if (keys.length !== 2 || keys.some((key) => key !== "tag" && key !== "message")) {
+  if (
+    keys.length !== 2 ||
+    keys.some((key) => key !== "tag" && key !== "message")
+  ) {
     return undefined
   }
   const tagDesc = Object.getOwnPropertyDescriptor(value, "tag")
@@ -371,7 +398,15 @@ function validateCloseCode(code: unknown, reason: unknown): void {
   }
 }
 
-export { connectionFor as createProviderWebSocketConnection }
+/** Wraps a connection that a server accepted. */
+export function createProviderWebSocketConnection(
+  loaded: LoadedProviderEntry,
+  handle: ProviderHandle,
+  options: WebSocketConnectOptions,
+  protocol: string
+): WebSocketConnection {
+  return connectionFor(connectionState(loaded, handle), options, protocol)
+}
 
 function contractsFor(service: string): Readonly<{
   receive: ProviderOperationContract

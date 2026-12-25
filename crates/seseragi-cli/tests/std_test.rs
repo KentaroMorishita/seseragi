@@ -440,6 +440,97 @@ pub let tests:t.Test = t.suite "steps" [
 }
 
 #[test]
+fn the_test_clock_moves_to_one_deadline_at_a_time() {
+    let scratch = tempfile::tempdir().unwrap();
+    let directory = scratch.path();
+    let package = package(directory);
+    fs::remove_file(package.join("tests/second.ssrg")).unwrap();
+    fs::write(
+        package.join("tests/basic.ssrg"),
+        r#"
+import * as t from "std/test"
+import * as e from "std/effect"
+import * as clock from "std/clock"
+import { Clock } from "std/clock"
+import * as time from "std/time"
+import * as streams from "std/stream"
+fn wait value: Int -> time.Duration = match time.milliseconds value {
+  Left _ -> time.zeroDuration ()
+  Right duration -> duration
+}
+fn layered layers: Int -> source: streams.Stream<{}, Never, Int> -> streams.Stream<{}, Never, Int> =
+  if layers == 0 then source else layered (layers - 1) (streams.map (\value: Int -> value) source)
+effect fn debounced layers: Int -> Unit with Clock fails t.TestFailure = do {
+  values <- streams.runCollect (streams.debounce (wait 10) (layered layers (streams.fromArray [1, 2, 3])))
+  t.equal [3] values
+}
+effect fn throttled layers: Int -> Unit with Clock fails t.TestFailure = do {
+  values <- streams.runCollect (streams.throttleFirst (wait 10) (layered layers (streams.fromArray [1, 2, 3])))
+  t.equal [1] values
+}
+effect fn after delay: Int -> yields: Int -> name: String -> String with Clock = do {
+  clock.sleep (wait delay)
+  for _ <- 0 .. yields { e.yieldNow () }
+  e.succeed name
+}
+effect fn elapsed start: time.Instant -> expected: Int -> Unit with Clock fails t.TestFailure = do {
+  end <- clock.now ()
+  let passed = match time.durationBetween start end {
+    Left _ -> -1
+    Right duration -> time.toNanoseconds duration
+  }
+  t.equal (expected * 1000000) passed
+}
+effect fn sameDeadline yields: Int -> Unit with Clock fails t.TestFailure = do {
+  winner <- e.race (after 10 yields "left") (after 10 0 "right")
+  t.equal "left" winner
+}
+effect fn earliest -> Unit with Clock fails t.TestFailure = do {
+  start <- clock.now ()
+  winner <- e.race (after 50 0 "late") (after 10 0 "early")
+  t.equal "early" winner
+  elapsed start 10
+}
+effect fn together -> Unit with Clock fails t.TestFailure = do {
+  start <- clock.now ()
+  _ <- e.parallel [after 1000 0 "a", after 2000 0 "b", after 1000 0 "c"]
+  elapsed start 2000
+}
+effect fn yielding -> Unit with Clock fails t.TestFailure = do {
+  start <- clock.now ()
+  sleeper <- e.fork (after 10 0 "asleep")
+  for _ <- 0 .. 20 { e.yieldNow () }
+  elapsed start 0
+  _ <- e.join sleeper
+  elapsed start 10
+}
+effect fn expired -> Unit with Clock fails t.TestFailure = do {
+  result <- e.timeout (wait 10) (after 20 0 "late")
+  t.equal Nothing result
+}
+pub let tests: t.Test = t.suite "clock" [
+  t.test "debounce 0" (debounced 0),
+  t.test "debounce 20" (debounced 20),
+  t.test "throttle 0" (throttled 0),
+  t.test "throttle 20" (throttled 20),
+  t.test "same deadline" (sameDeadline 0),
+  t.test "same deadline with work" (sameDeadline 5),
+  t.test "earliest" (earliest ()),
+  t.test "together" (together ()),
+  t.test "yielding" (yielding ()),
+  t.test "expired" (expired ())
+]
+"#,
+    )
+    .unwrap();
+    let output = compare(&package, directory, &[], 0);
+    assert!(
+        output.stdout.ends_with(b"10 passed; 0 failed; 0 skipped\n"),
+        "{output:?}"
+    );
+}
+
+#[test]
 fn merged_streams_keep_the_order_of_turns_on_the_test_clock() {
     let scratch = tempfile::tempdir().unwrap();
     let directory = scratch.path();

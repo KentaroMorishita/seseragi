@@ -416,6 +416,19 @@ fn widening_minimum_defaults(
         .collect()
 }
 
+/// The type parameters that the result has only as a requirement or a failure
+/// that widens, and that no constraint needs, with their minimums.
+pub(crate) fn result_widening_minimums(
+    signature: &TopLevelPureFunction,
+    prelude_never: &TypedType,
+) -> BTreeMap<String, TypedType> {
+    let result = TopLevelPureFunction {
+        parameters: Vec::new(),
+        ..signature.clone()
+    };
+    widening_minimum_defaults(&result, &BTreeMap::new(), prelude_never)
+}
+
 /// Records where each type parameter occurs. Only a top-level Effect or
 /// Stream, or one reached through tuple elements and function results, gives
 /// its `R` and `E` a widening minimum; under any other constructor, a record

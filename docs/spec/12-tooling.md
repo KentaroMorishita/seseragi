@@ -770,6 +770,10 @@ nativeでは`run`のプロセス実行設定とJSON診断、`build`の`--source-
 `arguments ()`で受け取ります。`--`より後ろは`--help`や`--target`も含めてseseragiのoptionとして読みません。
 `process`と`native`は同じ値を渡します。
 
+`run`で動かすプログラムの作業ディレクトリは、packageではそのpackageのディレクトリ、packageに属さないsource fileでは
+commandを呼んだディレクトリです。生成物を置く場所は、プログラムから見える作業ディレクトリに影響しません。
+作業ディレクトリにある`.env`や`bunfig.toml`は読みません。プログラムが受け取る環境変数は、commandを呼んだprocessのものです。
+
 schema 1でstableなcompiler共通optionは `target`、`profile` (`development | release`)、
 `diagnostic-format` (`text | json`)、`deny-warnings`、`locked` です。`locked` は `run` と `build` にあり、lockfile が欠落・古い・manifest と不一致な場合に更新せず、出力も実行もせずに終了コード 1 で止めます。package に属さない source file では使えず、exit code 2 です。buildはさらに `emit`
 (`javascript | embedding | declarations | interface | none`) を持ちます。`javascript` は通常の JS 出力、`none` は検査のみで成果物を出しません。`embedding` は Host Embedding の実行できる JavaScript 一式、`declarations` はその TypeScript 宣言、`interface` は Host Embedding の公開関数の一覧（JSON）だけを出します（11.14）。この三つは `run.exports` を持つ package で使い、web target では exit code 2 とします。`host-target` (`bun-process | node-process | workers`) は `embedding` を実行するホストを選び、ほかの `emit` と併用すると exit code 2 とします。native と wasm の target は `emit` を受け付けません。formatは `check`、`stdin-file`、

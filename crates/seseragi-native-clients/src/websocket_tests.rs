@@ -240,6 +240,9 @@ fn untrusted_certificates_fail_before_the_handshake_is_sent() {
             message.starts_with("WebSocket TLS handshake failed: "),
             "{message}"
         );
+        for name in ["localhost", "127.0.0.1", "example"] {
+            assert!(!message.contains(name), "{message}");
+        }
         assert!(!received.recv_timeout(WAIT).unwrap());
     }
 }

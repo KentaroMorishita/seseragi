@@ -97,6 +97,7 @@ pub fn run_document_entry_in_directory(
                     random_seed: super::RandomSeed::Fixed(0),
                     ..ProcessRunOptions::default()
                 },
+                compiled.modules.values().any(super::calls_foreign),
             )
             .map_err(RunError::InvalidEntry)?,
         )
@@ -314,6 +315,7 @@ fn run_in_directory(
         &entry_specifier,
         compiled.provider_resolution.as_ref(),
         options,
+        compiled.modules.values().any(super::calls_foreign),
     )
     .map_err(RunError::InvalidEntry)?;
     stage_project_modules(compiled, directory).map_err(RunError::Host)?;

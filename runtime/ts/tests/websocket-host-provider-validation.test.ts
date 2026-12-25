@@ -88,6 +88,40 @@ describe("websocket-host-provider boundary validation", () => {
     expect(socket.closeCalls).toEqual([])
   })
 
+  test("leaves the URL out of a refused connection", async () => {
+    const connect = async (url: string, message: string) => {
+      class RefusingSocket extends FakeSocket {
+        constructor(address: string) {
+          super(address)
+          throw new SyntaxError(message.replace("%", address))
+        }
+      }
+      const provider = createWebSocketClientProvider(
+        "test/ws-host",
+        "bun-process",
+        RefusingSocket
+      )
+      return await provider.connect!({
+        url,
+        protocols: [],
+        receiveBuffer: { value: 4 },
+      })
+    }
+    const refused = (message: string) => ({
+      kind: "failure",
+      failure: { tag: "WebSocketConnectionFailed", message },
+    })
+    expect(await connect("ws://a.test/?token=b#c", "bad fragment: %")).toEqual(
+      refused("URL has fragment component")
+    )
+    expect(await connect("ws://a.test/?token=b", "blocked: %")).toEqual(
+      refused("WebSocket connection was refused by the host")
+    )
+    expect(await connect("ws://a.test/", "duplicate protocols")).toEqual(
+      refused("duplicate protocols")
+    )
+  })
+
   test("rejects forged connection handles", async () => {
     const { provider } = await openProviderHandle()
     const forged = {

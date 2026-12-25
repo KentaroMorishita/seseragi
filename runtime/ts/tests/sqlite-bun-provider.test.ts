@@ -4,7 +4,9 @@ import { createEffectExecution, type Effect, run } from "../src/effect"
 import * as providerAbi from "../src/provider"
 import * as providerPackage from "../src/provider-package"
 import { createProviderSqlite } from "../src/provider-sqlite"
+import { serviceFailure } from "../src/service"
 import * as sqlite from "../src/sqlite"
+import type { Either } from "../src/sum"
 
 // The CLI puts the provider in a package that imports the runtime by name.
 mock.module("@seseragi/runtime/provider", () => providerAbi)
@@ -252,6 +254,57 @@ test("a database works on after a statement ends its transaction", async () => {
   )
   expect(after.kind).toBe("success")
   expect((await outcome(sqlite.close(database))).kind).toBe("success")
+})
+
+test("a Left rolls back, and a rollback that fails is the failure", async () => {
+  const database = await open()
+  await outcome(
+    sqlite.execute(database, { sql: "create table t (a)", values: [] })
+  )
+  const program = (
+    a: number,
+    value: Either<string, number>
+  ): sqlite.SqliteTransactionProgram<Either<string, number>> => ({
+    tag: "TransactionProgram",
+    value: (transaction) => async (environment, context) => {
+      const statement = { sql: `insert into t values (${a})`, values: [] }
+      await run(
+        sqlite.transactionExecute(statement).value(transaction),
+        environment,
+        context
+      )
+      return value
+    },
+  })
+  const refused = { tag: "Left", value: "no" } as const
+  const accepted = { tag: "Right", value: 2 } as const
+  const either = (used: ReturnType<typeof program>) =>
+    outcome(sqlite.transactionEither(database, used))
+  expect(await either(program(1, refused))).toMatchObject({ value: refused })
+  expect(await either(program(2, accepted))).toMatchObject({ value: accepted })
+  // `transaction` takes a Left for a success.
+  await outcome(sqlite.transaction(database, program(3, refused)))
+  expect(await select(database, "select a from t order by a")).toEqual([
+    { a: 2 },
+    { a: 3 },
+  ])
+  const error = {
+    tag: "DriverFailure",
+    value: { operation: "rollback", code: "SQLITE_IOERR", message: "disk" },
+  } as const
+  const broken = {
+    sqlite: {
+      ...environment.sqlite,
+      rollback: async () => serviceFailure(error),
+    },
+  }
+  expect(
+    await run(
+      sqlite.transactionEither(database, program(4, refused)),
+      broken,
+      execution.context
+    )
+  ).toMatchObject({ kind: "failure", error })
 })
 
 test("the driver still binds a number without a fraction as an integer", () => {

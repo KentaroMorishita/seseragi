@@ -5,7 +5,9 @@ import {
   type Instant,
   instantNanoseconds,
 } from "./clock-value"
-import type { DomError, DomOptions } from "./dom"
+import type { ReduceStep } from "./collection"
+import type { DomError, DomOptions, DomRuntimeError } from "./dom"
+import type { EffectExit, FiberExit } from "./effect"
 import type { Headers } from "./http-client"
 import type { List, NonEmptyList } from "./list"
 import { type Path, render as renderPath } from "./path"
@@ -18,6 +20,8 @@ import {
   Less,
   type Maybe,
   type Ordering,
+  type Product,
+  type Sum,
 } from "./sum"
 
 export type { Ord } from "./sequence"
@@ -35,19 +39,19 @@ const strictEq = <Value>(): Eq<Value> =>
   })
 
 /** Standard `Eq<Int>` dictionary. */
-export const intEq = strictEq<number>()
+export const intEq = /* @__PURE__ */ strictEq<number>()
 
 /** Standard `Eq<Bool>` dictionary. */
-export const boolEq = strictEq<boolean>()
+export const boolEq = /* @__PURE__ */ strictEq<boolean>()
 
 /** Standard `Eq<String>` dictionary. */
-export const stringEq = strictEq<string>()
+export const stringEq = /* @__PURE__ */ strictEq<string>()
 
 /** Standard `Eq<Char>` dictionary. */
-export const charEq = strictEq<string>()
+export const charEq = /* @__PURE__ */ strictEq<string>()
 
 /** Standard `Eq<Unit>` dictionary. */
-export const unitEq = strictEq<undefined>()
+export const unitEq = /* @__PURE__ */ strictEq<undefined>()
 
 // Equality of standard error types whose variants carry nothing, one Int or
 // String, or a record of Int and String fields. It compares the tag, then the
@@ -162,6 +166,9 @@ export const logLevelEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
 
 /** Standard `Eq<SseBuildError>` dictionary. */
 export const sseBuildErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<WebSocketError>` dictionary. */
+export const webSocketErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
 
 /** Standard `Eq<SseParseError>` dictionary. */
 export const sseParseErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
@@ -518,18 +525,19 @@ const ordLessOrEqualSymbol = /* @__PURE__ */ Symbol.for(
   "seseragi.runtime.ord.le"
 )
 
-export const intOrd: Ord<number> & Eq<number> = /* @__PURE__ */ Object.freeze({
-  ...intEq,
-  compare:
-    (left: number) =>
-    (right: number): Ordering =>
-      left < right ? Less : left > right ? Greater : Equal,
-  [ordLessOrEqualSymbol]: (left: number, right: number): boolean =>
-    !(left > right),
-})
+export const intOrd: Ord<number> & Eq<number> = /* @__PURE__ */ (() =>
+  Object.freeze({
+    ...intEq,
+    compare:
+      (left: number) =>
+      (right: number): Ordering =>
+        left < right ? Less : left > right ? Greater : Equal,
+    [ordLessOrEqualSymbol]: (left: number, right: number): boolean =>
+      !(left > right),
+  }))()
 
-export const boolOrd: Ord<boolean> & Eq<boolean> =
-  /* @__PURE__ */ Object.freeze({
+export const boolOrd: Ord<boolean> & Eq<boolean> = /* @__PURE__ */ (() =>
+  Object.freeze({
     ...boolEq,
     compare:
       (left: boolean) =>
@@ -537,17 +545,18 @@ export const boolOrd: Ord<boolean> & Eq<boolean> =
         left === right ? Equal : left ? Greater : Less,
     [ordLessOrEqualSymbol]: (left: boolean, right: boolean): boolean =>
       !(left > right),
-  })
+  }))()
 
-export const charOrd: Ord<string> & Eq<string> = /* @__PURE__ */ Object.freeze({
-  ...charEq,
-  compare:
-    (left: string) =>
-    (right: string): Ordering =>
-      intOrd.compare(left.codePointAt(0)!)(right.codePointAt(0)!),
-  [ordLessOrEqualSymbol]: (left: string, right: string): boolean =>
-    left.codePointAt(0)! <= right.codePointAt(0)!,
-})
+export const charOrd: Ord<string> & Eq<string> = /* @__PURE__ */ (() =>
+  Object.freeze({
+    ...charEq,
+    compare:
+      (left: string) =>
+      (right: string): Ordering =>
+        intOrd.compare(left.codePointAt(0)!)(right.codePointAt(0)!),
+    [ordLessOrEqualSymbol]: (left: string, right: string): boolean =>
+      left.codePointAt(0)! <= right.codePointAt(0)!,
+  }))()
 
 /** Unicode scalar lexicographic comparison, deliberately not UTF-16 code-unit order. */
 export function compareStringScalars(left: string, right: string): number {
@@ -574,8 +583,8 @@ export function compareStringScalars(left: string, right: string): number {
 }
 
 /** Unicode scalar lexicographic order, deliberately not UTF-16 code-unit order. */
-export const stringOrd: Ord<string> & Eq<string> =
-  /* @__PURE__ */ Object.freeze({
+export const stringOrd: Ord<string> & Eq<string> = /* @__PURE__ */ (() =>
+  Object.freeze({
     ...stringEq,
     compare:
       (left: string) =>
@@ -585,16 +594,16 @@ export const stringOrd: Ord<string> & Eq<string> =
       },
     [ordLessOrEqualSymbol]: (left: string, right: string): boolean =>
       compareStringScalars(left, right) <= 0,
-  })
+  }))()
 
-export const unitOrd: Ord<undefined> & Eq<undefined> =
-  /* @__PURE__ */ Object.freeze({
+export const unitOrd: Ord<undefined> & Eq<undefined> = /* @__PURE__ */ (() =>
+  Object.freeze({
     ...unitEq,
     compare:
       (_left: undefined) =>
       (_right: undefined): Ordering =>
         Equal,
-  })
+  }))()
 
 export const arrayEq = <Value>(element: Eq<Value>): Eq<ReadonlyArray<Value>> =>
   Object.freeze({
@@ -710,6 +719,54 @@ export const eitherEq = <Error, Value>(
           ? right.tag === "Left" && error.eq(left.value)(right.value)
           : right.tag === "Right" && element.eq(left.value)(right.value),
   })
+
+/** Compares constructors, then the payload with the evidence for its tag. */
+function payloadEq<Value extends Readonly<{ tag: string }>>(
+  payloads: Readonly<Record<string, Eq<never>>>
+): Eq<Value> {
+  return Object.freeze({
+    eq: (left: Value) => (right: Value) => {
+      if (left.tag !== right.tag) return false
+      const payload = payloads[left.tag] as Eq<unknown> | undefined
+      return (
+        payload === undefined ||
+        payload.eq((left as { value?: unknown }).value)(
+          (right as { value?: unknown }).value
+        )
+      )
+    },
+  })
+}
+
+/** Standard `Eq<Sum<A>>` dictionary. */
+export const sumEq = <A>(element: Eq<A>): Eq<Sum<A>> =>
+  payloadEq({ Sum: element })
+
+/** Standard `Eq<Product<A>>` dictionary. */
+export const productEq = <A>(element: Eq<A>): Eq<Product<A>> =>
+  payloadEq({ Product: element })
+
+/** Standard `Eq<ReduceStep<A>>` dictionary. */
+export const reduceStepEq = <A>(element: Eq<A>): Eq<ReduceStep<A>> =>
+  payloadEq({ Next: element, Done: element })
+
+/** Standard `Eq<EffectExit<E, A>>` dictionary. */
+export const effectExitEq = <E, A>(
+  failure: Eq<E>,
+  success: Eq<A>
+): Eq<EffectExit<E, A>> =>
+  payloadEq({ EffectSucceeded: success, EffectFailed: failure })
+
+/** Standard `Eq<FiberExit<E, A>>` dictionary. */
+export const fiberExitEq = <E, A>(
+  failure: Eq<E>,
+  success: Eq<A>
+): Eq<FiberExit<E, A>> =>
+  payloadEq({ FiberSucceeded: success, FiberFailed: failure })
+
+/** Standard `Eq<DomRuntimeError<E>>` dictionary. */
+export const domRuntimeErrorEq = <E>(failure: Eq<E>): Eq<DomRuntimeError<E>> =>
+  payloadEq({ DomFailure: domErrorEq, DispatchFailure: failure })
 
 export const tupleOrd = <Value extends readonly unknown[]>(
   ...elements: {

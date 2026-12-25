@@ -23,7 +23,7 @@ import {
   type ProviderRuntimeTarget,
 } from "./provider-package"
 
-export type HostEmbeddingTarget = "node-process" | "bun-process"
+export type HostEmbeddingTarget = "node-process" | "bun-process" | "workers"
 
 export type HostInvokeResult<Failure, Success> =
   | Readonly<{ kind: "success"; value: Success }>
@@ -103,7 +103,11 @@ export class HostInvokeError extends Error {
 export async function createHostRuntime(
   config: HostEmbeddingConfig
 ): Promise<HostRuntime> {
-  if (config.target === "browser") {
+  if (
+    config.target !== "node-process" &&
+    config.target !== "bun-process" &&
+    config.target !== "workers"
+  ) {
     throw new TypeError(
       `unsupported host embedding target: ${String(config.target)}`
     )
@@ -111,7 +115,12 @@ export async function createHostRuntime(
 
   const exportMap = new Map<string, HostExport>()
   for (const [name, exported] of Object.entries(config.exports)) {
-    if (name.length === 0) {
+    if (
+      name.length === 0 ||
+      typeof exported !== "object" ||
+      exported === null ||
+      typeof exported.call !== "function"
+    ) {
       throw new TypeError(`invalid host export: ${name}`)
     }
     exportMap.set(name, exported)
@@ -343,11 +352,27 @@ async function openService(
   bindings: Readonly<Record<string, unknown>>,
   releases: Array<Release>
 ): Promise<unknown> {
-  const selection: DefectSelection = service.provider ?? {
-    module: "@seseragi/runtime",
-    provider: service.field,
-    service: service.field,
-  }
+  const selection: DefectSelection =
+    service.provider !== undefined
+      ? {
+          provider: service.provider.provider,
+          service: service.provider.service,
+          module: service.provider.module,
+          ...(service.provider.source === undefined
+            ? {}
+            : {
+                source: Object.freeze({
+                  path: service.provider.source.path,
+                  start: service.provider.source.start,
+                  end: service.provider.source.end,
+                }),
+              }),
+        }
+      : {
+          module: "@seseragi/runtime",
+          provider: service.field,
+          service: service.field,
+        }
   let loaded: LoadedProviderEntry | undefined
   if (service.provider !== undefined) {
     // A loader of its own, so that two fields with one provider get two

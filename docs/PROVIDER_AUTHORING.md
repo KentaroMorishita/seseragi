@@ -29,9 +29,11 @@ application source、Contract、typed failureへprovider identity、host object�
   providerのcrateは`crates/seseragi-provider-abi`（ABI v1）に依存します。今のnative buildが呼べるのは
   `std/clock::Clock`、`std/entropy::Entropy`、`std/random::Random`、`std/child-process::ChildProcesses`、
   `std/fs::FileSystem`、`std/time::TimeZones`、`std/http::HttpClient`、`std/websocket::WebSocketClient`、
-  `std/http/server::HttpServer`、`std/websocket/server::WebSocketServer`のRust providerです。
+  `std/http/server::HttpServer`、`std/websocket/server::WebSocketServer`、
+  `seseragi/sqlite::Sqlite`、`seseragi/postgres::Postgres`のRust providerです。
   例は`examples/spec/fixtures/rust-provider-projects/`の`fixed-clock`、`fixed-random`、`fixed-child-process`、`memory-http-client`、
-  `memory-filesystem`、`fixed-timezones`、`echo-websocket`、`memory-http-server`、`memory-websocket-server`です。
+  `memory-filesystem`、`fixed-timezones`、`echo-websocket`、`memory-http-server`、`memory-websocket-server`、
+  `memory-sqlite`、`memory-postgres`です。
   crates.ioのcrateを使う場合は、crateのdirectoryで`cargo vendor --versioned-dirs`を実行して`vendor/`と`Cargo.lock`を同梱します
   （15.61）。gitとpathの依存は使えません。
 

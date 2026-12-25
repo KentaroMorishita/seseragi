@@ -715,6 +715,7 @@ export {
   string as postgresString,
   textValue as postgresTextValue,
   transaction as postgresTransaction,
+  transactionEither as postgresTransactionEither,
   transactionQuery as postgresTransactionQuery,
 } from "./postgres"
 export type {
@@ -1044,6 +1045,7 @@ export {
   string as sqliteString,
   textValue as sqliteTextValue,
   transaction as sqliteTransaction,
+  transactionEither as sqliteTransactionEither,
   transactionExecute as sqliteTransactionExecute,
   transactionQuery as sqliteTransactionQuery,
   transactionThen as sqliteTransactionThen,

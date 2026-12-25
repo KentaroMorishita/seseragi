@@ -285,12 +285,19 @@ export async function runDomScenario(
       const { domScenario } = globalThis as ScenarioWindow
       const target = document.querySelector("#app")
       if (target === null) return
-      // Each publication of the content replaces the children of the target.
+      // Each publication changes the target in one batch. The end of the
+      // program only removes its children.
       new MutationObserver((records) => {
-        for (const record of records) {
-          if (record.addedNodes.length > 0) domScenario.publications += 1
-        }
-      }).observe(target, { childList: true })
+        const rendered = records.some(
+          (record) => record.target !== target || record.addedNodes.length > 0
+        )
+        if (rendered) domScenario.publications += 1
+      }).observe(target, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+        attributes: true,
+      })
     })
 
     for (const [index, event] of events.entries()) {

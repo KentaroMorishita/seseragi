@@ -3,7 +3,7 @@
 このfileは `inventory.json` から生成します。directoryの存在だけを実装済みの根拠にせず、
 `current` は通常product routeのtest evidenceを持つfixtureだけを表します。
 
-## Current product-route fixtures (93)
+## Current product-route fixtures (96)
 
 | Fixture | Phase | Runner | Evidence |
 | --- | --- | --- | --- |
@@ -98,7 +98,10 @@
 | `transformers` | `run` | `cli-run`, `wasm-project` | `crates/seseragi-cli/tests/run.rs`<br>`apps/playground/tests/playground.integration.test.ts` |
 | `typeclass-operator-parity` | `run` | `cli-run`, `wasm-project` | `crates/seseragi-cli/tests/run.rs`<br>`apps/playground/tests/playground.integration.test.ts` |
 | `web-assets` | `run` | `cli-build` | `crates/seseragi-cli/tests/build.rs`<br>`crates/seseragi-cli/tests/dev.rs` |
+| `web-kept-elements` | `compile` | `cli-build` | `apps/playground/tests/web-kept-elements-browser.test.ts` |
+| `web-nested-handlers` | `compile` | `cli-build` | `apps/playground/tests/web-nested-handlers-browser.test.ts` |
 | `web-nested-scroll` | `compile` | `cli-build` | `apps/playground/tests/web-nested-scroll-browser.test.ts` |
+| `web-region-select` | `compile` | `cli-build` | `apps/playground/tests/web-region-select-browser.test.ts` |
 | `web-scene-interaction` | `compile` | `cli-build` | `apps/playground/tests/web-scene-interaction-browser.test.ts` |
 
 ## Contract-only fixtures (2)

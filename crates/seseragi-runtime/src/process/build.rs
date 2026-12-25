@@ -182,6 +182,7 @@ fn build_main_with_optional_source(
                 "./main.ts",
                 super::standalone_process_providers(compiled).as_ref(),
                 options.clone(),
+                super::calls_foreign(compiled),
             )
             .map_err(BuildError::InvalidEntry)?,
         )
@@ -385,6 +386,7 @@ pub fn build_local_project_with_programs(
                 &format!("./{}", path_string(&entry_path)),
                 project.compiled.provider_resolution.as_ref(),
                 options.clone(),
+                project.compiled.modules.values().any(super::calls_foreign),
             )
             .map_err(BuildError::InvalidEntry)?,
         )

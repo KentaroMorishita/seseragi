@@ -505,18 +505,19 @@ export function distinct<Value>(
 
 export const signalFunctor = /* @__PURE__ */ Object.freeze({ map })
 
-export const signalApplicative = /* @__PURE__ */ Object.freeze({
-  ...signalFunctor,
-  pure: constant,
-  apply:
-    <Value, Result>(functions: Signal<(value: Value) => Result>) =>
-    (values: Signal<Value>): Signal<Result> =>
-      combine(
-        (f: (value: Value) => Result) => (value: Value) => f(value),
-        functions,
-        values
-      ),
-})
+export const signalApplicative = /* @__PURE__ */ (() =>
+  Object.freeze({
+    ...signalFunctor,
+    pure: constant,
+    apply:
+      <Value, Result>(functions: Signal<(value: Value) => Result>) =>
+      (values: Signal<Value>): Signal<Result> =>
+        combine(
+          (f: (value: Value) => Result) => (value: Value) => f(value),
+          functions,
+          values
+        ),
+  }))()
 
 export function switchMap<Value, Result>(
   mapper: (value: Value) => Signal<Result>

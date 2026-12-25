@@ -90,11 +90,30 @@ pub(crate) enum OpenError {
     Dns(String),
     Connection(String),
     Tls(String),
+    /// The certificate is for other names. The message has them and the host.
+    CertificateName(String),
 }
 
 impl OpenError {
     fn connection(error: impl ToString) -> Self {
         Self::Connection(error.to_string())
+    }
+
+    fn tls(error: impl ToString) -> Self {
+        Self::Tls(error.to_string())
+    }
+
+    fn handshake(error: io::Error) -> Self {
+        use rustls::{CertificateError, Error};
+        let cause = error
+            .get_ref()
+            .and_then(|cause| cause.downcast_ref::<Error>());
+        match cause {
+            Some(Error::InvalidCertificate(
+                CertificateError::NotValidForName | CertificateError::NotValidForNameContext { .. },
+            )) => Self::CertificateName(error.to_string()),
+            _ => Self::tls(error),
+        }
     }
 }
 
@@ -133,7 +152,7 @@ impl Line {
         let _ = stream.set_nodelay(true);
         self.keep(&stream)?;
         let opened = if target.tls {
-            tls(&stream, &target.host, config).map_err(OpenError::Tls)
+            tls(&stream, &target.host, config)
         } else {
             plain(&stream).map_err(OpenError::connection)
         };
@@ -248,26 +267,25 @@ fn tls(
     stream: &TcpStream,
     host: &str,
     config: fn() -> Arc<ClientConfig>,
-) -> Result<Transport, String> {
+) -> Result<Transport, OpenError> {
     if let Some(feature) = missing_cpu_feature() {
-        return Err(format!("TLS needs the CPU feature {feature}"));
+        return Err(OpenError::Tls(format!(
+            "TLS needs the CPU feature {feature}"
+        )));
     }
-    let name = ServerName::try_from(host.to_owned()).map_err(|error| error.to_string())?;
-    let mut connection =
-        ClientConnection::new(config(), name).map_err(|error| error.to_string())?;
-    let mut socket = stream.try_clone().map_err(|error| error.to_string())?;
+    let name = ServerName::try_from(host.to_owned()).map_err(OpenError::tls)?;
+    let mut connection = ClientConnection::new(config(), name).map_err(OpenError::tls)?;
+    let mut socket = stream.try_clone().map_err(OpenError::tls)?;
     while connection.is_handshaking() {
         connection
             .complete_io(&mut socket)
-            .map_err(|error| error.to_string())?;
+            .map_err(OpenError::handshake)?;
     }
     // The client's last handshake message may still be buffered.
     while connection.wants_write() {
-        connection
-            .write_tls(&mut socket)
-            .map_err(|error| error.to_string())?;
+        connection.write_tls(&mut socket).map_err(OpenError::tls)?;
     }
-    let writer = stream.try_clone().map_err(|error| error.to_string())?;
+    let writer = stream.try_clone().map_err(OpenError::tls)?;
     let shared = Arc::new(Shared {
         connection: Mutex::new(connection),
         socket: Mutex::new(writer),
