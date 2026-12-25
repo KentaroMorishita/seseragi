@@ -241,10 +241,14 @@ fn unsupported_public_functions_stop_the_build() {
         ),
         (
             "function",
-            "pub fn apply f: (Int -> Int) -> value: Int -> Int = f value\n",
+            "pub fn apply f: (Int -> Int) -> Array<Int -> Int> = [f]\n",
             "function value",
             ":1:",
         ),
+        ("function-nested", "alias Table = { run: Int -> Int }\npub fn apply table: Table -> value: Int -> Int = table.run value\n", "function value", ":2:"),
+        ("function-parameter", "pub fn apply f: ((Int -> Int) -> Int) -> Int = f (\\x -> x)\n", "function value", ":1:"),
+        ("function-effect", "pub fn count f: (Int -> Effect<{}, String, Int>) -> Int = 1\n", "Effect", ":1:"),
+        ("function-inference", "pub fn count<A> f: (A -> Int) -> Int = 1\n", "cannot infer", ":1:"),
         ("operator", "pub operator infixl 6 <+> left: Int -> right: Int -> Int = left + right\npub fn one _unit: Unit -> Int = 1\n", "operator has no name", ":1:"),
         ("value", "pub let size: Int = 1\n", "only functions are exported", ":1:"),
         ("standard", "pub import { fromInt } from \"std/float\"\n", "package's modules", ":1:"),
@@ -429,7 +433,7 @@ console.log(await api.check(wrong, a, b).catch((error) => String(error)))
     );
     assert_eq!(
         output,
-        "true false true\ntrue\nRangeError\nHostValueError: arguments[0].equals result must be a boolean\nHostValueError: arguments[0].equals must be a function\n[{\"tag\":\"Right\",\"value\":true},{\"tag\":\"Left\",\"value\":\"different\"}]\nHostValueError: arguments[0].equals result must be a boolean\n"
+        "true false true\ntrue\nRangeError\nHostValueError: same arguments[0].equals result must be a boolean\nHostValueError: arguments[0].equals must be a function\n[{\"tag\":\"Right\",\"value\":true},{\"tag\":\"Left\",\"value\":\"different\"}]\nHostValueError: check arguments[0].equals result must be a boolean\n"
     );
     let manifest: serde_json::Value = serde_json::from_str(
         &fs::read_to_string(package.0.join("dist/artifact-manifest.json")).unwrap(),
@@ -598,6 +602,64 @@ console.log(sum({ plus: (left: string, right: number) => [left, right] as const 
 "#,
     );
     assert_eq!(output, "3\na,1\n");
+}
+
+#[test]
+fn functions_come_from_the_caller() {
+    let package = package(
+        "callbacks",
+        "[exports]\n\".\" = \"api\"\n",
+        &[(
+            "api.ssrg",
+            r#"alias Rule = Int -> Int -> Bool
+pub opaque struct Check { rule: Int -> Int -> Bool }
+pub fn mapAll<A, B> convert: (A -> B) -> values: Array<A> -> Array<B> =
+  map convert values
+pub fn test rule: Rule -> value: Int -> Bool = {
+  let half = rule 1
+  half value
+}
+pub fn make rule: Rule -> Check = Check { rule: rule }
+pub fn use check: Check -> Bool = check.rule 1 2
+pub fn lazy make: (Unit -> Int) -> Int = make ()
+pub effect fn later convert: (Int -> Int) -> value: Int -> Int fails String =
+  succeed (convert value)
+"#,
+        )],
+    );
+    success(&seseragi(&package.0, &["build", ".", "--out-dir", "dist"]));
+    let declarations = fs::read_to_string(package.0.join("dist/api.d.ts")).unwrap();
+    for expected in [
+        "mapAll<A, B>(convert: (argument0: A) => B, values: ",
+        "test(rule: (argument0: number, argument1: number) => boolean, value: number): boolean;",
+        "lazy(make: () => number): number;",
+    ] {
+        assert!(
+            declarations.contains(expected),
+            "{expected}\n{declarations}"
+        );
+    }
+    let output = call(
+        &package,
+        r#"import * as api from "./dist/api.js"
+console.log(api.mapAll((n) => n.toFixed(1), [1, 2]).join(), api.test((a, b) => a < b, 2), api.lazy(() => 4))
+console.log(api.mapAll((n: number) => api.lazy(() => n + 1), [1, 2]).join())
+const wrong = (() => "secret") as unknown as () => boolean
+const check = api.make(wrong)
+const own = new RangeError("own")
+const fail = () => { throw own }
+for (const run of [() => api.use(check), () => api.test(1 as never, 2)]) {
+  try { run() } catch (error) { console.log(String(error)) }
+}
+try { api.lazy(fail) } catch (error) { console.log(error === own) }
+console.log(JSON.stringify(await api.later((n) => n * 2, 3)))
+console.log(await api.later(fail, 3).catch((error) => error === own))
+"#,
+    );
+    assert_eq!(
+        output,
+        "1.0,2.0 true 4\n2,3\nHostValueError: make arguments[0] result must be a boolean\nHostValueError: arguments[0] must be a function\ntrue\n{\"tag\":\"Right\",\"value\":6}\ntrue\n"
+    );
 }
 
 /// A type parameter takes another name when a dictionary has its name.

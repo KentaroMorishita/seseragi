@@ -7,6 +7,14 @@ import {
   hostOutput,
 } from "./host-value"
 
+/** A parameter that is a function of the caller (spec 7.12). */
+export type LibraryCallback = Readonly<{
+  /** Its place in `parameters`, where the shape accepts any value. */
+  index: number
+  parameters: ReadonlyArray<HostValueShape>
+  success: HostValueShape
+}>
+
 /** A trait dictionary that the caller passes as one object (spec 7.14). */
 export type LibraryDictionary = Readonly<{
   methods: ReadonlyArray<
@@ -27,6 +35,7 @@ export type LibraryDictionary = Readonly<{
 export type LibraryFunction = Readonly<{
   name: string
   dictionaries?: ReadonlyArray<LibraryDictionary>
+  callbacks?: ReadonlyArray<LibraryCallback>
   parameters: ReadonlyArray<HostValueShape>
   success: HostValueShape
   call: (...input: ReadonlyArray<never>) => unknown
@@ -36,6 +45,7 @@ export type LibraryFunction = Readonly<{
 export type LibraryEffect = Readonly<{
   name: string
   dictionaries?: ReadonlyArray<LibraryDictionary>
+  callbacks?: ReadonlyArray<LibraryCallback>
   parameters: ReadonlyArray<HostValueShape>
   failure: HostValueShape | null
   success: HostValueShape
@@ -109,7 +119,10 @@ export function libraryEffect(
 }
 
 function checkedArguments(
-  exported: Pick<LibraryFunction, "name" | "dictionaries" | "parameters">,
+  exported: Pick<
+    LibraryFunction,
+    "name" | "dictionaries" | "callbacks" | "parameters"
+  >,
   input: ReadonlyArray<unknown>
 ): ReadonlyArray<unknown> {
   try {
@@ -126,8 +139,21 @@ function checkedArguments(
       input,
       "arguments"
     ) as ReadonlyArray<unknown>
+    const own = values.slice(dictionaries.length)
+    for (const callback of exported.callbacks ?? []) {
+      const host = own[callback.index]
+      const at = `arguments[${dictionaries.length + callback.index}]`
+      if (typeof host !== "function") throw new HostValueError(at, "a function")
+      own[callback.index] = curriedCallback(
+        exported.name,
+        callback,
+        host as (...input: ReadonlyArray<never>) => unknown,
+        undefined,
+        at
+      )
+    }
     return [
-      ...values.slice(dictionaries.length),
+      ...own,
       ...dictionaries.map((dictionary, index) =>
         checkedDictionary(
           exported.name,
@@ -176,29 +202,43 @@ function checkedDictionary(
     const host = Reflect.get(value, method.name)
     const at = `${path}.${method.name}`
     if (typeof host !== "function") throw new HostValueError(at, "a function")
-    const call = (input: ReadonlyArray<unknown>): unknown => {
-      const values = input.map((item, index) =>
-        checkedResult(name, method.parameters[index] as HostValueShape, item)
-      )
-      // An exception of the caller's method reaches the caller unchanged.
-      const result = Reflect.apply(host, value, values)
-      try {
-        return hostInput(method.success, result, `${at} result`)
-      } catch (error) {
-        if (error instanceof HostValueError) throw error
-        throw new HostValueError(`${at} result`, "a readable value")
-      }
-    }
-    const collect =
-      (input: ReadonlyArray<unknown>) =>
-      (item: unknown): unknown => {
-        const next = [...input, item]
-        return next.length < method.parameters.length
-          ? collect(next)
-          : call(next)
-      }
-    methods[method.method] =
-      method.parameters.length === 0 ? () => call([]) : collect([])
+    methods[method.method] = curriedCallback(name, method, host, value, at)
   }
   return Object.freeze(methods)
+}
+
+/**
+ * The curried function that Seseragi calls. The host gets all arguments in
+ * one call, and its result is checked each time.
+ */
+function curriedCallback(
+  name: string,
+  types: Pick<LibraryCallback, "parameters" | "success">,
+  host: (...input: ReadonlyArray<never>) => unknown,
+  receiver: unknown,
+  path: string
+): (item: unknown) => unknown {
+  // The call can come from another exported function, when a value that this
+  // one returned holds the callback.
+  const at = `${name} ${path} result`
+  const call = (input: ReadonlyArray<unknown>): unknown => {
+    const values = input.map((item, index) =>
+      checkedResult(name, types.parameters[index] as HostValueShape, item)
+    )
+    // An exception of the caller's function reaches the caller unchanged.
+    const result = Reflect.apply(host, receiver, values)
+    try {
+      return hostInput(types.success, result, at)
+    } catch (error) {
+      if (error instanceof HostValueError) throw error
+      throw new HostValueError(at, "a readable value")
+    }
+  }
+  const collect =
+    (input: ReadonlyArray<unknown>) =>
+    (item: unknown): unknown => {
+      const next = [...input, item]
+      return next.length < types.parameters.length ? collect(next) : call(next)
+    }
+  return types.parameters.length === 0 ? () => call([]) : collect([])
 }

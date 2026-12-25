@@ -357,6 +357,7 @@ export type {
 } from "./host-embedding-dts"
 export { renderHostEmbeddingDeclaration } from "./host-embedding-dts"
 export type {
+  LibraryCallback,
   LibraryDictionary,
   LibraryEffect,
   LibraryFunction,

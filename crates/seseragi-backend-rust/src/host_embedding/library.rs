@@ -485,9 +485,32 @@ impl Library {
             let parameters = function
                 .parameters
                 .iter()
-                .map(|parameter| shapes.shape(&parameter.ty, &scope))
+                .map(|parameter| match &parameter.ty {
+                    // Checked by `callbacks`.
+                    HostType::Function { .. } => Ok(primitive("parameter")),
+                    ty => shapes.shape(ty, &scope),
+                })
                 .collect::<Result<Vec<_>, _>>()?
                 .join(", ");
+            let mut callbacks = String::new();
+            for (index, parameter) in function.parameters.iter().enumerate() {
+                if !matches!(parameter.ty, HostType::Function { .. }) {
+                    continue;
+                }
+                let (parameters, success) = uncurried(&parameter.ty);
+                callbacks.push_str(&format!(
+                    "    {{ index: {index}, parameters: [{}], success: {} }},\n",
+                    parameters
+                        .into_iter()
+                        .map(|ty| shapes.shape(ty, &scope))
+                        .collect::<Result<Vec<_>, _>>()?
+                        .join(", "),
+                    shapes.shape(success, &scope)?,
+                ));
+            }
+            if !callbacks.is_empty() {
+                callbacks = format!("  callbacks: [\n{callbacks}  ],\n");
+            }
             let names = (0..function.parameters.len())
                 .map(|index| format!("input{index}"))
                 .collect::<Vec<_>>();
@@ -539,7 +562,7 @@ impl Library {
             };
             imports.insert(wrapper);
             body.push_str(&format!(
-                "const export{index} = {wrapper}({{\n  name: {},\n{dictionaries}  parameters: [{parameters}],\n{failure}  success: {},\n  call: ({}) => application[{}]{applied},\n}})\n",
+                "const export{index} = {wrapper}({{\n  name: {},\n{dictionaries}{callbacks}  parameters: [{parameters}],\n{failure}  success: {},\n  call: ({}) => application[{}]{applied},\n}})\n",
                 quoted(&function.name),
                 shapes.shape(&function.success, &scope)?,
                 names
@@ -576,6 +599,26 @@ fn export_name(name: &str) -> String {
     }
 }
 
+/// The parameters of a function value, side by side, and its result. A
+/// function that takes only `Unit` has none.
+fn uncurried(ty: &HostType) -> (Vec<&HostType>, &HostType) {
+    let mut parameters = Vec::new();
+    let mut result = ty;
+    while let HostType::Function {
+        parameter,
+        result: next,
+    } = result
+    {
+        parameters.push(parameter.as_ref());
+        result = next;
+    }
+    if matches!(parameters.as_slice(), [HostType::Named { name, .. }] if name == "std/prelude::Unit")
+    {
+        parameters.clear();
+    }
+    (parameters, result)
+}
+
 fn is_never(ty: &HostType) -> bool {
     matches!(ty, HostType::Named { name, .. } if name == "std/prelude::Never")
 }
@@ -592,7 +635,12 @@ impl Writer<'_> {
             !function
                 .parameters
                 .iter()
-                .any(|argument| mentions(&argument.ty, &parameter.name))
+                .any(|argument| match &argument.ty {
+                    // TypeScript types the parameters of `x => ...` from the
+                    // type arguments, so it cannot find those in them.
+                    ty @ HostType::Function { .. } => mentions(uncurried(ty).1, &parameter.name),
+                    ty => mentions(ty, &parameter.name),
+                })
                 && !uses
                     .iter()
                     .any(|used| used.arguments.contains(&parameter.name))
@@ -613,7 +661,19 @@ impl Writer<'_> {
                 } else {
                     format!("argument{index}")
                 };
-                Ok(format!("{name}: {}", self.ty(&parameter.ty, &scope)?))
+                let ty = if matches!(parameter.ty, HostType::Function { .. }) {
+                    let (parameters, success) = uncurried(&parameter.ty);
+                    let parameters = parameters
+                        .into_iter()
+                        .enumerate()
+                        .map(|(index, ty)| Ok(format!("argument{index}: {}", self.ty(ty, &scope)?)))
+                        .collect::<Result<Vec<_>, String>>()?
+                        .join(", ");
+                    format!("({parameters}) => {}", self.ty(success, &scope)?)
+                } else {
+                    self.ty(&parameter.ty, &scope)?
+                };
+                Ok(format!("{name}: {ty}"))
             })
             .collect::<Result<Vec<_>, String>>()?;
         let mut taken = parameters
