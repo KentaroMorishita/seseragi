@@ -161,3 +161,25 @@ pub fn runtime(name: &str, directory: &Path) -> PathBuf {
             .unwrap(),
     )
 }
+
+/// Writes a script that runs the program of a web build outside a browser, and
+/// returns its path. The page is only what the entry touches while it starts
+/// and stops, so the program must not mount anything.
+#[allow(dead_code)]
+pub fn web_host(out: &Path) -> PathBuf {
+    let manifest: serde_json::Value =
+        serde_json::from_slice(&fs::read(out.join("artifact-manifest.json")).unwrap()).unwrap();
+    let host = out.join("host.mjs");
+    let entry = manifest["entry"].as_str().unwrap();
+    fs::write(
+        &host,
+        format!(
+            "globalThis.document = {{ documentElement: {{ dataset: {{}} }} }}\n\
+             globalThis.addEventListener ??= () => {{}}\n\
+             await import({:?})\n",
+            format!("./{entry}")
+        ),
+    )
+    .unwrap();
+    host
+}
