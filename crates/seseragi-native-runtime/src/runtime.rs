@@ -11,6 +11,7 @@ thread_local! {
     static DRAINING: Cell<bool> = const { Cell::new(false) };
     static DICTIONARIES: RefCell<BTreeMap<&'static str, V>> = const { RefCell::new(BTreeMap::new()) };
     pub static GLOBALS: RefCell<Vec<V>> = const { RefCell::new(Vec::new()) };
+    static GLOBAL_NAMES: Cell<&'static [&'static str]> = const { Cell::new(&[]) };
     pub static LIVE: Cell<usize> = const { Cell::new(0) };
     #[cfg(test)]
     static PEAK: Cell<usize> = const { Cell::new(0) };
@@ -190,6 +191,21 @@ pub fn clear_dictionaries() {
     drop(entries);
 }
 
+/// The source names of the globals, in the order they are initialized.
+pub fn name_globals(names: &'static [&'static str]) {
+    GLOBAL_NAMES.with(|cell| cell.set(names));
+}
+
+#[cold]
+fn uninitialized_global(index: usize, source: Option<&'static NativeSource>) -> ! {
+    match GLOBAL_NAMES.with(Cell::get).get(index) {
+        Some(name) => {
+            native_defect_at(format!("`{name}` is read before it is initialized"), source)
+        }
+        None => native_defect_at("Rust ABI: uninitialized global", source),
+    }
+}
+
 pub fn set_global(index: usize, value: V) {
     // Evaluate the initializer before borrowing storage. Calls can read earlier
     // bindings, but no initializer or user callback runs under this borrow.
@@ -218,7 +234,7 @@ pub fn read_global_at<T>(
         read(
             globals
                 .get(index)
-                .unwrap_or_else(|| native_defect_at("Rust ABI: uninitialized global", source)),
+                .unwrap_or_else(|| uninitialized_global(index, source)),
         )
     })
 }

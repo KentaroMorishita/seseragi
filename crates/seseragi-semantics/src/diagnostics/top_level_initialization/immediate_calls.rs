@@ -22,6 +22,9 @@ pub(super) fn find(identity: &str) -> Option<ImmediateCall> {
         // The operands of an operator stay in the order of the source.
         ">>=" => (2, &[(1, 1)], true),
         "std/prelude::Reducible::reduce" | "std/prelude::reduce" => (3, &[(1, 2)], true),
+        "std/prelude::any" | "std/prelude::all" => (2, &[(0, 1)], true),
+        "std/prelude::flip" => (3, &[(0, 2)], false),
+        "std/prelude::compose" => (3, &[(0, 1), (1, 1)], false),
         _ => {
             let (module, name) = identity.split_once("::")?;
             let functions: (usize, &'static [(usize, usize)]) = match (module, name) {

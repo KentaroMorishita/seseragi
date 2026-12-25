@@ -214,6 +214,23 @@ backendは同一moduleの関数runtime bindingをすべて確立してから、t
 `let`を読む場合は、初期化前参照として`SES-N0201`で停止します。関数bodyが後続の`let`を参照していても、
 module初期化中にその関数を呼ばない場合は遅延された参照として許可します。
 
+関数を引数に取り、その場で呼ぶ標準の関数（`map`、`filter`、`reduce`など）や演算子へ渡した関数も、直ちに呼ぶ関数として
+調べます。渡した配列が空で、実際には呼ばれない場合も`SES-N0201`です。structやrecord、ほかのmoduleの関数を通して呼ぶ場合のように、
+compilerが呼び出しchainを追えないときは停止しません。
+
+このとき、初期化前の値を実際に読むと、「`later` is read before it is initialized」というruntime Defectになります。`later`は
+読んだ`let`の名前で、位置は読んだ式です。どのtarget、どのprofileでも同じです。
+
+```seseragi
+struct Box { f: Int -> Int }
+
+let box = Box { f: \x: Int -> x + later }
+let early = box.f 1
+let later = 41
+```
+
+`early`の初期化が`box.f`を通して`later`を読むので、このmoduleの初期化はDefectで停止します。
+
 同じmoduleを複数箇所からimportしてもtop-level値は一度だけ作られます。名前を使用しないimportやtop-level値も、初期化で起こるDefectを省略してはなりません。entryからimportされないmoduleは初期化しません。
 初期化中のDefectは後続の初期化とentry実行を停止します。process targetは10章のruntime Defectと同じ終了code 70を使い、JSON診断を指定した場合はDefect診断を出します。
 

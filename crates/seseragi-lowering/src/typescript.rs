@@ -11,6 +11,7 @@ mod decision;
 mod dictionaries;
 mod expr;
 mod imports;
+mod initialization_reads;
 mod instances;
 pub(crate) mod kinds;
 mod module_imports;
@@ -23,8 +24,8 @@ pub(crate) mod types;
 use crate::LoweringInternalError;
 use adt::lower_core_adt_to_typescript;
 pub use closed_display::TypeScriptClosedDisplayDictionary;
-pub(crate) use expr::OBSERVE_FOREIGN_TASK;
 use expr::{lower_core_expr_to_typescript, typescript_expr_contains_await};
+pub(crate) use expr::{INITIALIZED, OBSERVE_FOREIGN_TASK, UNINITIALIZED};
 use imports::freshen_runtime_imports;
 pub(crate) use instances::evidence_parameter_name;
 use instances::{
@@ -827,6 +828,7 @@ pub fn lower_core_module_to_typescript_ir_with_options(
     module_imports.type_names = module_imports
         .type_names
         .with_runtime_sources(options.runtime_sources)
+        .with_initialization_reads(initialization_reads::initialization_reads(&module))
         .with_erased_newtypes(options.erased_newtype_constructors.clone());
     let foreign_opaque_names = foreign_opaque_type_names(&module.foreign_modules);
     let mut runtime_requirements = Vec::new();

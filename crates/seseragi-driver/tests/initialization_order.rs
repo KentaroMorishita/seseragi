@@ -26,6 +26,14 @@ fn a_function_that_runs_at_once_cannot_read_a_later_value() {
     for (imports, early, call) in [
         ("", "[1] |> map (\\x: Int -> x + later)", "map"),
         ("", "Just 1 |> map (\\x: Int -> x + later)", "map"),
+        ("", "any (\\x: Int -> x == later) [1]", "any"),
+        ("", "all (\\x: Int -> x == later) [1]", "all"),
+        ("", "flip (\\a: Int -> \\b: Int -> a + later) 1 2", "flip"),
+        (
+            "",
+            "compose (\\a: Int -> a + later) (\\b: Int -> b) 1",
+            "compose",
+        ),
         ("", "(\\x: Int -> x + later) <$> [1]", "<$>"),
         ("", "Just 1 >>= (\\x: Int -> Just (x + later))", ">>="),
         ("", "[\\x: Int -> x + later] <*> [1]", "<*>"),
