@@ -371,7 +371,8 @@ fn native_url_domain_to_ascii(domain: &str) -> Option<String> {
             || matches!(c as u32,
                 0x00c0..=0x00d6 | 0x00d8..=0x00f6 | 0x00f8..=0x017f | 0x0386 | 0x0388..=0x03ce
                 | 0x0400..=0x0482 | 0x048a..=0x04ff | 0x05d0..=0x05ea | 0x0621..=0x063a
-                | 0x0641..=0x064a | 0x13a0..=0x13f5 | 0x2600..=0x27bf | 0x3041..=0x3096
+                | 0x0641..=0x064a | 0x0660..=0x0669 | 0x0679..=0x06d3 | 0x06d5
+                | 0x06f0..=0x06f9 | 0x13a0..=0x13f5 | 0x2600..=0x27bf | 0x3041..=0x3096
                 | 0x30a1..=0x30fa | 0x30fc | 0x4e00..=0x9fff | 0xac00..=0xd7a3
                 | 0x1f300..=0x1faff)
     };
@@ -477,6 +478,10 @@ fn native_url_bidi(domain: &str) -> bool {
         En,
         An,
         Es,
+        Et,
+        Cs,
+        Nsm,
+        Bn,
         On,
     }
     let class = |c: char| -> Option<Class> {
@@ -486,13 +491,62 @@ fn native_url_bidi(domain: &str) -> bool {
             0x41..=0x5a | 0x61..=0x7a => Class::L,
             0x00..=0x7f => Class::On,
             0x05d0..=0x05ea | 0x05ef..=0x05f2 => Class::R,
-            0x0621..=0x063a | 0x0641..=0x064a => Class::Al,
-            0x0660..=0x0669 => Class::An,
-            0x0590..=0x08ff
-            | 0xfb1d..=0xfdff
-            | 0xfe70..=0xfeff
-            | 0x10800..=0x10fff
-            | 0x1e800..=0x1efff => return None,
+            // Hebrew to Arabic Extended-A, from the Unicode Bidi_Class. IDNA
+            // allows no host with one of these characters.
+            0x0590
+            | 0x05c8..=0x05cf
+            | 0x05eb..=0x05ee
+            | 0x05f5..=0x0605
+            | 0x061c
+            | 0x0675..=0x0678
+            | 0x06dd
+            | 0x070e..=0x070f
+            | 0x074b..=0x074c
+            | 0x07b2..=0x07bf
+            | 0x07fb..=0x07fc
+            | 0x082e..=0x082f
+            | 0x083f
+            | 0x085c..=0x085d
+            | 0x085f
+            | 0x086b..=0x086f
+            | 0x088f..=0x0896
+            | 0x08e2 => return None,
+            0x0591..=0x05bd
+            | 0x05bf
+            | 0x05c1..=0x05c2
+            | 0x05c4..=0x05c5
+            | 0x05c7
+            | 0x0610..=0x061a
+            | 0x064b..=0x065f
+            | 0x0670
+            | 0x06d6..=0x06dc
+            | 0x06df..=0x06e4
+            | 0x06e7..=0x06e8
+            | 0x06ea..=0x06ed
+            | 0x0711
+            | 0x0730..=0x074a
+            | 0x07a6..=0x07b0
+            | 0x07eb..=0x07f3
+            | 0x07fd
+            | 0x0816..=0x0819
+            | 0x081b..=0x0823
+            | 0x0825..=0x0827
+            | 0x0829..=0x082d
+            | 0x0859..=0x085b
+            | 0x0897..=0x089f
+            | 0x08ca..=0x08e1
+            | 0x08e3..=0x08ff => Class::Nsm,
+            0x0660..=0x0669 | 0x066b..=0x066c => Class::An,
+            0x06f0..=0x06f9 => Class::En,
+            0x0609..=0x060a | 0x066a => Class::Et,
+            0x060c => Class::Cs,
+            0x0606..=0x0607 | 0x060e..=0x060f | 0x06de | 0x06e9 | 0x07f6..=0x07f9 => Class::On,
+            0x0600..=0x07bf | 0x0860..=0x08c9 => Class::Al,
+            0x0590..=0x085f => Class::R,
+            0x200c..=0x200d => Class::Bn,
+            0xfb1d..=0xfdff | 0xfe70..=0xfeff | 0x10800..=0x10fff | 0x1e800..=0x1efff => {
+                return None
+            }
             0x2600..=0x27bf | 0x1f300..=0x1faff => Class::On,
             _ => Class::L,
         })
@@ -506,7 +560,12 @@ fn native_url_bidi(domain: &str) -> bool {
             },
             None => label.to_owned(),
         };
+        if !native_url_joiners(&text) {
+            return false;
+        }
         match text.chars().map(class).collect::<Option<Vec<_>>>() {
+            // No label starts with a mark.
+            Some(classes) if classes.first() == Some(&Class::Nsm) => return false,
             Some(classes) => labels.push(classes),
             None => return false,
         }
@@ -518,24 +577,91 @@ fn native_url_bidi(domain: &str) -> bool {
     if !bidi {
         return true;
     }
-    labels.iter().all(|classes| match classes.first() {
-        Some(Class::R | Class::Al) => {
-            let allowed = classes.iter().all(|class| *class != Class::L);
-            let last = matches!(
-                classes.last(),
-                Some(Class::R | Class::Al | Class::En | Class::An)
-            );
-            let numbers = !(classes.contains(&Class::En) && classes.contains(&Class::An));
-            allowed && last && numbers
+    labels.iter().all(|classes| {
+        // Marks at the end belong to the character before them.
+        let last = classes.iter().rfind(|class| **class != Class::Nsm);
+        match classes.first() {
+            Some(Class::R | Class::Al) => {
+                let allowed = classes.iter().all(|class| *class != Class::L);
+                let last = matches!(last, Some(Class::R | Class::Al | Class::En | Class::An));
+                let numbers = !(classes.contains(&Class::En) && classes.contains(&Class::An));
+                allowed && last && numbers
+            }
+            Some(Class::L) => {
+                let allowed = classes
+                    .iter()
+                    .all(|class| !matches!(class, Class::R | Class::Al | Class::An));
+                allowed && matches!(last, Some(Class::L | Class::En))
+            }
+            _ => false,
         }
-        Some(Class::L) => {
-            let allowed = classes
-                .iter()
-                .all(|class| !matches!(class, Class::R | Class::Al | Class::An));
-            allowed && matches!(classes.last(), Some(Class::L | Class::En))
-        }
-        _ => false,
     })
+}
+
+// A zero width joiner or non-joiner needs a character before it that joins or
+// is a virama (RFC 5892, appendix A). Between Hebrew and basic Arabic letters,
+// only a non-joiner that separates two that would join is valid. Other scripts
+// are not checked, so a valid host is never refused.
+fn native_url_joiners(text: &str) -> bool {
+    let chars: Vec<char> = text.chars().collect();
+    let mark = |c: &&char| !matches!(**c as u32, 0x0591..=0x05bd | 0x05bf | 0x05c1..=0x05c2 | 0x05c4..=0x05c5 | 0x05c7 | 0x0610..=0x061a | 0x064b..=0x065f | 0x0670 | 0x06d6..=0x06dc | 0x06df..=0x06e4 | 0x06e7..=0x06e8 | 0x06ea..=0x06ed);
+    let checked = |c: char| matches!(c as u32, 0x0590..=0x06ff | 0x200c..=0x200d);
+    let other = |c: char| c as u32 >= 0x0300 && !checked(c);
+    chars.iter().enumerate().all(|(at, c)| {
+        if !matches!(*c as u32, 0x200c..=0x200d) {
+            return true;
+        }
+        let Some(before) = chars[..at].iter().rfind(mark) else {
+            return false;
+        };
+        let after = chars[at + 1..].iter().find(mark);
+        if checked(*before) {
+            *c as u32 == 0x200c
+                && native_url_joins(*before) == Some(true)
+                && after.is_some_and(|c| other(*c) || native_url_joins(*c).is_some())
+        } else {
+            other(*before)
+        }
+    })
+}
+
+// Whether an Arabic letter joins the next one, for a letter that joins the one
+// before it (Unicode Joining_Type D and R).
+fn native_url_joins(c: char) -> Option<bool> {
+    match c as u32 {
+        0x0622..=0x0625
+        | 0x0627
+        | 0x0629
+        | 0x062f..=0x0632
+        | 0x0648
+        | 0x0671..=0x0673
+        | 0x0675..=0x0677
+        | 0x0688..=0x0699
+        | 0x06c0
+        | 0x06c3..=0x06cb
+        | 0x06cd
+        | 0x06cf
+        | 0x06d2..=0x06d3
+        | 0x06d5
+        | 0x06ee..=0x06ef => Some(false),
+        0x0620
+        | 0x0626
+        | 0x0628
+        | 0x062a..=0x062e
+        | 0x0633..=0x063f
+        | 0x0641..=0x0647
+        | 0x0649..=0x064a
+        | 0x066e..=0x066f
+        | 0x0678..=0x0687
+        | 0x069a..=0x06bf
+        | 0x06c1..=0x06c2
+        | 0x06cc
+        | 0x06ce
+        | 0x06d0..=0x06d1
+        | 0x06fa..=0x06fc
+        | 0x06ff => Some(true),
+        _ => None,
+    }
 }
 
 // Decodes a Punycode label (RFC 3492). As in the Bun URL parser, a label that
@@ -986,6 +1112,45 @@ mod http_url_tests {
             ("http://%D7%901.com/", Some("http://xn--1-zhc.com/")),
             ("http://%D8%A8%D8%AA.com/", Some("http://xn--ngbe.com/")),
             ("http://%D7%90-%D7%91.com/", Some("http://xn----zhce.com/")),
+            // Persian and Urdu letters, extended digits, marks and a zero
+            // width non-joiner.
+            ("http://xn--mgba3gch31f/", Some("http://xn--mgba3gch31f/")),
+            (
+                "http://xn--mgbai9azgqp6j/",
+                Some("http://xn--mgbai9azgqp6j/"),
+            ),
+            (
+                "http://xn--mgba3a4f16a.ir/",
+                Some("http://xn--mgba3a4f16a.ir/"),
+            ),
+            ("http://xn--ngbc5azdtcb/", Some("http://xn--ngbc5azdtcb/")),
+            (
+                "http://xn--mgba3a4f16a7g/",
+                Some("http://xn--mgba3a4f16a7g/"),
+            ),
+            (
+                "http://xn--mgba3gch31f060k/",
+                Some("http://xn--mgba3gch31f060k/"),
+            ),
+            (
+                "http://%D9%BE%D8%A7%DA%A9%D8%B3%D8%AA%D8%A7%D9%86/",
+                Some("http://xn--mgbai9azgqp6j/"),
+            ),
+            (
+                "http://%D8%A7%DB%8C%D8%B1%D8%A7%D9%86%DB%B1/",
+                Some("http://xn--mgba3a4f16a7g/"),
+            ),
+            // A digit or a mark first, and joiners with nothing to separate.
+            ("http://xn--1-zmca3b2g59a/", None),
+            ("http://xn--ngb9e/", None),
+            ("http://xn--mgbc799q/", None),
+            ("http://xn--ngba000r/", None),
+            ("http://xn--ab-j1t/", None),
+            ("http://xn--ngb2cx87i/", None),
+            ("http://xn--ngb1cy87i/", None),
+            ("http://xn--ngba799qa/", None),
+            ("http://xn--ngba08c281f/", None),
+            ("http://xn--ngba7iz95i/", Some("http://xn--ngba7iz95i/")),
             ("http://%E0%B8%81.com/", None),
             // Compatibility mappings need IDNA tables; they are refused.
             ("http://%EF%AC%83.com/", None),
