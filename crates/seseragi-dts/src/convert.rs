@@ -283,12 +283,9 @@ fn projection_report(
         .iter()
         .filter(|(key, _)| !graph.private_symbols.contains(*key))
     {
-        let selected = included.as_ref().is_none_or(|set| {
-            set.contains(key)
-                || set
-                    .iter()
-                    .any(|child| child.starts_with(&format!("{key}.")))
-        });
+        let selected = included
+            .as_ref()
+            .is_none_or(|set| includes(set, graph, key));
         let mut add = |classification, rule: &str, reason: String| {
             evidence.push(ProjectionEvidence {
                 symbol: key.clone(),
@@ -478,7 +475,7 @@ fn render_entry(
         .symbols
         .iter()
         .filter(|(key, _)| !owned.contains(key) && !graph.private_symbols.contains(*key))
-        .map(|(key, symbol)| (symbol.public_name.clone(), key.clone()))
+        .map(|(key, _)| (key.clone(), key.clone()))
         .collect();
     assign_fallback_names(&roots, &mut context, &[]);
     let body = render_scope(&roots, &mut context, &[], 1);
@@ -575,8 +572,12 @@ fn assign_fallback_names(
     for ((kind, name), mut symbols) in names {
         symbols.sort_by_key(|(_, symbol)| symbol.public_name != name);
         let usable = valid_identifier(&name, kind) && !reserved(&name);
-        let kept = usable.then(|| symbols.remove(0).1.public_name.clone());
-        for (_, symbol) in symbols {
+        let kept = usable.then(|| symbols[0].1.public_name.clone());
+        for (key, symbol) in symbols {
+            // A function and a namespace with one name do not collide (8.18).
+            if kept.as_ref() == Some(&symbol.public_name) {
+                continue;
+            }
             let public_path = symbol_path(namespace, &symbol.public_name);
             let fallback = fallback_name(
                 &name,
@@ -600,7 +601,7 @@ fn assign_fallback_names(
                 symbol_span(symbol, "public-name"),
                 Some(public_path.clone()),
             ));
-            context.fallback_names.insert((kind, public_path), fallback);
+            context.fallback_names.insert((kind, key.clone()), fallback);
         }
     }
 }
@@ -623,29 +624,37 @@ fn symbol_local_name(
                 kind,
                 &context.entry.specifier,
                 original_path,
-                public_path,
+                seseragi_interop::symbol_path(public_path),
             )
         })
 }
 
 fn is_included(context: &RenderContext<'_>, key: &str) -> bool {
-    context.included.as_ref().is_none_or(|included| {
-        included.contains(key)
-            || included
+    context
+        .included
+        .as_ref()
+        .is_none_or(|included| includes(included, context.graph, key))
+}
+
+/// A namespace is also included for the sake of a member.
+fn includes(included: &BTreeSet<String>, graph: &SemanticGraph, key: &str) -> bool {
+    let member = format!("{}.", seseragi_interop::symbol_path(key));
+    included.contains(key)
+        || graph.symbols[key].kind == SymbolKind::Namespace
+            && included
                 .iter()
-                .any(|selected| selected.starts_with(&format!("{key}.")))
-    })
+                .any(|selected| selected.starts_with(&member))
 }
 
 fn projection_subset(graph: &SemanticGraph, entry: &EntryConfig) -> Option<BTreeSet<String>> {
     let include = entry.include.as_ref()?;
     let mut selected = include.iter().cloned().collect::<BTreeSet<_>>();
-    // Selecting a namespace explicitly includes its exported descendants.
+    // Selecting a name includes every declaration that shares it, and the
+    // exported descendants of a namespace.
     for key in graph.symbols.keys() {
-        if include
-            .iter()
-            .any(|parent| key.starts_with(&format!("{parent}.")))
-        {
+        if include.iter().any(|parent| {
+            key.starts_with(&format!("{parent}.")) || key.starts_with(&format!("{parent}#"))
+        }) {
             selected.insert(key.clone());
         }
     }
@@ -723,7 +732,11 @@ fn claim_local(
         used.insert(local.to_owned(), (key.to_owned(), configured));
         return true;
     };
-    if !configured && !other_configured {
+    // A function and a namespace with one exported name may share the local
+    // name too.
+    let merged =
+        other != key && seseragi_interop::symbol_path(&other) == seseragi_interop::symbol_path(key);
+    if merged || (!configured && !other_configured) {
         return true;
     }
     context.diagnostics.push(diagnostic(
@@ -741,7 +754,13 @@ fn claim_local(
 fn namespace_locals(context: &RenderContext<'_>, segments: &[&str]) -> Vec<String> {
     let mut parts = Vec::new();
     for count in 1..=segments.len() {
-        let prefix = segments[..count].join(".");
+        let path = segments[..count].join(".");
+        let merged = format!("{path}#namespace");
+        let prefix = if context.graph.symbols.contains_key(&merged) {
+            merged
+        } else {
+            path
+        };
         if let Some(local) = configured_local(context, &prefix) {
             parts.push(local);
             continue;
@@ -884,9 +903,9 @@ fn render_scope(
     let mut declarations = members
         .values()
         .filter(|key| is_included(context, key))
-        .map(|key| context.graph.symbols[key].clone())
+        .map(|key| (key.clone(), context.graph.symbols[key].clone()))
         .collect::<Vec<_>>();
-    declarations.sort_by_key(|symbol| {
+    declarations.sort_by_key(|(_, symbol)| {
         (
             match symbol.kind {
                 SymbolKind::Type => 0,
@@ -908,8 +927,7 @@ fn render_scope(
     // Local names already used in this scope, per Seseragi namespace (8.17).
     let mut type_names = BTreeMap::new();
     let mut value_names = BTreeMap::new();
-    for symbol in declarations {
-        let public_path = symbol_path(namespace, &symbol.public_name);
+    for (public_path, symbol) in declarations {
         let original_path = symbol_path(namespace, &symbol.declaration_name);
         if symbol.kind != SymbolKind::Callable
             && symbol.deprecations.iter().any(|notice| {
@@ -1258,7 +1276,7 @@ fn render_class_members(
     let pad = "  ".repeat(indent);
     let class_type_names = canonical_type_parameters(class_type_parameters);
     let class_generic = render_type_parameter_names(&class_type_names);
-    let receiver_type = format!("{local}{class_generic}");
+    let receiver_type = format!("{}{class_generic}", binding_type_name(context, public_path));
     let class_type_map = class_type_parameters
         .iter()
         .cloned()
@@ -1269,7 +1287,8 @@ fn render_class_members(
 
     if constructible && constructors.len() == 1 {
         let ctor_ref = constructors[0];
-        let ctor_public_path = format!("{public_path}.constructor");
+        let ctor_public_path =
+            format!("{}.constructor", seseragi_interop::symbol_path(public_path));
         let ctor_original_path = format!("{original_path}.constructor");
         let ctor_span = type_span(context.graph, ctor_ref);
         if let SemanticType::Callable { parameters, .. } = context.graph.types[&ctor_ref].clone() {
@@ -1372,7 +1391,10 @@ fn render_class_members(
         return lines;
     };
     for (member_name, field) in fields {
-        let member_public_path = format!("{public_path}.{member_name}");
+        let member_public_path = format!(
+            "{}.{member_name}",
+            seseragi_interop::symbol_path(public_path)
+        );
         let member_original_path = format!("{original_path}.{member_name}");
         let member_span = type_span(context.graph, field.type_ref);
         let (method_generics, callable_ref) = match &context.graph.types[&field.type_ref] {
@@ -3212,14 +3234,16 @@ fn render_type_node(
                 render_result(result, type_parameters, symbol, None, context, symbol_path)?;
             if let Some(callback) = callback {
                 // A host may use the result without `await`, and a released
-                // callback must reject. `during-call` keeps the type that
-                // earlier bindings have.
-                let mut signature =
-                    if returns_promise && callback.lifetime != CallbackLifetime::DuringCall {
-                        format!("Js.Promise<{result}>")
-                    } else {
-                        result
-                    };
+                // callback must reject. A sync `during-call` callback gives
+                // its promise to the host as it is.
+                let mut signature = if returns_promise
+                    && (callback.lifetime != CallbackLifetime::DuringCall
+                        || callback.invocation == CallbackInvocation::Sync)
+                {
+                    format!("Js.Promise<{result}>")
+                } else {
+                    result
+                };
                 for argument in args.into_iter().rev() {
                     signature = format!("{argument} -> {signature}");
                 }

@@ -844,7 +844,11 @@ fn a_binding_with_rest_parameters_and_replaced_names_compiles() {
         export declare function when(x: string): string;\n\
         export declare function each(cb: (x?: string) => Promise<string>): void;\n\
         export declare class C { constructor(...x: string[]); m(type: string, self: string): void; }\n\
-        export declare namespace M { namespace deep { function z(): void } }\n";
+        export declare namespace M { namespace deep { function z(): void } }\n\
+        export declare class K { m(): void }\n\
+        export declare namespace K { interface O { z: 1 } class In { m(): void } }\n\
+        export declare function k(x: K, o: K.O): void;\n\
+        export declare namespace k { function more(o: K.O): void }\n";
     fs::write(package.join("host/index.d.ts"), declaration).unwrap();
     let output = run(&["dts", "convert", package.to_str().unwrap()]);
     assert!(
