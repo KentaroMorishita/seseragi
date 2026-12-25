@@ -191,7 +191,9 @@ const parser: StreamParser<State> = {
       }
     }
     if (stream.match(NUMBER)) {
-      if (/e$/iu.test(stream.current())) stream.match(/^[+-]\p{XID_Continue}*/u)
+      // Only a decimal number has an exponent; `0xFe-a` subtracts.
+      if (/^(?!0[box]).*e$/iu.test(stream.current()))
+        stream.match(/^[+-]\p{XID_Continue}*/u)
       return "number"
     }
     if (stream.match(OPERATOR)) return "operator"

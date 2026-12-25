@@ -196,6 +196,14 @@ describe("Seseragi syntax classification", () => {
         { text: number, classes: "tok-number" },
       ])
     }
+    // A number with a base prefix has no exponent.
+    for (const number of ["0xFe", "0XFE", "0b1e", "0o7e"]) {
+      expect(highlightedTokens(`${number}-a`).map(({ text }) => text)).toEqual([
+        number,
+        "-",
+        "a",
+      ])
+    }
     expect(highlightedTokens("1..3").map(({ text }) => text)).toEqual([
       "1",
       "..",

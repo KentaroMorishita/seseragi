@@ -110,7 +110,16 @@ test("a literal that is never closed ends with its line", () => {
 })
 
 test("a custom operator is one token", () => {
-  for (const operator of ["<+>", "<=>", "::", "++", "|>>", ">+>", "~>"]) {
+  for (const operator of [
+    "<+>",
+    "<=>",
+    "::",
+    "++",
+    "|>>",
+    ">+>",
+    "~>",
+    "?:>",
+  ]) {
     expect(scopeOf(`a ${operator} b`, operator)).toContain("operator.custom")
   }
   expect(scopeOf("a >>= b", ">>=")).toContain("operator.bind")
@@ -146,6 +155,14 @@ test("a declaration word can name a field", () => {
 test("a misspelled number is one invalid token", () => {
   for (const number of ["01", "1._0", "1.", "1e+", "0b12", "1.0_"]) {
     expect(scopeOf(`let x = ${number}`, number)).toStartWith("invalid")
+  }
+})
+
+test("a number with a base prefix has no exponent", () => {
+  for (const number of ["0xFe", "0b1e", "0o7E"]) {
+    for (const sign of ["+", "-"]) {
+      expect(scopeOf(`let x = ${number}${sign}a`, number)).toContain("numeric")
+    }
   }
 })
 
