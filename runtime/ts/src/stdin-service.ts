@@ -229,6 +229,11 @@ export function createByteStdin(
 ): Stdin {
   let buffered = new Uint8Array()
   let offset = options.initialOffset ?? 0
+  if (!Number.isSafeInteger(offset) || offset < 0) {
+    throw new RangeError(
+      "stdin initialOffset must be a non-negative safe integer"
+    )
+  }
   let eof = false
   let active = false
   let overflow = false
