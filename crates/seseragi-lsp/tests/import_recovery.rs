@@ -221,7 +221,11 @@ fn only_the_import_that_does_not_resolve_reports_an_error() {
                 answers.usable
             );
             if !expected.is_empty() {
-                assert_eq!(answers.diagnostics, [expected.clone()], "package {package}");
+                assert_eq!(
+                    answers.diagnostics,
+                    std::slice::from_ref(expected),
+                    "package {package}"
+                );
             }
         }
     }
