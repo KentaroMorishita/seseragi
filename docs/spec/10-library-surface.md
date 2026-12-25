@@ -3589,8 +3589,9 @@ timeoutはrunnerのhost monotonic timeで測ります。期限を過ぎても、
 譲ったFiberが再開するときだけです。したがって、待たずに終わるbodyは期限が0でも成功します。benchmark caseの
 timeoutも同じです。timeoutによる終了はbodyのcancellationとfinalizer完了を待ち、
 TestFailureのerror channelへ偽装しません。bodyが終わったときに残っているchild Fiberとresourceは、5.11の規則で
-取り消して解放します。解放が`cleanup_grace_ms`までに終われば、caseの結果はbodyの結果です。終わらなければ
-case failureです。uncaught defectもcase failureです。
+取り消して解放します。解放が`cleanup_grace_ms`までに終われば、caseの結果はbodyの結果です。ただし、解放で
+起きたdefectは、5.11のとおりbodyの成功やtyped failureより優先し、case failureです。解放が終わらないときと、
+uncaught defectもcase failureです。
 
 test rootから発見される値の型は正確に`Test`です。bodyが要求する標準serviceが少ない場合は
 Effect requirement wideningでこのenvironmentへ揃えます。FileSystem、HTTP、databaseなど追加serviceが必要なら、

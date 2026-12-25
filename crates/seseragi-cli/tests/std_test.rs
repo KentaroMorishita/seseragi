@@ -602,3 +602,39 @@ fn test_defects_name_the_source_position_in_a_body_and_in_module_initialization(
         "seseragi: tests/basic.ssrg:3:26: Seseragi Int division by zero\n"
     );
 }
+
+#[test]
+fn a_defect_in_cleanup_fails_only_its_own_case() {
+    let scratch = tempfile::tempdir().unwrap();
+    let directory = scratch.path();
+    let package = package(directory);
+    fs::remove_file(package.join("tests/second.ssrg")).unwrap();
+    fs::write(
+        package.join("tests/basic.ssrg"),
+        r#"import * as t from "std/test"
+import * as e from "std/effect"
+fn divide n:Int -> Int = 1 / n
+fn release _resource:Int -> Effect<{},Never,Unit> = e.defer (\u -> if divide 0 == 0 then e.succeed () else e.succeed ())
+effect fn acquired -> Int = e.succeed 1
+effect fn withResource body:Effect<{},t.TestFailure,Unit> -> Unit fails t.TestFailure = do {
+  _resource <- e.acquireRelease (acquired ()) release
+  body
+}
+pub let tests:t.Test = t.suite "cleanup" [
+  t.test "passes" (withResource (t.isTrue True)),
+  t.test "fails" (withResource (t.fail "body")),
+  t.test "next" (t.isTrue True)
+]
+"#,
+    )
+    .unwrap();
+    let output = compare(&package, directory, &[], 1);
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "FAIL basic::cleanup::passes\nFAIL basic::cleanup::fails\nPASS basic::cleanup::next\n1 passed; 2 failed; 0 skipped\n"
+    );
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap(),
+        "basic::cleanup::passes: defect: tests/basic.ssrg:3:26: Seseragi Int division by zero\nbasic::cleanup::fails: defect: tests/basic.ssrg:3:26: Seseragi Int division by zero\n"
+    );
+}

@@ -531,40 +531,58 @@ async function runCase(
   if (timer !== undefined) clearTimeout(timer)
 
   if (outcome === "interrupted") {
-    const clean = await within(execution.cancel(), options.cleanupGraceMs)
+    const teardown = await within(execution.cancel(), options.cleanupGraceMs)
     return {
       status: "failed",
       name: entry.name,
-      detail: clean ? "interrupted" : "resource leak after interruption",
+      detail:
+        teardown === "leaked"
+          ? "resource leak after interruption"
+          : "interrupted",
       ...output,
     }
   }
   if (outcome === "timeout") {
-    const clean = await within(execution.cancel(), options.cleanupGraceMs)
+    const teardown = await within(execution.cancel(), options.cleanupGraceMs)
     return {
       status: "failed",
       name: entry.name,
-      detail: clean
-        ? `timed out after ${timeoutMs} ms`
-        : "resource leak after timeout",
+      detail:
+        teardown === "leaked"
+          ? "resource leak after timeout"
+          : `timed out after ${timeoutMs} ms`,
       ...output,
     }
   }
   if (outcome.kind === "defect") {
-    const clean = await within(execution.cancel(), options.cleanupGraceMs)
+    const teardown = await within(execution.cancel(), options.cleanupGraceMs)
+    // A Defect from a finalizer explains more than a cancelled body.
+    const error =
+      isEffectCancellation(outcome.error) && typeof teardown === "object"
+        ? teardown.defect
+        : outcome.error
     return {
       status: "failed",
       name: entry.name,
-      detail: !clean
-        ? "resource leak after defect"
-        : isEffectCancellation(outcome.error)
-          ? "cancelled"
-          : `defect: ${locatedDefectMessage(outcome.error)}`,
+      detail:
+        teardown === "leaked"
+          ? "resource leak after defect"
+          : isEffectCancellation(error)
+            ? "cancelled"
+            : `defect: ${locatedDefectMessage(error)}`,
       ...output,
     }
   }
-  const clean = await within(execution.close(), options.cleanupGraceMs)
-  if (!clean) {
+  const teardown = await within(execution.close(), options.cleanupGraceMs)
+  if (typeof teardown === "object") {
+    return {
+      status: "failed",
+      name: entry.name,
+      detail: `defect: ${locatedDefectMessage(teardown.defect)}`,
+      ...output,
+    }
+  }
+  if (teardown === "leaked") {
     return {
       status: "failed",
       name: entry.name,
@@ -697,15 +715,24 @@ export function testEnvironment(
   return environment
 }
 
+/** How closing a case ended: a finalizer can raise a Defect of its own. */
+type Teardown = "released" | "leaked" | Readonly<{ defect: unknown }>
+
 async function within(
   source: Promise<void>,
   timeoutMs: number
-): Promise<boolean> {
+): Promise<Teardown> {
   let timer: ReturnType<typeof setTimeout> | undefined
-  const expired = new Promise<false>((resolve) => {
-    timer = setTimeout(() => resolve(false), timeoutMs)
+  const expired = new Promise<"leaked">((resolve) => {
+    timer = setTimeout(() => resolve("leaked"), timeoutMs)
   })
-  const result = await Promise.race([source.then(() => true), expired])
+  const result = await Promise.race([
+    source.then(
+      () => "released" as const,
+      (defect: unknown) => ({ defect })
+    ),
+    expired,
+  ])
   if (timer !== undefined) clearTimeout(timer)
   return result
 }
