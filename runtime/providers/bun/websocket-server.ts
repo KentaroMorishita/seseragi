@@ -66,6 +66,8 @@ function createBunWebSocketServerProvider(): ProviderPackageEntry {
             // Bun's development page shows the source and the stack of an
             // error to the client.
             development: false,
+            // Without the development page, Bun lets servers share a port.
+            reusePort: false,
             fetch(nativeRequest: Request, hostServer: BunServer) {
               const url = absoluteRequestUrl(
                 nativeRequest.url,
