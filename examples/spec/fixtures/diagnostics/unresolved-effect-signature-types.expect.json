@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "kind": "diagnostic",
+  "spec": ["6.5", "6.8", "12.13"],
+  "diagnostics": [
+    {
+      "code": "SES-N0001",
+      "severity": "Error",
+      "primary": { "start": 342, "end": 355, "text": "Map<Int, Int>" },
+      "labels": ["write `maps.Map`, or add `import { Map } from \"std/map\"`"]
+    },
+    {
+      "code": "SES-N0001",
+      "severity": "Error",
+      "primary": { "start": 426, "end": 434, "text": "Duration" },
+      "labels": ["write `time.Duration`, or add `import { Duration } from \"std/time\"`"]
+    },
+    {
+      "code": "SES-N0001",
+      "severity": "Error",
+      "primary": { "start": 509, "end": 514, "text": "Clock" },
+      "labels": ["write `clock.Clock`, or add `import { Clock } from \"std/clock\"`"]
+    }
+  ]
+}

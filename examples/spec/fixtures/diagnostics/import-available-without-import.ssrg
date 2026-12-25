@@ -1,0 +1,5 @@
+// An import item that needs no import says so, instead of pointing at another
+// module's export of the same name.
+import { map } from "std/array"
+
+pub effect fn main -> Unit with Console fails ConsoleError = println "x"

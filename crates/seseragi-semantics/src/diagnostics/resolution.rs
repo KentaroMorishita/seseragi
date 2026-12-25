@@ -201,7 +201,7 @@ pub(super) fn follows_from_unresolved_type(
     diagnostic: &Diagnostic,
     names: &[&str],
 ) -> bool {
-    let (expected, actual) = diagnostic.expected_actual_types();
+    let types = compared_types(diagnostic);
     let scope = containing_declaration(
         &resolved.declarations,
         ByteSpan {
@@ -221,11 +221,39 @@ pub(super) fn follows_from_unresolved_type(
             })
         })
     };
-    [expected, actual].iter().flatten().any(|text| {
+    types.iter().any(|text| {
         names
             .iter()
             .any(|name| mentions_type_name(text, name) && !resolves_here(name))
     })
+}
+
+/// The types that a mismatch compares. An `effect fn` states the declared type
+/// and what its body does in separate labels.
+fn compared_types(diagnostic: &Diagnostic) -> Vec<String> {
+    let (expected, actual) = diagnostic.expected_actual_types();
+    let mut types = expected.into_iter().chain(actual).collect::<Vec<_>>();
+    if matches!(
+        diagnostic.message_key.as_str(),
+        "effect.explicit-success-mismatch"
+            | "effect.explicit-failure-mismatch"
+            | "effect.explicit-environment-mismatch"
+    ) {
+        types.extend(diagnostic.related.iter().filter_map(|label| {
+            [
+                "declared success type is ",
+                "body succeeds with ",
+                "declared failure type is ",
+                "operation can fail with ",
+                "declared environment is ",
+                "operation requires environment ",
+            ]
+            .iter()
+            .find_map(|prefix| label.message.strip_prefix(prefix))
+            .map(str::to_owned)
+        }));
+    }
+    types
 }
 
 fn mentions_type_name(text: &str, name: &str) -> bool {
