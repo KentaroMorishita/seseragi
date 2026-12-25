@@ -14,6 +14,7 @@ import {
   serviceFailure,
   serviceSuccess,
 } from "./service"
+import type { Either } from "./sum"
 
 /** A `Float` without a fraction, which a number alone would show as an `Int`. */
 export type SqliteReal = Readonly<{ tag: "Float"; value: number }>
@@ -254,9 +255,23 @@ export const transactionThen = <First, Second>(
       : right.value
   })
 
-export function transaction<Value>(
+export const transaction = <Value>(
   database: SqliteDatabase,
   program: SqliteTransactionProgram<Value>
+): Effect<SqliteEnvironment, SqliteError, Value> =>
+  runTransaction(database, program, () => false)
+
+/** Commits a `Right` and rolls back a `Left`. Both are successes. */
+export const transactionEither = <Reason, Value>(
+  database: SqliteDatabase,
+  program: SqliteTransactionProgram<Either<Reason, Value>>
+): Effect<SqliteEnvironment, SqliteError, Either<Reason, Value>> =>
+  runTransaction(database, program, (value) => value.tag === "Left")
+
+function runTransaction<Value>(
+  database: SqliteDatabase,
+  program: SqliteTransactionProgram<Value>,
+  refuses: (value: Value) => boolean
 ): Effect<SqliteEnvironment, SqliteError, Value> {
   return async (environment, context) => {
     const execution =
@@ -280,6 +295,18 @@ export function transaction<Value>(
           completed = sqliteFailure(
             rolledBack.kind === "failure" ? rolledBack.error : used.error
           )
+        } else if (refuses(used.value)) {
+          // A rollback that fails is the failure, as nothing shows then that
+          // the changes are gone.
+          const rolledBack = await run(
+            rollbackSqlite(begun.value),
+            environment,
+            active
+          )
+          completed =
+            rolledBack.kind === "failure"
+              ? sqliteFailure(rolledBack.error)
+              : sqliteSuccess(used.value)
         } else {
           const committed = await run(
             commitSqlite(begun.value),

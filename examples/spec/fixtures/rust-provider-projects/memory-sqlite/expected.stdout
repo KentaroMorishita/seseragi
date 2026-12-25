@@ -14,5 +14,6 @@ tx-next:4
 tx-undone:driver:transactionExecute:SQLITE_ERROR
 tx-remaining:[1, 2, 3, 4]
 tx-many:10000
+tx-either:Left over 4:Right 5:[1, 2, 3, 4, 5]
 file-ro:9:FileUser:True
 file-ro-write:driver:execute:SQLITE_READONLY

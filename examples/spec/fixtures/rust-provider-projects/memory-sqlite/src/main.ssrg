@@ -90,6 +90,11 @@ fn readTimes count: Int -> sqlite.TransactionProgram<Int> =
   }
 )
 
+// Refuses after the row was written.
+fn addUpTo limit: Int -> name: String -> sqlite.TransactionProgram<Either<String, Int>> =
+  (\id -> if id <= limit then Right id else Left `over ${show limit}`)
+  <$> addNext name
+
 pub effect fn main -> Unit
 with Console, sqlite: sqlite.Sqlite
 fails sqlite.Error = do {
@@ -227,6 +232,10 @@ fails sqlite.Error = do {
   say `tx-remaining:${show remaining}`
   many <- sqlite.transaction database (readTimes 10000)
   say `tx-many:${show many}`
+  refused <- sqlite.transactionEither database (addUpTo 4 "Refused")
+  accepted <- sqlite.transactionEither database (addUpTo 5 "Accepted")
+  afterEither <- sqlite.transaction database (selectIds ())
+  say `tx-either:${show refused}:${show accepted}:${show afterEither}`
 
   _ <- sqlite.close database
   _ <- sqlite.close database

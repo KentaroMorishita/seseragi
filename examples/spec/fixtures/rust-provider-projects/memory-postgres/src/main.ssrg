@@ -91,6 +91,19 @@ fn readTimes count: Int -> postgres.TransactionProgram<Int> =
   }
 )
 
+fn countPeople -> postgres.TransactionProgram<Int> =
+  (\found -> arrays.length found.rows)
+  <$> postgres.transactionQuery (
+    Query { text: "select id, name, active from people order by id", values: postgres.emptyValues () }
+  ) (personDecoder ())
+
+// Refuses after the row was written.
+fn copyUpTo limit: Int -> postgres.TransactionProgram<Either<String, Int>> = do {
+  _ <- copyPerson 1
+  count <- countPeople ()
+  pure $ if count <= limit then Right count else Left `over ${show limit}`
+}
+
 pub effect fn main -> Unit
 with Console, postgres: postgres.Postgres
 fails postgres.Error = do {
@@ -167,6 +180,16 @@ fails postgres.Error = do {
   say `tx-copied:${show copied}`
   many <- postgres.transaction pool (readTimes 10000)
   say `tx-many:${show many}`
+  before <- postgres.transaction pool (countPeople ())
+  refused <- postgres.transactionEither pool (copyUpTo before)
+  afterRefusal <- postgres.transaction pool (countPeople ())
+  accepted <- postgres.transactionEither pool (copyUpTo (before + 1))
+  afterSuccess <- postgres.transaction pool (countPeople ())
+  say `tx-either:${show $ afterRefusal - before}:${show $ afterSuccess - before}`
+  match (refused, accepted) {
+    (Left _, Right _) -> say "tx-either:refused, accepted"
+    _ -> say "tx-either:unexpected"
+  }
 
   _ <- postgres.closePool pool
   postgres.closePool pool

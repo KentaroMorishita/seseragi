@@ -70,6 +70,15 @@ fn touchTimes count: Int -> sqlite.TransactionProgram<Int> =
   }
 )
 
+// Decides after the change was made.
+fn renameOrRefuse id: Int -> name: String -> keep: Bool
+  -> sqlite.TransactionProgram<Either<String, Int>> =
+  (\changes -> if keep then
+    Right changes
+  else
+    Left "refused")
+  <$> rename id name
+
 pub effect fn main -> Unit with sqlite: sqlite.Sqlite fails sqlite.Error = do {
   database <- sqlite.openMemory 1000
   _ <- sqlite.execute database (
@@ -124,10 +133,13 @@ pub effect fn main -> Unit with sqlite: sqlite.Sqlite fails sqlite.Error = do {
       pure count
     }
   )
+  refused <- sqlite.transactionEither database (renameOrRefuse 1 "Refused" False)
+  accepted <- sqlite.transactionEither database (renameOrRefuse 2 "Hopper" True)
+  let decided = refused == Left "refused" && accepted == Right 1
   after <- sqlite.transaction database (selectPeople ())
   _ <- verifyFirstPerson after |> effects.fromEither
   _ <- (
-    if renamed == 1 && touched == 40000 then
+    if renamed == 1 && touched == 40000 && decided then
       Right ()
     else
       Left (fixtureFailure "a program did not run its statements in order")

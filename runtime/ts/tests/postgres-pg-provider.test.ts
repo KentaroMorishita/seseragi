@@ -4,6 +4,7 @@ import * as pg from "../src/postgres"
 import * as providerAbi from "../src/provider"
 import * as providerPackage from "../src/provider-package"
 import { createProviderPostgres } from "../src/provider-postgres"
+import type { Either } from "../src/sum"
 import { startServer } from "./postgres-server"
 
 mock.module("@seseragi/runtime/provider", () => providerAbi)
@@ -233,6 +234,45 @@ describe("PostgreSQL connections", () => {
       const start = server.log.length
       await succeed(
         pg.transaction(pool, program("ROLLBACK TO SAVEPOINT before"))
+      )
+      expect(server.log.slice(start)).toContain("COMMIT")
+    }))
+
+  test("a Left rolls back, also when the connection is lost", () =>
+    withPool(async (pool) => {
+      const program = (
+        value: Either<string, number>,
+        before: () => Promise<void> = async () => {}
+      ): pg.PostgresTransactionProgram<Either<string, number>> => ({
+        tag: "TransactionProgram",
+        value: () => async () => {
+          await before()
+          return value
+        },
+      })
+      const refused = { tag: "Left", value: "no" } as const
+      const accepted = { tag: "Right", value: 1 } as const
+      const ended = async (
+        used: pg.PostgresTransactionProgram<Either<string, number>>
+      ) => {
+        const start = server.log.length
+        const value = await succeed(pg.transactionEither(pool, used))
+        const log = server.log.slice(start)
+        return [value, log.includes("COMMIT"), log.includes("ROLLBACK")]
+      }
+      expect(await ended(program(refused))).toEqual([refused, false, true])
+      expect(await ended(program(accepted))).toEqual([accepted, true, false])
+      // Nothing was committed, so the server undoes the changes.
+      const lost = program(refused, async () => {
+        server.dropConnections()
+        await Bun.sleep(50)
+      })
+      expect((await ended(lost)).slice(0, 2)).toEqual([refused, false])
+      expect(await rows(pool, "int4", pg.int("n"))).toEqual([5])
+      // `transaction` takes a Left for a success.
+      const start = server.log.length
+      expect(await succeed(pg.transaction(pool, program(refused)))).toEqual(
+        refused
       )
       expect(server.log.slice(start)).toContain("COMMIT")
     }))

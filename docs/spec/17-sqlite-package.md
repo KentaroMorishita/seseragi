@@ -103,8 +103,35 @@ fn withdraw id: Int -> amount: Int -> sqlite.TransactionProgram<Bool> = do {
 - `f`の中でdefectが起きても`ROLLBACK`する。
 - 同じprogramを2回`transaction`に渡すと、2回実行する。
 
-programが`Left`や`Nothing`を値として返しても、それは成功であり、`COMMIT`する。前の文の変更は残る。
-条件を満たさないときに何も変えたくなければ、上の例のように、書き込む前に調べて書き込みをしない。
+`transaction`は、programが`Left`や`Nothing`を値として返しても成功とし、`COMMIT`する。前の文の変更は残る。
+書き込んだ後に、programの結果で変更を取り消すには`transactionEither database program`を使う。
+
+```seseragi
+transactionEither<E, A> database: Database
+  -> program: TransactionProgram<Either<E, A>>
+  -> Either<E, A>
+```
+
+- programが`Right value`を返したら、`COMMIT`して`Right value`を返す。
+- programが`Left reason`を返したら、`ROLLBACK`して`Left reason`を返す。これは成功であり、`Error`ではない。
+- `Left`を返すのは、変更が残らないと言えるときだけである。
+  SQLiteの`ROLLBACK`が失敗したときは`Error`とする。connectionが一つで、変更が残らないと言えないためである。
+- ほかの規則は、下の`transaction`と同じである。
+
+```seseragi
+// 引き出した後の残高が負なら、引き出しを取り消す
+fn withdrawChecked id: Int -> amount: Int
+  -> sqlite.TransactionProgram<Either<String, Int>> = do {
+  _ <- sqlite.transactionExecute (subtractBalance id amount)
+  found <- sqlite.transactionQuery (selectBalance id) (sqlite.int "balance")
+  match arrays.get 0 found.rows {
+    Just balance ->
+      if balance < 0 then pure (Left "insufficient")
+      else pure (Right balance)
+    Nothing -> pure (Left "no such account")
+  }
+}
+```
 
 `transactionThen first second`は`flatMap (\_ -> second) first`と同じである。
 
