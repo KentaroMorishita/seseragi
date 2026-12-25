@@ -61,12 +61,25 @@ export class ProviderCodecRegistry {
     const indexed = new Map<string, ProviderNamedCodec>()
     for (const codec of codecs) {
       if (
+        typeof codec !== "object" ||
+        codec === null ||
+        typeof codec.identity !== "string" ||
         codec.identity.length === 0 ||
         codec.identity.trim() !== codec.identity ||
         hasProviderControl(codec.identity)
       ) {
         throw new TypeError(
-          `provider named codec identity is not canonical: ${JSON.stringify(codec.identity)}`
+          `provider named codec identity is not canonical: ${JSON.stringify(
+            typeof codec === "object" && codec !== null ? codec.identity : codec
+          )}`
+        )
+      }
+      if (
+        typeof codec.encode !== "function" ||
+        typeof codec.decode !== "function"
+      ) {
+        throw new TypeError(
+          `provider named codec encode and decode must be functions: ${codec.identity}`
         )
       }
       if (indexed.has(codec.identity)) {

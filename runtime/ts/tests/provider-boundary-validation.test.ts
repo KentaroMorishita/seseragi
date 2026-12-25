@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { invokeForeignPure } from "../src/foreign"
 import {
   decodeProviderValue,
   encodeProviderValue,
@@ -57,5 +58,36 @@ describe("provider.ts boundary validation (#1969)", () => {
           ])
       ).toThrow(TypeError)
     }
+  })
+
+  test("ProviderCodecRegistry rejects non-object entries, non-string identities, and non-function encode/decode", () => {
+    for (const bad of [
+      null,
+      { identity: 123, encode: (v: unknown) => v, decode: (v: unknown) => v },
+      { identity: "acme/x::T", encode: "nope", decode: (v: unknown) => v },
+      { identity: "acme/x::T", encode: (v: unknown) => v, decode: null },
+    ]) {
+      expect(() => new ProviderCodecRegistry([bad as never])).toThrow(TypeError)
+    }
+  })
+
+  test("foreign.ts convertValue keeps __proto__ as an own property on records", () => {
+    const payload = Object.defineProperty({}, "__proto__", {
+      value: { polluted: 1 },
+      enumerable: true,
+    })
+    const result = invokeForeignPure<Record<string, unknown>>(
+      { get: () => payload },
+      "get",
+      "function",
+      [],
+      [],
+      { record: { ["__proto__"]: "js-unknown" } }
+    )
+    expect(Object.hasOwn(result, "__proto__")).toBe(true)
+    expect(Object.getOwnPropertyDescriptor(result, "__proto__")?.value).toEqual(
+      { polluted: 1 }
+    )
+    expect(Object.getPrototypeOf(result)).toBe(Object.prototype)
   })
 })
