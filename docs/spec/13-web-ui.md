@@ -815,6 +815,10 @@ compact mainがそのまま推論できるString failureへ正規化します。
 
 ## 13.9 event dispatchとresource lifetime
 
+mountした要素の中に、別の要素をtargetとするmountを作れます。内側で起きたeventは、内側のmountのhandlerを呼んだ後、
+外側のmountが持つ祖先のhandlerを、13.4の規則で呼びます。内側のmountが作った要素のhandlerを、外側のmountが
+自分のものとして呼ぶことはありません。
+
 mountはmanaged subtreeのevent listener、Signal subscription、dispatch Fiber、event queueを現在Effect scopeへ登録します。
 success、failure、cancellationのすべてで新規event受付を止め、queueとdispatch Fiberをcancelし、listenerとsubscriptionを
 解除してから終了します。unmountはidempotentです。CleanupModeに従いmanaged childを削除または最終DOMを残しますが、
@@ -870,6 +874,10 @@ attribute / style propertyの削除です。他のattribute、property、style�
 同値ならwriteしません。bindValueはIME composition中のhost valueを上書きせず、composition commit後のstable valueまで
 適用を遅延します。leaf updateはElement identity、focus、selection、event listenerを置換しません。
 
+`styleTarget`と`bindStyle`の名前は、CSSの名前（`"background-color"`）でも、`html.style`のfield名
+（`"backgroundColor"`）でも書けます。小文字で始まり`-`を含まない名前は、13.5と同じ規則でkebab-caseへ直します。
+それ以外の名前は、書いたまま使います。CSSにない名前は、`html.style`と同じくbrowserが無視します。
+
 bindRegionのSignal値は入れ子の`DomContent<Action>`です。region target Element自身は置換せず、そのchildrenだけを
 current contentのinitial Htmlへ切り替え、入れ子bindingとevent handlerを同じscopeへ接続します。切替時は旧contentの
 subscriptionとevent bindingを解除してから新contentを接続し、region外node identityとlistenerを維持します。initial
@@ -880,7 +888,9 @@ childがkey付きElementでなければならず、空key、重複key、keyed / 
 
 region内の`select`に`value`を書くと、その選択肢を選びます。更新の後も`select`が残り、書いた値も選択肢も変わって
 いなければ、利用者の選択を残します。`select`自身をregionにして`option`だけを流し込むときは、いまの選択が新しい
-`option`にもあれば残し、なければ書いた値を選びます。
+`option`にもあれば残し、なければ書いた値を選びます。その`select`に`valueTarget`か`bindValue`のbindingがあれば、
+書いた値の代わりに、そのSignalの値を選びます。bindingの並び順には左右されません。選ぶ値がまだ`option`にない間に
+browserが自動で選んだものは、いまの選択に数えません。後の更新でその値が届けば、それを選びます。
 
 keyは現在のregion内だけで一意なsibling identityです。同じkeyかつ同じnamespace / tagのElementはinsert、remove、move、
 attribute / child更新をまたいでhost node identityを維持し、期待順へ既存nodeを移動します。同じkeyでもnamespaceまたはtagが
@@ -1101,7 +1111,7 @@ opaque struct WheelEvent {
 ```
 
 wheel mapperはnative listener内で同期評価し、`DispatchPreventDefault`等のbrowser controlをActionの
-enqueue前に適用します。pointer move/cancelとwheel handlerはSSR attributeへ出力せず、mount中の
+enqueue前に適用します。mountのtargetが`body`でも、defaultを止められます。pointer move/cancelとwheel handlerはSSR attributeへ出力せず、mount中の
 delegated listener tableだけに存在します。
 
 pointer captureはevent-time controlです。`html.capturePointer`を付けたpointerdownはAction queueを待たずcurrent targetへ

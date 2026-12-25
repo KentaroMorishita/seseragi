@@ -1884,7 +1884,7 @@ function expectStyleValue(name: string, value: unknown): string {
   return value
 }
 
-function camelToKebab(value: string): string {
+export function camelToKebab(value: string): string {
   return value.replaceAll(
     /[A-Z]/g,
     (character) => `-${character.toLowerCase()}`
