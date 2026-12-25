@@ -13,6 +13,7 @@ import {
   isEffectCancellation,
   mapError,
   passCheckpoint,
+  reachCheckpoint,
   registerResourceFinalizer,
 } from "./effect"
 import { originalPosition } from "./host-source-map"
@@ -481,7 +482,10 @@ export function invokeForeignTask<Success>(
   return async (environment, context) => {
     let namespace: Record<string, unknown>
     try {
+      if (context !== undefined) reachCheckpoint(context)
       namespace = await awaitTask(module.load(), context)
+      // The call of the host function starts here.
+      if (context !== undefined) reachCheckpoint(context)
     } catch (cause) {
       if (isEffectCancellation(cause)) throw cause
       return fail(jsError("ModuleLoad", cause, observedStack))(
@@ -601,7 +605,10 @@ export function invokeForeignRegistration<Success>(
       fail(jsError(phase, cause, observedStack))(environment, context)
     let namespace: Record<string, unknown>
     try {
+      if (context !== undefined) reachCheckpoint(context)
       namespace = await awaitTask(module.load(), context)
+      // The call of the host function starts here.
+      if (context !== undefined) reachCheckpoint(context)
     } catch (cause) {
       if (isEffectCancellation(cause)) throw cause
       return failWith("ModuleLoad", cause)

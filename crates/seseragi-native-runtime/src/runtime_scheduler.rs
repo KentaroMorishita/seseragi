@@ -259,6 +259,8 @@ struct NativeTask {
     process_signal: Option<usize>,
     // The task reached a checkpoint, so it resumes in a new turn.
     checkpoint: bool,
+    // The task called `yieldNow` and has not resumed.
+    yielding: bool,
 }
 impl NativeTask {
     // The task waits for a host operation that the scheduler polls.
@@ -373,6 +375,7 @@ impl NativeScheduler {
                 test_sleep: None,
                 process_signal: None,
                 checkpoint: false,
+                yielding: false,
             }),
         );
         self.ready.push_back(id);
@@ -484,7 +487,9 @@ impl NativeScheduler {
         if std::mem::take(&mut task.checkpoint) {
             self.turn += 1;
             task.handle.fiber().enter_turn(self.turn);
+            task.machine.context.complete_wait();
         }
+        task.yielding = false;
         let process = task.machine.context.process.clone();
         let turn = task.machine.turn();
         let turn = if self.hostless {
@@ -665,7 +670,21 @@ impl NativeScheduler {
         {
             task.checkpoint = true;
         }
+        task.yielding = yielded;
+        // A wait of the scheduler itself is no checkpoint of the program.
+        let observes = (suspended || task.test_sleep.is_some())
+            && !matches!(
+                task.waiting,
+                Some(NativeWait::Settle | NativeWait::EndsInTurn(..))
+            );
+        if observes {
+            task.machine.context.reach_checkpoint();
+        }
+        let cancelled = observes && task.machine.context.check_cancelled().is_err();
         self.restore(id, task);
+        if cancelled {
+            self.cancel(id);
+        }
         if asynchronous {
             process.borrow().force_if_expired(suspended);
         }
@@ -727,8 +746,18 @@ impl NativeScheduler {
         if task.machine.context.masked {
             return;
         }
+        // Its wait completed before the cancellation came, so it goes on to
+        // the next checkpoint.
+        let runnable = !task.yielding && !task.has_host_wait() && task.test_sleep.is_none();
+        if runnable && task.waiting.is_none() && task.checkpoint {
+            task.machine.context.complete_wait();
+            return;
+        }
         // The cancellation ends the wait, so the task stays in its turn.
         task.checkpoint = false;
+        if task.yielding {
+            task.machine.resume(Err(NativeExit::Cancelled));
+        }
         if task.timer.take().is_some() {
             task.machine.resume(Err(NativeExit::Cancelled));
             self.ready.push_back(id);
@@ -1101,6 +1130,7 @@ impl NativeScheduler {
             if let NativeWait::Fiber(fiber, mode) = &wait {
                 mode.enter_turn(&task.handle, fiber);
             }
+            task.machine.context.complete_wait();
             task.machine
                 .resume(wait.ready().expect("completed native wait"));
             self.ready.push_back(id);

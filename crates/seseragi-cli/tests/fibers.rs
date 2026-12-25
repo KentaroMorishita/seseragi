@@ -257,6 +257,40 @@ fn signal_streams_buffer_drop_or_set_signals_on_native_bun_and_node() {
     );
 }
 #[test]
+fn a_cancellation_after_a_wait_is_observed_at_the_next_checkpoint_on_native_bun_and_node() {
+    compare(
+        include_str!("../../../examples/spec/fixtures/rust-backend/cancel-after-wait.ssrg"),
+        include_str!("../../../examples/spec/fixtures/rust-backend/cancel-after-wait.stdout"),
+        None,
+        0,
+        None,
+    );
+}
+#[test]
+fn with_permit_fits_a_wider_failure_and_environment_on_native_bun_and_node() {
+    compare(
+        include_str!("../../../examples/spec/fixtures/rust-backend/permit-widened-failure.ssrg"),
+        include_str!("../../../examples/spec/fixtures/rust-backend/permit-widened-failure.stdout"),
+        None,
+        0,
+        None,
+    );
+}
+#[test]
+fn a_buffered_signal_lets_the_reader_go_on_before_set_on_native_bun_and_node() {
+    compare(
+        include_str!(
+            "../../../examples/spec/fixtures/rust-backend/stream-signal-resume-order.ssrg"
+        ),
+        include_str!(
+            "../../../examples/spec/fixtures/rust-backend/stream-signal-resume-order.stdout"
+        ),
+        None,
+        0,
+        None,
+    );
+}
+#[test]
 fn stream_zip_merge_and_buffer_release_sources_on_native_bun_and_node() {
     compare(
         include_str!("../../../examples/spec/fixtures/rust-backend/stream-combinators.ssrg"),

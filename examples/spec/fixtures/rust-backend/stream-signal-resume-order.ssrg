@@ -1,0 +1,42 @@
+import * as effects from "std/effect"
+import * as refs from "std/ref"
+import * as signals from "std/signal"
+import * as streams from "std/stream"
+import * as arrays from "std/array"
+import { Clock, sleep } from "std/clock"
+import * as time from "std/time"
+
+effect fn wait -> Unit with Clock = match time.milliseconds 30 {
+  Right duration -> sleep duration
+  Left _ -> succeed ()
+}
+
+effect fn follow capacity: streams.BufferCapacity -> Array<String> with Clock = do {
+  log <- refs.make []
+  let note =
+    \text: String -> refs.update (\old: Array<String> -> arrays.append [text] old) log
+  source <- signals.make 0
+  let values: streams.Stream<{ clock: Clock }, Never, Int> =
+    streams.fromSignalBuffered streams.EmitCurrent capacity source
+    |> streams.take 3
+  reader <- effects.fork (streams.runForEach (\n -> do {
+        note `read ${show n}`
+        wait ()
+    }) values)
+  effects.forEach (\n -> do {
+      signals.set n source
+      note `set ${show n}`
+  }) [1, 2, 3]
+  _ <- effects.await reader
+  refs.get log
+}
+
+pub effect fn main -> Unit with Console, Clock fails ConsoleError = do {
+  match streams.bufferCapacity 1 {
+    Right capacity -> do {
+      lines <- follow capacity
+      println (show lines)
+    }
+    Left error -> println (show error)
+  }
+}

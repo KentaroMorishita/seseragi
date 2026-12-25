@@ -1,9 +1,11 @@
 import {
+  completeWait,
   createEffectExecution,
   type Effect,
   EffectCancellation,
   fromEither,
   passCheckpoint,
+  reachCheckpoint,
 } from "./effect"
 import { type Either, Just, Left, type Maybe, Nothing, Right } from "./sum"
 
@@ -61,6 +63,7 @@ export function awaitDeferred<Failure, Success>(
     }
     const result = await new Promise<Either<Failure, Success>>(
       (resolve, reject) => {
+        reachCheckpoint(activeContext)
         const waiter: DeferredWaiter<Failure, Success> = {
           active: true,
           detach: () => undefined,
@@ -68,6 +71,7 @@ export function awaitDeferred<Failure, Success>(
             if (!waiter.active) return
             waiter.active = false
             waiter.detach()
+            completeWait(activeContext)
             resolve(value)
           },
         }

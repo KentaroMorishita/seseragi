@@ -1,7 +1,14 @@
 // Streams that read a Signal or write one. They live apart from `stream.ts`
 // so that a program that uses streams without Signals does not carry the
 // Signal runtime.
-import { awaitEffectValue, type Effect, type Unit, unit } from "./effect"
+import {
+  awaitEffectValue,
+  type Effect,
+  reachCheckpoint,
+  settleTurn,
+  type Unit,
+  unit,
+} from "./effect"
 import {
   type MutableSignal,
   observeChanges,
@@ -78,17 +85,22 @@ function fromSignalWith<Value>(
     const observer =
       (value: Value): Effect<unknown, never, Unit> =>
       async () => {
+        let waited = false
         while (!closed && values.length >= capacity) {
           if (overflow === "drop-latest") return unit
           if (overflow === "drop-oldest") {
             values.shift()
             break
           }
+          waited = true
           await space.promise
         }
         if (closed) return unit
         values.push(value)
         arrived.resolve()
+        // The consumer that made the space goes on first, to its next
+        // checkpoint. The transaction that waited resumes after that.
+        if (waited) await settleTurn(() => false)
         return unit
       }
     const { current, subscription } = observeChanges(
@@ -109,6 +121,7 @@ function fromSignalWith<Value>(
       while (closed || values.length === 0) {
         if (closed) return done()
         arrived = deferredSignal()
+        if (pull !== undefined) reachCheckpoint(pull)
         await awaitEffectValue(arrived.promise, pull)
       }
       const value = values.shift() as Value

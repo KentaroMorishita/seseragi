@@ -162,6 +162,55 @@ fn match_contract(
         _ => template == actual,
     }
 }
+/// Whether `actual` is a use of the operation. The use may allow more services
+/// or a failure where the Effect that the operation returns has none, as when
+/// `withPermit gate (succeed 3)` is passed as an Effect that can fail.
+fn accepts_callable(parameters: &[CoreType], result: &CoreType, actual: &CoreType) -> bool {
+    if match_contract(
+        &arrow(parameters, result.clone()),
+        actual,
+        &mut BTreeMap::new(),
+    ) {
+        return true;
+    }
+    let mut slots = BTreeMap::new();
+    let mut rest = actual;
+    for expected in parameters {
+        let CoreType::Function { parameter, result } = rest else {
+            return false;
+        };
+        if !match_contract(expected, parameter, &mut slots) {
+            return false;
+        }
+        rest = result;
+    }
+    // Only the services and the failure of an Effect may widen, so every type
+    // that the result names must come from the arguments.
+    let CoreType::Named { name, .. } = result else {
+        return false;
+    };
+    name == "std/prelude::Effect"
+        && filled(result, &slots)
+            .is_some_and(|result| super::effect_control::fits_result(&result, rest))
+}
+/// `template` with its variables replaced, or `None` when one has no type yet.
+fn filled(template: &CoreType, slots: &BTreeMap<String, CoreType>) -> Option<CoreType> {
+    match template {
+        CoreType::Named { name, arguments }
+            if arguments.is_empty() && name.starts_with("\0concurrency_") =>
+        {
+            slots.get(name).cloned()
+        }
+        CoreType::Named { name, arguments } => Some(CoreType::Named {
+            name: name.clone(),
+            arguments: arguments
+                .iter()
+                .map(|argument| filled(argument, slots))
+                .collect::<Option<_>>()?,
+        }),
+        other => Some(other.clone()),
+    }
+}
 impl Backend<'_> {
     pub(super) fn concurrency_reference(
         &mut self,
@@ -185,7 +234,7 @@ impl Backend<'_> {
             return Err("Rust backend: unproven concurrent callable evidence or kinds".into());
         }
         let actual = self.local_canonical_type(type_ref, scope)?;
-        if !match_contract(&arrow(&parameters, result), &actual, &mut BTreeMap::new()) {
+        if !accepts_callable(&parameters, &result, &actual) {
             return Err("Rust backend: concurrent canonical callable contract mismatch".into());
         }
         let constructor = matches!(
@@ -323,11 +372,7 @@ impl Backend<'_> {
             return Err("Rust backend: unproven concurrent argument/result kinds".into());
         }
         let canonical = self.local_canonical_type(&actual, scope)?;
-        if !match_contract(
-            &arrow(&parameters, expected),
-            &canonical,
-            &mut BTreeMap::new(),
-        ) {
+        if !accepts_callable(&parameters, &expected, &canonical) {
             return Err(
                 "Rust backend: concurrent canonical source/result contract mismatch".into(),
             );

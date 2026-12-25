@@ -136,6 +136,9 @@ pub struct NativeContext {
     scopes: Vec<NativeScope>,
     cancelled: bool,
     masked: bool,
+    // A wait completed, and no checkpoint has come since. A cancellation is
+    // observed at the next one, so what the wait delivered is not lost.
+    resumed: bool,
     checkpoints: usize,
     gc_every: usize,
     reclaimed: usize,
@@ -156,6 +159,7 @@ impl Default for NativeContext {
             scopes: Vec::new(),
             cancelled: false,
             masked: false,
+            resumed: false,
             checkpoints: 0,
             gc_every: 512,
             reclaimed: 0,
@@ -181,7 +185,7 @@ pub(crate) fn native_service_environment(services: &[&str]) -> V {
 }
 impl NativeContext {
     fn check_cancelled(&self) -> Result<(), NativeExit> {
-        if self.cancelled && !self.masked {
+        if self.cancelled && !self.masked && !self.resumed {
             Err(NativeExit::Cancelled)
         } else {
             Ok(())
@@ -195,6 +199,21 @@ impl NativeContext {
             }
         }
         self.check_cancelled()
+    }
+    // The checkpoint before a host operation starts.
+    fn host_checkpoint(&mut self) -> Result<(), NativeExit> {
+        self.reach_checkpoint();
+        self.checkpoint()
+    }
+    fn complete_wait(&mut self) {
+        if !self.masked {
+            self.resumed = true;
+        }
+    }
+    fn reach_checkpoint(&mut self) {
+        if !self.masked {
+            self.resumed = false;
+        }
     }
     pub fn root(&mut self, plan: V) -> NativeOutcome {
         assert!(
@@ -347,7 +366,7 @@ impl NativeMachine {
                                 .and_then(|_| catch_native(|| code(&c, context))),
                         ),
                         Instruction::ConsoleIo(code) => match context
-                            .checkpoint()
+                            .host_checkpoint()
                             .and_then(|_| catch_native(|| code(&c, context)))
                         {
                             Ok(value) => NativeState::YieldReturn(Ok(value)),
@@ -361,49 +380,49 @@ impl NativeMachine {
                             }
                         }
                         Instruction::FileSystem(operation) => {
-                            if let Err(exit) = context.checkpoint() {
+                            if let Err(exit) = context.host_checkpoint() {
                                 NativeState::Return(Err(exit))
                             } else {
                                 return NativeTurn::FileSystem(operation, c);
                             }
                         }
                         Instruction::HttpServerWait => {
-                            if let Err(exit) = context.checkpoint() {
+                            if let Err(exit) = context.host_checkpoint() {
                                 NativeState::Return(Err(exit))
                             } else {
                                 return NativeTurn::HttpServerWait(c);
                             }
                         }
                         Instruction::WebSocket(operation) => {
-                            if let Err(exit) = context.checkpoint() {
+                            if let Err(exit) = context.host_checkpoint() {
                                 NativeState::Return(Err(exit))
                             } else {
                                 return NativeTurn::WebSocket(operation, c);
                             }
                         }
                         Instruction::External(start) => {
-                            if let Err(exit) = context.checkpoint() {
+                            if let Err(exit) = context.host_checkpoint() {
                                 NativeState::Return(Err(exit))
                             } else {
                                 return NativeTurn::External(start, c);
                             }
                         }
                         Instruction::ChildProcess(operation) => {
-                            if let Err(exit) = context.checkpoint() {
+                            if let Err(exit) = context.host_checkpoint() {
                                 NativeState::Return(Err(exit))
                             } else {
                                 return NativeTurn::ChildProcess(operation, c);
                             }
                         }
                         Instruction::Stdin(operation) => {
-                            if let Err(exit) = context.checkpoint() {
+                            if let Err(exit) = context.host_checkpoint() {
                                 NativeState::Return(Err(exit))
                             } else {
                                 return NativeTurn::Stdin(operation, c);
                             }
                         }
                         Instruction::ProcessSignalPull => {
-                            if let Err(exit) = context.checkpoint() {
+                            if let Err(exit) = context.host_checkpoint() {
                                 NativeState::Return(Err(exit))
                             } else {
                                 let V::Int(id) = c[0] else { unreachable!() };

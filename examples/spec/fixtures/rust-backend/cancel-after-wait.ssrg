@@ -1,0 +1,233 @@
+import * as arrays from "std/array"
+import { Clock, sleep } from "std/clock"
+import * as deferreds from "std/deferred"
+import * as effects from "std/effect"
+import * as queues from "std/queue"
+import * as refs from "std/ref"
+import * as semaphores from "std/semaphore"
+import * as time from "std/time"
+
+effect fn pause count: Int -> Unit with Clock = match time.milliseconds count {
+  Right duration -> sleep duration
+  Left _ -> succeed ()
+}
+
+effect fn note log: refs.Ref<Array<String>> -> text: String -> Unit =
+  refs.update (\items -> arrays.append [text] items) log
+
+// Each case interrupts a Fiber right after its wait was completed.
+effect fn direct -> Unit with Console fails ConsoleError = do {
+  queue <- queues.unbounded<Int> ()
+  waiting <- effects.fork (queues.take queue)
+  effects.yieldNow ()
+  sent <- effects.attempt (queues.offer 1 queue)
+  effects.interrupt waiting
+  exit <- effects.await waiting
+  left <- queues.size queue
+  println `take ${show (sent, exit, left)}`
+}
+
+effect fn goesOn -> Unit with Console fails ConsoleError = do {
+  log <- refs.make []
+  queue <- queues.unbounded<Int> ()
+  let body = do {
+    n <- queues.take queue
+    note log `got ${show n}`
+    note log "after"
+    succeed n
+  }
+  waiting <- effects.fork body
+  effects.yieldNow ()
+  _ <- effects.attempt (queues.offer 1 queue)
+  effects.interrupt waiting
+  exit <- effects.await waiting
+  lines <- refs.get log
+  println `goes on ${show (exit, lines)}`
+}
+
+effect fn stops -> Unit with Console, Clock fails ConsoleError = do {
+  log <- refs.make []
+  queue <- queues.unbounded<Int> ()
+  let run = \name: String -> \next: Effect<{
+    clock: Clock,
+    console: Console
+  }, ConsoleError, Unit> ->
+    do {
+      waiting <- effects.fork (do {
+          _ <- effects.attempt (queues.take queue)
+          note log name
+          next
+          note log `${name} went past`
+        }
+      )
+      effects.yieldNow ()
+      _ <- effects.attempt (queues.offer 1 queue)
+      effects.interrupt waiting
+      exit <- effects.await waiting
+      note log (match exit {
+          effects.FiberSucceeded _ -> "succeeded"
+          effects.FiberFailed _ -> "failed"
+          effects.FiberCancelled -> "cancelled"
+        }
+      )
+    }
+  run "yield" (effects.yieldNow ())
+  run "sleep" (pause 5)
+  run "print" (println "not printed")
+  run "take" (do {
+      _ <- effects.attempt (queues.take queue)
+      succeed ()
+    }
+  )
+  lines <- refs.get log
+  println (show lines)
+}
+
+// A waiting offer that was accepted goes on after the interrupt.
+effect fn offered -> Unit with Console fails ConsoleError = do {
+  log <- refs.make []
+  made <- effects.attempt (queues.bounded<Int> 1)
+  match made {
+    Left _ -> println "no queue"
+    Right queue -> do {
+      _ <- effects.attempt (queues.offer 1 queue)
+      waiting <- effects.fork (do {
+          sent <- effects.attempt (queues.offer 2 queue)
+          note log `sent ${show sent}`
+        }
+      )
+      effects.yieldNow ()
+      first <- effects.attempt (queues.take queue)
+      effects.interrupt waiting
+      exit <- effects.await waiting
+      second <- effects.attempt (queues.tryTake queue)
+      lines <- refs.get log
+      println `offer ${show (first, exit, second, lines)}`
+    }
+  }
+}
+
+// The cancellation comes first: nothing is taken and nothing is offered.
+effect fn cancelledFirst -> Unit with Console fails ConsoleError = do {
+  queue <- queues.unbounded<Int> ()
+  waiting <- effects.fork (queues.take queue)
+  effects.yieldNow ()
+  effects.interrupt waiting
+  _ <- effects.attempt (queues.offer 1 queue)
+  exit <- effects.await waiting
+  left <- queues.size queue
+  println `take after cancel ${show (exit, left)}`
+  made <- effects.attempt (queues.bounded<Int> 1)
+  match made {
+    Left _ -> println "no queue"
+    Right full -> do {
+      _ <- effects.attempt (queues.offer 1 full)
+      offering <- effects.fork (queues.offer 2 full)
+      effects.yieldNow ()
+      effects.interrupt offering
+      offerExit <- effects.await offering
+      first <- effects.attempt (queues.tryTake full)
+      second <- effects.attempt (queues.tryTake full)
+      println `offer after cancel ${show (offerExit, first, second)}`
+    }
+  }
+}
+
+effect fn completed -> Unit with Console fails ConsoleError = do {
+  good <- deferreds.make<String, Int> ()
+  waiting <- effects.fork (deferreds.await good)
+  effects.yieldNow ()
+  _ <- deferreds.succeed 1 good
+  effects.interrupt waiting
+  exit <- effects.await waiting
+  bad <- deferreds.make<String, Int> ()
+  failing <- effects.fork (deferreds.await bad)
+  effects.yieldNow ()
+  _ <- deferreds.fail "bad" bad
+  effects.interrupt failing
+  failed <- effects.await failing
+  println `deferred ${show (exit, failed)}`
+}
+
+// A permit or a resource that arrived is always released.
+effect fn released -> Unit with Console fails ConsoleError = do {
+  log <- refs.make []
+  made <- effects.attempt (semaphores.make 1)
+  match made {
+    Left _ -> println "no semaphore"
+    Right gate -> do {
+      held <- semaphores.acquire gate
+      inside <- effects.fork (semaphores.withPermit gate (note log "inside"))
+      stopped <- effects.fork (semaphores.withPermit gate (do {
+            note log "waiting"
+            effects.yieldNow ()
+            note log "never"
+          }
+        )
+      )
+      effects.yieldNow ()
+      semaphores.release held
+      effects.interrupt inside
+      insideExit <- effects.await inside
+      effects.interrupt stopped
+      stoppedExit <- effects.await stopped
+      free <- semaphores.available gate
+      lines <- refs.get log
+      println `permit ${show (insideExit, stoppedExit, free, lines)}`
+    }
+  }
+  queue <- queues.unbounded<Int> ()
+  events <- refs.make []
+  resource <- effects.fork (effects.scoped (do {
+        value <- effects.acquireRelease (queues.take queue) (\got -> note events `release ${show got}`)
+        note events `use ${show value}`
+        succeed value
+      }
+    )
+  )
+  effects.yieldNow ()
+  _ <- effects.attempt (queues.offer 7 queue)
+  effects.interrupt resource
+  exit <- effects.await resource
+  lines <- refs.get events
+  println `resource ${show (exit, lines)}`
+}
+
+effect fn losers limit: time.Duration -> Unit with Console, Clock fails ConsoleError =
+  do {
+    log <- refs.make []
+    queue <- queues.unbounded<Int> ()
+    let body = do {
+      got <- effects.attempt (queues.take queue)
+      note log `got ${show got}`
+      pause 5000
+      note log "never"
+      succeed 1
+    }
+    winner <- effects.race body (do {
+        effects.yieldNow ()
+        _ <- effects.attempt (queues.offer 1 queue)
+        succeed 2
+      }
+    )
+    timed <- effects.timeout limit body
+    _ <- effects.attempt (queues.offer 4 queue)
+    late <- effects.timeout limit body
+    left <- queues.size queue
+    lines <- refs.get log
+    println `losers ${show (winner, timed, late, left, lines)}`
+  }
+
+pub effect fn main -> Unit with Console, Clock fails ConsoleError = do {
+  direct ()
+  goesOn ()
+  stops ()
+  offered ()
+  cancelledFirst ()
+  completed ()
+  released ()
+  match time.milliseconds 10 {
+    Right limit -> losers limit
+    Left _ -> println "no limit"
+  }
+}
