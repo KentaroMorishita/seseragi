@@ -6,8 +6,6 @@
     "maxMinifiedBytes": 15000,
     "requiredRuntime": [
       "@seseragi/runtime/console",
-      "@seseragi/runtime/decimal",
-      "@seseragi/runtime/equality",
       "@seseragi/runtime/foreign",
       "@seseragi/runtime/hash",
       "@seseragi/runtime/runtime-diagnostic",

@@ -142,7 +142,10 @@ impl AliasCatalog {
         self.target(resolved, *span).is_some_and(|target| {
             let owner = canonical(resolved, target);
             self.definitions.contains_key(&target)
-                || owner.as_deref() == Some("std/prelude::Task")
+                || matches!(
+                    owner.as_deref(),
+                    Some("std/prelude::Task" | "std/prelude::Js.Nullable")
+                )
                 // Keep the semantic key paired with a primitive that expand
                 // must qualify against another declaration's same-name binder.
                 || (matches!(owner.as_deref(), Some("std/prelude::Unit" | "std/prelude::Bool" | "std/prelude::Int" | "std/prelude::Float" | "std/prelude::Char" | "std/prelude::String"))
@@ -232,12 +235,15 @@ impl AliasCatalog {
                 if let Some(substitution) = target.and_then(|target| substitutions.get(&target)) {
                     return apply_type_arguments(substitution, arguments);
                 }
-                if target
+                match target
                     .and_then(|target| canonical(resolved, target))
                     .as_deref()
-                    == Some("std/prelude::Task")
                 {
-                    return task_type(arguments, resolved);
+                    Some("std/prelude::Task") => return task_type(arguments, resolved),
+                    Some("std/prelude::Js.Nullable") if arguments.len() == 1 => {
+                        return js_nullable_type(arguments);
+                    }
+                    _ => {}
                 }
                 if let Some(target) = target {
                     if let Some(definition) = self.definitions.get(&target) {
@@ -643,6 +649,17 @@ fn task_type(mut arguments: Vec<TypedType>, resolved: &ResolvedModule) -> TypedT
             crate::typed::resolution::prelude_never_type(resolved),
             arguments.remove(0),
         ],
+    }
+}
+
+/// `Js.Nullable<A>` is `Js.UndefinedOr<Js.NullOr<A>>` (spec 7.5).
+fn js_nullable_type(arguments: Vec<TypedType>) -> TypedType {
+    TypedType::Named {
+        name: "Js.UndefinedOr".to_owned(),
+        arguments: vec![TypedType::Named {
+            name: "Js.NullOr".to_owned(),
+            arguments,
+        }],
     }
 }
 

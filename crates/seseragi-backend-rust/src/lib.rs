@@ -18,7 +18,9 @@ pub use clock_provider::{
     WEBSOCKET_CLIENT_SERVICE, WEBSOCKET_SERVER_SERVICE,
 };
 pub use host_embedding::{
-    host_interface, HostEnvironmentField, HostExportSelection, HostExportTable, HostInterface,
+    emit_native_host_embedding, host_interface, library, HostEnvironmentField, HostExportSelection,
+    HostExportTable, HostInterface, Library, LibraryFile, LibraryFiles, NativeHostEmbedding,
+    TraitSetting, APPLICATION, LIBRARY_TYPES,
 };
 pub use program_wasm::{
     emit_program_wasm, emit_program_wasm_with_options, emit_program_wasm_with_sources,
@@ -28,7 +30,7 @@ pub use program_wasm::{
 };
 use serde::{Deserialize, Serialize};
 use seseragi_lowering::CoreModule;
-pub use seseragi_lowering::SourceSpan;
+pub use seseragi_lowering::{standard_trait_declarations, SourceSpan};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RustSourceFile {
@@ -158,8 +160,9 @@ pub fn emit_rust_project_with_options(
 pub fn emit_rust_tests(
     modules: &[&CoreModule],
     tests: &[(String, String)],
+    sources: std::collections::BTreeMap<String, RustSourceFile>,
 ) -> Result<RustArtifact, RustBackendError> {
-    project::emit_tests(modules, tests)
+    project::emit_tests(modules, tests, sources)
 }
 
 /// Emits a native runner for checked exported Benchmark bindings.
@@ -167,8 +170,9 @@ pub fn emit_rust_tests(
 pub fn emit_rust_benchmarks(
     modules: &[&CoreModule],
     benchmarks: &[(String, String)],
+    sources: std::collections::BTreeMap<String, RustSourceFile>,
 ) -> Result<RustArtifact, RustBackendError> {
-    project::emit_benchmarks(modules, benchmarks)
+    project::emit_benchmarks(modules, benchmarks, sources)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

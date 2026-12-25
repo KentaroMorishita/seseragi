@@ -30,7 +30,7 @@ fn a_template_cannot_show_a_value_without_a_type() {
     for value in ["y", "(y, 1)", "Just y", "y + 1"] {
         assert_eq!(
             errors("String", &format!("`${{{value}}}`")),
-            [("SES-T0201".to_owned(), value.to_owned())],
+            [("SES-T0101".to_owned(), value.to_owned())],
             "{value}"
         );
     }
@@ -123,7 +123,7 @@ fn a_template_does_not_hide_another_error() {
 #[test]
 fn a_template_with_an_error_is_still_a_string() {
     for (definition, shown, error) in [
-        ("y <- Nothing", "y", ("SES-T0201", "y")),
+        ("y <- Nothing", "y", ("SES-T0101", "y")),
         ("let t = nope", "t", ("SES-N0001", "nope")),
         ("let t = 1", "nope", ("SES-N0001", "nope")),
     ] {
@@ -175,7 +175,7 @@ fn a_template_inside_an_expression_reports_its_error() {
         );
         assert_eq!(
             source_errors(&source),
-            [("SES-T0201".to_owned(), "y".to_owned())],
+            [("SES-T0101".to_owned(), "y".to_owned())],
             "{source}"
         );
     }

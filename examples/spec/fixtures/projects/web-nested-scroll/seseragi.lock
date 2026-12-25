@@ -1,0 +1,16 @@
+schema = 1
+language = "0.1.0"
+standard_library = "0.1.0"
+unicode = "17.0.0"
+timezone_database = "2025b"
+root = "fixture/web-nested-scroll@0.0.0#workspace:."
+
+[[packages]]
+id = "fixture/web-nested-scroll@0.0.0#workspace:."
+name = "fixture/web-nested-scroll"
+version = "0.0.0"
+source_kind = "workspace"
+source = "."
+manifest_digest = "sha256:b9e7bb3faf820d2266fca89d5769b899d1308bd157811fb13479072d1681a40e"
+content_digest = "sha256:bcaf67dc079890ec23352c177fa9ae618fff718cd7a1f709e7afa142d4f2903d"
+dependencies = []

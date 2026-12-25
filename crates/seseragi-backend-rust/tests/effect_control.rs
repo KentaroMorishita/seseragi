@@ -117,7 +117,14 @@ fn effect_control_rejects_forged_calls_dictionaries_and_source_stages() {
                     let CoreType::Named { arguments, .. } = type_ref else {
                         panic!("Effect result")
                     };
-                    arguments[1] = boolean;
+                    // `attempt` never fails, so any failure may be expected
+                    // of it; break what it succeeds with instead.
+                    let slot = if expression.starts_with("attempt") {
+                        2
+                    } else {
+                        1
+                    };
+                    arguments[slot] = boolean;
                 }
                 3 => arguments.clear(),
                 4 => arguments.extend(vec![arguments[0].clone(); 3]),

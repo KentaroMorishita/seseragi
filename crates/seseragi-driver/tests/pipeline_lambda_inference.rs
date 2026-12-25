@@ -47,7 +47,7 @@ fn a_functor_over_an_effect_with_an_open_failure_keeps_the_failure_open() {
     ] {
         assert_checks(&format!(
             "import * as effects from \"std/effect\"\n\
-             newtype Score deriving Show = Int\n\
+             pub newtype Score deriving Show = Int\n\
              {body}\n\
              pub effect fn main = println (show 1)\n"
         ));

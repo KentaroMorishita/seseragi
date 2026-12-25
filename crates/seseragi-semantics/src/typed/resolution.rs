@@ -15,6 +15,7 @@ use super::type_ref::inferred_type_from_expr;
 use super::type_ref::typed_type_contains_hole;
 
 mod console;
+mod effect_functions;
 mod imported_effects;
 mod imported_types;
 mod imports;
@@ -39,6 +40,10 @@ pub(crate) struct TypedResolution<'a> {
     primitive_named_parameters: BTreeMap<String, SymbolId>,
     binding_facts: std::cell::RefCell<Option<source_facts::BindingFacts>>,
     prelude_never: TypedType,
+    /// The method that each `value.method<A>` names, by the start and end of
+    /// that expression, when the number of type arguments is right. Only typing
+    /// the receiver finds it.
+    instantiated_methods: std::cell::RefCell<BTreeMap<(usize, usize), String>>,
 }
 
 impl<'a> TypedResolution<'a> {
@@ -91,6 +96,7 @@ impl<'a> TypedResolution<'a> {
             primitive_named_parameters,
             binding_facts: std::cell::RefCell::new(None),
             prelude_never: prelude_never_type(resolved),
+            instantiated_methods: std::cell::RefCell::default(),
         };
         resolution.infer_compact_effect_callables();
         resolution.infer_top_level_pattern_bindings();
@@ -562,6 +568,28 @@ impl<'a> TypedResolution<'a> {
         })
     }
 
+    /// The instances that a call of a trait method or its operator uses.
+    /// `parameters` are those of the function around the call.
+    pub(crate) fn standard_trait_instances(
+        &self,
+        expression: &SurfaceExpr,
+        parameters: &[seseragi_syntax::SurfaceParameter],
+    ) -> Vec<String> {
+        let parameters = super::functions::typed_parameters_from_surface(parameters, self);
+        let context = PureExpressionContext::new(&parameters, self);
+        let analysis = analyze_resolved_expression(expression, &context);
+        let crate::TypedExpr::Call { evidence, .. } = analysis.value else {
+            return Vec::new();
+        };
+        evidence
+            .into_iter()
+            .filter_map(|evidence| match evidence.evidence {
+                crate::TypedInstanceEvidence::Standard { identity, .. } => Some(identity),
+                _ => None,
+            })
+            .collect()
+    }
+
     pub(crate) fn local_trait_dispatch(
         &self,
         expression: &SurfaceExpr,
@@ -582,6 +610,19 @@ impl<'a> TypedResolution<'a> {
             };
             Some((identity, dispatch.method.clone()))
         })
+    }
+
+    pub(crate) fn record_instantiated_method(&self, expression: ByteSpan, symbol: &str) {
+        self.instantiated_methods
+            .borrow_mut()
+            .insert((expression.start, expression.end), symbol.to_owned());
+    }
+
+    pub(crate) fn instantiated_method(&self, expression: ByteSpan) -> Option<String> {
+        self.instantiated_methods
+            .borrow()
+            .get(&(expression.start, expression.end))
+            .cloned()
     }
 
     pub(crate) fn inherent_method(
@@ -610,15 +651,24 @@ impl<'a> TypedResolution<'a> {
     }
 
     pub(crate) fn local_nominal_owner(&self, target: &TypeRef) -> Option<SymbolId> {
-        match self
+        let owner = match self
             .semantic_types
             .key_from_type_ref_as_written(self.resolved, target)
         {
-            SemanticTypeKey::Adt { owner, .. } | SemanticTypeKey::Struct { owner, .. } => {
-                Some(owner)
-            }
-            _ => None,
-        }
+            SemanticTypeKey::Adt { owner, .. } | SemanticTypeKey::Struct { owner, .. } => owner,
+            _ => return None,
+        };
+        // An imported or Prelude type also has an owner key, but another
+        // module defines it.
+        self.symbol(owner)
+            .and_then(|symbol| {
+                symbol
+                    .canonical
+                    .as_deref()?
+                    .strip_prefix(&self.resolved.module)
+            })
+            .is_some_and(|name| name.starts_with("::"))
+            .then_some(owner)
     }
 
     pub(crate) fn same_semantic_type(&self, left: &TypeRef, right: &TypeRef) -> bool {
@@ -1176,6 +1226,15 @@ fn collect_callables(
             Some(canonical @ ("std/prelude::succeed" | "std/prelude::fail")) => {
                 callables.insert(symbol.id, standard_effect_constructor_callable(canonical));
             }
+            Some("std/prelude::mapError" | "std/effect::mapError") => {
+                callables.insert(symbol.id, effect_functions::map_error_callable());
+            }
+            Some("std/prelude::fromEither" | "std/effect::fromEither") => {
+                callables.insert(symbol.id, effect_functions::from_either_callable());
+            }
+            Some("std/prelude::printValue") => {
+                callables.insert(symbol.id, console::print_value_callable());
+            }
             Some("std/prelude::reduce") => {
                 callables.insert(symbol.id, standard_reduce_callable());
             }
@@ -1221,11 +1280,12 @@ fn collect_callables(
             Some("std/prelude::next") => {
                 callables.insert(symbol.id, standard_next_callable(resolved, semantic_types));
             }
-            Some("std/prelude::Js.nullableToMaybe") => {
-                callables.insert(
-                    symbol.id,
-                    standard_nullable_to_maybe_callable(resolved, semantic_types),
-                );
+            Some(canonical) if canonical.starts_with("std/prelude::Js.") => {
+                if let Some(callable) =
+                    standard_js_conversion_callable(canonical, resolved, semantic_types)
+                {
+                    callables.insert(symbol.id, callable);
+                }
             }
             _ => {}
         }
@@ -2426,32 +2486,49 @@ fn standard_next_reference_callable() -> TopLevelPureFunction {
     }
 }
 
-/// `Js.nullableToMaybe : forall A. Js.Nullable<A> -> Maybe<A>` (spec 7.8).
-fn standard_nullable_to_maybe_callable(
+/// The conversions between a nullish boundary type and `Maybe` (spec 7.8).
+fn standard_js_conversion_callable(
+    canonical: &str,
     resolved: &ResolvedModule,
     semantic_types: &SemanticTypeCatalog,
-) -> TopLevelPureFunction {
+) -> Option<TopLevelPureFunction> {
     let element = scheme_value("A");
-    let nullable = named_type_with("Js.Nullable", vec![element.type_ref.clone()]);
-    let result = named_type_with("Maybe", vec![element.type_ref.clone()]);
-    let semantic_result = prelude_adt_semantic(resolved, semantic_types, &result, element.clone());
-    TopLevelPureFunction {
-        symbol: "std/prelude::Js.nullableToMaybe".to_owned(),
+    // The same key the boundary type gets when a foreign declaration spells
+    // it, so a foreign value passes without conversion.
+    let boundary = |name: &str, argument: SemanticValueType| SemanticValueType {
+        type_ref: named_type_with(name, vec![argument.type_ref.clone()]),
+        key: SemanticTypeKey::NamedGeneric {
+            name: name.to_owned(),
+            arguments: vec![argument],
+        },
+    };
+    let maybe = prelude_adt_semantic(
+        resolved,
+        semantic_types,
+        &named_type_with("Maybe", vec![element.type_ref.clone()]),
+        element.clone(),
+    );
+    let null_or = boundary("Js.NullOr", element.clone());
+    let (parameter, result) = match canonical {
+        "std/prelude::Js.nullableToMaybe" => (boundary("Js.UndefinedOr", null_or), maybe),
+        "std/prelude::Js.nullOrToMaybe" => (null_or, maybe),
+        "std/prelude::Js.undefinedOrToMaybe" => (boundary("Js.UndefinedOr", element), maybe),
+        "std/prelude::Js.maybeToNullOr" => (maybe, null_or),
+        "std/prelude::Js.maybeToUndefinedOr" => (maybe, boundary("Js.UndefinedOr", element)),
+        _ => return None,
+    };
+    Some(TopLevelPureFunction {
+        symbol: canonical.to_owned(),
         trait_identity: None,
         trait_method: None,
         type_parameters: vec![seseragi_syntax::TypeParameter::value("A")],
         constraints: Vec::new(),
         constraint_identities: Vec::new(),
-        parameters: vec![nullable],
-        // The same key the boundary type gets when a foreign declaration
-        // spells it, so a foreign result passes without conversion.
-        semantic_parameters: vec![SemanticTypeKey::NamedGeneric {
-            name: "Js.Nullable".to_owned(),
-            arguments: vec![element],
-        }],
-        semantic_result: semantic_result.key,
-        result,
-    }
+        parameters: vec![parameter.type_ref],
+        semantic_parameters: vec![parameter.key],
+        semantic_result: result.key,
+        result: result.type_ref,
+    })
 }
 
 pub(crate) fn standard_reference_callables() -> Vec<(&'static str, TopLevelPureFunction)> {

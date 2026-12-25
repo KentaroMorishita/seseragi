@@ -10,7 +10,9 @@ untitled documentへ次を提供します。
 - TextMateによる起動直後のsyntax highlighting
 - 現行Rust compilerと同じAnalysis APIを使うnative language server
 - hover、completion、signature help、definition、diagnostic、quick fix
-- CLIと同じformatterを使うFormat Document
+- 参照の検索、名前の変更（rename）、ファイル内とworkspace全体のsymbol検索
+- 型の不一致のquick fixから開ける、食い違った2つの制約の説明（`lint --explain` と同じ内容）
+- CLIと同じformatterを使うFormat DocumentとFormat Selection
 - CLIを直接使うproject Run / Web Build / Dev / Stop / Open Browser
 - semantic tokensによる型・symbol情報を使ったhighlightの補完
 - 推論した型のインレイヒント、同じ名前のハイライト、折りたたみ、選択範囲の拡大
@@ -26,7 +28,7 @@ GitHub ReleaseからOSとCPUに合うVSIXを取得し、VS Codeで
 `Extensions: Install from VSIX...`を実行します。CLIからは次のように更新できます。
 
 ```sh
-code --install-extension seseragi-v0.4.7-vscode-darwin-arm64.vsix --force
+code --install-extension seseragi-v<version>-vscode-darwin-arm64.vsix --force
 ```
 
 VSIXには対応する`seseragi-lsp`が一つだけ同梱されるため、通常利用で
@@ -110,7 +112,8 @@ CLIの`seseragi format`と同じ規則で整形できます。
 ```
 
 syntax errorがあるdocumentは書き換えず、language serverが通常のdiagnosticを表示します。
-range formattingとon-type formattingは提供しません。
+`Format Selection`は、選択範囲に触れる宣言や式をまるごと整形します。入力中の自動整形
+（on-type formatting）は提供しません。
 
 ## Migration from the preview ID
 

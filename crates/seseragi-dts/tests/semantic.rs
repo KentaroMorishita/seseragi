@@ -86,7 +86,7 @@ fn closed_conditional_domains_normalize_and_open_or_unsafe_domains_explain_polic
         SemanticType::Unresolved { .. }
     ));
     assert!(
-        matches!(&graph.types[&graph.symbols["ReadonlyTuple"].type_ref], SemanticType::Tuple { elements } if elements.len() == 2)
+        matches!(&graph.types[&graph.symbols["ReadonlyTuple"].type_ref], SemanticType::Tuple { elements, mutable: false } if elements.len() == 2)
     );
     assert!(graph.normalizations.iter().any(|step| step.classification
         == SemanticClassification::Normalized

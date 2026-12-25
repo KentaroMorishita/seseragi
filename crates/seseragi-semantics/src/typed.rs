@@ -19,7 +19,7 @@ mod explained;
 #[cfg(test)]
 mod explicit_type_argument_tests;
 mod function_body;
-mod functions;
+pub(crate) mod functions;
 pub(crate) mod instances;
 mod interface;
 #[cfg(test)]
@@ -33,6 +33,7 @@ mod prelude_tests;
 mod pure_issues;
 mod resolution;
 mod semantic_types;
+pub(crate) mod service_conflict;
 mod surface;
 mod surface_expr;
 #[cfg(test)]
@@ -44,22 +45,26 @@ mod type_ref;
 
 pub(crate) use analysis::{analyze_pure_function, PureFunctionAnalysis};
 pub(crate) use call_evidence::{
-    direct_supertrait_constraints, inherited_call_evidence, scoped_call_evidence,
-    scoped_call_evidence_from, scoped_resolved_call_evidence, select_function_call_evidence,
-    ScopedCallEvidence,
+    direct_supertrait_constraints, inherited_call_evidence, rejected_instances,
+    scoped_call_evidence, scoped_call_evidence_from, scoped_resolved_call_evidence,
+    select_function_call_evidence, InstanceOrigin, RejectedInstance, Rejection, ScopedCallEvidence,
 };
+pub(crate) use effect_analysis::contracts::type_ref_span;
 pub(crate) use effect_analysis::{analyze_effect_function, EffectFunctionIssue};
+pub(crate) use explained::Instantiation;
 pub(crate) use explained::{is_identified_variable, ExplainedTypes};
 pub(crate) use function_body::FunctionBodyIssue;
 use interface::typed_interface_from_modules;
 pub(crate) use pure_issues::{
-    ArrayIssue, ConditionalIssue, ExpectedBy, MatchIssue, MonadDoIssue, PureCallIssue, RangeIssue,
-    RecordIssue,
+    binding_value_rule, record_expected_source, record_pattern_source, ArrayIssue,
+    ConditionalIssue, ExpectedBy, MatchIssue, MissingPattern, MonadDoIssue, PatternConflict,
+    PureCallIssue, RangeIssue, RecordIssue, SavedConflict, TypeSource,
 };
-pub(crate) use resolution::{standard_reference_callables, standard_service_name, TypedResolution};
+pub(crate) use resolution::{standard_reference_callables, TypedResolution};
 pub(crate) use semantic_types::constructors::declared_parameter_name;
-pub(crate) use semantic_types::{semantic_values_are_compatible, SemanticTypeKey};
+pub(crate) use semantic_types::semantic_values_are_compatible;
 use surface::typed_decls_from_surface;
+pub(crate) use surface_expr::instantiation::explain_value;
 pub(crate) use surface_expr::pattern::type_pattern;
 pub(crate) use surface_expr::{analyze_resolved_expression, PureExpressionContext};
 use type_ref::typed_type_from_interface_type;
@@ -398,10 +403,12 @@ fn type_resolved_module_with_source_facts(
     let deprecations = resolved.deprecations.clone();
     let mut operator_notices = resolved.operator_deprecations.clone();
     let operator_sources = crate::deprecated_operators::sources(&resolved);
+    let environments = crate::diagnostics::EnvironmentParameters::collect(&resolved);
     let (typed, nominal_bindings) = typed_module_with_bindings(resolved, retain_receivers);
     operator_notices.extend(crate::deprecated_operators::local(operator_sources, &typed));
     let mut typed_interface =
         typed_interface_from_modules(shallow, &typed, &dependency_instances, &deprecations);
+    environments.describe(&typed.module, &mut typed_interface.exports);
     typed_interface.operator_deprecations = crate::deprecated_operators::merge(operator_notices)
         .into_iter()
         .filter(|notice| {

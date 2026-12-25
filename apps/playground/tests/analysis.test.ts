@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { analysisHoverAt } from "../src/analysis/hover"
 import { createLiveAnalysis } from "../src/analysis/live-analysis"
 import type { AnalysisDocument } from "../src/compiler/types"
 
@@ -129,5 +130,109 @@ describe("live analysis scheduling", () => {
     await Bun.sleep(5)
 
     expect(applied).toEqual(["two.ssrg"])
+  })
+})
+
+describe("hover", () => {
+  test("shows an argument, not the call around it", () => {
+    const source = "show n 1 + 2"
+    const show = {
+      identity: "std/prelude::show",
+      name: "show",
+      module: "std/prelude",
+      typeParameters: [],
+      parameters: [{ type: "A" }],
+      result: "String",
+      constraints: [],
+      signature: "show arg1: A -> String",
+      remainingParameters: [],
+    }
+    const symbol = {
+      module: "main",
+      namespace: "value",
+      kind: "let",
+      definition: { start: 0, end: 0 },
+    }
+    const analysis: AnalysisDocument = {
+      ...document(source),
+      symbols: [
+        { ...symbol, id: 0, identity: show.identity, name: "show" },
+        { ...symbol, id: 1, identity: "main::n", name: "n", typeName: "Int" },
+        { ...symbol, id: 2, identity: "std/prelude::+", name: "+" },
+      ],
+      symbolOccurrences: [
+        { range: { start: 0, end: 4 }, symbol: 0 },
+        { range: { start: 5, end: 6 }, symbol: 1 },
+        { range: { start: 9, end: 10 }, symbol: 2 },
+      ],
+      typeOccurrences: [
+        { range: { start: 0, end: 12 }, type: "String" },
+        { range: { start: 5, end: 6 }, type: "Int" },
+        { range: { start: 7, end: 8 }, type: "Int" },
+        { range: { start: 7, end: 12 }, type: "Int" },
+      ],
+      callableOccurrences: [{ range: { start: 0, end: 12 }, callable: show }],
+    }
+    const title = (position: number) =>
+      analysisHoverAt(analysis, source, position)?.title
+    expect(title(1)).toBe("show arg1: A -> String")
+    expect(title(5)).toBe("n: Int")
+    expect(title(7)).toBe("expression: Int")
+    expect(title(9)).toBe("+: Int")
+  })
+
+  test("a module alias names its module, not the member after it", () => {
+    const source = "arrays.length xs"
+    const length = {
+      identity: "std/array::length",
+      name: "length",
+      module: "std/array",
+      typeParameters: ["A"],
+      parameters: [{ type: "Array<A>" }],
+      result: "Int",
+      constraints: [],
+      signature: "length arg1: Array<A> -> Int",
+      remainingParameters: [],
+    }
+    const symbol = {
+      module: "std/array",
+      definition: { start: 0, end: 0 },
+      kind: "import",
+    }
+    const analysis: AnalysisDocument = {
+      ...document(source),
+      symbols: [
+        {
+          ...symbol,
+          id: 0,
+          identity: "std/array::*",
+          name: "arrays",
+          namespace: "module",
+        },
+        {
+          ...symbol,
+          id: 1,
+          identity: length.identity,
+          name: "length",
+          namespace: "value",
+          callable: length,
+        },
+      ],
+      symbolOccurrences: [
+        { range: { start: 0, end: 13 }, symbol: 1 },
+        { range: { start: 0, end: 6 }, symbol: 0 },
+      ],
+      typeOccurrences: [{ range: { start: 0, end: 13 }, type: "Int" }],
+      callableOccurrences: [{ range: { start: 0, end: 16 }, callable: length }],
+    }
+    expect(analysisHoverAt(analysis, source, 2)).toEqual({
+      from: 0,
+      to: 6,
+      title: "arrays",
+      module: "std/array",
+      constraints: [],
+      remaining: [],
+    })
+    expect(analysisHoverAt(analysis, source, 8)?.title).toBe(length.signature)
   })
 })

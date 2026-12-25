@@ -69,8 +69,8 @@
       "namespace": "type",
       "kind": "type",
       "definition": {
-        "start": 183,
-        "end": 186
+        "start": 187,
+        "end": 190
       },
       "typeName": "Box<A>"
     },
@@ -82,8 +82,8 @@
       "namespace": "value",
       "kind": "constructor",
       "definition": {
-        "start": 196,
-        "end": 201
+        "start": 200,
+        "end": 205
       },
       "typeName": "A -> Box<A>",
       "callable": {
@@ -113,8 +113,8 @@
       "namespace": "type",
       "kind": "type",
       "definition": {
-        "start": 211,
-        "end": 221
+        "start": 215,
+        "end": 225
       },
       "typeName": "Box<A>"
     },
@@ -126,8 +126,8 @@
       "namespace": "value",
       "kind": "let",
       "definition": {
-        "start": 252,
-        "end": 260
+        "start": 256,
+        "end": 264
       },
       "typeName": "Maybe<Int>"
     },
@@ -139,8 +139,8 @@
       "namespace": "value",
       "kind": "let",
       "definition": {
-        "start": 300,
-        "end": 306
+        "start": 304,
+        "end": 310
       },
       "typeName": "Either<String, Int>"
     },
@@ -152,8 +152,8 @@
       "namespace": "value",
       "kind": "let",
       "definition": {
-        "start": 359,
-        "end": 364
+        "start": 363,
+        "end": 368
       },
       "typeName": "Box<Int>"
     },
@@ -165,8 +165,8 @@
       "namespace": "value",
       "kind": "function",
       "definition": {
-        "start": 401,
-        "end": 412
+        "start": 405,
+        "end": 416
       },
       "typeName": "(Int -> Maybe<(String, Int)>) -> Maybe<(String, Int)>",
       "callable": {
@@ -194,8 +194,8 @@
       "namespace": "value",
       "kind": "function",
       "definition": {
-        "start": 493,
-        "end": 502
+        "start": 497,
+        "end": 506
       },
       "typeName": "(Int -> Either<String, (String, Int)>) -> Either<String, (String, Int)>",
       "callable": {
@@ -223,8 +223,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 0,
-        "end": 41
+        "start": 13,
+        "end": 14
       }
     },
     {
@@ -235,8 +235,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 0,
-        "end": 41
+        "start": 16,
+        "end": 17
       }
     },
     {
@@ -247,8 +247,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 0,
-        "end": 41
+        "start": 22,
+        "end": 23
       }
     },
     {
@@ -259,8 +259,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 42,
-        "end": 71
+        "start": 56,
+        "end": 57
       }
     },
     {
@@ -271,8 +271,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 42,
-        "end": 71
+        "start": 62,
+        "end": 63
       }
     },
     {
@@ -283,8 +283,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 73,
-        "end": 120
+        "start": 93,
+        "end": 94
       }
     },
     {
@@ -295,8 +295,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 73,
-        "end": 120
+        "start": 96,
+        "end": 97
       }
     },
     {
@@ -358,8 +358,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 121,
-        "end": 176
+        "start": 139,
+        "end": 140
       }
     },
     {
@@ -370,8 +370,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 121,
-        "end": 176
+        "start": 142,
+        "end": 143
       }
     },
     {
@@ -382,8 +382,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 121,
-        "end": 176
+        "start": 145,
+        "end": 146
       }
     },
     {
@@ -457,8 +457,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 178,
-        "end": 203
+        "start": 191,
+        "end": 192
       }
     },
     {
@@ -469,8 +469,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 205,
-        "end": 242
+        "start": 226,
+        "end": 227
       }
     },
     {
@@ -505,8 +505,8 @@
       "namespace": "value",
       "kind": "parameter",
       "definition": {
-        "start": 413,
-        "end": 418
+        "start": 417,
+        "end": 422
       },
       "typeName": "Int -> Maybe<(String, Int)>"
     },
@@ -518,8 +518,8 @@
       "namespace": "value",
       "kind": "parameter",
       "definition": {
-        "start": 503,
-        "end": 508
+        "start": 507,
+        "end": 512
       },
       "typeName": "Int -> Either<String, (String, Int)>"
     }
@@ -555,155 +555,155 @@
     },
     {
       "range": {
-        "start": 183,
-        "end": 186
+        "start": 187,
+        "end": 190
       },
       "symbol": 4
     },
     {
       "range": {
-        "start": 196,
-        "end": 201
+        "start": 200,
+        "end": 205
       },
       "symbol": 5
     },
     {
       "range": {
-        "start": 211,
-        "end": 221
+        "start": 215,
+        "end": 225
       },
       "symbol": 6
     },
     {
       "range": {
-        "start": 252,
-        "end": 260
+        "start": 256,
+        "end": 264
       },
       "symbol": 7
     },
     {
       "range": {
-        "start": 300,
-        "end": 306
+        "start": 304,
+        "end": 310
       },
       "symbol": 8
     },
     {
       "range": {
-        "start": 359,
-        "end": 364
+        "start": 363,
+        "end": 368
       },
       "symbol": 9
     },
     {
       "range": {
-        "start": 401,
-        "end": 412
+        "start": 405,
+        "end": 416
       },
       "symbol": 10
     },
     {
       "range": {
-        "start": 493,
-        "end": 502
+        "start": 497,
+        "end": 506
       },
       "symbol": 11
     },
     {
       "range": {
-        "start": 0,
-        "end": 41
+        "start": 13,
+        "end": 14
       },
       "symbol": 12
     },
     {
       "range": {
-        "start": 0,
-        "end": 41
+        "start": 16,
+        "end": 17
       },
       "symbol": 13
     },
     {
       "range": {
-        "start": 0,
-        "end": 41
+        "start": 22,
+        "end": 23
       },
       "symbol": 14
     },
     {
       "range": {
-        "start": 42,
-        "end": 71
+        "start": 56,
+        "end": 57
       },
       "symbol": 15
     },
     {
       "range": {
-        "start": 42,
-        "end": 71
+        "start": 62,
+        "end": 63
       },
       "symbol": 16
     },
     {
       "range": {
-        "start": 73,
-        "end": 120
+        "start": 93,
+        "end": 94
       },
       "symbol": 17
     },
     {
       "range": {
-        "start": 73,
-        "end": 120
+        "start": 96,
+        "end": 97
       },
       "symbol": 18
     },
     {
       "range": {
-        "start": 121,
-        "end": 176
+        "start": 139,
+        "end": 140
       },
       "symbol": 23
     },
     {
       "range": {
-        "start": 121,
-        "end": 176
+        "start": 142,
+        "end": 143
       },
       "symbol": 24
     },
     {
       "range": {
-        "start": 121,
-        "end": 176
+        "start": 145,
+        "end": 146
       },
       "symbol": 25
     },
     {
       "range": {
-        "start": 178,
-        "end": 203
+        "start": 191,
+        "end": 192
       },
       "symbol": 31
     },
     {
       "range": {
-        "start": 205,
-        "end": 242
+        "start": 226,
+        "end": 227
       },
       "symbol": 32
     },
     {
       "range": {
-        "start": 413,
-        "end": 418
+        "start": 417,
+        "end": 422
       },
       "symbol": 35
     },
     {
       "range": {
-        "start": 503,
-        "end": 508
+        "start": 507,
+        "end": 512
       },
       "symbol": 36
     },
@@ -717,7 +717,7 @@
     {
       "range": {
         "start": 32,
-        "end": 41
+        "end": 33
       },
       "symbol": 13
     },
@@ -738,7 +738,7 @@
     {
       "range": {
         "start": 67,
-        "end": 71
+        "end": 68
       },
       "symbol": 15
     },
@@ -752,7 +752,7 @@
     {
       "range": {
         "start": 101,
-        "end": 120
+        "end": 107
       },
       "symbol": 0
     },
@@ -780,7 +780,7 @@
     {
       "range": {
         "start": 150,
-        "end": 176
+        "end": 156
       },
       "symbol": 0
     },
@@ -794,7 +794,7 @@
     {
       "range": {
         "start": 160,
-        "end": 172
+        "end": 166
       },
       "symbol": 26
     },
@@ -814,225 +814,225 @@
     },
     {
       "range": {
-        "start": 202,
-        "end": 203
+        "start": 206,
+        "end": 207
       },
       "symbol": 31
     },
     {
       "range": {
-        "start": 227,
-        "end": 242
+        "start": 231,
+        "end": 238
       },
       "symbol": 1
     },
     {
       "range": {
-        "start": 235,
-        "end": 238
+        "start": 239,
+        "end": 242
       },
       "symbol": 4
     },
     {
       "range": {
-        "start": 240,
-        "end": 241
+        "start": 244,
+        "end": 245
       },
       "symbol": 32
     },
     {
       "range": {
-        "start": 262,
-        "end": 281
+        "start": 266,
+        "end": 273
       },
       "symbol": 1
     },
     {
       "range": {
-        "start": 270,
-        "end": 275
+        "start": 274,
+        "end": 279
       },
       "symbol": 19
     },
     {
       "range": {
-        "start": 277,
-        "end": 280
+        "start": 281,
+        "end": 284
       },
       "symbol": 33
     },
     {
       "range": {
-        "start": 284,
-        "end": 288
+        "start": 288,
+        "end": 292
       },
       "symbol": 22
     },
     {
       "range": {
-        "start": 308,
-        "end": 339
+        "start": 312,
+        "end": 319
       },
       "symbol": 1
     },
     {
       "range": {
-        "start": 316,
-        "end": 333
+        "start": 320,
+        "end": 326
       },
       "symbol": 26
     },
     {
       "range": {
-        "start": 323,
-        "end": 329
+        "start": 327,
+        "end": 333
       },
       "symbol": 34
     },
     {
       "range": {
-        "start": 335,
-        "end": 338
+        "start": 339,
+        "end": 342
       },
       "symbol": 33
     },
     {
       "range": {
-        "start": 342,
-        "end": 347
+        "start": 346,
+        "end": 351
       },
       "symbol": 30
     },
     {
       "range": {
-        "start": 366,
-        "end": 381
+        "start": 370,
+        "end": 380
       },
       "symbol": 6
     },
     {
       "range": {
-        "start": 377,
-        "end": 380
+        "start": 381,
+        "end": 384
       },
       "symbol": 33
     },
     {
       "range": {
-        "start": 384,
-        "end": 389
+        "start": 388,
+        "end": 393
       },
       "symbol": 5
     },
     {
       "range": {
-        "start": 420,
-        "end": 446
+        "start": 424,
+        "end": 437
       },
       "symbol": 2
     },
     {
       "range": {
-        "start": 434,
-        "end": 437
+        "start": 438,
+        "end": 441
       },
       "symbol": 33
     },
     {
       "range": {
-        "start": 439,
-        "end": 445
+        "start": 443,
+        "end": 449
       },
       "symbol": 34
     },
     {
       "range": {
-        "start": 452,
-        "end": 472
+        "start": 456,
+        "end": 461
       },
       "symbol": 19
     },
     {
       "range": {
-        "start": 459,
-        "end": 465
+        "start": 463,
+        "end": 469
       },
       "symbol": 34
     },
     {
       "range": {
-        "start": 467,
-        "end": 470
+        "start": 471,
+        "end": 474
       },
       "symbol": 33
     },
     {
       "range": {
-        "start": 477,
-        "end": 482
+        "start": 481,
+        "end": 486
       },
       "symbol": 35
     },
     {
       "range": {
-        "start": 510,
-        "end": 542
+        "start": 514,
+        "end": 525
       },
       "symbol": 3
     },
     {
       "range": {
-        "start": 522,
-        "end": 528
+        "start": 526,
+        "end": 532
       },
       "symbol": 34
     },
     {
       "range": {
-        "start": 530,
-        "end": 533
+        "start": 534,
+        "end": 537
       },
       "symbol": 33
     },
     {
       "range": {
-        "start": 535,
-        "end": 541
+        "start": 539,
+        "end": 545
       },
       "symbol": 34
     },
     {
       "range": {
-        "start": 548,
-        "end": 577
+        "start": 552,
+        "end": 558
       },
       "symbol": 26
     },
     {
       "range": {
-        "start": 555,
-        "end": 561
+        "start": 559,
+        "end": 565
       },
       "symbol": 34
     },
     {
       "range": {
-        "start": 564,
-        "end": 570
+        "start": 568,
+        "end": 574
       },
       "symbol": 34
     },
     {
       "range": {
-        "start": 572,
-        "end": 575
+        "start": 576,
+        "end": 579
       },
       "symbol": 33
     },
     {
       "range": {
-        "start": 582,
-        "end": 587
+        "start": 586,
+        "end": 591
       },
       "symbol": 36
     }
@@ -1062,7 +1062,7 @@
     {
       "range": {
         "start": 101,
-        "end": 120
+        "end": 107
       },
       "type": "S -> M<(A, S)>"
     },
@@ -1076,217 +1076,217 @@
     {
       "range": {
         "start": 150,
-        "end": 176
+        "end": 156
       },
       "type": "S -> M<(A, S)>"
     },
     {
       "range": {
-        "start": 183,
-        "end": 186
+        "start": 187,
+        "end": 190
       },
       "type": "Box<A>"
     },
     {
       "range": {
-        "start": 196,
-        "end": 201
+        "start": 200,
+        "end": 205
       },
       "type": "A -> Box<A>"
     },
     {
       "range": {
-        "start": 211,
-        "end": 221
+        "start": 215,
+        "end": 225
       },
       "type": "Box<A>"
     },
     {
       "range": {
-        "start": 227,
-        "end": 242
-      },
-      "type": "F<A>"
-    },
-    {
-      "range": {
-        "start": 235,
+        "start": 231,
         "end": 238
       },
+      "type": "F<A>"
+    },
+    {
+      "range": {
+        "start": 239,
+        "end": 242
+      },
       "type": "Box<A>"
     },
     {
       "range": {
-        "start": 252,
-        "end": 260
+        "start": 256,
+        "end": 264
       },
       "type": "Maybe<Int>"
     },
     {
       "range": {
-        "start": 262,
-        "end": 281
+        "start": 266,
+        "end": 273
       },
       "type": "F<A>"
     },
     {
       "range": {
-        "start": 284,
-        "end": 291
+        "start": 288,
+        "end": 295
       },
       "type": "Maybe<Int>"
     },
     {
       "range": {
-        "start": 289,
-        "end": 291
+        "start": 293,
+        "end": 295
       },
       "type": "Int"
     },
     {
       "range": {
-        "start": 300,
-        "end": 306
+        "start": 304,
+        "end": 310
       },
       "type": "Either<String, Int>"
     },
     {
       "range": {
-        "start": 308,
-        "end": 339
+        "start": 312,
+        "end": 319
       },
       "type": "F<A>"
     },
     {
       "range": {
-        "start": 342,
-        "end": 350
+        "start": 346,
+        "end": 354
       },
       "type": "Either<String, Int>"
     },
     {
       "range": {
-        "start": 348,
-        "end": 350
+        "start": 352,
+        "end": 354
       },
       "type": "Int"
     },
     {
       "range": {
-        "start": 359,
-        "end": 364
+        "start": 363,
+        "end": 368
       },
       "type": "Box<Int>"
     },
     {
       "range": {
-        "start": 366,
-        "end": 381
+        "start": 370,
+        "end": 380
       },
       "type": "Box<A>"
     },
     {
       "range": {
-        "start": 384,
-        "end": 389
+        "start": 388,
+        "end": 393
       },
       "type": "A -> Box<A>"
     },
     {
       "range": {
-        "start": 384,
-        "end": 392
+        "start": 388,
+        "end": 396
       },
       "type": "Box<Int>"
     },
     {
       "range": {
-        "start": 390,
-        "end": 392
+        "start": 394,
+        "end": 396
       },
       "type": "Int"
     },
     {
       "range": {
-        "start": 401,
-        "end": 412
+        "start": 405,
+        "end": 416
       },
       "type": "(Int -> Maybe<(String, Int)>) -> Maybe<(String, Int)>"
     },
     {
       "range": {
-        "start": 413,
-        "end": 418
+        "start": 417,
+        "end": 422
       },
       "type": "Int -> Maybe<(String, Int)>"
     },
     {
       "range": {
-        "start": 420,
-        "end": 446
+        "start": 424,
+        "end": 437
       },
       "type": "S -> Maybe<(A, S)>"
     },
     {
       "range": {
-        "start": 477,
-        "end": 482
+        "start": 481,
+        "end": 486
       },
       "type": "Int -> Maybe<(String, Int)>"
     },
     {
       "range": {
-        "start": 477,
-        "end": 484
+        "start": 481,
+        "end": 488
       },
       "type": "Maybe<(String, Int)>"
     },
     {
       "range": {
-        "start": 483,
-        "end": 484
+        "start": 487,
+        "end": 488
       },
       "type": "Int"
     },
     {
       "range": {
-        "start": 493,
-        "end": 502
+        "start": 497,
+        "end": 506
       },
       "type": "(Int -> Either<String, (String, Int)>) -> Either<String, (String, Int)>"
     },
     {
       "range": {
-        "start": 503,
-        "end": 508
+        "start": 507,
+        "end": 512
       },
       "type": "Int -> Either<String, (String, Int)>"
     },
     {
       "range": {
-        "start": 510,
-        "end": 542
+        "start": 514,
+        "end": 525
       },
       "type": "S -> Either<E, (A, S)>"
     },
     {
       "range": {
-        "start": 582,
-        "end": 587
+        "start": 586,
+        "end": 591
       },
       "type": "Int -> Either<String, (String, Int)>"
     },
     {
       "range": {
-        "start": 582,
-        "end": 589
+        "start": 586,
+        "end": 593
       },
       "type": "Either<String, (String, Int)>"
     },
     {
       "range": {
-        "start": 588,
-        "end": 589
+        "start": 592,
+        "end": 593
       },
       "type": "Int"
     }
@@ -1294,8 +1294,8 @@
   "callableOccurrences": [
     {
       "range": {
-        "start": 196,
-        "end": 201
+        "start": 200,
+        "end": 205
       },
       "callable": {
         "identity": "artifact/higher-kinded-alias::Boxed",
@@ -1318,8 +1318,8 @@
     },
     {
       "range": {
-        "start": 401,
-        "end": 412
+        "start": 405,
+        "end": 416
       },
       "callable": {
         "identity": "artifact/higher-kinded-alias::runOptional",
@@ -1340,8 +1340,8 @@
     },
     {
       "range": {
-        "start": 493,
-        "end": 502
+        "start": 497,
+        "end": 506
       },
       "callable": {
         "identity": "artifact/higher-kinded-alias::runEither",
@@ -1362,8 +1362,8 @@
     },
     {
       "range": {
-        "start": 384,
-        "end": 389
+        "start": 388,
+        "end": 393
       },
       "callable": {
         "identity": "artifact/higher-kinded-alias::Boxed",
@@ -1386,8 +1386,8 @@
     },
     {
       "range": {
-        "start": 384,
-        "end": 392
+        "start": 388,
+        "end": 396
       },
       "callable": {
         "identity": "artifact/higher-kinded-alias::Boxed",
@@ -4285,9 +4285,10 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "fromEither<E, A> arg1: Either<E, A> -> Effect<{}, E, A>",
+      "signature": "fromEither<R, E, A> arg1: Either<E, A> -> Effect<R, E, A>",
       "description": "Lifts Either into Effect without performing an external operation.",
       "typeParameters": [
+        "R",
         "E",
         "A"
       ],
@@ -4313,9 +4314,10 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "fromMaybe<E, A> arg1: E -> arg2: Maybe<A> -> Effect<{}, E, A>",
+      "signature": "fromMaybe<R, E, A> arg1: E -> arg2: Maybe<A> -> Effect<R, E, A>",
       "description": "Lifts Maybe into Effect with an explicit missing-value error.",
       "typeParameters": [
+        "R",
         "E",
         "A"
       ],
@@ -6760,6 +6762,17 @@
         "A",
         "B"
       ],
+      "constraints": []
+    },
+    {
+      "identity": "std/json::fromUnknown",
+      "name": "fromUnknown",
+      "module": "std/json",
+      "category": "JSON",
+      "kind": "function",
+      "signature": "fromUnknown arg1: Js.Unknown -> Effect<{}, DecodeError, Json>",
+      "description": "Copies an unchecked TypeScript value into Json when it runs, and fails with the path of a value that JSON cannot hold.",
+      "typeParameters": [],
       "constraints": []
     },
     {

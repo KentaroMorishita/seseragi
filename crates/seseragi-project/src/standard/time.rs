@@ -11,6 +11,10 @@ pub(super) fn time_interface() -> ModuleInterface {
     let offset_date_time = named("OffsetDateTime");
     let zone = named("TimeZone");
     let zoned = named("ZonedDateTime");
+    // A match on a constructor takes the payload type as it is written here, so
+    // it names the module that owns the type.
+    let payload =
+        |name: &str| external_type(name, &format!("{module}::{name}"), module, name, Vec::new());
     let date_result = |success| named_with("Either", vec![named("DateTimeError"), success]);
     let timezone_effect = |failure, success| {
         effect(
@@ -175,15 +179,21 @@ pub(super) fn time_interface() -> ModuleInterface {
             ])),
         ),
         opaque_adt_type_export(module, "LocalResolution", []),
-        constructor_export(module, "LocalResolution", "Unique", [], Some(zoned.clone())),
+        constructor_export(
+            module,
+            "LocalResolution",
+            "Unique",
+            [],
+            Some(payload("ZonedDateTime")),
+        ),
         constructor_export(
             module,
             "LocalResolution",
             "Ambiguous",
             [],
             Some(record([
-                required("earlier", zoned.clone()),
-                required("later", zoned.clone()),
+                required("earlier", payload("ZonedDateTime")),
+                required("later", payload("ZonedDateTime")),
             ])),
         ),
         constructor_export(
@@ -192,9 +202,9 @@ pub(super) fn time_interface() -> ModuleInterface {
             "Gap",
             [],
             Some(record([
-                required("transition", named("Instant")),
-                required("offsetBefore", offset.clone()),
-                required("offsetAfter", offset.clone()),
+                required("transition", payload("Instant")),
+                required("offsetBefore", payload("UtcOffset")),
+                required("offsetAfter", payload("UtcOffset")),
             ])),
         ),
         function_export(

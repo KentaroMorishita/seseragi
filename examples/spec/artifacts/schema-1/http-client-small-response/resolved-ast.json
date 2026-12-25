@@ -72,11 +72,11 @@
   "declarations": [
     {
       "kind": "type",
-      "visibility": "private",
+      "visibility": "public",
       "name": "AppError",
       "nameSpan": {
-        "start": 145,
-        "end": 153
+        "start": 149,
+        "end": 157
       },
       "deriving": [
         "Show"
@@ -85,83 +85,83 @@
         {
           "name": "BuildFailure",
           "nameSpan": {
-            "start": 174,
-            "end": 186
+            "start": 178,
+            "end": 190
           },
           "payload": {
             "kind": "named",
             "name": "http.HttpBuildError",
             "span": {
-              "start": 187,
-              "end": 206
+              "start": 191,
+              "end": 210
             }
           },
           "span": {
-            "start": 172,
-            "end": 206
+            "start": 176,
+            "end": 210
           }
         },
         {
           "name": "BytesFailure",
           "nameSpan": {
-            "start": 211,
-            "end": 223
+            "start": 215,
+            "end": 227
           },
           "payload": {
             "kind": "named",
             "name": "bytes.ByteError",
             "span": {
-              "start": 224,
-              "end": 239
+              "start": 228,
+              "end": 243
             }
           },
           "span": {
-            "start": 209,
-            "end": 239
+            "start": 213,
+            "end": 243
           }
         },
         {
           "name": "HttpFailure",
           "nameSpan": {
-            "start": 244,
-            "end": 255
+            "start": 248,
+            "end": 259
           },
           "payload": {
             "kind": "named",
             "name": "http.HttpError",
             "span": {
-              "start": 256,
-              "end": 270
+              "start": 260,
+              "end": 274
             }
           },
           "span": {
-            "start": 242,
-            "end": 270
+            "start": 246,
+            "end": 274
           }
         },
         {
           "name": "TextFailure",
           "nameSpan": {
-            "start": 275,
-            "end": 286
+            "start": 279,
+            "end": 290
           },
           "payload": {
             "kind": "named",
             "name": "text.Utf8DecodeError",
             "span": {
-              "start": 287,
-              "end": 307
+              "start": 291,
+              "end": 311
             }
           },
           "span": {
-            "start": 273,
-            "end": 307
+            "start": 277,
+            "end": 311
           }
         }
       ],
       "span": {
         "start": 140,
-        "end": 307
+        "end": 311
       }
     },
     {
@@ -169,22 +169,22 @@
       "visibility": "public",
       "name": "fetch",
       "nameSpan": {
-        "start": 323,
-        "end": 328
+        "start": 327,
+        "end": 332
       },
       "parameters": [
         {
           "name": "urlText",
           "nameSpan": {
-            "start": 329,
-            "end": 336
+            "start": 333,
+            "end": 340
           },
           "type": {
             "kind": "named",
             "name": "String",
             "span": {
-              "start": 338,
-              "end": 344
+              "start": 342,
+              "end": 348
             }
           }
         }
@@ -193,8 +193,8 @@
         "kind": "named",
         "name": "String",
         "span": {
-          "start": 348,
-          "end": 354
+          "start": 352,
+          "end": 358
         }
       },
       "requirements": [
@@ -202,8 +202,8 @@
           "kind": "shorthand",
           "name": "HttpClient",
           "span": {
-            "start": 360,
-            "end": 370
+            "start": 364,
+            "end": 374
           }
         }
       ],
@@ -211,8 +211,8 @@
         "kind": "named",
         "name": "AppError",
         "span": {
-          "start": 377,
-          "end": 385
+          "start": 381,
+          "end": 389
         }
       },
       "body": {
@@ -224,12 +224,12 @@
               "kind": "name",
               "name": "url",
               "nameSpan": {
-                "start": 399,
-                "end": 402
+                "start": 403,
+                "end": 406
               },
               "span": {
-                "start": 399,
-                "end": 402
+                "start": 403,
+                "end": 406
               }
             },
             "value": {
@@ -242,31 +242,31 @@
                     "kind": "name",
                     "name": "effects",
                     "span": {
-                      "start": 475,
-                      "end": 482
+                      "start": 479,
+                      "end": 486
                     }
                   },
                   "field": "mapError",
                   "fieldSpan": {
-                    "start": 483,
-                    "end": 491
+                    "start": 487,
+                    "end": 495
                   },
                   "span": {
-                    "start": 475,
-                    "end": 491
+                    "start": 479,
+                    "end": 495
                   }
                 },
                 "argument": {
                   "kind": "name",
                   "name": "BuildFailure",
                   "span": {
-                    "start": 492,
-                    "end": 504
+                    "start": 496,
+                    "end": 508
                   }
                 },
                 "span": {
-                  "start": 475,
-                  "end": 504
+                  "start": 479,
+                  "end": 508
                 }
               },
               "argument": {
@@ -277,18 +277,18 @@
                     "kind": "name",
                     "name": "effects",
                     "span": {
-                      "start": 445,
-                      "end": 452
+                      "start": 449,
+                      "end": 456
                     }
                   },
                   "field": "fromEither",
                   "fieldSpan": {
-                    "start": 453,
-                    "end": 463
+                    "start": 457,
+                    "end": 467
                   },
                   "span": {
-                    "start": 445,
-                    "end": 463
+                    "start": 449,
+                    "end": 467
                   }
                 },
                 "argument": {
@@ -299,46 +299,46 @@
                       "kind": "name",
                       "name": "http",
                       "span": {
-                        "start": 412,
-                        "end": 416
+                        "start": 416,
+                        "end": 420
                       }
                     },
                     "field": "parseUrl",
                     "fieldSpan": {
-                      "start": 417,
-                      "end": 425
+                      "start": 421,
+                      "end": 429
                     },
                     "span": {
-                      "start": 412,
-                      "end": 425
+                      "start": 416,
+                      "end": 429
                     }
                   },
                   "argument": {
                     "kind": "name",
                     "name": "urlText",
                     "span": {
-                      "start": 426,
-                      "end": 433
+                      "start": 430,
+                      "end": 437
                     }
                   },
                   "span": {
-                    "start": 412,
-                    "end": 433
+                    "start": 416,
+                    "end": 437
                   }
                 },
                 "span": {
-                  "start": 412,
-                  "end": 463
+                  "start": 416,
+                  "end": 467
                 }
               },
               "span": {
-                "start": 412,
-                "end": 504
+                "start": 416,
+                "end": 508
               }
             },
             "span": {
-              "start": 399,
-              "end": 504
+              "start": 403,
+              "end": 508
             }
           },
           {
@@ -347,12 +347,12 @@
               "kind": "name",
               "name": "request",
               "nameSpan": {
-                "start": 509,
-                "end": 516
+                "start": 513,
+                "end": 520
               },
               "span": {
-                "start": 509,
-                "end": 516
+                "start": 513,
+                "end": 520
               }
             },
             "value": {
@@ -365,31 +365,31 @@
                     "kind": "name",
                     "name": "effects",
                     "span": {
-                      "start": 670,
-                      "end": 677
+                      "start": 674,
+                      "end": 681
                     }
                   },
                   "field": "mapError",
                   "fieldSpan": {
-                    "start": 678,
-                    "end": 686
+                    "start": 682,
+                    "end": 690
                   },
                   "span": {
-                    "start": 670,
-                    "end": 686
+                    "start": 674,
+                    "end": 690
                   }
                 },
                 "argument": {
                   "kind": "name",
                   "name": "BuildFailure",
                   "span": {
-                    "start": 687,
-                    "end": 699
+                    "start": 691,
+                    "end": 703
                   }
                 },
                 "span": {
-                  "start": 670,
-                  "end": 699
+                  "start": 674,
+                  "end": 703
                 }
               },
               "argument": {
@@ -400,18 +400,18 @@
                     "kind": "name",
                     "name": "effects",
                     "span": {
-                      "start": 640,
-                      "end": 647
+                      "start": 644,
+                      "end": 651
                     }
                   },
                   "field": "fromEither",
                   "fieldSpan": {
-                    "start": 648,
-                    "end": 658
+                    "start": 652,
+                    "end": 662
                   },
                   "span": {
-                    "start": 640,
-                    "end": 658
+                    "start": 644,
+                    "end": 662
                   }
                 },
                 "argument": {
@@ -426,44 +426,44 @@
                           "kind": "name",
                           "name": "http",
                           "span": {
-                            "start": 564,
-                            "end": 568
+                            "start": 568,
+                            "end": 572
                           }
                         },
                         "field": "withRequestHeader",
                         "fieldSpan": {
-                          "start": 569,
-                          "end": 586
+                          "start": 573,
+                          "end": 590
                         },
                         "span": {
-                          "start": 564,
-                          "end": 586
+                          "start": 568,
+                          "end": 590
                         }
                       },
                       "argument": {
                         "kind": "string",
                         "raw": "\"content-type\"",
                         "span": {
-                          "start": 587,
-                          "end": 601
+                          "start": 591,
+                          "end": 605
                         }
                       },
                       "span": {
-                        "start": 564,
-                        "end": 601
+                        "start": 568,
+                        "end": 605
                       }
                     },
                     "argument": {
                       "kind": "string",
                       "raw": "\"application/octet-stream\"",
                       "span": {
-                        "start": 602,
-                        "end": 628
+                        "start": 606,
+                        "end": 632
                       }
                     },
                     "span": {
-                      "start": 564,
-                      "end": 628
+                      "start": 568,
+                      "end": 632
                     }
                   },
                   "argument": {
@@ -476,18 +476,18 @@
                           "kind": "name",
                           "name": "http",
                           "span": {
-                            "start": 526,
-                            "end": 530
+                            "start": 530,
+                            "end": 534
                           }
                         },
                         "field": "request",
                         "fieldSpan": {
-                          "start": 531,
-                          "end": 538
+                          "start": 535,
+                          "end": 542
                         },
                         "span": {
-                          "start": 526,
-                          "end": 538
+                          "start": 530,
+                          "end": 542
                         }
                       },
                       "argument": {
@@ -496,56 +496,56 @@
                           "kind": "name",
                           "name": "http",
                           "span": {
-                            "start": 539,
-                            "end": 543
+                            "start": 543,
+                            "end": 547
                           }
                         },
                         "field": "post",
                         "fieldSpan": {
-                          "start": 544,
-                          "end": 548
+                          "start": 548,
+                          "end": 552
                         },
                         "span": {
-                          "start": 539,
-                          "end": 548
+                          "start": 543,
+                          "end": 552
                         }
                       },
                       "span": {
-                        "start": 526,
-                        "end": 548
+                        "start": 530,
+                        "end": 552
                       }
                     },
                     "argument": {
                       "kind": "name",
                       "name": "url",
                       "span": {
-                        "start": 549,
-                        "end": 552
+                        "start": 553,
+                        "end": 556
                       }
                     },
                     "span": {
-                      "start": 526,
-                      "end": 552
+                      "start": 530,
+                      "end": 556
                     }
                   },
                   "span": {
-                    "start": 526,
-                    "end": 628
+                    "start": 530,
+                    "end": 632
                   }
                 },
                 "span": {
-                  "start": 526,
-                  "end": 658
+                  "start": 530,
+                  "end": 662
                 }
               },
               "span": {
-                "start": 526,
-                "end": 699
+                "start": 530,
+                "end": 703
               }
             },
             "span": {
-              "start": 509,
-              "end": 699
+              "start": 513,
+              "end": 703
             }
           },
           {
@@ -554,12 +554,12 @@
               "kind": "name",
               "name": "body",
               "nameSpan": {
-                "start": 704,
-                "end": 708
+                "start": 708,
+                "end": 712
               },
               "span": {
-                "start": 704,
-                "end": 708
+                "start": 708,
+                "end": 712
               }
             },
             "value": {
@@ -572,31 +572,31 @@
                     "kind": "name",
                     "name": "effects",
                     "span": {
-                      "start": 814,
-                      "end": 821
+                      "start": 818,
+                      "end": 825
                     }
                   },
                   "field": "mapError",
                   "fieldSpan": {
-                    "start": 822,
-                    "end": 830
+                    "start": 826,
+                    "end": 834
                   },
                   "span": {
-                    "start": 814,
-                    "end": 830
+                    "start": 818,
+                    "end": 834
                   }
                 },
                 "argument": {
                   "kind": "name",
                   "name": "BytesFailure",
                   "span": {
-                    "start": 831,
-                    "end": 843
+                    "start": 835,
+                    "end": 847
                   }
                 },
                 "span": {
-                  "start": 814,
-                  "end": 843
+                  "start": 818,
+                  "end": 847
                 }
               },
               "argument": {
@@ -607,18 +607,18 @@
                     "kind": "name",
                     "name": "effects",
                     "span": {
-                      "start": 784,
-                      "end": 791
+                      "start": 788,
+                      "end": 795
                     }
                   },
                   "field": "fromEither",
                   "fieldSpan": {
-                    "start": 792,
-                    "end": 802
+                    "start": 796,
+                    "end": 806
                   },
                   "span": {
-                    "start": 784,
-                    "end": 802
+                    "start": 788,
+                    "end": 806
                   }
                 },
                 "argument": {
@@ -629,18 +629,18 @@
                       "kind": "name",
                       "name": "bytes",
                       "span": {
-                        "start": 718,
-                        "end": 723
+                        "start": 722,
+                        "end": 727
                       }
                     },
                     "field": "fromInts",
                     "fieldSpan": {
-                      "start": 724,
-                      "end": 732
+                      "start": 728,
+                      "end": 736
                     },
                     "span": {
-                      "start": 718,
-                      "end": 732
+                      "start": 722,
+                      "end": 736
                     }
                   },
                   "argument": {
@@ -650,90 +650,90 @@
                         "kind": "integer",
                         "raw": "115",
                         "span": {
-                          "start": 734,
-                          "end": 737
+                          "start": 738,
+                          "end": 741
                         }
                       },
                       {
                         "kind": "integer",
                         "raw": "101",
                         "span": {
-                          "start": 739,
-                          "end": 742
+                          "start": 743,
+                          "end": 746
                         }
                       },
                       {
                         "kind": "integer",
                         "raw": "115",
                         "span": {
-                          "start": 744,
-                          "end": 747
+                          "start": 748,
+                          "end": 751
                         }
                       },
                       {
                         "kind": "integer",
                         "raw": "101",
                         "span": {
-                          "start": 749,
-                          "end": 752
+                          "start": 753,
+                          "end": 756
                         }
                       },
                       {
                         "kind": "integer",
                         "raw": "114",
                         "span": {
-                          "start": 754,
-                          "end": 757
+                          "start": 758,
+                          "end": 761
                         }
                       },
                       {
                         "kind": "integer",
                         "raw": "97",
                         "span": {
-                          "start": 759,
-                          "end": 761
+                          "start": 763,
+                          "end": 765
                         }
                       },
                       {
                         "kind": "integer",
                         "raw": "103",
                         "span": {
-                          "start": 763,
-                          "end": 766
+                          "start": 767,
+                          "end": 770
                         }
                       },
                       {
                         "kind": "integer",
                         "raw": "105",
                         "span": {
-                          "start": 768,
-                          "end": 771
+                          "start": 772,
+                          "end": 775
                         }
                       }
                     ],
                     "span": {
-                      "start": 733,
-                      "end": 772
+                      "start": 737,
+                      "end": 776
                     }
                   },
                   "span": {
-                    "start": 718,
-                    "end": 772
+                    "start": 722,
+                    "end": 776
                   }
                 },
                 "span": {
-                  "start": 718,
-                  "end": 802
+                  "start": 722,
+                  "end": 806
                 }
               },
               "span": {
-                "start": 718,
-                "end": 843
+                "start": 722,
+                "end": 847
               }
             },
             "span": {
-              "start": 704,
-              "end": 843
+              "start": 708,
+              "end": 847
             }
           },
           {
@@ -742,12 +742,12 @@
               "kind": "name",
               "name": "response",
               "nameSpan": {
-                "start": 848,
-                "end": 856
+                "start": 852,
+                "end": 860
               },
               "span": {
-                "start": 848,
-                "end": 856
+                "start": 852,
+                "end": 860
               }
             },
             "value": {
@@ -760,31 +760,31 @@
                     "kind": "name",
                     "name": "effects",
                     "span": {
-                      "start": 932,
-                      "end": 939
+                      "start": 936,
+                      "end": 943
                     }
                   },
                   "field": "mapError",
                   "fieldSpan": {
-                    "start": 940,
-                    "end": 948
+                    "start": 944,
+                    "end": 952
                   },
                   "span": {
-                    "start": 932,
-                    "end": 948
+                    "start": 936,
+                    "end": 952
                   }
                 },
                 "argument": {
                   "kind": "name",
                   "name": "HttpFailure",
                   "span": {
-                    "start": 949,
-                    "end": 960
+                    "start": 953,
+                    "end": 964
                   }
                 },
                 "span": {
-                  "start": 932,
-                  "end": 960
+                  "start": 936,
+                  "end": 964
                 }
               },
               "argument": {
@@ -799,18 +799,18 @@
                         "kind": "name",
                         "name": "http",
                         "span": {
-                          "start": 866,
-                          "end": 870
+                          "start": 870,
+                          "end": 874
                         }
                       },
                       "field": "sendBytes",
                       "fieldSpan": {
-                        "start": 871,
-                        "end": 880
+                        "start": 875,
+                        "end": 884
                       },
                       "span": {
-                        "start": 866,
-                        "end": 880
+                        "start": 870,
+                        "end": 884
                       }
                     },
                     "argument": {
@@ -823,76 +823,76 @@
                             "kind": "name",
                             "name": "http",
                             "span": {
-                              "start": 882,
-                              "end": 886
+                              "start": 886,
+                              "end": 890
                             }
                           },
                           "field": "defaultBodyLimit",
                           "fieldSpan": {
-                            "start": 887,
-                            "end": 903
+                            "start": 891,
+                            "end": 907
                           },
                           "span": {
-                            "start": 882,
-                            "end": 903
+                            "start": 886,
+                            "end": 907
                           }
                         },
                         "argument": {
                           "kind": "unit",
                           "span": {
-                            "start": 904,
-                            "end": 906
+                            "start": 908,
+                            "end": 910
                           }
                         },
                         "span": {
-                          "start": 882,
-                          "end": 906
+                          "start": 886,
+                          "end": 910
                         }
                       },
                       "span": {
-                        "start": 881,
-                        "end": 907
+                        "start": 885,
+                        "end": 911
                       }
                     },
                     "span": {
-                      "start": 866,
-                      "end": 907
+                      "start": 870,
+                      "end": 911
                     }
                   },
                   "argument": {
                     "kind": "name",
                     "name": "body",
                     "span": {
-                      "start": 908,
-                      "end": 912
+                      "start": 912,
+                      "end": 916
                     }
                   },
                   "span": {
-                    "start": 866,
-                    "end": 912
+                    "start": 870,
+                    "end": 916
                   }
                 },
                 "argument": {
                   "kind": "name",
                   "name": "request",
                   "span": {
-                    "start": 913,
-                    "end": 920
+                    "start": 917,
+                    "end": 924
                   }
                 },
                 "span": {
-                  "start": 866,
-                  "end": 920
+                  "start": 870,
+                  "end": 924
                 }
               },
               "span": {
-                "start": 866,
-                "end": 960
+                "start": 870,
+                "end": 964
               }
             },
             "span": {
-              "start": 848,
-              "end": 960
+              "start": 852,
+              "end": 964
             }
           }
         ],
@@ -906,31 +906,31 @@
                 "kind": "name",
                 "name": "effects",
                 "span": {
-                  "start": 1054,
-                  "end": 1061
+                  "start": 1058,
+                  "end": 1065
                 }
               },
               "field": "mapError",
               "fieldSpan": {
-                "start": 1062,
-                "end": 1070
+                "start": 1066,
+                "end": 1074
               },
               "span": {
-                "start": 1054,
-                "end": 1070
+                "start": 1058,
+                "end": 1074
               }
             },
             "argument": {
               "kind": "name",
               "name": "TextFailure",
               "span": {
-                "start": 1071,
-                "end": 1082
+                "start": 1075,
+                "end": 1086
               }
             },
             "span": {
-              "start": 1054,
-              "end": 1082
+              "start": 1058,
+              "end": 1086
             }
           },
           "argument": {
@@ -941,18 +941,18 @@
                 "kind": "name",
                 "name": "effects",
                 "span": {
-                  "start": 1026,
-                  "end": 1033
+                  "start": 1030,
+                  "end": 1037
                 }
               },
               "field": "fromEither",
               "fieldSpan": {
-                "start": 1034,
-                "end": 1044
+                "start": 1038,
+                "end": 1048
               },
               "span": {
-                "start": 1026,
-                "end": 1044
+                "start": 1030,
+                "end": 1048
               }
             },
             "argument": {
@@ -963,18 +963,18 @@
                   "kind": "name",
                   "name": "text",
                   "span": {
-                    "start": 1001,
-                    "end": 1005
+                    "start": 1005,
+                    "end": 1009
                   }
                 },
                 "field": "decodeUtf8",
                 "fieldSpan": {
-                  "start": 1006,
-                  "end": 1016
+                  "start": 1010,
+                  "end": 1020
                 },
                 "span": {
-                  "start": 1001,
-                  "end": 1016
+                  "start": 1005,
+                  "end": 1020
                 }
               },
               "argument": {
@@ -985,56 +985,56 @@
                     "kind": "name",
                     "name": "http",
                     "span": {
-                      "start": 965,
-                      "end": 969
+                      "start": 969,
+                      "end": 973
                     }
                   },
                   "field": "responseBody",
                   "fieldSpan": {
-                    "start": 970,
-                    "end": 982
+                    "start": 974,
+                    "end": 986
                   },
                   "span": {
-                    "start": 965,
-                    "end": 982
+                    "start": 969,
+                    "end": 986
                   }
                 },
                 "argument": {
                   "kind": "name",
                   "name": "response",
                   "span": {
-                    "start": 983,
-                    "end": 991
+                    "start": 987,
+                    "end": 995
                   }
                 },
                 "span": {
-                  "start": 965,
-                  "end": 991
+                  "start": 969,
+                  "end": 995
                 }
               },
               "span": {
-                "start": 965,
-                "end": 1016
+                "start": 969,
+                "end": 1020
               }
             },
             "span": {
-              "start": 965,
-              "end": 1044
+              "start": 969,
+              "end": 1048
             }
           },
           "span": {
-            "start": 965,
-            "end": 1082
+            "start": 969,
+            "end": 1086
           }
         },
         "span": {
-          "start": 390,
-          "end": 1086
+          "start": 394,
+          "end": 1090
         }
       },
       "span": {
-        "start": 309,
-        "end": 1086
+        "start": 313,
+        "end": 1090
       }
     }
   ],
@@ -1044,7 +1044,7 @@
       "kind": "module",
       "origin": {
         "start": 140,
-        "end": 1086
+        "end": 1090
       }
     },
     {
@@ -1053,7 +1053,7 @@
       "kind": "declaration",
       "origin": {
         "start": 140,
-        "end": 307
+        "end": 311
       }
     },
     {
@@ -1061,8 +1061,8 @@
       "parent": 0,
       "kind": "function",
       "origin": {
-        "start": 309,
-        "end": 1086
+        "start": 313,
+        "end": 1090
       }
     },
     {
@@ -1070,8 +1070,8 @@
       "parent": 2,
       "kind": "do-block",
       "origin": {
-        "start": 390,
-        "end": 1086
+        "start": 394,
+        "end": 1090
       }
     }
   ],
@@ -1084,8 +1084,8 @@
       "kind": "type",
       "scope": 0,
       "origin": {
-        "start": 145,
-        "end": 153
+        "start": 149,
+        "end": 157
       }
     },
     {
@@ -1096,8 +1096,8 @@
       "kind": "constructor",
       "scope": 0,
       "origin": {
-        "start": 174,
-        "end": 186
+        "start": 178,
+        "end": 190
       }
     },
     {
@@ -1108,8 +1108,8 @@
       "kind": "constructor",
       "scope": 0,
       "origin": {
-        "start": 211,
-        "end": 223
+        "start": 215,
+        "end": 227
       }
     },
     {
@@ -1120,8 +1120,8 @@
       "kind": "constructor",
       "scope": 0,
       "origin": {
-        "start": 244,
-        "end": 255
+        "start": 248,
+        "end": 259
       }
     },
     {
@@ -1132,8 +1132,8 @@
       "kind": "constructor",
       "scope": 0,
       "origin": {
-        "start": 275,
-        "end": 286
+        "start": 279,
+        "end": 290
       }
     },
     {
@@ -1144,8 +1144,8 @@
       "kind": "effect-function",
       "scope": 0,
       "origin": {
-        "start": 323,
-        "end": 328
+        "start": 327,
+        "end": 332
       }
     },
     {
@@ -1215,8 +1215,8 @@
       "kind": "parameter",
       "scope": 2,
       "origin": {
-        "start": 329,
-        "end": 336
+        "start": 333,
+        "end": 340
       }
     },
     {
@@ -1226,8 +1226,8 @@
       "kind": "pattern-binding",
       "scope": 3,
       "origin": {
-        "start": 399,
-        "end": 402
+        "start": 403,
+        "end": 406
       }
     },
     {
@@ -1237,8 +1237,8 @@
       "kind": "pattern-binding",
       "scope": 3,
       "origin": {
-        "start": 509,
-        "end": 516
+        "start": 513,
+        "end": 520
       }
     },
     {
@@ -1248,8 +1248,8 @@
       "kind": "pattern-binding",
       "scope": 3,
       "origin": {
-        "start": 704,
-        "end": 708
+        "start": 708,
+        "end": 712
       }
     },
     {
@@ -1259,8 +1259,8 @@
       "kind": "pattern-binding",
       "scope": 3,
       "origin": {
-        "start": 848,
-        "end": 856
+        "start": 852,
+        "end": 860
       }
     }
   ],
@@ -1269,32 +1269,32 @@
       "spelling": "http.HttpBuildError",
       "namespace": "type",
       "origin": {
-        "start": 187,
-        "end": 206
+        "start": 191,
+        "end": 210
       }
     },
     {
       "spelling": "bytes.ByteError",
       "namespace": "type",
       "origin": {
-        "start": 224,
-        "end": 239
+        "start": 228,
+        "end": 243
       }
     },
     {
       "spelling": "http.HttpError",
       "namespace": "type",
       "origin": {
-        "start": 256,
-        "end": 270
+        "start": 260,
+        "end": 274
       }
     },
     {
       "spelling": "text.Utf8DecodeError",
       "namespace": "type",
       "origin": {
-        "start": 287,
-        "end": 307
+        "start": 291,
+        "end": 311
       }
     },
     {
@@ -1302,16 +1302,16 @@
       "namespace": "type",
       "target": 10,
       "origin": {
-        "start": 338,
-        "end": 344
+        "start": 342,
+        "end": 348
       }
     },
     {
       "spelling": "HttpClient",
       "namespace": "type",
       "origin": {
-        "start": 360,
-        "end": 370
+        "start": 364,
+        "end": 374
       }
     },
     {
@@ -1319,8 +1319,8 @@
       "namespace": "type",
       "target": 10,
       "origin": {
-        "start": 348,
-        "end": 354
+        "start": 352,
+        "end": 358
       }
     },
     {
@@ -1328,16 +1328,16 @@
       "namespace": "type",
       "target": 0,
       "origin": {
-        "start": 377,
-        "end": 385
+        "start": 381,
+        "end": 389
       }
     },
     {
       "spelling": "effects.mapError",
       "namespace": "value",
       "origin": {
-        "start": 475,
-        "end": 491
+        "start": 479,
+        "end": 495
       }
     },
     {
@@ -1345,24 +1345,24 @@
       "namespace": "value",
       "target": 1,
       "origin": {
-        "start": 492,
-        "end": 504
+        "start": 496,
+        "end": 508
       }
     },
     {
       "spelling": "effects.fromEither",
       "namespace": "value",
       "origin": {
-        "start": 445,
-        "end": 463
+        "start": 449,
+        "end": 467
       }
     },
     {
       "spelling": "http.parseUrl",
       "namespace": "value",
       "origin": {
-        "start": 412,
-        "end": 425
+        "start": 416,
+        "end": 429
       }
     },
     {
@@ -1370,16 +1370,16 @@
       "namespace": "value",
       "target": 11,
       "origin": {
-        "start": 426,
-        "end": 433
+        "start": 430,
+        "end": 437
       }
     },
     {
       "spelling": "effects.mapError",
       "namespace": "value",
       "origin": {
-        "start": 670,
-        "end": 686
+        "start": 674,
+        "end": 690
       }
     },
     {
@@ -1387,40 +1387,40 @@
       "namespace": "value",
       "target": 1,
       "origin": {
-        "start": 687,
-        "end": 699
+        "start": 691,
+        "end": 703
       }
     },
     {
       "spelling": "effects.fromEither",
       "namespace": "value",
       "origin": {
-        "start": 640,
-        "end": 658
+        "start": 644,
+        "end": 662
       }
     },
     {
       "spelling": "http.withRequestHeader",
       "namespace": "value",
       "origin": {
-        "start": 564,
-        "end": 586
+        "start": 568,
+        "end": 590
       }
     },
     {
       "spelling": "http.request",
       "namespace": "value",
       "origin": {
-        "start": 526,
-        "end": 538
+        "start": 530,
+        "end": 542
       }
     },
     {
       "spelling": "http.post",
       "namespace": "value",
       "origin": {
-        "start": 539,
-        "end": 548
+        "start": 543,
+        "end": 552
       }
     },
     {
@@ -1428,16 +1428,16 @@
       "namespace": "value",
       "target": 12,
       "origin": {
-        "start": 549,
-        "end": 552
+        "start": 553,
+        "end": 556
       }
     },
     {
       "spelling": "effects.mapError",
       "namespace": "value",
       "origin": {
-        "start": 814,
-        "end": 830
+        "start": 818,
+        "end": 834
       }
     },
     {
@@ -1445,32 +1445,32 @@
       "namespace": "value",
       "target": 2,
       "origin": {
-        "start": 831,
-        "end": 843
+        "start": 835,
+        "end": 847
       }
     },
     {
       "spelling": "effects.fromEither",
       "namespace": "value",
       "origin": {
-        "start": 784,
-        "end": 802
+        "start": 788,
+        "end": 806
       }
     },
     {
       "spelling": "bytes.fromInts",
       "namespace": "value",
       "origin": {
-        "start": 718,
-        "end": 732
+        "start": 722,
+        "end": 736
       }
     },
     {
       "spelling": "effects.mapError",
       "namespace": "value",
       "origin": {
-        "start": 932,
-        "end": 948
+        "start": 936,
+        "end": 952
       }
     },
     {
@@ -1478,24 +1478,24 @@
       "namespace": "value",
       "target": 3,
       "origin": {
-        "start": 949,
-        "end": 960
+        "start": 953,
+        "end": 964
       }
     },
     {
       "spelling": "http.sendBytes",
       "namespace": "value",
       "origin": {
-        "start": 866,
-        "end": 880
+        "start": 870,
+        "end": 884
       }
     },
     {
       "spelling": "http.defaultBodyLimit",
       "namespace": "value",
       "origin": {
-        "start": 882,
-        "end": 903
+        "start": 886,
+        "end": 907
       }
     },
     {
@@ -1503,8 +1503,8 @@
       "namespace": "value",
       "target": 14,
       "origin": {
-        "start": 908,
-        "end": 912
+        "start": 912,
+        "end": 916
       }
     },
     {
@@ -1512,16 +1512,16 @@
       "namespace": "value",
       "target": 13,
       "origin": {
-        "start": 913,
-        "end": 920
+        "start": 917,
+        "end": 924
       }
     },
     {
       "spelling": "effects.mapError",
       "namespace": "value",
       "origin": {
-        "start": 1054,
-        "end": 1070
+        "start": 1058,
+        "end": 1074
       }
     },
     {
@@ -1529,32 +1529,32 @@
       "namespace": "value",
       "target": 4,
       "origin": {
-        "start": 1071,
-        "end": 1082
+        "start": 1075,
+        "end": 1086
       }
     },
     {
       "spelling": "effects.fromEither",
       "namespace": "value",
       "origin": {
-        "start": 1026,
-        "end": 1044
+        "start": 1030,
+        "end": 1048
       }
     },
     {
       "spelling": "text.decodeUtf8",
       "namespace": "value",
       "origin": {
-        "start": 1001,
-        "end": 1016
+        "start": 1005,
+        "end": 1020
       }
     },
     {
       "spelling": "http.responseBody",
       "namespace": "value",
       "origin": {
-        "start": 965,
-        "end": 982
+        "start": 969,
+        "end": 986
       }
     },
     {
@@ -1562,8 +1562,8 @@
       "namespace": "value",
       "target": 15,
       "origin": {
-        "start": 983,
-        "end": 991
+        "start": 987,
+        "end": 995
       }
     }
   ],
@@ -1572,176 +1572,176 @@
       "code": "SES-N0001",
       "messageKey": "name.unresolved",
       "primary": {
-        "start": 187,
-        "end": 206
+        "start": 191,
+        "end": 210
       }
     },
     {
       "code": "SES-N0001",
       "messageKey": "name.unresolved",
       "primary": {
-        "start": 224,
-        "end": 239
+        "start": 228,
+        "end": 243
       }
     },
     {
       "code": "SES-N0001",
       "messageKey": "name.unresolved",
       "primary": {
-        "start": 256,
-        "end": 270
+        "start": 260,
+        "end": 274
       }
     },
     {
       "code": "SES-N0001",
       "messageKey": "name.unresolved",
       "primary": {
-        "start": 287,
-        "end": 307
+        "start": 291,
+        "end": 311
       }
     },
     {
       "code": "SES-N0001",
       "messageKey": "name.unresolved",
       "primary": {
-        "start": 475,
-        "end": 491
+        "start": 479,
+        "end": 495
       }
     },
     {
       "code": "SES-N0001",
       "messageKey": "name.unresolved",
       "primary": {
-        "start": 445,
-        "end": 463
+        "start": 449,
+        "end": 467
       }
     },
     {
       "code": "SES-N0001",
       "messageKey": "name.unresolved",
       "primary": {
-        "start": 412,
-        "end": 425
+        "start": 416,
+        "end": 429
       }
     },
     {
       "code": "SES-N0001",
       "messageKey": "name.unresolved",
       "primary": {
-        "start": 670,
-        "end": 686
+        "start": 674,
+        "end": 690
       }
     },
     {
       "code": "SES-N0001",
       "messageKey": "name.unresolved",
       "primary": {
-        "start": 640,
-        "end": 658
+        "start": 644,
+        "end": 662
       }
     },
     {
       "code": "SES-N0001",
       "messageKey": "name.unresolved",
       "primary": {
-        "start": 564,
-        "end": 586
+        "start": 568,
+        "end": 590
       }
     },
     {
       "code": "SES-N0001",
       "messageKey": "name.unresolved",
       "primary": {
-        "start": 526,
-        "end": 538
+        "start": 530,
+        "end": 542
       }
     },
     {
       "code": "SES-N0001",
       "messageKey": "name.unresolved",
       "primary": {
-        "start": 539,
-        "end": 548
+        "start": 543,
+        "end": 552
       }
     },
     {
       "code": "SES-N0001",
       "messageKey": "name.unresolved",
       "primary": {
-        "start": 814,
-        "end": 830
+        "start": 818,
+        "end": 834
       }
     },
     {
       "code": "SES-N0001",
       "messageKey": "name.unresolved",
       "primary": {
-        "start": 784,
-        "end": 802
+        "start": 788,
+        "end": 806
       }
     },
     {
       "code": "SES-N0001",
       "messageKey": "name.unresolved",
       "primary": {
-        "start": 718,
-        "end": 732
+        "start": 722,
+        "end": 736
       }
     },
     {
       "code": "SES-N0001",
       "messageKey": "name.unresolved",
       "primary": {
-        "start": 932,
-        "end": 948
+        "start": 936,
+        "end": 952
       }
     },
     {
       "code": "SES-N0001",
       "messageKey": "name.unresolved",
       "primary": {
-        "start": 866,
-        "end": 880
+        "start": 870,
+        "end": 884
       }
     },
     {
       "code": "SES-N0001",
       "messageKey": "name.unresolved",
       "primary": {
-        "start": 882,
-        "end": 903
+        "start": 886,
+        "end": 907
       }
     },
     {
       "code": "SES-N0001",
       "messageKey": "name.unresolved",
       "primary": {
-        "start": 1054,
-        "end": 1070
+        "start": 1058,
+        "end": 1074
       }
     },
     {
       "code": "SES-N0001",
       "messageKey": "name.unresolved",
       "primary": {
-        "start": 1026,
-        "end": 1044
+        "start": 1030,
+        "end": 1048
       }
     },
     {
       "code": "SES-N0001",
       "messageKey": "name.unresolved",
       "primary": {
-        "start": 1001,
-        "end": 1016
+        "start": 1005,
+        "end": 1020
       }
     },
     {
       "code": "SES-N0001",
       "messageKey": "name.unresolved",
       "primary": {
-        "start": 965,
-        "end": 982
+        "start": 969,
+        "end": 986
       }
     }
   ]

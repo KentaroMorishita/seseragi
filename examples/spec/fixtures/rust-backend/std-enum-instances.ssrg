@@ -1,0 +1,23 @@
+// Ordering, LoopControl and LogLevel compare by constructor and show its name,
+// also inside another value.
+import { Break, Continue, LoopControl } from "std/effect"
+import { LogDebug, LogFailure, LogInfo, LogLevel } from "std/log"
+
+fn loops left: LoopControl -> right: LoopControl -> String = show (left == right)
+
+fn levels left: LogLevel -> right: LogLevel -> String = show (left == right)
+
+pub effect fn main -> Unit with console: Console fails ConsoleError = do {
+  println $ show (compare 1 2 == Less)
+  println $ show (compare 1 2 == Greater)
+  println $ show (compare "b" "a")
+  println $ debug (Just Equal)
+  println $ loops Continue Continue
+  println $ loops Continue Break
+  println $ show [Continue, Break]
+  println $ debug Break
+  println $ levels LogInfo LogInfo
+  println $ levels LogInfo LogFailure
+  println $ show (Just LogDebug)
+  println $ debug LogFailure
+}

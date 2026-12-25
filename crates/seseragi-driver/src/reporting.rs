@@ -7,6 +7,16 @@ use seseragi_syntax::{DiagnosticArtifact, DiagnosticSeverity};
 /// adapter exists so command-line frontends do not invent a second location
 /// or severity policy.
 pub fn render_terminal_diagnostics(artifact: &DiagnosticArtifact, source: &str) -> String {
+    render_terminal_diagnostics_with_sources(artifact, source, |_| None)
+}
+
+/// Renders diagnostics like [`render_terminal_diagnostics`], and shows a place
+/// in another source by its line and column when `read` returns that source.
+pub fn render_terminal_diagnostics_with_sources(
+    artifact: &DiagnosticArtifact,
+    source: &str,
+    read: impl Fn(&str) -> Option<String>,
+) -> String {
     let lines = LineIndex::new(source);
     let mut rendered = String::new();
     for diagnostic in &artifact.diagnostics {
@@ -66,15 +76,23 @@ pub fn render_terminal_diagnostics(artifact: &DiagnosticArtifact, source: &str) 
                 ));
             }
             if let Some(related_source) = &related.source {
-                // This renderer only has the primary document's text. Retain
-                // an external byte location instead of inventing its line.
                 if related_source == &artifact.source {
                     let location = lines.locate(related.primary.start.min(source.len()));
                     rendered.push_str(&format!(
                         "  = related: {related_source}:{}:{}: {}\n",
                         location.line, location.column, related.message,
                     ));
+                } else if let Some(text) =
+                    read(related_source).filter(|text| text.is_char_boundary(related.primary.start))
+                {
+                    let location = LineIndex::new(&text).locate(related.primary.start);
+                    rendered.push_str(&format!(
+                        "  = related: {related_source}:{}:{}: {}\n",
+                        location.line, location.column, related.message,
+                    ));
                 } else {
+                    // Without the text, keep the byte range rather than
+                    // inventing a line.
                     rendered.push_str(&format!(
                         "  = related: {related_source}:bytes {}..{}: {}\n",
                         related.primary.start, related.primary.end, related.message,

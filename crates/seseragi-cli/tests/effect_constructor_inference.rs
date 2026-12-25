@@ -129,7 +129,7 @@ pub effect fn main -> Unit with Console fails ConsoleError = do {
 #[test]
 fn map_error_types_its_function_from_the_source_failure() {
     runs_on_both_targets(
-        r#"type AppError deriving Show =
+        r#"pub type AppError deriving Show =
   | Output ConsoleError
 
 pub effect fn main -> Unit with Console fails AppError = do {

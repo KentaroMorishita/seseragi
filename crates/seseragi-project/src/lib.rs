@@ -5,6 +5,7 @@
 
 mod foreign;
 mod foreign_virtual;
+mod host_lockfile;
 pub use foreign_virtual::{
     resolve_browser_runtime_snapshot, resolve_runtime_snapshot_artifact, runtime_import_specifiers,
     VirtualRuntimeBundle, VirtualRuntimeImport, VirtualRuntimeModule,
@@ -67,8 +68,8 @@ pub fn logical_module_id(module: &ModuleIdentity) -> String {
     )
 }
 pub use link::{
-    link_module, link_module_with_type_providers, LinkError, LinkTargetError, LinkedDependency,
-    LinkedImport, LinkedModule, ModuleLinkTarget,
+    link_module, link_module_recovering, link_module_with_type_providers, LinkError,
+    LinkTargetError, LinkedDependency, LinkedImport, LinkedModule, ModuleLinkTarget,
 };
 pub use loader::{
     load_package, LoadedModule, LoadedPackage, PackageLoadError, IMPLEMENTED_LANGUAGE_VERSION,

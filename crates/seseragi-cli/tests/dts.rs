@@ -602,7 +602,7 @@ import {touch} from "gen/fixture-api"
 import {decodeUser} from "gen/fixture-api/semantic"
 fn input text: String -> json.Json = match json.parse text { Left _ -> json.JsonNull; Right value -> value }
 fn decoded text: String -> String = match decodeUser (input text) { Left _ -> "rejected"; Right user -> user.name }
-type AppError deriving Show = | ConsoleFailure ConsoleError | ForeignFailure Js.Error
+pub type AppError deriving Show = | ConsoleFailure ConsoleError | ForeignFailure Js.Error
 pub effect fn main -> Unit with Console fails AppError = do {
   touch () |> effects.mapError ForeignFailure
   println (decoded "{\"name\":\"Ada\",\"active\":true}") |> effects.mapError ConsoleFailure
@@ -791,7 +791,7 @@ fn a_converted_retained_callback_registers_and_releases() {
         r#"import * as effects from "std/effect"
 import { emit, releaseSubscribe, subscribe } from "gen/callback-api"
 
-type AppError deriving Show =
+pub type AppError deriving Show =
   | ConsoleFailure ConsoleError
   | HostFailure Js.Error
 
@@ -822,6 +822,125 @@ pub effect fn main -> Unit with Console fails AppError = do {
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
         "heard a\nunsubscribed\nCallbackReleasedError\n",
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn a_binding_with_rest_parameters_and_replaced_names_compiles() {
+    let directory = tempfile::tempdir().unwrap();
+    let package = directory.path().join("package");
+    copy_directory(&fixture("dts-basic-conversion"), &package);
+    let declaration = "\
+        export declare function log(message?: string, ...rest: string[]): void;\n\
+        export declare function f(type: string, fn: string, $el: string, _: number): void;\n\
+        export declare function same($el: string, el: string, True: string): void;\n\
+        export declare function dup_name(x: string): string;\n\
+        export declare function dupName(x: string): string;\n\
+        export interface foo_bar { x: number }\n\
+        export interface FooBar { y: number }\n\
+        export declare function use(x: foo_bar, y: FooBar): void;\n\
+        export declare function when(x: string): string;\n\
+        export declare function each(cb: (x?: string) => Promise<string>): void;\n\
+        export declare class C { constructor(...x: string[]); m(type: string, self: string): void; }\n\
+        export declare namespace M { namespace deep { function z(): void } }\n\
+        export declare class K { m(): void }\n\
+        export declare namespace K { interface O { z: 1 } class In { m(): void } }\n\
+        export declare function k(x: K, o: K.O): void;\n\
+        export declare namespace k { function more(o: K.O): void }\n";
+    fs::write(package.join("host/index.d.ts"), declaration).unwrap();
+    let output = run(&["dts", "convert", package.to_str().unwrap()]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let source = fs::read_to_string(package.join(".seseragi/generated/fixture-api.ssrg")).unwrap();
+    let compiled = seseragi_driver::compile_module(seseragi_driver::CompileInput::new(
+        "generated.ssrg",
+        "generated/api",
+        &source,
+    ));
+    assert!(compiled.is_ok(), "{:?}\n{source}", compiled.err());
+}
+
+#[test]
+fn a_converted_binding_takes_optional_values_and_its_unknown_result_is_decoded() {
+    let directory = tempfile::tempdir().unwrap();
+    let package = directory.path().join("package");
+    copy_directory(&fixture("dts-namespace-runtime"), &package);
+    fs::write(
+        package.join("host/index.d.ts"),
+        "export declare function greet(name?: string, title?: string | null): string;\n\
+         export declare function find(key: string): string | null;\n\
+         export declare function load(): unknown;\n\
+         export declare function later(): object;\n",
+    )
+    .unwrap();
+    fs::write(
+        package.join("host/node_modules/analytics/index.mjs"),
+        "export const greet = (name = \"nobody\", title) => `${title ?? \"-\"} ${name}`;\n\
+         export const find = (key) => key === \"a\" ? \"found\" : null;\n\
+         export const load = () => ({ id: 7, tags: [\"x\"], skip: undefined });\n\
+         export const later = async () => ({ ok: true });\n",
+    )
+    .unwrap();
+    let converted = run(&["dts", "convert", package.to_str().unwrap()]);
+    assert!(
+        converted.status.success(),
+        "{}",
+        String::from_utf8_lossy(&converted.stderr)
+    );
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as api from "gen/analytics"
+import * as effects from "std/effect"
+import * as json from "std/json"
+
+effect fn lines -> Array<String> fails Js.Error = do {
+  let absent: Maybe<String> = Nothing
+  let title = Js.maybeToUndefinedOr (Just (Js.maybeToNullOr (Just "Dr")))
+  named <- api.greet (Js.maybeToUndefinedOr (Just "Aki")) title
+  unnamed <- api.greet (Js.maybeToUndefinedOr absent) (Js.maybeToUndefinedOr Nothing)
+  found <- api.find "a"
+  missing <- api.find "b"
+  raw <- api.load ()
+  _ <- api.later ()
+  read <- effects.attempt (json.fromUnknown raw)
+  let data = match read {
+    Right value -> json.stringify value
+    Left error -> show error
+  }
+  succeed [
+    named,
+    unnamed,
+    show (Js.nullOrToMaybe found),
+    show (Js.nullOrToMaybe missing),
+    data
+  ]
+}
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  result <- effects.attempt (lines ())
+  match result {
+    Right values -> println (join "\n" values)
+    Left error -> println (show error)
+  }
+}
+"#,
+    )
+    .unwrap();
+    let updated = run(&["lock", "update", package.to_str().unwrap()]);
+    assert!(
+        updated.status.success(),
+        "{}",
+        String::from_utf8_lossy(&updated.stderr)
+    );
+    let output = run(&["run", package.to_str().unwrap()]);
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "Dr Aki\n- nobody\nJust found\nNothing\n{\"id\":7,\"tags\":[\"x\"]}\n",
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );

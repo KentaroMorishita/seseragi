@@ -29,21 +29,42 @@ pub(crate) struct ExplicitSelections {
     /// Rust providers of the root's direct dependencies, which are candidates
     /// beside the toolchain catalog (spec 15.11).
     externals: Vec<super::native_provider_crates::ExternalProvider>,
+    /// Why a selected provider of a direct dependency is not a candidate.
+    other_backends: BTreeMap<String, String>,
 }
 
 impl ExplicitSelections {
-    pub(crate) fn with_externals(
+    pub(crate) fn with_artifacts(
         mut self,
-        externals: Vec<super::native_provider_crates::ExternalProvider>,
-    ) -> Self {
-        self.externals = externals;
-        self
+        artifacts: &[crate::provider_artifacts::ProviderArtifact<'_>],
+        lock: &[seseragi_project::LockPackage],
+    ) -> Result<Self, String> {
+        self.externals = super::native_provider_crates::load(artifacts, lock)?;
+        self.other_backends = self
+            .providers
+            .values()
+            .filter_map(|provider| {
+                let reason =
+                    crate::provider_artifacts::unavailable_reason(artifacts, provider, "rust")?;
+                Some((provider.clone(), reason))
+            })
+            .collect();
+        Ok(self)
     }
 
     fn external(&self, identity: &str) -> Option<&super::native_provider_crates::ExternalProvider> {
         self.externals
             .iter()
             .find(|external| external.candidate.manifest.identity == identity)
+    }
+
+    /// Selects the provider that resolution chose for a Host Embedding's
+    /// environment. The emitter compiles every function, so it applies to the
+    /// functions that the host cannot call too.
+    pub(crate) fn select(&mut self, service: &str, provider: &str) {
+        self.providers
+            .entry(service.to_owned())
+            .or_insert_with(|| provider.to_owned());
     }
 
     /// The provider crates a program with these target options links, each
@@ -161,6 +182,7 @@ pub(crate) fn explicit_selections(
         toolchain_default,
         manifest: manifest.map(|(_, path)| path.to_path_buf()),
         externals: Vec::new(),
+        other_backends: BTreeMap::new(),
     })
 }
 
@@ -182,7 +204,7 @@ pub(crate) fn configuration(
         if *origin == NativeProviderSelectionOrigin::CommandLine {
             let provider = &explicit.providers[service];
             if !in_catalog(&configuration, service, provider) {
-                return Err(unavailable("--provider", service, provider));
+                return Err(unavailable("--provider", service, provider, explicit));
             }
         }
     }
@@ -258,13 +280,45 @@ fn in_catalog(
     })
 }
 
-fn unavailable(origin: &str, service: &str, provider: &str) -> String {
-    format!("{origin}: SES-K0208 provider.selection-unavailable: {service} selects {provider}, which is not a provider of the native toolchain catalog\n  target: native-process")
+fn unavailable(
+    origin: &str,
+    service: &str,
+    provider: &str,
+    explicit: &ExplicitSelections,
+) -> String {
+    let reason = explicit
+        .other_backends
+        .get(provider)
+        .map_or_else(String::new, |reason| format!("; {reason}"));
+    format!("{origin}: SES-K0208 provider.selection-unavailable: {service} selects {provider}, which is not a provider of the native toolchain catalog{reason}\n  target: native-process")
 }
 
 /// Chooses the Clock host the generated program uses. When resolution failed,
 /// the emitter still runs first so that its source diagnostics take
 /// precedence; the resolution diagnostic is reported after it.
+/// Whether a native Host Embedding can serve `service`.
+/// The process, its signals and its standard input belong to the host
+/// program.
+pub(crate) fn embedded_service(service: &str) -> bool {
+    [
+        CLOCK,
+        "std/prelude::Console",
+        "std/log::Logger",
+        seseragi_backend_rust::ENTROPY_SERVICE,
+        seseragi_backend_rust::RANDOM_SERVICE,
+        seseragi_backend_rust::CHILD_PROCESSES_SERVICE,
+        seseragi_backend_rust::FILESYSTEM_SERVICE,
+        seseragi_backend_rust::TIMEZONES_SERVICE,
+        seseragi_backend_rust::HTTP_SERVER_SERVICE,
+        seseragi_backend_rust::WEBSOCKET_SERVER_SERVICE,
+        seseragi_backend_rust::HTTP_CLIENT_SERVICE,
+        seseragi_backend_rust::WEBSOCKET_CLIENT_SERVICE,
+        seseragi_backend_rust::SQLITE_SERVICE,
+        seseragi_backend_rust::POSTGRES_SERVICE,
+    ]
+    .contains(&service)
+}
+
 pub(crate) fn target_options(
     explicit: &ExplicitSelections,
     resolution: Option<Result<&ProviderResolution, &ProjectProviderDiagnostic>>,
@@ -309,8 +363,9 @@ pub(crate) fn target_options(
     let clock_provider = provider
         .map(|identity| explicit.clock_provider(identity))
         .transpose()?;
-    // Entropy, Random, ChildProcesses, FileSystem, TimeZones, HttpClient, WebSocketClient, HttpServer, and WebSocketServer use their built-in hosts unless resolution or an
-    // explicit selection names a dependency's Rust provider.
+    // HttpClient and WebSocketClient use the toolchain's client crate, and the
+    // other services their built-in hosts, unless resolution or an explicit
+    // selection names a dependency's Rust provider.
     let mut external_providers = BTreeMap::new();
     for service in [
         seseragi_backend_rust::ENTROPY_SERVICE,
@@ -333,12 +388,16 @@ pub(crate) fn target_options(
                 .map(|selection| selection.provider.as_str()),
             Some(Err(_)) | None => None,
         };
-        let Some(identity) =
-            resolved.or_else(|| explicit.providers.get(service).map(String::as_str))
+        let Some(identity) = resolved
+            .or_else(|| explicit.providers.get(service).map(String::as_str))
+            // The toolchain's clients are providers of a crate too.
+            .or_else(|| super::native_clients::default_identity(service))
         else {
             continue;
         };
-        if let Some(external) = explicit.external_binding(identity)? {
+        if let Some(client) = super::native_clients::binding(identity) {
+            external_providers.insert(service.to_owned(), client);
+        } else if let Some(external) = explicit.external_binding(identity)? {
             external_providers.insert(service.to_owned(), external);
         }
     }
@@ -361,8 +420,19 @@ pub(crate) fn resolve(
 }
 
 /// Renders a provider resolution diagnostic like the TypeScript targets do.
-pub(crate) fn render(diagnostic: &ProjectProviderDiagnostic) -> String {
-    crate::local_project::render_provider_diagnostic(diagnostic)
+pub(crate) fn render(
+    diagnostic: &ProjectProviderDiagnostic,
+    explicit: &ExplicitSelections,
+) -> String {
+    let mut diagnostic = diagnostic.clone();
+    let provider = diagnostic.details.provider.as_ref();
+    if let (Some(reason), "SES-K0208") = (
+        provider.and_then(|provider| explicit.other_backends.get(provider)),
+        diagnostic.code.as_str(),
+    ) {
+        diagnostic.message = format!("{}; {reason}", diagnostic.message);
+    }
+    crate::local_project::render_provider_diagnostic(&diagnostic)
 }
 
 /// The provider services the emitted program uses: those `main` resolved
@@ -419,7 +489,7 @@ pub(crate) fn admit(
                     || "seseragi.toml".to_owned(),
                     |path| path.display().to_string(),
                 );
-                return Err(unavailable(&origin, service, provider));
+                return Err(unavailable(&origin, service, provider, explicit));
             }
         }
     }
@@ -506,7 +576,8 @@ pub(crate) fn package_lock_selections(
         Some((&root.manifest().providers, manifest_path.as_path())),
     )
     .ok()?
-    .with_externals(super::native_provider_crates::load(&project, lock).ok()?);
+    .with_artifacts(&crate::provider_artifacts::read(&project).ok()?, lock)
+    .ok()?;
     let resolution = seseragi_driver::resolve_core_local_project_providers(
         &project,
         &checked,

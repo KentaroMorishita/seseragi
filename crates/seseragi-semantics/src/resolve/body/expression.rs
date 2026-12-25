@@ -1,7 +1,8 @@
 use super::Resolver;
 use crate::{ScopeId, ScopeKind, SymbolNamespace};
 use seseragi_syntax::{
-    SurfaceBlockItem, SurfaceComprehensionClause, SurfaceDoItem, SurfaceExpr, SurfaceTemplatePart,
+    SurfaceBlockItem, SurfaceComprehensionClause, SurfaceDoItem, SurfaceExpr, SurfaceRecordItem,
+    SurfaceTemplatePart,
 };
 
 use super::declarations::resolve_type_ref;
@@ -212,6 +213,15 @@ pub(super) fn resolve_expression(
         }
         SurfaceExpr::Record { items, .. } => {
             for item in items {
+                if let SurfaceRecordItem::Field {
+                    name_span,
+                    value,
+                    span,
+                    ..
+                } = item
+                {
+                    resolver.note_field(*name_span, value.span(), *span);
+                }
                 resolve_expression(resolver, scope, item.value());
             }
         }
@@ -227,6 +237,15 @@ pub(super) fn resolve_expression(
                 resolve_type_ref(resolver, scope, argument);
             }
             for item in items {
+                if let SurfaceRecordItem::Field {
+                    name_span,
+                    value,
+                    span,
+                    ..
+                } = item
+                {
+                    resolver.note_field(*name_span, value.span(), *span);
+                }
                 resolve_expression(resolver, scope, item.value());
             }
         }

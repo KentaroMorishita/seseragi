@@ -11,6 +11,8 @@ use crate::{main_contract, validate_target, ExecutionTarget, TargetMismatch};
 mod directory_tests;
 mod entry;
 mod host_embedding;
+mod interrupt;
+mod library;
 mod local_package;
 mod source_file;
 pub use source_file::SourceFileContext;
@@ -25,10 +27,13 @@ pub use build::{
     BuildError, BuildTarget, API_DOCUMENT_DIRECTORY, API_DOCUMENT_MARKER, API_DOCUMENT_OWNER,
 };
 use entry::entry_source;
+pub use entry::EXTERNAL_PROVIDER_DIRECTORY;
 pub(crate) use host_embedding::HOST_ENTRY;
 pub use host_embedding::{
     build_host_embedding, host_embedding_service, HostEmbedding, HostEmbeddingField,
 };
+pub use interrupt::{hold_interrupts, interrupted, run_program};
+pub use library::{build_library, library_types_import, LibraryBuild, LibraryModule};
 pub use local_package::{
     run_document_entry_in_directory, run_local_benchmarks_in_directory, run_local_package,
     run_local_package_with_options, run_local_project, run_local_project_in_directory_with_options,
@@ -147,8 +152,18 @@ fn main_entry_source(
     let contract = main_contract(compiled).map_err(RunError::InvalidEntry)?;
     validate_target(&contract, ExecutionTarget::Process).map_err(RunError::TargetMismatch)?;
     let providers = standalone_process_providers(compiled);
-    entry_source(&contract, "./main.ts", providers.as_ref(), options)
-        .map_err(RunError::InvalidEntry)
+    entry_source(
+        &contract,
+        "./main.ts",
+        providers.as_ref(),
+        options,
+        calls_foreign(compiled),
+    )
+    .map_err(RunError::InvalidEntry)
+}
+
+pub(super) fn calls_foreign(module: &CompiledModule) -> bool {
+    !module.typescript_ir.foreign_modules.is_empty()
 }
 
 /// Selects the providers a standalone source file uses on the process target.
@@ -172,6 +187,7 @@ fn run_main_with_optional_source(
 ) -> Result<RunOutcome, RunError> {
     let arguments = options.arguments.clone();
     let entry = main_entry_source(compiled, options)?;
+    hold_interrupts();
     let owned_directory = prepare_directory().map_err(RunError::Host)?;
     let directory = owned_directory.path();
     let result = (|| {
@@ -231,29 +247,43 @@ fn stage_main_module(compiled: &CompiledModule, directory: &Path) -> Result<(), 
     crate::stage_typescript_package(directory)
 }
 
+/// Bun with the staged entry. It must not read the `.env` and `bunfig.toml` of
+/// the working directory: those would change the environment, or run code, that
+/// the program does not name.
+fn bun_command(directory: &Path) -> Result<Command, String> {
+    let configuration = directory.join("bunfig.toml");
+    fs::write(&configuration, "")
+        .map_err(|error| format!("failed to stage Bun configuration: {error}"))?;
+    let mut argument = std::ffi::OsString::from("--config=");
+    argument.push(&configuration);
+    let mut command = Command::new("bun");
+    command
+        .args(["run", "--no-env-file"])
+        .arg(argument)
+        .arg(directory.join("entry.ts"));
+    Ok(command)
+}
+
+/// Runs the staged entry in the application directory. A single source file
+/// has none and runs where the caller is, as its native executable does.
 pub(super) fn run_target(
     directory: &Path,
     application_directory: Option<&Path>,
     arguments: &[String],
 ) -> Result<RunOutcome, RunError> {
-    let entry = directory.join("entry.ts");
-    let working_directory = application_directory.unwrap_or(directory);
-    let mut command = Command::new("bun");
+    let mut command = bun_command(directory).map_err(RunError::Host)?;
     // Bun passes everything after the entry file to the program unread.
-    command
-        .arg("run")
-        .arg(entry)
-        .args(arguments)
-        .current_dir(working_directory);
+    command.args(arguments);
     if let Some(application_directory) = application_directory {
-        command.env("SESERAGI_APPLICATION_ROOT", application_directory);
+        command
+            .current_dir(application_directory)
+            .env("SESERAGI_APPLICATION_ROOT", application_directory);
     }
-    let status = command
-        .status()
-        .map_err(|error| RunError::Host(format!("failed to launch Bun target adapter: {error}")))?;
-    let exit_code = status.code().ok_or_else(|| {
-        RunError::Host("Bun target adapter terminated without an exit code".to_owned())
-    })?;
+    let exit_code = run_program(&mut command)
+        .map_err(|error| RunError::Host(format!("failed to launch Bun target adapter: {error}")))?
+        .map_err(|_| {
+            RunError::Host("Bun target adapter terminated without an exit code".to_owned())
+        })?;
     Ok(RunOutcome { exit_code })
 }
 
@@ -261,9 +291,8 @@ pub(super) fn run_target_captured(
     directory: &Path,
     application_directory: &Path,
 ) -> Result<CapturedRunOutcome, RunError> {
-    let output = Command::new("bun")
-        .arg("run")
-        .arg(directory.join("entry.ts"))
+    let output = bun_command(directory)
+        .map_err(RunError::Host)?
         .current_dir(application_directory)
         .env("SESERAGI_APPLICATION_ROOT", application_directory)
         .output()

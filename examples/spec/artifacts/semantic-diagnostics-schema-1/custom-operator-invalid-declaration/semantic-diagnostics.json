@@ -8,7 +8,7 @@
       "code": "SES-P0001",
       "severity": "Error",
       "messageKey": "operator.invalid-spelling",
-      "message": "Operator invalid spelling",
+      "message": "This symbol cannot be declared as an operator",
       "primary": {
         "start": 18,
         "end": 19
@@ -32,7 +32,9 @@
         }
       ],
       "notes": [],
-      "helps": [],
+      "helps": [
+        "Use two or more of ! $ % & * + - . / : < = > ? @ ^ | ~. A symbol cannot contain `//`, start with `...`, or consist only of `<` and `>`."
+      ],
       "fixes": [],
       "expectedType": null,
       "actualType": null
@@ -42,7 +44,7 @@
       "code": "SES-P0001",
       "severity": "Error",
       "messageKey": "operator.invalid-spelling",
-      "message": "Operator invalid spelling",
+      "message": "This symbol cannot be declared as an operator",
       "primary": {
         "start": 81,
         "end": 83
@@ -66,7 +68,9 @@
         }
       ],
       "notes": [],
-      "helps": [],
+      "helps": [
+        "Use two or more of ! $ % & * + - . / : < = > ? @ ^ | ~. A symbol cannot contain `//`, start with `...`, or consist only of `<` and `>`."
+      ],
       "fixes": [],
       "expectedType": null,
       "actualType": null

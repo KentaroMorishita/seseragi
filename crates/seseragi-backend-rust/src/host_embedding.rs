@@ -10,6 +10,14 @@ use serde::Serialize;
 use seseragi_lowering::{CoreModule, CoreType};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod dictionary;
+mod library;
+mod native;
+mod native_types;
+pub use dictionary::TraitSetting;
+pub use library::{library, Library, LibraryFile, LibraryFiles, APPLICATION, LIBRARY_TYPES};
+pub use native::{emit_native_host_embedding, NativeHostEmbedding};
+
 /// `run.exports` selects something that is not an exportable function.
 const SELECTION_ERROR: &str = "SES-K0101";
 /// A selected function has a type without a TypeScript form.
@@ -134,6 +142,9 @@ enum HostShape {
 #[derive(Clone, Debug, Serialize)]
 struct HostVariant {
     name: String,
+    /// The constructor, which marks a value of the native runtime.
+    #[serde(skip)]
+    symbol: String,
     payload: Option<HostType>,
 }
 
@@ -153,7 +164,7 @@ pub fn host_interface(
     };
     let functions = exports
         .iter()
-        .map(|export| reader.function(module, export))
+        .map(|export| reader.function(module, export, false))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(HostInterface {
         schema: 1,
@@ -182,6 +193,8 @@ impl Reader<'_> {
         &mut self,
         module: &CoreModule,
         export: &HostExportSelection,
+        // The caller gives the dictionaries of the constraints itself.
+        takes_dictionaries: bool,
     ) -> Result<HostFunction, RustBackendError> {
         let symbol = format!("{}::{}", module.module, export.function);
         let error = |message: String, origin: &crate::SourceSpan| {
@@ -230,7 +243,7 @@ impl Reader<'_> {
                 (ty, Vec::new())
             }
             None => {
-                if !function.constraints.is_empty() {
+                if !takes_dictionaries && !function.constraints.is_empty() {
                     return Err(error(format!(
                         "`{0}` has a trait constraint; select type arguments, as {0}<Type>",
                         export.function
@@ -441,6 +454,7 @@ impl Reader<'_> {
                         .map(|variant| {
                             Some(HostVariant {
                                 name: variant.name.clone(),
+                                symbol: variant.symbol.clone(),
                                 payload: match &variant.payload {
                                     Some(payload) => {
                                         Some(self.declared(owner, payload, &substitutions)?)
@@ -559,27 +573,33 @@ fn host_type_parameters(parameters: &[seseragi_syntax::TypeParameter]) -> Vec<Ho
         .collect()
 }
 
-/// Names a declared type must not take: TypeScript's reserved type names, the
-/// globals the declarations refer to and the names they define. The list
-/// follows `runtime/ts/src/host-embedding-dts.ts`; source type names start
-/// with an uppercase letter, so lowercase keywords cannot collide.
+/// Names a declared type must not take in any declaration file: the globals
+/// that the written types refer to and the types of [`Writer::support`]. Source
+/// type names start with an uppercase letter, so lowercase keywords cannot
+/// collide.
 const RESERVED: &[&str] = &[
+    "HostDecimal",
+    "HostList",
+    "Promise",
+    "Readonly",
+    "ReadonlyArray",
+    "Record",
+];
+
+/// The further names that [`RESULT_TYPES`] and the runtime interface use. The
+/// list follows `runtime/ts/src/host-embedding-dts.ts`. A library writes none
+/// of them, so its types may take them.
+const RUNTIME_RESERVED: &[&str] = &[
     "AbortSignal",
     "Error",
     "HostD1Database",
     "HostD1Result",
     "HostD1Statement",
-    "HostDecimal",
-    "HostInvokeOptions",
     "HostInvokeError",
+    "HostInvokeOptions",
     "HostInvokeResult",
-    "HostList",
     "HostRuntime",
     "HostRuntimeCreateOptions",
-    "Promise",
-    "Readonly",
-    "ReadonlyArray",
-    "Record",
 ];
 
 const RESULT_TYPES: &str = r#"export type HostInvokeResult<Failure, Success> =
@@ -831,7 +851,7 @@ impl HostInterface {
     /// The TypeScript declarations of `create`, `invoke` and `close`.
     pub fn declarations(&self) -> Result<String, RustBackendError> {
         let declared = self.declared_types();
-        let mut writer = Writer::new(&declared);
+        let mut writer = Writer::new(&declared, RUNTIME_RESERVED);
         let mut invocations = String::new();
         for function in &self.functions {
             let line = writer.invocation(function).map_err(|reason| {
@@ -882,12 +902,7 @@ impl HostInterface {
         };
         output.push_str(ERROR_TYPE);
         output.push('\n');
-        if writer.uses_list {
-            output.push_str("export type HostList<A> =\n  | Readonly<{ tag: \"Empty\" }>\n  | Readonly<{ tag: \"Cons\"; head: A; tail: HostList<A> }>\n\n");
-        }
-        if writer.uses_decimal {
-            output.push_str("declare const hostDecimalBrand: unique symbol\nexport type HostDecimal = { readonly [hostDecimalBrand]: true }\n\n");
-        }
+        output.push_str(&writer.support());
         output.push_str(&types);
         output.push_str("export interface HostRuntime {\n");
         output.push_str(&invocations);
@@ -1099,18 +1114,30 @@ struct Writer<'a> {
     definitions: BTreeMap<&'a str, &'a HostTypeDefinition>,
     /// The TypeScript name and the brand constant of each definition.
     names: BTreeMap<&'a str, (String, String)>,
+    /// Names that neither a definition nor a type parameter may take.
+    reserved: BTreeSet<String>,
     /// Definitions already known to have a TypeScript form.
     checked: BTreeSet<&'a str>,
     uses_list: bool,
     uses_decimal: bool,
+    /// Writes arrays as 7.14 does: `readonly A[]`.
+    short_arrays: bool,
+    /// The names of the trait dictionaries, which a type parameter must not hide.
+    dictionaries: BTreeSet<String>,
 }
 
 /// TypeScript names of the type parameters in scope.
 type Scope = BTreeMap<String, String>;
 
 impl<'a> Writer<'a> {
-    fn new(types: &[&'a HostTypeDefinition]) -> Self {
-        let mut used = RESERVED.iter().map(|name| (*name).to_owned()).collect();
+    /// `reserved` are the names that the file uses besides [`RESERVED`].
+    fn new(types: &[&'a HostTypeDefinition], reserved: &[&str]) -> Self {
+        let reserved = RESERVED
+            .iter()
+            .chain(reserved)
+            .map(|name| (*name).to_owned())
+            .collect::<BTreeSet<_>>();
+        let mut used = reserved.clone();
         let names = types
             .iter()
             .enumerate()
@@ -1131,17 +1158,34 @@ impl<'a> Writer<'a> {
                 .map(|definition| (definition.name.as_str(), *definition))
                 .collect(),
             names,
+            reserved,
             checked: BTreeSet::new(),
             uses_list: false,
             uses_decimal: false,
+            short_arrays: false,
+            dictionaries: BTreeSet::new(),
         }
     }
 
+    /// The definitions of the `Host*` types that were used.
+    fn support(&self) -> String {
+        let mut output = String::new();
+        if self.uses_list {
+            output.push_str("export type HostList<A> =\n  | Readonly<{ tag: \"Empty\" }>\n  | Readonly<{ tag: \"Cons\"; head: A; tail: HostList<A> }>\n\n");
+        }
+        if self.uses_decimal {
+            output.push_str("declare const hostDecimalBrand: unique symbol\nexport type HostDecimal = { readonly [hostDecimalBrand]: true }\n\n");
+        }
+        output
+    }
+
     fn scope(&self, parameters: &[HostTypeParameter]) -> Result<Scope, String> {
-        let mut used = RESERVED
+        let mut used = self
+            .reserved
             .iter()
-            .map(|name| (*name).to_owned())
+            .cloned()
             .chain(self.names.values().map(|(name, _)| name.clone()))
+            .chain(self.dictionaries.iter().cloned())
             .collect();
         parameters
             .iter()
@@ -1327,6 +1371,14 @@ impl<'a> Writer<'a> {
             ("std/decimal::Decimal", []) => {
                 self.uses_decimal = true;
                 "HostDecimal".to_owned()
+            }
+            ("std/prelude::Array", [element]) if self.short_arrays => {
+                let element = self.ty(element, scope)?;
+                if element.starts_with("readonly ") {
+                    format!("readonly ({element})[]")
+                } else {
+                    format!("readonly {element}[]")
+                }
             }
             ("std/prelude::Array", [element]) => {
                 format!("ReadonlyArray<{}>", self.ty(element, scope)?)

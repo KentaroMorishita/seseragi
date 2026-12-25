@@ -268,11 +268,11 @@ fn emit_rejects_unknown_repeated_and_unsupported_uses() {
         ),
         (
             vec!["--emit", "interface", "--target", "native"],
-            "--emit is not supported by the native target",
+            "the native target supports only --emit embedding",
         ),
         (
             vec!["--emit", "none", "--target", "native"],
-            "--emit is not supported by the native target",
+            "the native target supports only --emit embedding",
         ),
     ] {
         let rejected = seseragi(root, &[&["build", "clean.ssrg"][..], &options].concat());

@@ -232,6 +232,8 @@ provider packageは、提供する各serviceを一つのclosed `provider.json` a
 artifacts = ["providers/clock.json", "providers/http-client.json"]
 ```
 
+artifactを宣言し、`[exports]`を持たないdependencyは、source rootがなくても使えます。
+
 built-in providerも同じ`provider.json` schemaを使います。違いはartifactの発見元がtoolchain catalogか、
 root packageの直接dependencyかだけです。built-in専用の暗黙Contractや選択優先度は持ちません。
 
@@ -267,12 +269,28 @@ target selectionとprovider selectionを同一のfallback処理へ統合せず�
 - `contractVersion`: providerが実装するservice Contractのmajor / minor。
 - `backend`: backend familyと、そのbackend Runtime ABI major。
 - `targets`: 実行可能なtarget IDの非空・重複なし集合。
-- `entry`: provider packageが公開するcanonical module specifierとbackend上のexport名。
+- `entry`: provider entryのmoduleと、backend上のexport名。
 - `requires.runtimeFeatures`: target toolchainがbuild時に提供すべきversioned runtime feature ID。
 - `requires.hostPackages`: providerのforeign host dependency名とversion range。exact解決結果はhost lockfileに従う。
 
 entry moduleの評価mode、値表現、operation call protocolはbackend ABIが所有します。manifestの`entry`だけから
 moduleをeager loadしたり、operationをPromiseと推測したりしません。
+
+`entry.module`の書き方は、providerを持つpackageで決まります。
+
+- toolchainのproviderは、上の例のようなcanonical module specifierを書く。
+- ほかのpackageのproviderは、package rootからの相対pathを`./provider/clock.js`のように書く。
+
+相対pathには次の規則があります。
+
+- 拡張子は`.js`か`.mjs`で、省略できない。TypeScriptのsourceは、Bunでだけ動くproviderを作らないため受け付けない。
+- package直下のdirectory（例では`provider`）の中のfileを指す。buildはこのdirectoryを出力へcopyする。
+- entryと、entryがimportするfileは、そのdirectoryの外にあるfileやsymbolic linkであってはならない。
+- importするfileは`.js`、`.mjs`、`.json`だけで、`.ts`や`.cjs`は使えない。
+- importできるhost packageは、`@seseragi/runtime`と、`requires.hostPackages`に書いたものだけである。
+
+`requires.hostPackages`は、provider package自身の`[foreign.typescript]`（11.9）のmanifestとlockfileで解決します。
+applicationの`package.json`には足しません。
 
 上の`entry`の形（`module`と`export`）は`backend.family = "typescript"`のものです。`family = "rust"`のproviderは、
 `entry`にcrateのdirectoryと関数名を書きます（15.56）。
@@ -291,6 +309,12 @@ providerを選ぶ前に`provider.requirement-conflict`です。一方のdependen
 
 1. 選択targetのtoolchain catalogに登録されたbuilt-in provider artifact。
 2. root packageが直接dependencyとして宣言したpackageのprovider artifact。
+
+2のartifactは、選択の有無、backend family、選んだtargetによらず読み、検査します。読めないartifactや規則に合わない
+artifactが一つでもあれば、build、run、`seseragi lock update`を止めます。
+
+TypeScriptのproviderを候補にするのは、今は`process`だけです。provider packageが実装できるserviceは、選択targetの
+toolchain catalogにContractがあるものです。
 
 transitive libraryはservice requirementを追加できますが、providerをapplicationの代わりに選べません。
 transitive dependencyにprovider artifactが含まれていても、rootの直接dependencyでない限り候補へ自動昇格
@@ -935,10 +959,18 @@ native providerは、TypeScriptの基盤の後に次の順で実装します。
 - providerはcontent codingをdecodeしません。`sendBytes`と`sendEmpty`は、組み込みのclientと同じく、
   圧縮されたresponseの本文を`HttpProtocolFailure`にします。
 
-現在のネイティブの既定実装は `http://` と `ws://` に対応しています。`https://` では
-`HttpTlsFailure`、`wss://` では `WebSocketConnectionFailed` を返し、暗号化せずに接続を試みることはありません。
-15.55 の公式プロバイダーへの切り替えは、まだ実装していません。外部の HttpClient provider は `https://` の URL も
-受け取るので、TLS を自分で扱えます。
+ネイティブの既定の HttpClient は、15.55 の公式プロバイダーです。`http://` と `https://` に対応しています。
+TLS は 1.2 と 1.3 を使います。TLS に必要な機能が CPU にないときは、`https://` を `HttpTlsFailure` にします。
+x86_64 では AES、PCLMULQDQ、BMI1、BMI2、ADX、AVX、AVX2、aarch64 では NEON、AES、PMULL、SHA-2 の命令が必要です。
+
+既定の WebSocketClient も 15.55 の公式プロバイダーで、`ws://` と `wss://` に対応しています。TLS の版と CPU の条件は
+HttpClient と同じです。`wss://` の接続に失敗したときは `WebSocketConnectionFailed` を返し、暗号化せずに接続を
+試みることはありません。
+既定の WebSocketClient の `closeConnection` は、close frame を書き終えてから戻ります。相手がデータを受け取らず、
+5秒以内に書き終えられなければ、接続を切って戻ります。取り消した `sendText` と `sendBytes` の接続も同じです。
+close frame を書いてから30秒の間に相手が close を返さなければ、接続を切ります。`messages` は code 1006 の
+`RemoteClosed` で終わります。
+外部の provider は `https://` と `wss://` の URL も受け取るので、TLS を自分で扱えます。
 
 外部のWebSocketClient providerでは、TypeScriptのclientと同じく、`connect`でconnectionのhandleを得て、すぐに
 `protocol`で選ばれたsubprotocolを読みます。`sendText`と`sendBytes`は`send`、`closeConnection`とscopeの終わりの
@@ -1107,6 +1139,10 @@ TypeScriptのproviderを、native用の実装として読み替えません。`f
 そのproviderはnativeの候補として見えないため、15.14の`provider.selection-unavailable`です。候補として見えるproviderが
 targetやABIで合わなければ、`provider.target-mismatch`または`provider.abi-mismatch`です。
 
+逆も同じです。TypeScript backendのtargetを選んだbuildで、explicit selectionが`family = "rust"`のproviderを指せば、
+`provider.selection-unavailable`です。直接dependencyのproviderがこの理由で候補に入らないときは、そのproviderの
+familyと`targets`を診断に示します。
+
 本節から15.62までの規則は、native backendがprovider artifactを読む範囲を定めます。Wasmのbackend ABI、
 本番registry、certification serviceは、この範囲に含めません。
 
@@ -1130,6 +1166,9 @@ native runtimeに組み込んだhostも、catalogのproviderです。toolchain�
 | `std/time::TimeZones` | `seseragi/runtime-native#timezones` |
 
 組み込みproviderの`entry.crate`は、toolchainが同梱するpackage `seseragi/runtime-native`の中のcrateを指します。
+`HttpClient`と`WebSocketClient`の公式providerは`native-clients`、ほかの組み込みproviderは`native-runtime`にあります。
+`native-clients`は、選択した公式providerを使うprogramだけがリンクします。依存するcrateのソースもtoolchainが
+同梱するので、ビルドはネットワークを使いません。
 
 `HttpClient` と `WebSocketClient` を差し替える単位は、それぞれのサービス全体です。
 通信路だけをプロセス全体に登録する API は公開しません。TLS はツールチェーンに同梱する
@@ -1449,6 +1488,7 @@ tokenのRustの`Drop`は、Contractのreleaseの代わりになりません。br
 - push sourceの有限のbufferとoverflowの方針は、公開wrapperが登録の前に決めます（15.36、15.37）。
 - 入力ストリーム付きのsubscriptionでは、handlerがinputの`Value`、`Attachment`、`Sink`を受け取り、`Registration`を返します。
   - `Attachment::next`は同時に最大1件だけ`AttachmentSource::next`を実行し、`Value`、入力側の型付き失敗（`Failure(Value)`）、終端（`End`）のどれかを返します。`Failure`または`End`を返した後の`next`は常に`End`を返し、出力側のsubscriptionは自動で閉じません（provider側が`Sink`へ終端を送ります）。
+  - 閉じた`Attachment`の`next`も`End`を返します。`Attachment::is_closed`が`true`なら、その`End`は入力の終わりではありません。providerは、途中で切れた入力を完全なものとして相手へ送りません。
   - `Attachment::close`は冪等で、分離された`stop` hookがあれば即座に呼んで待機中のpullを起こし、`AttachmentSource::next`の終了を待たずに戻ります。`close`後の`next`は`End`を返します。
   - 登録失敗、早期拒否（`MissingAttachmentSupport` / `NoHandler`）、`Subscription::unsubscribe`、`Drop`では、bridgeが入力の`Attachment`を閉じます。`stop` hookまたは`AttachmentSource::close`がpanicしてもホスト側の`unsubscribe`は一度実行されます。明示的な`unsubscribe`内で同期的に発生したpanicはcleanup defectとして返します（進行中の`Attachment::next`がある場合は`close`を待たずに戻り、後続の終了処理はpull側で行うため、その際のpanicは先に戻った`unsubscribe`からは観測できません）。早期拒否や登録失敗では元のエラーを隠しません。
   - 通常の`Provider::check`は入力付きsubscriptionと通常subscriptionを区別しません。対応有無の確認には`Provider::accepts_attachment`または`start_subscription_with_attachment`の`StartError::MissingAttachmentSupport`を使います。runtimeは、programが使う入力付きのoperationを、15.58の照合のときに`Provider::accepts_attachment`で確認します。

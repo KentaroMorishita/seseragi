@@ -1,6 +1,7 @@
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub struct NativeSqliteTags {
     pub decoder: &'static str,
+    pub transaction_program: &'static str,
     pub decoded: &'static str,
     pub decode_failure: &'static str,
     pub missing_column: &'static str,
@@ -23,8 +24,9 @@ const NATIVE_SQLITE_MAX_SAFE_INT: i64 = 9_007_199_254_740_991;
 
 static NATIVE_SQLITE_TAG_SETS: std::sync::Mutex<Vec<NativeSqliteTags>> =
     std::sync::Mutex::new(Vec::new());
-static NATIVE_EXTERNAL_SQLITE: std::sync::OnceLock<NativeExternalStart> =
-    std::sync::OnceLock::new();
+thread_local! {
+    static NATIVE_EXTERNAL_SQLITE: std::cell::Cell<Option<NativeExternalStart>> = const { std::cell::Cell::new(None) };
+}
 
 pub fn native_sqlite_register_tags(tags: NativeSqliteTags) -> i64 {
     let mut sets = NATIVE_SQLITE_TAG_SETS.lock().unwrap();
@@ -45,7 +47,7 @@ pub fn native_sqlite_tags_by_id(tag_id: i64) -> NativeSqliteTags {
 
 /// Routes `seseragi/sqlite` operations to an external Rust provider (spec 15.58).
 pub fn native_use_external_sqlite(start: NativeExternalStart) {
-    let _ = NATIVE_EXTERNAL_SQLITE.set(start);
+    NATIVE_EXTERNAL_SQLITE.set(Some(start));
 }
 
 pub fn native_sqlite_value_text(value: String) -> V {
@@ -165,7 +167,7 @@ fn native_sqlite_external_call(tag_id: i64, operation: &'static str, mut argumen
         captures.push(V::text(operation));
         captures.push(V::Int(tag_id));
         captures.append(&mut arguments);
-        native_external_effect(*start, captures)
+        native_external_effect(start, captures)
     } else {
         V::leaf(vec![V::text(operation)], |captures, _| {
             Err(NativeExit::defects(vec![format!(
@@ -478,92 +480,122 @@ pub fn native_sqlite_operation(tags: NativeSqliteTags, name: &str, arguments: Ve
             "execute",
             vec![database.clone(), statement.clone()],
         ),
-        ("transactionQuery", [statement, decoder]) => V::fun(
-            vec![V::Int(tag_id), statement.clone(), decoder.clone()],
-            |captures, transaction| {
-                let V::Int(tag_id) = captures[0] else {
-                    panic!("Rust ABI: expected SQLite tag id");
-                };
-                let raw = native_sqlite_external_call(
-                    tag_id,
-                    "transactionQuery",
-                    vec![transaction, captures[1].clone()],
-                );
-                native_sqlite_decode_query_effect(tag_id, raw, captures[2].clone())
-            },
+        ("transactionQuery", [statement, decoder]) => V::adt(
+            tags.transaction_program,
+            V::fun(
+                vec![V::Int(tag_id), statement.clone(), decoder.clone()],
+                |captures, transaction| {
+                    let V::Int(tag_id) = captures[0] else {
+                        panic!("Rust ABI: expected SQLite tag id");
+                    };
+                    let raw = native_sqlite_external_call(
+                        tag_id,
+                        "transactionQuery",
+                        vec![transaction, captures[1].clone()],
+                    );
+                    native_sqlite_decode_query_effect(tag_id, raw, captures[2].clone())
+                },
+            ),
         ),
-        ("transactionExecute", [statement]) => V::fun(
-            vec![V::Int(tag_id), statement.clone()],
-            |captures, transaction| {
-                let V::Int(tag_id) = captures[0] else {
-                    panic!("Rust ABI: expected SQLite tag id");
-                };
-                native_sqlite_external_call(
-                    tag_id,
-                    "transactionExecute",
-                    vec![transaction, captures[1].clone()],
-                )
-            },
+        ("transactionExecute", [statement]) => V::adt(
+            tags.transaction_program,
+            V::fun(
+                vec![V::Int(tag_id), statement.clone()],
+                |captures, transaction| {
+                    let V::Int(tag_id) = captures[0] else {
+                        panic!("Rust ABI: expected SQLite tag id");
+                    };
+                    native_sqlite_external_call(
+                        tag_id,
+                        "transactionExecute",
+                        vec![transaction, captures[1].clone()],
+                    )
+                },
+            ),
         ),
-        ("transactionThen", [first, second]) => V::fun(
-            vec![first.clone(), second.clone()],
-            |captures, transaction| {
-                let first_effect = captures[0].apply(transaction.clone());
-                V::bind(
-                    first_effect,
-                    V::fun(vec![captures[1].clone(), transaction], |captures, _| {
-                        captures[0].apply(captures[1].clone())
-                    }),
-                )
-            },
+        ("transactionThen", [first, second]) => V::adt(
+            tags.transaction_program,
+            V::fun(
+                vec![first.payload(), second.payload()],
+                |captures, transaction| {
+                    let first_effect = captures[0].apply(transaction.clone());
+                    V::bind(
+                        first_effect,
+                        V::fun(vec![captures[1].clone(), transaction], |captures, _| {
+                            captures[0].apply(captures[1].clone())
+                        }),
+                    )
+                },
+            ),
         ),
-        ("transaction", [database, program]) => {
+        ("transaction" | "transactionEither", [database, program]) => {
             let acquire = native_sqlite_external_call(tag_id, "begin", vec![database.clone()]);
             let use_fn = V::fun(
-                vec![V::Int(tag_id), program.clone()],
+                vec![
+                    V::Int(tag_id),
+                    program.payload(),
+                    V::Bool(name == "transactionEither"),
+                ],
                 |captures, transaction| {
                     let tag_id_val = captures[0].clone();
                     let run_program = captures[1].apply(transaction.clone());
                     V::bind(
                         V::effect(Instruction::Attempt, vec![run_program]),
-                        V::fun(vec![tag_id_val, transaction], |captures, outcome| {
-                            let V::Int(tag_id) = captures[0] else {
-                                panic!("Rust ABI: expected SQLite tag id");
-                            };
-                            let tx = captures[1].clone();
-                            if outcome.tagged("std/prelude::Left") {
-                                native_sqlite_rollback_then_fail(tag_id, tx, outcome.payload())
-                            } else {
-                                let value = outcome.payload();
-                                V::bind(
-                                    V::effect(
-                                        Instruction::Attempt,
-                                        vec![native_sqlite_external_call(
-                                            tag_id,
-                                            "commit",
-                                            vec![tx.clone()],
-                                        )],
-                                    ),
-                                    V::fun(
-                                        vec![V::Int(tag_id), tx, value],
-                                        |captures, commit_result| {
-                                            let V::Int(tag_id) = captures[0] else {
-                                                panic!("Rust ABI: expected SQLite tag id");
-                                            };
-                                            if commit_result.tagged("std/prelude::Left") {
-                                                native_sqlite_rollback_then_fail(
-                                                    tag_id,
-                                                    captures[1].clone(),
-                                                    commit_result.payload(),
-                                                )
-                                            } else {
-                                                native_sqlite_succeed(captures[2].clone())
-                                            }
-                                        },
-                                    ),
-                                )
-                            }
-                        }),
+                        V::fun(
+                            vec![tag_id_val, transaction, captures[2].clone()],
+                            |captures, outcome| {
+                                let V::Int(tag_id) = captures[0] else {
+                                    panic!("Rust ABI: expected SQLite tag id");
+                                };
+                                let tx = captures[1].clone();
+                                if outcome.tagged("std/prelude::Left") {
+                                    native_sqlite_rollback_then_fail(tag_id, tx, outcome.payload())
+                                } else if matches!(captures[2], V::Bool(true))
+                                    && outcome.payload().tagged("std/prelude::Left")
+                                {
+                                    // The program refused. A rollback that fails
+                                    // is the failure, as nothing shows then that
+                                    // the changes are gone.
+                                    let rollback =
+                                        native_sqlite_external_call(tag_id, "rollback", vec![tx]);
+                                    V::bind(
+                                        rollback,
+                                        V::fun(vec![outcome.payload()], |captures, _| {
+                                            native_sqlite_succeed(captures[0].clone())
+                                        }),
+                                    )
+                                } else {
+                                    let value = outcome.payload();
+                                    V::bind(
+                                        V::effect(
+                                            Instruction::Attempt,
+                                            vec![native_sqlite_external_call(
+                                                tag_id,
+                                                "commit",
+                                                vec![tx.clone()],
+                                            )],
+                                        ),
+                                        V::fun(
+                                            vec![V::Int(tag_id), tx, value],
+                                            |captures, commit_result| {
+                                                let V::Int(tag_id) = captures[0] else {
+                                                    panic!("Rust ABI: expected SQLite tag id");
+                                                };
+                                                if commit_result.tagged("std/prelude::Left") {
+                                                    native_sqlite_rollback_then_fail(
+                                                        tag_id,
+                                                        captures[1].clone(),
+                                                        commit_result.payload(),
+                                                    )
+                                                } else {
+                                                    native_sqlite_succeed(captures[2].clone())
+                                                }
+                                            },
+                                        ),
+                                    )
+                                }
+                            },
+                        ),
                     )
                 },
             );

@@ -4,7 +4,7 @@
 use super::{expression::split_segments, SurfaceParser};
 use crate::{
     ByteRange, ByteSpan, Diagnostic, DiagnosticSeverity, SurfaceDecl, SurfaceModule,
-    SurfacePattern, Token, TokenKind, Visibility,
+    SurfacePattern, Token, TokenKind, TypeRef, Visibility,
 };
 
 pub(crate) fn declaration_diagnostics(tokens: &[Token], module: &SurfaceModule) -> Vec<Diagnostic> {
@@ -23,10 +23,113 @@ pub(crate) fn declaration_diagnostics(tokens: &[Token], module: &SurfaceModule) 
         let end = starts.get(position + 1).copied().unwrap_or(end);
         parser.validate_declaration(start, end, module, &mut diagnostics);
     }
+    late_imports(module, &mut diagnostics);
+    let misspelled = field_name_spans(&module.declarations)
+        .into_iter()
+        .filter(|span| {
+            let token = tokens.partition_point(|token| token.start < span.start);
+            tokens[token].kind == TokenKind::IdentifierUpper
+        })
+        .chain(parser.lowercase_type_parameters());
+    diagnostics.extend(misspelled.map(|span| error("parser.invalid-declaration-name", span)));
+    parser.report_header_parts(&mut diagnostics);
     diagnostics
 }
 
+/// The names of the struct fields and of the record type fields that the
+/// declarations write, also in their bodies.
+fn field_name_spans(declarations: &[SurfaceDecl]) -> Vec<ByteSpan> {
+    let mut types = crate::diagnostics::written_types(declarations);
+    let mut spans = Vec::new();
+    for declaration in declarations {
+        if let SurfaceDecl::Struct { fields, .. } = declaration {
+            spans.extend(fields.iter().map(|field| field.name_span));
+        }
+    }
+    while let Some(type_ref) = types.pop() {
+        match type_ref {
+            TypeRef::Named { arguments, .. } => types.extend(arguments),
+            TypeRef::Record { fields, .. } => {
+                spans.extend(fields.iter().map(|field| field.name_span));
+                types.extend(fields.iter().map(|field| &field.type_ref));
+            }
+            TypeRef::Tuple { elements, .. } => types.extend(elements),
+            TypeRef::Function {
+                parameter, result, ..
+            } => types.extend([parameter.as_ref(), result.as_ref()]),
+            TypeRef::RequirementMerge { operands, .. } => types.extend(operands),
+            TypeRef::Hole { .. } => {}
+        }
+    }
+    spans.sort_by_key(|span| span.start);
+    spans
+}
+
+/// Imports stand above every declaration of the module (spec 6.5).
+fn late_imports(module: &SurfaceModule, diagnostics: &mut Vec<Diagnostic>) {
+    let first = module
+        .declarations
+        .iter()
+        .map(SurfaceDecl::span)
+        .chain(module.foreign_modules.iter().map(|foreign| foreign.span))
+        .map(|span| span.start)
+        .min();
+    for import in &module.imports {
+        if first.is_some_and(|first| first < import.span.start) {
+            diagnostics.push(error("parser.import-after-declaration", import.span));
+        }
+    }
+}
+
 impl SurfaceParser<'_> {
+    /// The names in the `<...>` after a declared name, or after `operator`,
+    /// `impl` or `instance`, that start with a lowercase letter.
+    fn lowercase_type_parameters(&self) -> Vec<ByteSpan> {
+        let end = self.non_eof_token_count;
+        let mut spans = Vec::new();
+        for keyword in 0..end {
+            let open = match self.raw_at(keyword) {
+                Some("fn" | "type" | "alias" | "newtype" | "struct" | "trait") => self
+                    .next_significant_token(keyword + 1, end)
+                    .filter(|name| self.identifier_name_at(*name).is_some())
+                    .map(|name| name + 1),
+                Some("operator" | "impl" | "instance") => Some(keyword + 1),
+                _ => None,
+            };
+            let Some(open) = open.filter(|open| self.raw_at(*open) == Some("<")) else {
+                continue;
+            };
+            let mut starts_parameter = true;
+            let mut depth = 1usize;
+            let mut cursor = open + 1;
+            while let Some(index) = self.next_significant_token(cursor, end) {
+                match self.raw_at(index) {
+                    Some("<") => depth += 1,
+                    Some(">") => depth -= 1,
+                    Some(",") => starts_parameter = depth == 1,
+                    _ if self.identifier_name_at(index).is_none()
+                        && self.raw_at(index) != Some("_") =>
+                    {
+                        break;
+                    }
+                    _ => {
+                        if starts_parameter
+                            && self.kind_at(index) == Some(TokenKind::IdentifierLower)
+                        {
+                            spans.extend(self.byte_span(index));
+                        }
+                        starts_parameter = false;
+                    }
+                }
+                if depth == 0 {
+                    break;
+                }
+                cursor = index + 1;
+            }
+        }
+        spans
+    }
+
     fn validate_declaration(
         &self,
         start: usize,
@@ -203,7 +306,7 @@ impl SurfaceParser<'_> {
                 && !matches!(declaration, Some(SurfaceDecl::Operator { .. }))
             {
                 diagnostics.push(error(
-                    "parser.operator-signature-required",
+                    self.custom_operator_error(keyword, header_end),
                     self.declaration_span(keyword, header_end)
                         .expect("operator header"),
                 ));
@@ -608,6 +711,31 @@ impl SurfaceParser<'_> {
                 .is_some_and(|colon| self.kind_at(colon) == Some(TokenKind::PunctuationColon))
     }
 
+    /// Why a top-level `operator` does not parse. The lexer reads `//` as a
+    /// comment and `->` as an arrow, so neither reaches the check of the
+    /// symbol.
+    fn custom_operator_error(&self, keyword: usize, header_end: usize) -> &'static str {
+        let symbol = (keyword + 1..header_end).find(|index| {
+            !matches!(self.kind_at(*index), Some(TokenKind::TriviaSpace))
+                && !matches!(self.raw_at(*index), Some("infixl" | "infixr" | "infix"))
+                && self.kind_at(*index) != Some(TokenKind::LiteralInteger)
+        });
+        let Some(symbol) = symbol else {
+            return "parser.custom-operator-signature-required";
+        };
+        if self.kind_at(symbol) == Some(TokenKind::OperatorArrow) {
+            return "operator.reserved-spelling";
+        }
+        let after = self
+            .operator_spelling(symbol)
+            .map_or(symbol, |(_, after)| after);
+        if self.kind_at(after) == Some(TokenKind::TriviaComment) {
+            "operator.invalid-spelling"
+        } else {
+            "parser.custom-operator-signature-required"
+        }
+    }
+
     /// Why an `operator` in an `impl` does not parse. The impl target gives
     /// `self` its type, so `self: Box` is the mistake to point at; any other
     /// one is reported for the whole header.
@@ -913,7 +1041,13 @@ impl SurfaceParser<'_> {
                     .is_some_and(|next| self.kind_at(next) == Some(TokenKind::KeywordFn)),
                 _ => false,
             };
-            if function {
+            let modifier = matches!(self.raw_at(first), Some("pub" | "deprecated"));
+            if modifier {
+                diagnostics.extend(
+                    self.byte_span(first)
+                        .map(|span| error("parser.rec-member-modifier", span)),
+                );
+            } else if function {
                 self.validate_declaration(first, member_end, module, diagnostics);
             } else {
                 self.unexpected_statement(first, member_end, diagnostics);
@@ -1043,7 +1177,7 @@ pub(super) fn is_reserved(name: &str) -> bool {
     )
 }
 
-fn error(message_key: &str, span: ByteSpan) -> Diagnostic {
+pub(super) fn error(message_key: &str, span: ByteSpan) -> Diagnostic {
     Diagnostic {
         id: String::new(),
         code: "SES-P0001".to_owned(),

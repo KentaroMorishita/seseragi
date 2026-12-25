@@ -682,7 +682,7 @@
     {
       "range": {
         "start": 95,
-        "end": 106
+        "end": 100
       },
       "symbol": 10
     },
@@ -780,7 +780,7 @@
     {
       "range": {
         "start": 419,
-        "end": 430
+        "end": 424
       },
       "symbol": 10
     },
@@ -822,7 +822,7 @@
     {
       "range": {
         "start": 496,
-        "end": 507
+        "end": 501
       },
       "symbol": 10
     },
@@ -951,6 +951,13 @@
         "end": 802
       },
       "symbol": 1
+    },
+    {
+      "range": {
+        "start": 545,
+        "end": 551
+      },
+      "symbol": 7
     }
   ],
   "typeOccurrences": [
@@ -4898,9 +4905,10 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "fromEither<E, A> arg1: Either<E, A> -> Effect<{}, E, A>",
+      "signature": "fromEither<R, E, A> arg1: Either<E, A> -> Effect<R, E, A>",
       "description": "Lifts Either into Effect without performing an external operation.",
       "typeParameters": [
+        "R",
         "E",
         "A"
       ],
@@ -4926,9 +4934,10 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "fromMaybe<E, A> arg1: E -> arg2: Maybe<A> -> Effect<{}, E, A>",
+      "signature": "fromMaybe<R, E, A> arg1: E -> arg2: Maybe<A> -> Effect<R, E, A>",
       "description": "Lifts Maybe into Effect with an explicit missing-value error.",
       "typeParameters": [
+        "R",
         "E",
         "A"
       ],
@@ -7373,6 +7382,17 @@
         "A",
         "B"
       ],
+      "constraints": []
+    },
+    {
+      "identity": "std/json::fromUnknown",
+      "name": "fromUnknown",
+      "module": "std/json",
+      "category": "JSON",
+      "kind": "function",
+      "signature": "fromUnknown arg1: Js.Unknown -> Effect<{}, DecodeError, Json>",
+      "description": "Copies an unchecked TypeScript value into Json when it runs, and fails with the path of a value that JSON cannot hold.",
+      "typeParameters": [],
       "constraints": []
     },
     {

@@ -172,8 +172,11 @@ fn formatted(
     source: &str,
     range: Option<&std::ops::Range<usize>>,
 ) -> Result<Result<(String, bool), DiagnosticArtifact>, String> {
+    let text = source
+        .strip_prefix(seseragi_source::BYTE_ORDER_MARK)
+        .unwrap_or(source);
     let Some(range) = range else {
-        return Ok(format_module(name, source).map(|formatted| (formatted.text, formatted.changed)));
+        return Ok(format_module(name, text).map(|formatted| (formatted.text, formatted.changed)));
     };
     if range.end > source.len()
         || !source.is_char_boundary(range.start)
@@ -186,7 +189,11 @@ fn formatted(
             source.len()
         ));
     }
-    let edits = format_module_range(name, source, range.clone(), FormatOptions::default());
+    // The range counts the bytes of the file, which include the mark.
+    let mark = source.len() - text.len();
+    let range = range.start.saturating_sub(mark)..range.end.saturating_sub(mark);
+    let source = text;
+    let edits = format_module_range(name, source, range, FormatOptions::default());
     let mut text = source.to_owned();
     for edit in edits.iter().rev() {
         text.replace_range(edit.range.clone(), &edit.text);
@@ -232,7 +239,10 @@ fn format_file(path: &Path, options: &FormatOptionsCli, failures: &mut Vec<Failu
         }
     };
     let source_name = path.to_string_lossy().into_owned();
-    let (text, changed) = match formatted(&source_name, &source, options.range.as_ref()) {
+    let marked = source.starts_with(seseragi_source::BYTE_ORDER_MARK);
+    let result = formatted(&source_name, &source, options.range.as_ref());
+    let source = seseragi_source::strip_byte_order_mark(source);
+    let (text, changed) = match result {
         Ok(Ok(result)) => result,
         Ok(Err(artifact)) => {
             failures.push(Failure {
@@ -248,11 +258,11 @@ fn format_file(path: &Path, options: &FormatOptionsCli, failures: &mut Vec<Failu
         }
     };
     match options.mode {
-        FormatMode::Check if changed => {
+        FormatMode::Check if changed || marked => {
             eprintln!("{} is not canonically formatted", path.display());
             1
         }
-        FormatMode::Write if changed => match std::fs::write(path, text) {
+        FormatMode::Write if changed || marked => match std::fs::write(path, text) {
             Ok(()) => 0,
             Err(error) => {
                 eprintln!("seseragi: failed to write {}: {error}", path.display());
@@ -269,7 +279,10 @@ fn format_stdin(options: &FormatOptionsCli) -> Result<i32, String> {
         .read_to_string(&mut source)
         .map_err(|error| format!("failed to read standard input: {error}"))?;
     let name = options.stdin_file.as_deref().unwrap_or("<stdin>");
-    let (text, changed) = match formatted(name, &source, options.range.as_ref())? {
+    let marked = source.starts_with(seseragi_source::BYTE_ORDER_MARK);
+    let result = formatted(name, &source, options.range.as_ref())?;
+    let source = seseragi_source::strip_byte_order_mark(source);
+    let (text, changed) = match result {
         Ok(result) => result,
         Err(artifact) => {
             report(
@@ -284,7 +297,7 @@ fn format_stdin(options: &FormatOptionsCli) -> Result<i32, String> {
         }
     };
     if options.mode == FormatMode::Check {
-        if changed {
+        if changed || marked {
             eprintln!("{name} is not canonically formatted");
             return Ok(1);
         }

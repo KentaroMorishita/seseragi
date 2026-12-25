@@ -12,8 +12,10 @@ pub(crate) fn benchmark(arguments: &[String]) -> Result<i32, String> {
     if !root.join("seseragi.toml").is_file() {
         return Err("benchmark expects a package containing seseragi.toml".to_owned());
     }
-    seseragi_project::read_and_validate_lockfile(&root)
-        .map_err(|error| format!("{}: {error}", error.code()))?;
+    if let Err(error) = seseragi_project::read_and_validate_lockfile(&root) {
+        crate::local_project::report_lock_error(&error, seseragi_runtime::DiagnosticFormat::Text)?;
+        return Ok(2);
+    }
     let project = match seseragi_project::load_local_benchmarks(&root) {
         Ok(project) => project,
         Err(error) => {
@@ -114,7 +116,7 @@ pub(crate) fn benchmark(arguments: &[String]) -> Result<i32, String> {
         version: seseragi_release::TOOLCHAIN_VERSION.to_owned(),
     };
     if target == "native" {
-        return native::run(&compiled, &root, &options);
+        return native::run(&project, &compiled, &root, &options);
     }
     run_local_benchmarks_in_directory(&compiled, &root, &options)
         .map(|result| result.exit_code)

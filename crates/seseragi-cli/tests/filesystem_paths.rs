@@ -177,12 +177,9 @@ fn native_paths_keep_saved_standard_references_partial_application_and_duplicate
     }
 }
 fn failure(operation: &str, path: &str, other: Option<&str>, kind: &str) -> String {
-    let other = other.map_or("Nothing".into(), |path| {
-        format!("Just {}", serde_json::to_string(path).unwrap())
-    });
+    let other = other.map_or("Nothing".into(), |path| format!("Just {path}"));
     format!(
-        "FileSystemError {{ operation: {operation}, path: {}, otherPath: {other}, kind: {kind} }}",
-        serde_json::to_string(path).unwrap()
+        "FileSystemError {{ operation: {operation}, path: {path}, otherPath: {other}, kind: {kind} }}"
     )
 }
 fn seed(cwd: &Path) {
@@ -520,12 +517,13 @@ fn directory_mutations_atomic_writes_and_scoped_temporaries_match_both_ts_profil
                 let mut values: Vec<_> = entries
                     .iter()
                     .map(|(name, kind)| {
-                        let entry = format!(
-                            "DirectoryEntry {{ name: {}, path: {}, fileType: Just {kind} }}",
-                            serde_json::to_string(name).unwrap(),
-                            serde_json::to_string(&format!("{path}/{name}")).unwrap()
+                        let show = format!(
+                            "DirectoryEntry {{ name: {name}, path: {path}/{name}, fileType: Just {kind} }}"
                         );
-                        format!("{entry} | {entry}")
+                        let debug = format!(
+                            "DirectoryEntry {{ name: \"{name}\", path: \"{path}/{name}\", fileType: Just {kind} }}"
+                        );
+                        format!("{show} | {debug}")
                     })
                     .collect();
                 values.sort();

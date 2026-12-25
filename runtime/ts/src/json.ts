@@ -2,12 +2,13 @@ import { arrayIterable } from "./array"
 import type { RuntimeDictionary } from "./collection"
 import {
   type Decimal,
+  decimalEq,
   format as decimalFormat,
   fromInt as decimalFromInt,
   parse as decimalParse,
   toIntExact as decimalToIntExact,
 } from "./decimal"
-import type { Unit } from "./effect"
+import { type Effect, fromEither, type Unit } from "./effect"
 import { type Eq, stringEq } from "./equality"
 import { type Hash, stringHash } from "./hash"
 import type { List } from "./list"
@@ -177,6 +178,9 @@ function hexDigitValue(unit: number): number {
   return -1
 }
 
+/** Text from outside must not be able to exhaust the call stack. */
+const MAX_PARSE_NESTING = 1024
+
 class ParseFailure {
   constructor(readonly error: JsonParseError) {}
 }
@@ -234,6 +238,12 @@ class Parser {
     }
     const unit = this.source.charCodeAt(this.index)
     if (unit === 0x22) return JsonString(this.string())
+    if (
+      (unit === 0x5b || unit === 0x7b) &&
+      this.path.length === MAX_PARSE_NESTING
+    ) {
+      this.fail(`JSON nesting exceeds ${MAX_PARSE_NESTING} levels`)
+    }
     if (unit === 0x5b) return this.array()
     if (unit === 0x7b) return this.object()
     if (unit === 0x74) return this.literal("true", JsonBool(true))
@@ -509,6 +519,124 @@ export function parse(text: string): Either<JsonParseError, Json> {
   }
 }
 
+/**
+ * `json.fromUnknown` (spec 10.9): copies a host value that holds only JSON
+ * data. It reads the value when the Effect runs, because the host can change
+ * the value later.
+ */
+export function fromUnknown(
+  value: unknown
+): Effect<unknown, DecodeError, Json> {
+  return (environment, context) =>
+    fromEither(jsonFromHost(value, new Set()))(environment, context)
+}
+
+function jsonFromHost(
+  value: unknown,
+  ancestors: Set<object>
+): Either<DecodeError, Json> {
+  try {
+    return readHostJson(value, ancestors)
+  } catch {
+    // A Proxy runs host code even when only its keys are read.
+    return notJson("the host threw while the value was read")
+  }
+}
+
+function notJson(message: string): Either<DecodeError, never> {
+  return decodeError(InvalidJsonValue(message))
+}
+
+function readHostJson(
+  value: unknown,
+  ancestors: Set<object>
+): Either<DecodeError, Json> {
+  switch (typeof value) {
+    case "boolean":
+      return Right(JsonBool(value))
+    case "number":
+      return Number.isFinite(value)
+        ? Right(JsonNumber(decimalFromCanonical(String(value))))
+        : notJson("number must be finite")
+    case "string":
+      return isUnicodeText(value)
+        ? Right(JsonString(value))
+        : notJson("string contains an unpaired surrogate")
+    case "object":
+      break
+    default:
+      return notJson(`${typeof value} is not a JSON value`)
+  }
+  if (value === null) return Right(JsonNull)
+  if (ancestors.has(value)) return notJson("value contains itself")
+  if (ancestors.size === MAX_PARSE_NESTING) {
+    return notJson(`JSON nesting exceeds ${MAX_PARSE_NESTING} levels`)
+  }
+  ancestors.add(value)
+  try {
+    return Array.isArray(value)
+      ? readHostArray(value, ancestors)
+      : readHostObject(value, ancestors)
+  } finally {
+    ancestors.delete(value)
+  }
+}
+
+function readHostArray(
+  value: ReadonlyArray<unknown>,
+  ancestors: Set<object>
+): Either<DecodeError, Json> {
+  const items: Json[] = []
+  const length = value.length
+  for (let position = 0; position < length; position++) {
+    const item = readHostProperty(
+      Object.getOwnPropertyDescriptor(value, position),
+      ancestors
+    )
+    if (item.tag === "Left") return prependPath(JsonIndex(position), item)
+    items.push(item.value)
+  }
+  return Right(JsonArray(items))
+}
+
+function readHostObject(
+  value: object,
+  ancestors: Set<object>
+): Either<DecodeError, Json> {
+  const prototype = Object.getPrototypeOf(value)
+  // A plain object of another realm has its own root prototype.
+  if (prototype !== null && Object.getPrototypeOf(prototype) !== null) {
+    return notJson("object must be a plain object")
+  }
+  let fields = maps.empty<string, Json>()
+  for (const name of Object.keys(value)) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, name)
+    // JSON has no undefined, so such a field counts as missing.
+    if (descriptor === undefined) continue
+    if ("value" in descriptor && descriptor.value === undefined) continue
+    const field = isUnicodeText(name)
+      ? readHostProperty(descriptor, ancestors)
+      : notJson("field name contains an unpaired surrogate")
+    if (field.tag === "Left") return prependPath(JsonField(name), field)
+    fields = maps.insert(stringEq, stringHash, name, field.value, fields)
+  }
+  return Right(JsonObject(fields))
+}
+
+function readHostProperty(
+  descriptor: PropertyDescriptor | undefined,
+  ancestors: Set<object>
+): Either<DecodeError, Json> {
+  if (descriptor === undefined) return notJson("undefined is not a JSON value")
+  return "value" in descriptor
+    ? jsonFromHost(descriptor.value, ancestors)
+    : notJson("getter is not a JSON value")
+}
+
+function isUnicodeText(value: string): boolean {
+  return !/\p{Surrogate}/u.test(value)
+}
+
 function escapeString(value: string): string {
   const length = value.length
   let chunkStart = 0
@@ -562,6 +690,55 @@ function escapeString(value: string): string {
   if (result === undefined) return `"${value}"`
   return `${result}${value.slice(chunkStart)}"`
 }
+
+/**
+ * Standard `Eq<Json>` dictionary. Object fields compare by name, so their
+ * order does not matter. A worklist keeps a deeply nested value from using the
+ * call stack.
+ */
+export const jsonEq: Eq<Json> = /* @__PURE__ */ Object.freeze({
+  eq:
+    (left: Json) =>
+    (right: Json): boolean => {
+      const pending: Array<readonly [Json, Json]> = [[left, right]]
+      for (let pair = pending.pop(); pair; pair = pending.pop()) {
+        const [x, y] = pair
+        switch (x.tag) {
+          case "JsonNull":
+            if (y.tag !== "JsonNull") return false
+            break
+          case "JsonBool":
+          case "JsonString":
+            if (y.tag !== x.tag || x.value !== y.value) return false
+            break
+          case "JsonNumber":
+            if (y.tag !== "JsonNumber" || !decimalEq.eq(x.value)(y.value)) {
+              return false
+            }
+            break
+          case "JsonArray": {
+            if (y.tag !== "JsonArray") return false
+            const items = y.value
+            if (x.value.length !== items.length) return false
+            for (let index = items.length - 1; index >= 0; index -= 1) {
+              pending.push([x.value[index]!, items[index]!])
+            }
+            break
+          }
+          case "JsonObject":
+            if (y.tag !== "JsonObject") return false
+            if (maps.size(x.value) !== maps.size(y.value)) return false
+            for (const [name, value] of maps.entries(x.value)) {
+              const other = maps.get(stringEq, stringHash, name, y.value)
+              if (other.tag === "Nothing") return false
+              pending.push([value, other.value])
+            }
+            break
+        }
+      }
+      return true
+    },
+})
 
 export function stringify(value: Json): string {
   switch (value.tag) {
@@ -783,11 +960,15 @@ export function decodeString<A>(
 }
 
 const expect =
-  <A>(tag: Json["tag"], project: (value: Json) => A): Decoder<A> =>
+  <A>(
+    tag: Json["tag"],
+    name: string,
+    project: (value: Json) => A
+  ): Decoder<A> =>
   (value) =>
     value.tag === tag
       ? Right(project(value))
-      : decodeError(ExpectedJsonType(tag))
+      : decodeError(ExpectedJsonType(name))
 
 export const boolJsonEncode: JsonEncode<boolean> =
   /* @__PURE__ */ Object.freeze({
@@ -797,6 +978,7 @@ export const boolJsonDecode: JsonDecode<boolean> =
   /* @__PURE__ */ Object.freeze({
     decodeJson: expect(
       "JsonBool",
+      "boolean",
       (value) => (value as { value: boolean }).value
     ),
   })
@@ -808,6 +990,7 @@ export const stringJsonDecode: JsonDecode<string> =
   /* @__PURE__ */ Object.freeze({
     decodeJson: expect(
       "JsonString",
+      "string",
       (value) => (value as { value: string }).value
     ),
   })

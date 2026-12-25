@@ -1,5 +1,311 @@
 # Change Log
 
+## [0.88.1] - 2026-12-25
+
+### Fixed
+
+- The result of `compare` and `totalCompare` can be shown, debugged and compared without writing `Ordering` anywhere, as in `show (compare 1 2)`. It used to be `SES-T0101` (#2286).
+- A dependency that only distributes providers works without a `src` directory, as `docs/PROVIDER_AUTHORING.md` describes (#2279).
+- Errors in `seseragi.toml` and `provider.json` name the missing or unknown key, or the kind of value that is expected, instead of internal type names (#2279).
+- `process.signals` no longer waits forever when it is cancelled while it starts to wait, and closing it removes its cancellation listener (#2277).
+- `seseragi help` names the `seseragi.toml` setting that an option falls back to, together with the default (#2282).
+
+## [0.88.0] - 2026-12-25
+
+### Changed
+
+- A `trait` without a type parameter is `SES-P0001`. An `instance` of one used to end in an internal error. To migrate, write `trait Name<A> { ... }`, or remove a trait that nothing uses (#2273).
+- An empty `<>`, `with` or `where`, a second `with` in one declaration, and `import {,}` are `SES-P0001`. To migrate, remove the empty part, and write the two clauses as one, as in `with Stdin, Console` (#2273).
+- `seseragi dts convert` stops with `SES-F0101` when a field of a type with a `union` setting has a type without a JSON codec, such as `number`. The binding did not compile. To migrate, remove the `union` setting and bind the type with a hand-written adapter (#2253).
+- `Js.Nullable<A>` is the same type as `Js.UndefinedOr<Js.NullOr<A>>`, and messages show the second form (#2253).
+- `seseragi format` puts spaces around comparisons that it used to join, such as `a<(b)`, and breaks a record with one field that is too long for its line. Formatting a file again can change its layout, but not its meaning (#2263, #2268).
+
+### Added
+
+- `seseragi build --emit library` writes a JavaScript file and a `.d.ts` for each module that `[exports]` names, so that TypeScript can call its public functions. It is the default for a package with `[exports]` and no `[run]`. A function can take functions, and `[tool.typescript-abi.traits]` lets the caller pass the dictionary of a trait constraint (#1666).
+- `seseragi build --target native --emit embedding` writes a Rust crate, with which a Rust host calls the functions that `run.exports` selects. It can use provider crates and `foreign` bridges, and passes structs, ADTs, `Maybe`, `Either` and tuples as Rust types (#2100).
+- `Js.nullOrToMaybe`, `Js.undefinedOrToMaybe`, `Js.maybeToNullOr` and `Js.maybeToUndefinedOr` convert between the nullish TypeScript types and `Maybe`, so a converted binding with optional parameters can be called (#2253).
+- `json.fromUnknown` copies a `Js.Unknown` into `Json`, which a decoder can read (#2253).
+
+### Fixed
+
+- `seseragi dts convert` binds a function that returns `unknown` or `object`. `seseragi lock update` used to stop with `SES-F0202` (#2253).
+- An import that does not resolve no longer removes the highlighting, hover, definitions and outline of the whole file in an editor. The import is the only error shown, also inside a package (#2274).
+- The LSP highlights `<$>` and the `+` of an `impl` as operators and the name of a `newtype` as a type. A module alias such as `arrays` in `arrays.length` is highlighted, is found by the reference search, and leads to its import (#2267).
+- A deprecated module that is used inside `${}` in a template gives `SES-L0201` (#2267).
+- The VS Code extension and the Playground highlight the words that the language reads. A string without a closing quote does not color the next line, names in Japanese can be selected with a double click, and the Playground no longer writes `/* */`, which is not a comment (#2264).
+- In the VS Code extension and the Playground, the line after an open bracket, `=`, `->`, `then` or `else` is indented (#2271).
+- `Nothing ?? Nothing ?? 3` compiles without a type annotation (#2255).
+- A source that starts with a byte order mark can be read, and `seseragi format` removes the mark (#2255).
+- `1._0`, control characters in a literal, and an `operator` declaration with a symbol or a form that is not allowed are reported with the reason (#2255).
+- `seseragi format` gives the same result when a line break is inside type arguments (#2255).
+- A second `fails`, `where` or `deriving`, and a `pub` or `deprecated` inside `rec`, are reported where they are written (#2273).
+- `intBetween` of the `Random` in tests and benchmarks no longer returns a value outside a range with bounds above 2^53 (#2261).
+
+## [0.87.0] - 2026-12-25
+
+### Changed
+
+- `seseragi build` and `seseragi lock update` stop when the `provider.json` of a direct dependency is broken, even if no provider of it is selected (#2222).
+- `seseragi build --emit embedding` uses the choices in `[providers]`, which it used to ignore without a message. It stops with `SES-K0208` when a chosen provider does not support the host target. To migrate, choose a provider for that target or remove the entry (#2222).
+- `seseragi dts convert` keeps `Promise` and optional parameters in the type of a callback, so `Js.Callback<String, String>` can become `Js.Callback<String, Js.Promise<String>>`. The same holds for a callback approved as `during-call` and `sync`. To migrate, change the adapters that pass such a callback (#2236, #2239).
+- `seseragi dts convert` stops with `SES-F0101` at a callback with a rest parameter, such as `(...values: string[]) => void`. To migrate, approve `Js.Unknown` for it in `parameters`, or bind it with a hand-written adapter (#2236).
+- In the binding settings, `symbols."Foo"` always names the function when an interface and a function are both called `Foo`. To migrate, write `symbols."Foo#type"` for the type. A namespace is `symbols."Foo#namespace"` (#2239).
+- A `pure fn` or `task fn` in a `foreign` block whose result is `Js.Promise<A>` is `SES-F0001`. Every call of it used to fail. To migrate, declare `task fn` with the result `A` (#2248).
+- `seseragi dts convert` stops with `SES-F0102` when `callbacks` approves a callback without parameters. To migrate, use an adapter on the host side that calls `callback(undefined)` (#2248).
+- `seseragi dts convert` stops with `SES-F0101` at a function that takes or returns a type with a `union` setting. The binding did not compile. To migrate, approve `Js.Unknown` for that parameter or result, or bind it with a hand-written adapter (#2248).
+- `seseragi format` also breaks a long `struct` with `deriving`, arguments separated by spaces, and the lists after `with` and `where` at 88 columns. Formatting a file again can change its layout, but not its meaning (#2243).
+
+### Added
+
+- `[providers]` can select a TypeScript provider that a direct dependency contains, for the `process` target. `docs/PROVIDER_AUTHORING.md` shows how to write one (#2222).
+- `styleTarget` and `bindStyle` accept a name such as `backgroundColor`, as `html.style` does (#2233).
+
+### Fixed
+
+- A `mount` inside another one no longer triggers unrelated handlers of the outer one (#2233).
+- A `select` whose options are replaced by a region keeps the value that was written or chosen, whatever the order of the bindings (#2233).
+- `DispatchPreventDefault` from `onWheel` stops the scroll also when the program is mounted on `body` (#2233).
+- `seseragi dts convert` converts a rest parameter after an optional one, a namespace that shares its name with a function or class, and a nested namespace without `export` (#2236, #2239).
+- `seseragi dts convert` writes bindings that compile when names collide, are reserved or cannot be written, and for classes in a namespace. It warns about each declaration that it renames (#2236, #2239).
+- A defect in `seseragi test` and `seseragi benchmark` shows `file:line:column`, as in `seseragi run` (#2231).
+- A failed benchmark shows the text given to `fail` instead of internal JSON, also in `detail` of `--json`, with the console and log output of the case (#2231).
+- An invalid test or benchmark name is reported with its module, the name and the rule that it breaks (#2231).
+- On `node`, a defect in the cleanup of a test case fails only that case. It used to end the whole test run (#2231).
+- When both the use of a resource and its cleanup end in a defect, both are shown. The second one is a `suppressed Defect` (#2237).
+- The TypeScript runtime does not keep a waiter of `Deferred` that was already cancelled, and `createByteStdin` refuses an invalid `initialOffset` (#2241, #2245).
+- On Node, writing to standard output or the log after the reader has closed the pipe, as in `| head`, fails with `ConsoleError` or `LogError`. It used to end the program with an uncaught exception (#2247).
+- A hole in an array from the host is checked as `undefined`, so `Array<Int>` no longer contains `undefined` (#2248).
+- A value that is not an `Error` and that the host throws becomes a `Js.Error` with a readable message (#2248).
+- When a scope ends while a program is closing a database, a pool, a cursor or an HTTP server, it waits until the close has finished (#2256).
+- Escape closes the full view of the Playground and the Tour also when the focus is inside the preview. In the explorer, the right arrow key on an empty folder keeps the selection (#2250).
+- `seseragi format` does not break a line inside the type arguments of `Either<A, B>` in a broken tuple or record, and keeps a record in a type annotation on one line when the declaration fits up to `=` (#2243).
+
+## [0.86.0] - 2026-12-25
+
+### Changed
+
+- When a parent and a child both handle the same kind of DOM event, the parent handler now runs after the child handler. Before, only the child handler ran. To keep a child event from its parent, as in a dialog that closes on a click on its backdrop, add `stopClickPropagation: True` to the child, or return `DispatchStopPropagation` from `onKeyDown` and the like (#2136).
+- `dom.run` and `dom.mount` keep the elements that the previous view already had. Focus, a click in progress and scroll positions survive an update. The text of an `input` or a `textarea` without `value` also stays; change its `id` or `key` to get a new one. Give the items of a list that changes order a `key`, or text and focus can move to a neighbor. CSS animations no longer restart on every update (#2210).
+- A function passed to `map`, `filter`, `reduce` and the like while a top-level `let` is initialized is now `SES-N0201` if it reads a later `let`. The program used to stop at run time, or to run when the array was empty. To migrate, reorder the `let` declarations (#2218).
+- The clock of `std/test` moves to one deadline at a time, once no Fiber can run and none waits for the host. Two parallel sleeps of one and two seconds now take two seconds, not three. `debounce` and `throttleFirst` drop values as the specification says, and a `timeout` around host work no longer fires before the work ends. Update tests that expect the old times (#2117).
+- `seseragi run` on a single file runs in the directory of the caller, so relative paths reach your files. It used to run in a temporary directory that was then removed (#2219).
+- Programs that `seseragi run` starts no longer read `.env` and `bunfig.toml` from the working directory. To migrate, set the environment variables before you call `seseragi run` (#2219).
+- `seseragi run` and `seseragi build --target process` on a single file refuse an import of a browser-only module such as `std/web/file` with `SES-K0203`, as they do for a package (#2227).
+- A WebSocket server with empty `protocols` selects no subprotocol. On Bun it used to select the first one that the client offered. To migrate, list the name in the `protocols` of the server too (#2227).
+- The native WebSocket client fails with `WebSocketConnectionFailed` when the server selects none of the offered subprotocols, as Bun, Node and browsers do (#2227).
+- A statement that ends the transaction, such as `COMMIT`, inside a `TransactionProgram` of `seseragi/postgres` fails with `DriverFailure` and the code `TRANSACTION_ENDED`. The statements after it are not sent. This used to succeed (#2181).
+
+### Added
+
+- `TransactionProgram` of `seseragi/sqlite` and `seseragi/postgres` has `Functor`, `Applicative` and `Monad` instances. A `do` block can use the result of one statement in the next (#2181).
+- `transactionEither` of both packages commits a program that returns `Right` and rolls back one that returns `Left` (#2192).
+- `Sum`, `Product`, `ReduceStep`, `EffectExit`, `FiberExit` and `WebSocketError` have `Eq`, `Show` and `Debug` instances, and `DomRuntimeError` has `Eq`. A type with type parameters needs the same instance for its contents (#2131).
+
+### Fixed
+
+- The failure type of a value such as `fromEither (Right 1)` settles to `Never`. It works on native and in the same `do` as other Effects. native also accepts `effects.attempt (fail (Right 1))` and `let f = fromEither` (#2200).
+- The errors for `show (Right 1)` and `Nothing == Nothing` point at the value whose type is open (#2200).
+- Reading a `let` before it is initialized, for example through a function in a struct, reports "`later` is read before it is initialized" at the read on both targets. `build --profile release` no longer goes on with `undefined` or a later value (#2218).
+- The option named by the `value` of a `select` is shown as selected, also inside `bindRegion` (#2210, #2212).
+- `Debug` of the standard types writes control characters as `Debug<String>` does, for example `\0` and `\u{85}` (#2170).
+- A WebSocket failure no longer contains the URL, which could carry a token into a log (#2131).
+- A WebSocket connection that opens after its `connect` was cancelled is closed. The PostgreSQL pool and the SQLite database are closed even when a rollback ends abnormally (#2220).
+- `bytesResponse` on Bun no longer adds a `content-type` that the program did not write (#2227).
+- A `__proto__` field of a foreign record is kept as a field (#2205).
+- `createHostRuntime` refuses unknown targets and invalid exports, and the provider loader keeps the source location of a defect and refuses control characters in it (#2202, #2208).
+- Release output leaves out runtime code that the program does not use. The smallest program is about half as large (#2215).
+
+## [0.85.0] - 2026-12-25
+
+### Changed
+
+- A type argument that a declaration uses as the environment of an `Effect` or a `Stream` must be a record type without optional fields, as the specification says. With `struct Job<R> { run: Effect<R, Never, Int> }`, the types `Job<Int>` and `Job<{ seed?: Int }>` are now `SES-E0001` at the type argument. The same holds for an explicit type argument of a function, as in `pass<Int>`, for the types and functions of other modules, and for `Body` and `Multipart` of `std/http`. To migrate, pass a record type whose fields are all required (#2177).
+- Type arguments written for `succeed`, `fail`, `fromEither`, `mapError`, `print`, `println`, `printValue` and `readLine` are checked inside an Effect body as anywhere else. `succeed<Int> 1` and `println<Int> "x"` used to be accepted there and ignored. To migrate, write every type argument in the order of the declaration, as in `succeed<{}, Never, Int> 1`, or leave them out (#2187).
+- `fromEither` and `fromMaybe` of `std/effect` take the type arguments `<R, E, A>`, as the specification says, instead of `<E, A>`. To migrate, add the environment first, as in `effects.fromEither<{}, String, Int>` (#2187).
+- A type argument of a method or of a Prelude function that is the environment of an `Effect` or a `Stream` must be a record type without optional fields (#2187).
+- `json.parse` returns `InvalidJsonSyntax` for JSON that nests deeper than 1024 levels. Before, such a text could stop the program, depending on its depth (#2154).
+- `ExpectedJsonType` names the types `boolean` and `string`, not `JsonBool` and `JsonString`. Update code that compares these names (#2154).
+- `timeZoneId` returns the primary IANA name: `Etc/UTC` for `UTC` instead of `Etc/UCT`, and `Europe/Kyiv` instead of `Europe/Kiev` (#2154).
+- `query` of `seseragi/postgres` refuses several statements separated by `;` before it runs any of them. Before, it ran them all and then failed (#2180).
+- `seseragi/postgres` fails with `DriverFailure` and the code `POSTGRES_MISUSE` for an empty SQL text, SQL with a NUL, an empty connection string or an invalid `maxConnections`. These used to be defects (#2180).
+- When a foreign call fails, `seseragi run` prints where it was thrown and observed below the message, without `--show-internals`. The first line, the exit code, standard output and the JSON diagnostics stay the same. Update tools that expect a single line on standard error (#2126).
+
+### Added
+
+- A failure in a host file with a source map points at the original source file (#2126).
+- `string` of `seseragi/postgres` reads a column of any type as the text of PostgreSQL, and `floatValue` and `float` accept NaN and the infinities (#2180).
+
+### Fixed
+
+- An alias that stands for its argument, such as `alias Same<R> = R`, can be the environment of an `Effect` or a `Stream` again. In 0.84.0, `pub fn a<R> e: Effect<Same<R>, Never, Int> -> Int` stopped with `SES-E0001` (#2177).
+- `fromEither`, `mapError` and `printValue` work as ordinary functions outside an Effect body and as values. A call in a pure function used to be `SES-T0101`, and a value such as `let f = fromEither` stopped the program with "not defined" (#2187).
+- `printValue` of `std/console` works in a pure function and as a value on the TypeScript targets. It used to stop with "undefined is not an object" (#2187).
+- `fail` can be the argument of a function that takes an Effect with another success type inside an Effect body, as in `run (fail 1)` (#2187).
+- A method used as a value, as in `job.map<Int, String>`, uses the type arguments written for it instead of ignoring them (#2187).
+- Inside an Effect body, a Prelude Effect function can be passed by its name, as in `forEach printValue [3, 4]` and `traverse succeed [1]`. It used to be `SES-T0101`. native also accepts `console.printValue` and `effects.fromEither` in this form (#2187).
+- A lost PostgreSQL connection no longer stops the program or the pool. The running operation fails with `DriverFailure`, and the next one uses a new connection (#2180).
+- `int` of `seseragi/postgres` reads `bigint` columns, such as the result of `count(*)`. A value outside the range is `IntOutsideRange` (#2180).
+- A row with date, time, `jsonb` or array columns no longer stops the program when it does not read them (#2180).
+- The values in the result of `resolveLocal` can be passed to the functions of `std/time` (#2154).
+- `formatOffsetDateTime` writes an offset with seconds, as in `-04:56:02`, and `parseOffsetDateTime` reads it (#2154).
+- On the native target, a value that nests 128 levels or deeper can be converted to JSON (#2154).
+
+## [0.84.2] - 2026-12-25
+
+### Changed
+
+- Source maps and diagnostics name a module as `seseragi://<package>/<module>`, as section 7.15 of the specification says. Before, they used the internal module name, as in `seseragi://fixture/diag@0.0.0::main`, and `--show-internals` printed `-` for the place. Update tools that read these URIs (#2126).
+- A foreign block that finds no host function under its name now fails with the phase `BindingLookup`. The errors that the bridge itself raises are generated `interop` frames without a place, instead of internal function names of the runtime (#2126).
+- `seseragi doc` reports a mistyped word in the first line of a code block, such as `seseragi rnu`, and tests the blocks in lists and quotations, with `~~~`, and with four or more backquotes (#2151).
+- On the TypeScript target, a defect while `tests` is built ends `seseragi test` with exit code 2, as on the native target (#2164).
+
+### Fixed
+
+- A foreign failure lists every host call from the outermost to the innermost, and names the class whose constructor threw (#2126).
+- A foreign task that fails shows both the place that made it and the place that received the failure (#2126).
+- `<$>`, `map` and `<*>` on a `MutableSignal` no longer need the type of the result to be written, and `pure f <*> x` takes the type of `pure` from `x` (#2134).
+- `onScroll` is called only for the element that scrolled, not for its parents (#2136).
+- `seseragi doc` shows the comments of `impl` and `instance`. They were dropped without a warning (#2151).
+- `seseragi run`, `seseragi test` and benchmarks stopped with Ctrl-C now run their finalizers and remove their temporary directory before they end with exit code 130. A second Ctrl-C waits for at most one second (#2164).
+- On the native target, the result of a `std/effect` function such as `effects.race` or `effects.attempt` can be passed where an `Effect` with more services is expected. It did not compile before (#2110).
+
+## [0.84.1] - 2026-12-25
+
+### Changed
+
+- Spec 13.12 says that the HTML of a DOM scenario leaves out the `data-ssrg-` attributes and the script of the program (#2157).
+
+### Fixed
+
+- On the TypeScript target, cancelling while `zip` or `merge` was stopping one side could release a resource before its stream had closed, or never finish (#2141).
+- An update made while `signals.subscribe` was calling its observer for the first time never reached that observer (#2133).
+- A newline at the start of a `textarea` or `pre`, and a carriage return in text or an attribute, changed when a browser read the rendered HTML (#2135).
+- Updating a region with a `key` took the focus and the pointer capture away from inputs that stayed, and did not show a new `value`, `checked` or `selected` after the user had typed (#2147).
+- Releasing a button outside the mounted element left `activePointerCount` of `PointerEvent` too high (#2152).
+- `dom.disconnect` inside the callback of `dom.observeResize` never finished, and a defect in that callback left `dom.awaitObservation` waiting (#2155).
+
+## [0.84.0] - 2026-12-24
+
+### Changed
+
+- A field that the type of a record does not show stays hidden when the value takes a wider type or is spread. For example, `{ x: 1, y: 2 }` passed as `{ y: Int }` and then as `{ x?: String, y: Int }` now reads `x` as `Nothing` instead of the `Int`. To keep a field, name it in every type that the value passes through. Both TypeScript and native targets change (#2107).
+- A spread whose optional field has a different type from the same field before it, as in `{ ...{ x: 1 }, ...o }` with `o: { x?: String }`, is now an error (`SES-T0101`). Write the field after the spreads, as in `{ ...{ x: 1 }, ...o, x: "a" }`, or give both fields the same type. When the types match and the earlier field is required, the result is now required (#2107).
+- Two fields with one name in a `struct` or a record type, two methods with one name in a `trait`, and a trait listed twice in `deriving` are now errors (`SES-N0002`). Remove or rename the repeated one (#2107).
+- An `impl` for a type of another module, such as `impl Maybe<Int>`, is now an error (`SES-T0503`), also through an alias. Write a function that takes the value, or wrap the type in a `struct` or `newtype` of your module and write the `impl` for it (#2107).
+- A top-level `let` that refers to itself, as in `let f: Int -> Int = \x -> f x`, is now an error (`SES-N0201`). Declare it with `fn`, as in `fn f x: Int -> Int = f x` (#2107).
+- Supertraits that lead back to the same trait are now an error at the declaration (`SES-T0203`). No instance of such a trait could be written before. Remove one of the `where` constraints (#2107).
+- A view that `dom.mount` or `dom.mountContent` starts ends with the scope that called it, and ending a view cancels its running dispatch. A program whose `main` ends without `awaitMount` no longer leaves the view on the page: use `dom.run` or `dom.runContent`, or call `dom.awaitMount` at the end of `main`. Work after a `dom.unmount` inside a dispatch no longer runs: move it before the call, or do it after `awaitMount` (#2146).
+- The environment of an `Effect` or a `Stream` must be a record type without optional fields, as the specification says. A type such as `Effect<{ seed?: Int }, Never, Int>` or `Effect<Int, Never, Int>` is now an error (#2166).
+- `seseragi dts convert` rejects a mutable tuple such as `[string, number]` in a parameter or result with `SES-F0101` instead of converting it to the immutable `(String, Float)`. Declare it as `readonly [string, number]`, set `type = "Js.Unknown"` for it in `seseragi.bindings.toml`, or pass it through a hand-written adapter (#1927).
+- `Show` on standard library errors no longer puts quotes around strings, as sections 4 and 9.11 of the specification say. For example, `show (InvalidJsonValue "x")` is now `InvalidJsonValue x` instead of `InvalidJsonValue "x"`. The message for an unhandled error changes in the same way. Update programs and tests that compare this text, or use `Debug`, which keeps the quotes. Both TypeScript and native targets change (#2066).
+- `run`, `build` and `dev` on the TypeScript targets apply the `[providers]` table of the root `seseragi.toml` instead of ignoring it. A program that uses a service whose selected provider is not available for its target, such as a native provider on Bun, stops with `SES-K0208` before `main`. Remove the selection to use the default provider of each target, or select a provider that supports the target (#2065).
+- `effects.timeout`, `timeoutFail`, `race`, `parallel`, `traverseParallel` and `forEachParallel` no longer depend on how many steps each side takes within one scheduler turn. The source of a `timeout`, the left side of a `race` and the lowest index of a parallel failure win whenever they end in the same turn. A zero `timeout` around an Effect that never waits now returns its success or failure instead of `Nothing`. To keep a side later, start it with `effects.yieldNow ()` (#2103).
+- An `[exports]` target whose module is missing, or is spelled with a different case than the file, is now an error (`SES-K0101`) at its line in `seseragi.toml`. Correct the module path or remove the export (#2106).
+- A custom `[web].index` must hold `<!-- seseragi:head -->` inside `<head>` and `<!-- seseragi:entry -->` inside `<body>`. Move a marker that is in the other element (#2106).
+- `seseragi build` with the `release` profile warns (`SES-K0105`) when `hash_seed` is a fixed integer. Use `"entropy"`, the default, for a production build (#2106).
+- The error for packages that depend on each other names them, as in `` `acme/app` -> `acme/http` -> `acme/app` `` (#2106).
+- `streams.merge` passes on the value that arrived in the earlier scheduler turn first, so a left side that never runs out no longer holds back the right side. Within one turn the left side still goes first, and a failure that has arrived still goes before a value. On the native target, `bufferDropping` and `bufferFailing` yield only while the buffer is full, so they keep the same values as on TypeScript (#2102).
+- On the TypeScript target, `effects.race` and `timeout` no longer let the time it takes to close a `streams.merge` or `streams.zip` decide the winner. The side that ended in the earlier scheduler turn wins, as on the native target (#2120).
+- The value of an optional record field is shown with the parentheses that any other constructor payload takes: `{ b?: Just (-2) }` instead of `{ b?: Just -2 }`. In multi-line output, the value now starts on the line after `Just`. Update programs and tests that compare this text (#2131).
+- `run`, `build` and `dev` read `bun.lock` and `package-lock.json` for the host packages that `foreign` blocks use. A broken lockfile, a package missing from `package.json` or from the lockfile, and a requirement or version that differs from the lockfile or from the installed package are now errors. Run the install command of the package manager again to fix them (#2106).
+- A public declaration that shows a type or trait declared without `pub` is now an error (`SES-T0603`), not only a `pub alias`. This includes the failure type of `main`, as in `pub effect fn main -> Unit fails AppError`, and the inferred contract of a `pub effect fn` that leaves it out. Add `pub` to the type or trait, or use `pub opaque type` to keep its constructors hidden (#2132).
+- An `import` after a declaration is now a syntax error. Move it to the top of the file (#2132).
+- `seseragi/sqlite` refuses SQL with more than one statement, and values that do not match the number of parameters, instead of dropping the rest. Write one `Statement` for each statement and pass exactly the values that it takes (#2168).
+- `seseragi/sqlite` binds a `Float` without a fraction, such as `floatValue 3.0`, as a real. Before, it became an integer, so `select ? / 2` gave `1` (#2168).
+- Type parameters must start with an uppercase letter: write `fn f<A> x: A -> A` instead of `fn f<a>`. Field names must start with a lowercase letter, also where a type declares them. Both are now errors at the declaration (`SES-P0001`) (#2171).
+- An operator of precedence 8 binds tighter than a prefix `-`, `!` or `*` on its left, as the specification says. Write parentheses, as in `(-a) ^^ b`, to keep the earlier meaning (#2171).
+- An operator can no longer contain `//`, which starts a comment, or start with `...` (#2171).
+- Two actions of one `do` block that need a service of the same name with different types are now an error (`SES-E0001`), also in a nested `do`. Before, a value of the wrong type could reach the program. Give each service its own field name (#2125).
+- A nested `do` whose last action never fails, as in `v <- effects.scoped $ do { ...; signals.read count }`, now has the type of its value. The native target builds such a program, and using the value as another type is now an error (`SES-T0101`) (#2112).
+
+### Added
+
+- `==` works on `Json`. The order of object fields does not matter, and numbers compare by value, so `1` equals `1.0` (#2131).
+- Symbols such as `<:`, `>:` and `>->` can be declared as operators (#2171).
+- `==`, `show` and `debug` work on `Ordering`, `LoopControl`, `LogLevel` and the errors of `std/sse`, `std/http/multipart` and `std/web/file`. `show` and `debug` work on `LogValue` and `LogEvent`, and `==` works on the errors of `std/web/navigation` and `std/web/storage`, on `StorageArea` and on `UrlBuildError` (#2131).
+
+### Fixed
+
+- `seseragi/sqlite` reports input that SQLite cannot take, such as empty SQL or `NaN`, as a `DriverFailure`, and an integer column outside the range of `Int` as a `RowDecodeFailure`. Both stopped the program before (#2168).
+- A `seseragi/sqlite` database stays usable after a statement ends its transaction, and the statements after it do not run (#2168).
+- A string or character without a closing quote is an error (`SES-P0001`). Before, the opening quote became part of the value (#2171).
+- A comment right after an operator, as in `let a =// note`, and a line that starts with `..`, `..=` or `:=` are read as specified. The formatter writes optional fields as `id?: String` (#2171).
+
+## [0.83.14] - 2026-12-24
+
+### Added
+
+- `seseragi lint --explain` and the language server also show where the expected type comes from when it is fixed by a use of a generic name: the generalized type, the type of this use, and the argument or field that fixed it (#1666).
+- They also explain mismatches of lambdas and elements inside arrays, Lists, tuples, records and struct fields, of annotated lambda parameters, of array indexes, and of the ends of a range (#1666).
+- Native programs can connect to `wss://` servers with the default `WebSocketClient`. It uses the same TLS and the same bundled certificate authorities as `https://`, and does not read the certificate store of the OS. An expired or untrusted certificate, or one for another host, fails with `WebSocketConnectionFailed` before the handshake request is sent (#2056).
+- Editors that support a hierarchical outline show local functions under the function that contains them (#2108).
+
+### Changed
+
+- Signature help points at the argument under the cursor instead of the number of applied arguments. Hover on an argument shows the type of that argument, and completion of a record field says whether it is required (#2128).
+- The default native `WebSocketClient` is now an official provider crate, shared with `HttpClient`. A `seseragi.lock` that names the native official providers must be updated with `seseragi lock update` (#2056).
+
+### Fixed
+
+- Rename changes only names. It replaced the whole declaration of a type parameter, dropped the arguments of a generic type such as `Box<Int>`, and renamed the field of a record written as `{ size, }`. A rename that would make a name refer to another symbol now stops with an error (#2108).
+- The formatter joins a type parameter list that is broken over lines inside a block with comments (#2108).
+- A `do` block that ends with `signal := value` or `*signal` type checks as an argument of a function, as it does with `signals.set` and `signals.read` (#2105).
+- The default native `WebSocketClient` cuts the connection when the peer does not answer a close within 30 seconds. `messages` then ends with `RemoteClosed` with code 1006. Before, the connection and its thread stayed until the peer disconnected (#2093).
+
+## [0.83.13] - 2026-12-24
+
+### Added
+
+- `seseragi lint --explain` also explains type mismatches in bindings, lambda bodies, patterns, conditions and guards, `if` and `match` branches, array and List elements, and struct fields. For a missing instance it lists the candidates and why each one does not fit (#1666).
+- The language server shows the same explanations: the code actions "Explain the type mismatch" and "Explain the missing instance", and the command `seseragi.explainDiagnostic`. VS Code prints them to the "Seseragi Type Explanation" output (#1666).
+- A `match` that misses cases lists every missing pattern. The code action "Add the missing arms" adds an arm for each, and "Add a catch-all arm" adds one `_` arm (#2064).
+
+### Fixed
+
+- An import that does not resolve and an error in `seseragi.toml` are reported at their line and column. A package with a `seseragi.lock` no longer reports a manifest error as an outdated lockfile (#2063).
+- `[build].profile` in `seseragi.toml` also applies to native builds and to the programs listed in `web.programs`. A package that sets `release` now gets a release build there too (#2053).
+- The specification writes the standard library signatures in valid syntax, and states the environment that `streamResponse`, `response` of `std/sse` and `listen` of `std/websocket/server` need.
+- `==` works on `HtmlBuildError` of `std/web/html` and on `DomError`, `HydrationMode`, `CleanupMode` and `DomOptions` of `std/web/dom`, and `show` works on the last three, as the specification declares (#2084).
+- On the TypeScript target, a parameter, `let`, or pattern variable with the same name as an import now keeps its own value. It read the imported value without an error (#2129).
+- An operator that a module republishes with `pub import { operator <+> }` can now be used through that module on the TypeScript target. The program stopped while it loaded (#2129).
+
+## [0.83.12] - 2026-12-24
+
+### Added
+
+- `seseragi build --emit embedding` writes `host-embedding.js` and `host-embedding.d.ts`, which a JavaScript host imports to call the exported functions of a program. `create` starts a runtime, `invoke` calls a function and `close` ends the runtime. A `main` is not needed, and importing the file starts nothing (#1558).
+- `--host-target` chooses the host at build time: `bun-process` (the default), `node-process` or `workers`. On Cloudflare Workers a program can use `Console`, `Logger`, `Clock`, `TimeZones`, `Random`, `Entropy`, `HttpClient` and `WebSocketClient`, without `nodejs_compat`. A service that the chosen host does not have stops the build with a diagnostic that names the function and the field (#1558).
+- The official providers for Bun and Node export `createProvider`. Each Host Embedding runtime gets its own instances, so a host can run several runtimes at once and close one without affecting the others (#1558).
+
+## [0.83.11] - 2026-12-24
+
+### Fixed
+
+- On the TypeScript target, a host release that fails after its registration was cancelled now stops the program with a defect, as on native, instead of being ignored (#1695).
+- Names such as `package`, `private` and `static`, and string patterns with a digit after NUL, no longer generate JavaScript that fails to load (#2072).
+- `std/regex` keeps matching time close to linear in the input length when repetitions are nested, as in `(a+)+b`, on both TypeScript and native targets. Match results do not change (#2066).
+
+## [0.83.10] - 2026-12-24
+
+### Fixed
+
+- On the TypeScript targets, a defect in the request body of `http.exchange`, or in the input of a child process, ends the program as a defect instead of becoming a typed failure (#2071, #2073).
+- On Bun, a child process that stops reading its input no longer ends the program with an unhandled `EPIPE` error (#2073).
+- Cancelling a child process no longer waits for the processes that the child started (#2075).
+- A child process that ends before it reads all of its input always reports its exit. `runCaptured` returns its result, and `runStreaming` sends the exit event instead of failing with `ChildInputFailed`, on the TypeScript and native targets (#2080, #2081).
+
+## [0.83.9] - 2026-12-23
+
+### Added
+
+- Native programs can use `https://` URLs with the default `HttpClient`. It supports TLS 1.2 and 1.3 and trusts only the certificate authorities bundled with the toolchain; it does not read the certificate store of the OS. On x86_64 it needs AES, PCLMULQDQ, BMI1, BMI2, ADX, AVX and AVX2, and returns `HttpTlsFailure` before connecting when the CPU lacks one of them (#1438).
+
+### Changed
+
+- The default native `HttpClient` is now an official provider crate that uses the same Rust ABI as external providers. Building it needs no network access and no C compiler. A `seseragi.lock` that names the native official providers must be updated with `seseragi lock update` (#1438).
+- Release archives and installations include `THIRD-PARTY-LICENSES`, the licenses of the bundled crates (#1438).
+
 ## [0.83.8] - 2026-12-23
 
 ### Changed

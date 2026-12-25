@@ -113,7 +113,7 @@ fn float_canonical_dispatch_rejects_another_trait_or_method() {
 fn float_dictionary_arithmetic_preserves_a_user_methods_first_source_stage() {
     let artifact = emit(
         r#"
-type Mark = | Mark Int
+pub type Mark = | Mark Int
 instance Add<Mark, Mark, Mark> {
   fn add left: Mark -> (Mark -> Mark) = {
     let bad = 9007199254740991 + 1

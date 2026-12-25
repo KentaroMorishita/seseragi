@@ -1,0 +1,16 @@
+schema = 1
+language = "0.1.0"
+standard_library = "0.1.0"
+unicode = "17.0.0"
+timezone_database = "2025b"
+root = "fixture/web-nested-handlers@0.0.0#workspace:."
+
+[[packages]]
+id = "fixture/web-nested-handlers@0.0.0#workspace:."
+name = "fixture/web-nested-handlers"
+version = "0.0.0"
+source_kind = "workspace"
+source = "."
+manifest_digest = "sha256:9e322d8ba5ca46838daff728b070553ff6f70af394b711afc2b49aae04716a15"
+content_digest = "sha256:b9e997a05fd1166179d670131d08a4a92fcd42b4873e48d5bc1974e18c1fb8a4"
+dependencies = []

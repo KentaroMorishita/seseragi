@@ -262,5 +262,26 @@ pub(super) fn references(
             inference_conflict: None,
         });
     }
+    // `Shape.area` names the method twice, as a whole and by its last part.
+    // The part is the one to change.
+    let nested = result
+        .iter()
+        .enumerate()
+        .filter(|(index, outer)| {
+            result.iter().enumerate().any(|(other, inner)| {
+                other != *index
+                    && inner.related == outer.related
+                    && inner.primary != outer.primary
+                    && outer.primary.start <= inner.primary.start
+                    && inner.primary.end <= outer.primary.end
+            })
+        })
+        .map(|(index, _)| index)
+        .collect::<BTreeSet<_>>();
+    let mut index = 0;
+    result.retain(|_| {
+        index += 1;
+        !nested.contains(&(index - 1))
+    });
     result
 }

@@ -109,6 +109,41 @@ pub struct SemanticSymbol {
     pub deprecations: Vec<SemanticDeprecation>,
 }
 
+impl SymbolKind {
+    /// What follows the path in the key of a declaration that shares its
+    /// exported name with one of another kind.
+    fn merged_suffix(self) -> &'static str {
+        match self {
+            Self::Type => "#type",
+            Self::Callable => "#function",
+            Self::Namespace => "#namespace",
+        }
+    }
+}
+
+/// The key of the `kind` declaration at `path`. Declarations of several kinds
+/// can share one exported name. The function has the path itself as its key, or
+/// else the type; `shared` holds the kinds that the name has.
+pub fn symbol_key(path: &str, kind: SymbolKind, shared: &[SymbolKind]) -> String {
+    let first = [
+        SymbolKind::Callable,
+        SymbolKind::Type,
+        SymbolKind::Namespace,
+    ]
+    .into_iter()
+    .find(|candidate| shared.contains(candidate));
+    if first.is_none_or(|first| first == kind) {
+        path.to_owned()
+    } else {
+        format!("{path}{}", kind.merged_suffix())
+    }
+}
+
+/// The exported path that a symbol key stands for.
+pub fn symbol_path(key: &str) -> &str {
+    key.split_once('#').map_or(key, |(path, _)| path)
+}
+
 /// Source-language migration metadata with explicit declaration ownership.
 /// Overloads retain separate notices rather than inheriting a sibling's tag.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -171,6 +206,9 @@ pub enum SemanticType {
     },
     Tuple {
         elements: Vec<TypeId>,
+        /// Omitted when false, as in graphs written before it was recorded.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        mutable: bool,
     },
     Union {
         members: Vec<TypeId>,

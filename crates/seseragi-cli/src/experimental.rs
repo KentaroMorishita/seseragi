@@ -1,6 +1,8 @@
 use seseragi_driver::{compile_core_module, CompileInput};
 use std::{fs, path::PathBuf};
 pub(crate) mod native_cargo;
+pub(crate) mod native_clients;
+pub(crate) mod native_embedded_crates;
 pub(crate) mod native_provider_crates;
 pub(crate) mod native_provider_vendor;
 pub(crate) mod native_providers;
@@ -77,10 +79,11 @@ pub(crate) fn build_native(
     path: &std::path::Path,
     destination: &std::path::Path,
     command: seseragi_project::ProjectCommand,
-    profile: seseragi_project::BuildProfile,
+    profile: Option<seseragi_project::BuildProfile>,
 ) -> Result<(), String> {
     let package = crate::local_project::containing_package(path);
     let path = package.as_deref().unwrap_or(path);
+    let profile = selected_profile(path, profile);
     let path = path.to_str().ok_or("native source path must be UTF-8")?;
     let (artifact, source_paths, providers) = compile_native(
         path,
@@ -98,6 +101,22 @@ pub(crate) fn build_native(
     )
 }
 
+/// The profile of a build (14.11): the invocation's, then the root manifest's,
+/// then development. Loading the package reports a manifest that is not valid.
+fn selected_profile(
+    path: &std::path::Path,
+    invocation: Option<seseragi_project::BuildProfile>,
+) -> seseragi_project::BuildProfile {
+    invocation
+        .or_else(|| {
+            let source = fs::read_to_string(path.join("seseragi.toml")).ok()?;
+            seseragi_project::parse_manifest(&source)
+                .ok()?
+                .build_profile
+        })
+        .unwrap_or_default()
+}
+
 use native_providers::NativeSelection;
 
 fn compile_native(
@@ -113,7 +132,7 @@ fn compile_native(
         if !path.ends_with(".ssrg") || !std::path::Path::new(path).is_file() {
             return Err("experimental Rust target accepts a .ssrg file or package root".into());
         }
-        let source = fs::read_to_string(path).map_err(|e| e.to_string())?;
+        let source = seseragi_source::read_source(path).map_err(|e| e.to_string())?;
         let checked = compile_core_module(
             CompileInput::new(path, "experimental/main", &source).with_profile(profile),
         )
@@ -171,7 +190,7 @@ fn compile_native(
                 })?;
         let resolution = resolution
             .transpose()
-            .map_err(|diagnostic| native_providers::render(&diagnostic))?;
+            .map_err(|diagnostic| native_providers::render(&diagnostic, &explicit))?;
         native_providers::admit(
             &native_providers::used_services(resolution.as_ref(), &artifact.metadata.capabilities),
             &explicit,
@@ -186,10 +205,14 @@ fn compile_native(
                 seseragi_project::standalone_runtime_source_path(path),
             )]),
         )?;
+        let clients = native_clients::linked(&artifact, &options);
         Ok((
             artifact,
             vec![fs::canonicalize(path).map_err(|e| e.to_string())?],
-            Vec::new(),
+            native_cargo::LinkedProviders {
+                clients,
+                external: Vec::new(),
+            },
         ))
     }
 }
@@ -199,13 +222,13 @@ fn compile_native(
 type NativeCompiled = (
     seseragi_backend_rust::RustArtifact,
     Vec<PathBuf>,
-    Vec<native_cargo::ProviderCrate>,
+    native_cargo::LinkedProviders,
 );
 
 fn publish_artifact(
     artifact: &seseragi_backend_rust::RustArtifact,
     source_paths: &[PathBuf],
-    providers: &[native_cargo::ProviderCrate],
+    providers: &native_cargo::LinkedProviders,
     destination: &std::path::Path,
     native: Option<(&std::path::Path, &str, seseragi_project::BuildProfile)>,
 ) -> Result<(), String> {
@@ -329,11 +352,12 @@ fn compile_project(
         seseragi_project::read_and_validate_lockfile(path)
     }
     .map_err(|error| format!("{}: {error}", error.code()))?;
+    let artifacts = crate::provider_artifacts::read(&project)?;
     let explicit = native_providers::explicit_selections(
         provider,
         Some((&root.manifest().providers, manifest_path.as_path())),
     )?
-    .with_externals(native_provider_crates::load(&project, &lockfile.packages)?);
+    .with_artifacts(&artifacts, &lockfile.packages)?;
     let configuration = native_providers::configuration(&explicit)?;
     let entry_hir = &checked
         .compiled
@@ -354,24 +378,7 @@ fn compile_project(
     }
     let (foreign_bridges, bridge_crates) = native_provider_crates::foreign_bridges(&project)?;
     options.foreign_bridges = foreign_bridges;
-    options.sources = project
-        .modules()
-        .map(|(identity, module)| {
-            (
-                seseragi_project::logical_module_id(identity),
-                seseragi_backend_rust::RustSourceFile {
-                    path: module.runtime_source_path(
-                        project
-                            .packages()
-                            .package(identity.package())
-                            .expect("checked source package")
-                            .root(),
-                    ),
-                    text: module.source().to_owned(),
-                },
-            )
-        })
-        .collect();
+    options.sources = runtime_sources(project.packages(), project.modules());
     let mut artifact = seseragi_backend_rust::emit_rust_project_with_options(
         &modules,
         &checked.entry_module,
@@ -381,7 +388,7 @@ fn compile_project(
     .map_err(|error| project_target_error(error, &project))?;
     let resolution = resolution
         .transpose()
-        .map_err(|diagnostic| native_providers::render(&diagnostic))?;
+        .map_err(|diagnostic| native_providers::render(&diagnostic, &explicit))?;
     native_providers::admit(
         &native_providers::used_services(resolution.as_ref(), &artifact.metadata.capabilities),
         &explicit,
@@ -422,7 +429,146 @@ fn compile_project(
             linked.push(bridge);
         }
     }
+    let linked = native_cargo::LinkedProviders {
+        clients: native_clients::linked(&artifact, &options),
+        external: linked,
+    };
     Ok((artifact, source_paths, linked))
+}
+
+/// The Rust crate of `build --target native --emit embedding` (spec 11.14).
+/// The inner error is about the program.
+pub(crate) fn native_host_embedding(
+    project: &seseragi_project::LoadedLocalProject,
+    checked: &seseragi_driver::CoreLocalProject,
+    interface: &seseragi_backend_rust::HostInterface,
+    exports: &[seseragi_backend_rust::HostExportSelection],
+) -> Result<
+    Result<seseragi_backend_rust::NativeHostEmbedding, seseragi_backend_rust::RustBackendError>,
+    String,
+> {
+    let environment = match interface.environment() {
+        Ok(environment) => environment,
+        Err(error) => return Ok(Err(error)),
+    };
+    let problem = |index: usize, code: &str, message: String| {
+        let field: &seseragi_backend_rust::HostEnvironmentField = &environment[index];
+        let mut error = seseragi_backend_rust::RustBackendError::from(format!(
+            "`{}` needs the environment field `{}`: {message}",
+            field.function, field.field
+        ));
+        error.code = code.to_owned();
+        error.origin = Some(field.origin.clone());
+        error.module = Some(checked.entry_module.clone());
+        error
+    };
+    let requirements = environment
+        .iter()
+        .map(|field| seseragi_driver::ServiceRequirement {
+            field: field.field.clone(),
+            service: seseragi_driver::stable_external_service_identity(&field.service),
+        })
+        .collect::<Vec<_>>();
+    if let Some((index, requirement)) = requirements
+        .iter()
+        .enumerate()
+        .find(|(_, requirement)| !native_providers::embedded_service(&requirement.service))
+    {
+        return Ok(Err(problem(
+            index,
+            "SES-K0203",
+            format!(
+                "a native Host Embedding cannot provide `{}`",
+                requirement.service
+            ),
+        )));
+    }
+    let root = project
+        .packages()
+        .package(project.packages().root())
+        .expect("checked root package");
+    let manifest = root.manifest();
+    let manifest_path = root.root().join("seseragi.toml");
+    let lockfile = seseragi_project::read_and_validate_lockfile(root.root())
+        .map_err(|error| format!("{}: {error}", error.code()))?;
+    let artifacts = crate::provider_artifacts::read(project)?;
+    let mut explicit = native_providers::explicit_selections(
+        NativeSelection::ToolchainDefault,
+        Some((&manifest.providers, manifest_path.as_path())),
+    )?
+    .with_artifacts(&artifacts, &lockfile.packages)?;
+    let providers = match seseragi_driver::resolve_host_service_providers(
+        project,
+        &requirements,
+        &native_providers::configuration(&explicit)?,
+    ) {
+        Ok(providers) => providers,
+        Err((Some(index), diagnostic)) => {
+            return Ok(Err(problem(index, &diagnostic.code, diagnostic.message)))
+        }
+        Err((None, diagnostic)) => {
+            return Err(format!("{}: {}", diagnostic.code, diagnostic.message))
+        }
+    };
+    for (requirement, provider) in requirements.iter().zip(providers) {
+        if let Some(provider) = provider {
+            explicit.select(&requirement.service, &provider.provider);
+        }
+    }
+    let mut options = native_providers::target_options(&explicit, None)?;
+    let (foreign_bridges, bridge_crates) = native_provider_crates::foreign_bridges(project)?;
+    options.foreign_bridges = foreign_bridges;
+    options.sources = runtime_sources(project.packages(), project.modules());
+    let modules = checked
+        .compiled
+        .order
+        .iter()
+        .map(|id| &checked.compiled.modules[id].core_ir)
+        .collect::<Vec<_>>();
+    let mut embedding = match seseragi_backend_rust::emit_native_host_embedding(
+        &modules,
+        &checked.entry_module,
+        interface,
+        exports,
+        &options,
+        manifest.package.name.as_str(),
+    ) {
+        Ok(embedding) => embedding,
+        Err(error) => return Ok(Err(error)),
+    };
+    native_providers::admit(
+        &native_providers::used_services(None, &embedding.artifact.metadata.capabilities),
+        &explicit,
+        Some(project),
+    )?;
+    let mut external = explicit.linked(&options);
+    for bridge in bridge_crates {
+        // The package can have a bridge that no function of the program uses.
+        let used = options.foreign_bridges.values().any(|foreign| {
+            foreign.crate_name == bridge.library
+                && embedding
+                    .artifact
+                    .source
+                    .contains(&format!("({}::{},", foreign.crate_name, foreign.export))
+        });
+        if used
+            && !external
+                .iter()
+                .any(|crate_| crate_.directory == bridge.directory)
+        {
+            external.push(bridge);
+        }
+    }
+    let crates = native_embedded_crates::EmbeddedCrates::new(
+        &embedding.name,
+        native_clients::linked(&embedding.artifact, &options),
+        &external,
+    )?;
+    for warning in &crates.warnings {
+        eprintln!("{}: warning: {warning}", manifest_path.display());
+    }
+    embedding.add_crates(&crates.dependencies, crates.files);
+    Ok(Ok(embedding))
 }
 
 fn project_target_error(
@@ -486,12 +632,15 @@ pub(crate) fn check_project_entry(
     relocate: Relocate<'_>,
     format: seseragi_runtime::DiagnosticFormat,
 ) -> Result<Option<EntryCheck>, String> {
-    if command == seseragi_project::ProjectCommand::Dev {
+    let lockfile = if command == seseragi_project::ProjectCommand::Dev {
         seseragi_project::read_and_validate_development_lockfile(path)
     } else {
         seseragi_project::read_and_validate_lockfile(path)
+    };
+    if let Err(error) = lockfile {
+        crate::local_project::report_lock_error(&error, format)?;
+        return Ok(None);
     }
-    .map_err(|error| format!("{}: {error}", error.code()))?;
     let loaded = match module {
         Some(module) => seseragi_project::load_local_project_module(path, module),
         None => seseragi_project::load_local_project(path),
@@ -625,7 +774,7 @@ fn load_checked_project_entry_with_profile(
                         .collect::<String>(),
                 )
             } else {
-                format!("project compiler rejected package: {:?}", error.error())
+                format!("project compiler rejected package: {}", error.error())
             }
         })?
     };
@@ -648,4 +797,32 @@ fn load_checked_project_entry_with_profile(
 
 fn usage() -> &'static str {
     "usage: seseragi experimental emit-rust source.ssrg|package-root --entry function --output program.rs [--provider service=provider-identity ...] | build-native source.ssrg|package-root --entry function --out-dir path [--profile development|release] [--provider service=provider-identity ...]"
+}
+
+/// The source files that native runtime diagnostics name, by module.
+pub(crate) fn runtime_sources<'a>(
+    packages: &seseragi_project::LocalPackageGraph,
+    modules: impl Iterator<
+        Item = (
+            &'a seseragi_project::ModuleIdentity,
+            &'a seseragi_project::LoadedModule,
+        ),
+    >,
+) -> std::collections::BTreeMap<String, seseragi_backend_rust::RustSourceFile> {
+    modules
+        .map(|(identity, module)| {
+            (
+                seseragi_driver::test_aware_module_id(identity),
+                seseragi_backend_rust::RustSourceFile {
+                    path: module.runtime_source_path(
+                        packages
+                            .package(identity.package())
+                            .expect("checked source package")
+                            .root(),
+                    ),
+                    text: module.source().to_owned(),
+                },
+            )
+        })
+        .collect()
 }

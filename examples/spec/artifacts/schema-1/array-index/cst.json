@@ -10,46 +10,52 @@
       {
         "kind": "top-decl",
         "startToken": 0,
-        "endToken": 38,
+        "endToken": 12,
+        "children": []
+      },
+      {
+        "kind": "top-decl",
+        "startToken": 12,
+        "endToken": 50,
         "children": [
           {
             "kind": "decl-modifiers",
-            "startToken": 0,
-            "endToken": 1,
+            "startToken": 12,
+            "endToken": 13,
             "children": []
           },
           {
             "kind": "fn-decl",
-            "startToken": 2,
-            "endToken": 38,
+            "startToken": 14,
+            "endToken": 50,
             "children": []
           },
           {
             "kind": "complete-declaration",
-            "startToken": 0,
-            "endToken": 37,
+            "startToken": 12,
+            "endToken": 49,
             "children": [
               {
                 "kind": "complete-signature",
-                "startToken": 0,
-                "endToken": 33,
+                "startToken": 12,
+                "endToken": 45,
                 "children": []
               },
               {
                 "kind": "complete-expression",
-                "startToken": 33,
-                "endToken": 37,
+                "startToken": 45,
+                "endToken": 49,
                 "children": [
                   {
                     "kind": "complete-expression",
-                    "startToken": 33,
-                    "endToken": 34,
+                    "startToken": 45,
+                    "endToken": 46,
                     "children": []
                   },
                   {
                     "kind": "complete-expression",
-                    "startToken": 35,
-                    "endToken": 36,
+                    "startToken": 47,
+                    "endToken": 48,
                     "children": []
                   }
                 ]
@@ -57,12 +63,6 @@
             ]
           }
         ]
-      },
-      {
-        "kind": "top-decl",
-        "startToken": 38,
-        "endToken": 50,
-        "children": []
       },
       {
         "kind": "top-decl",

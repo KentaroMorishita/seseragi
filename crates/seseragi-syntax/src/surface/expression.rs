@@ -286,7 +286,7 @@ impl ExpressionParser<'_> {
         let mut spelling = first.raw.clone();
         while next < self.end {
             let token = self.tokens.get(next)?;
-            if token.start != end || !super::operators::is_operator_spelling_token(token.kind) {
+            if token.start != end || !super::operators::continues_operator_spelling(token.kind) {
                 break;
             }
             spelling.push_str(&token.raw);

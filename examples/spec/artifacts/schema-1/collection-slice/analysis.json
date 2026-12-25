@@ -936,7 +936,7 @@
     {
       "range": {
         "start": 184,
-        "end": 194
+        "end": 189
       },
       "symbol": 15
     },
@@ -985,7 +985,7 @@
     {
       "range": {
         "start": 298,
-        "end": 308
+        "end": 303
       },
       "symbol": 22
     },
@@ -1027,7 +1027,7 @@
     {
       "range": {
         "start": 384,
-        "end": 393
+        "end": 388
       },
       "symbol": 26
     },
@@ -1076,7 +1076,7 @@
     {
       "range": {
         "start": 493,
-        "end": 506
+        "end": 498
       },
       "symbol": 22
     },
@@ -1366,6 +1366,118 @@
         "end": 1194
       },
       "symbol": 37
+    },
+    {
+      "range": {
+        "start": 528,
+        "end": 534
+      },
+      "symbol": 6
+    },
+    {
+      "range": {
+        "start": 572,
+        "end": 578
+      },
+      "symbol": 6
+    },
+    {
+      "range": {
+        "start": 620,
+        "end": 626
+      },
+      "symbol": 6
+    },
+    {
+      "range": {
+        "start": 667,
+        "end": 673
+      },
+      "symbol": 6
+    },
+    {
+      "range": {
+        "start": 708,
+        "end": 714
+      },
+      "symbol": 6
+    },
+    {
+      "range": {
+        "start": 750,
+        "end": 756
+      },
+      "symbol": 6
+    },
+    {
+      "range": {
+        "start": 797,
+        "end": 803
+      },
+      "symbol": 6
+    },
+    {
+      "range": {
+        "start": 838,
+        "end": 844
+      },
+      "symbol": 6
+    },
+    {
+      "range": {
+        "start": 880,
+        "end": 885
+      },
+      "symbol": 7
+    },
+    {
+      "range": {
+        "start": 924,
+        "end": 929
+      },
+      "symbol": 7
+    },
+    {
+      "range": {
+        "start": 971,
+        "end": 976
+      },
+      "symbol": 7
+    },
+    {
+      "range": {
+        "start": 1017,
+        "end": 1022
+      },
+      "symbol": 7
+    },
+    {
+      "range": {
+        "start": 1057,
+        "end": 1062
+      },
+      "symbol": 7
+    },
+    {
+      "range": {
+        "start": 1098,
+        "end": 1103
+      },
+      "symbol": 7
+    },
+    {
+      "range": {
+        "start": 1144,
+        "end": 1149
+      },
+      "symbol": 7
+    },
+    {
+      "range": {
+        "start": 1184,
+        "end": 1189
+      },
+      "symbol": 7
     }
   ],
   "typeOccurrences": [
@@ -7539,9 +7651,10 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "fromEither<E, A> arg1: Either<E, A> -> Effect<{}, E, A>",
+      "signature": "fromEither<R, E, A> arg1: Either<E, A> -> Effect<R, E, A>",
       "description": "Lifts Either into Effect without performing an external operation.",
       "typeParameters": [
+        "R",
         "E",
         "A"
       ],
@@ -7567,9 +7680,10 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "fromMaybe<E, A> arg1: E -> arg2: Maybe<A> -> Effect<{}, E, A>",
+      "signature": "fromMaybe<R, E, A> arg1: E -> arg2: Maybe<A> -> Effect<R, E, A>",
       "description": "Lifts Maybe into Effect with an explicit missing-value error.",
       "typeParameters": [
+        "R",
         "E",
         "A"
       ],
@@ -10014,6 +10128,17 @@
         "A",
         "B"
       ],
+      "constraints": []
+    },
+    {
+      "identity": "std/json::fromUnknown",
+      "name": "fromUnknown",
+      "module": "std/json",
+      "category": "JSON",
+      "kind": "function",
+      "signature": "fromUnknown arg1: Js.Unknown -> Effect<{}, DecodeError, Json>",
+      "description": "Copies an unchecked TypeScript value into Json when it runs, and fails with the path of a value that JSON cannot hold.",
+      "typeParameters": [],
       "constraints": []
     },
     {

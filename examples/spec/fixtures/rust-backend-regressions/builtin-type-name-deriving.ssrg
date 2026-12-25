@@ -5,7 +5,12 @@ struct Bool deriving Show, Debug, Eq, Ord, Hash { v: Char }
 newtype Int deriving Show, Debug, Eq, Ord, Hash = Char
 alias Flag = Bool
 
-struct Out deriving Show, Debug, Eq, Ord, Hash { maybe: Maybe<Float>, pair: (Bool, Int), text: String, flag: Flag, }
+struct Out deriving Show, Debug, Eq, Ord, Hash {
+  maybe: Maybe<Float>,
+  pair: (Bool, Int),
+  text: String,
+  flag: Flag,
+}
 
 struct Wrap<A> deriving Show, Debug, Eq, Ord, Hash { item: Maybe<A> }
 

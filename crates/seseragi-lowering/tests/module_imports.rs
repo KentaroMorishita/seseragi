@@ -119,6 +119,62 @@ fn lowers_an_imported_top_level_value_to_a_runtime_binding() {
 }
 
 #[test]
+fn a_facade_exports_the_operator_that_it_republishes() {
+    let facade_source = "pub import { operator <^> } from \"./domain\"\n";
+    let core = linked_core(
+        facade_source,
+        [(
+            "./domain",
+            "fixture/game::domain",
+            "pub operator infixr 4 <^> left: Int -> right: Int -> Int = left - right\n",
+        )],
+    );
+    let typescript = lower_core_module_to_typescript_ir_with_plan(
+        core,
+        &plan([("fixture/game::domain", "./domain.js")]),
+    )
+    .unwrap();
+    let generated = emit_typescript_module(typescript, facade_source)
+        .unwrap()
+        .typescript;
+
+    assert!(
+        generated.contains("export { __ssrg$operator$3c5e3e"),
+        "{generated}"
+    );
+}
+
+#[test]
+fn local_names_shadow_an_import_of_the_same_spelling() {
+    let main_source = "import { answer } from \"./domain\"\n\nfn parameter answer: Int -> Int = answer\nfn local x: Int -> Int = {\n  let answer = x\n  answer\n}\npub let imported: Int = answer\n";
+    let core = linked_core(
+        main_source,
+        [(
+            "./domain",
+            "fixture/game::domain",
+            "pub let answer: Int = 42\n",
+        )],
+    );
+    let typescript = lower_core_module_to_typescript_ir_with_plan(
+        core,
+        &plan([("fixture/game::domain", "./domain.js")]),
+    )
+    .unwrap();
+    let generated = emit_typescript_module(typescript, main_source)
+        .unwrap()
+        .typescript;
+
+    for expected in [
+        "import { answer as answer_1 } from \"./domain.js\"",
+        "const parameter = (answer: number) => answer\n",
+        "return answer; })()",
+        "export const imported: number = answer_1",
+    ] {
+        assert!(generated.contains(expected), "{expected}\n{generated}");
+    }
+}
+
+#[test]
 fn lowers_an_imported_custom_operator_to_its_provider_abi_name() {
     let domain_source = "pub operator infixr 4 <^> left: Int -> right: Int -> Int = left - right\n";
     let main_source = "import { operator <^> } from \"./domain\"\n\npub fn run left: Int -> right: Int -> Int = left <^> right\n";

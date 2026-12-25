@@ -77,7 +77,7 @@ path = "main.rs"
                         None
                     };
                     let result = if let Some(kind) = kind {
-                        format!("{}FileSystemError {{ operation: {}, path: \"output-雪.txt\", otherPath: Nothing, kind: {kind} }}",
+                        format!("{}FileSystemError {{ operation: {}, path: output-雪.txt, otherPath: Nothing, kind: {kind} }}",
                             if api == "read-text" { "FileAccessFailure " } else { "" },
                             if reading { "ReadFile" } else { "WriteFile" },
                         )

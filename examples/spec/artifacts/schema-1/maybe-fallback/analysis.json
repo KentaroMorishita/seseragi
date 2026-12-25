@@ -135,8 +135,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 0,
-        "end": 69
+        "start": 11,
+        "end": 12
       }
     },
     {
@@ -391,8 +391,8 @@
     },
     {
       "range": {
-        "start": 0,
-        "end": 69
+        "start": 11,
+        "end": 12
       },
       "symbol": 5
     },
@@ -420,7 +420,7 @@
     {
       "range": {
         "start": 21,
-        "end": 29
+        "end": 26
       },
       "symbol": 6
     },
@@ -483,7 +483,7 @@
     {
       "range": {
         "start": 116,
-        "end": 129
+        "end": 121
       },
       "symbol": 6
     },
@@ -504,7 +504,7 @@
     {
       "range": {
         "start": 155,
-        "end": 168
+        "end": 160
       },
       "symbol": 6
     },
@@ -4341,9 +4341,10 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "fromEither<E, A> arg1: Either<E, A> -> Effect<{}, E, A>",
+      "signature": "fromEither<R, E, A> arg1: Either<E, A> -> Effect<R, E, A>",
       "description": "Lifts Either into Effect without performing an external operation.",
       "typeParameters": [
+        "R",
         "E",
         "A"
       ],
@@ -4369,9 +4370,10 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "fromMaybe<E, A> arg1: E -> arg2: Maybe<A> -> Effect<{}, E, A>",
+      "signature": "fromMaybe<R, E, A> arg1: E -> arg2: Maybe<A> -> Effect<R, E, A>",
       "description": "Lifts Maybe into Effect with an explicit missing-value error.",
       "typeParameters": [
+        "R",
         "E",
         "A"
       ],
@@ -6816,6 +6818,17 @@
         "A",
         "B"
       ],
+      "constraints": []
+    },
+    {
+      "identity": "std/json::fromUnknown",
+      "name": "fromUnknown",
+      "module": "std/json",
+      "category": "JSON",
+      "kind": "function",
+      "signature": "fromUnknown arg1: Js.Unknown -> Effect<{}, DecodeError, Json>",
+      "description": "Copies an unchecked TypeScript value into Json when it runs, and fails with the path of a value that JSON cannot hold.",
+      "typeParameters": [],
       "constraints": []
     },
     {

@@ -33,13 +33,6 @@ enum Instruction {
     Stdin(NativeStdinOperation),
     ProcessSignalPull,
     ChildProcess(NativeChildOperation),
-    // Captures: the body limit, the request body and the Request.
-    HttpSend,
-    // Captures: the handle of an open exchange.
-    HttpNext,
-    // Captures: the handle of an open exchange and one request body chunk,
-    // or Unit for the end of the body.
-    HttpWrite,
     // Captures: what an HTTP server Fiber waits for, its server or request,
     // and the handler of the requests it accepts.
     HttpServerWait,
@@ -113,7 +106,7 @@ fn catch_native(action: impl FnOnce() -> NativeOutcome) -> NativeOutcome {
 enum NativeFrame {
     Source(Option<&'static NativeSource>),
     SignalPublication(SignalPublication),
-    SignalSubscribe(V, V),
+    SignalSubscribe(V),
     Bind(V, Option<&'static NativeSource>),
     Map(V, Option<&'static NativeSource>),
     Recover(V, Option<&'static NativeSource>),
@@ -250,7 +243,14 @@ impl NativeContext {
                     original.and_then(|value| self.checkpoint().map(|_| value))
                 }
             } else {
-                Err(NativeExit::Defect(defects))
+                Err(NativeExit::Defect(match original {
+                    // They follow the defect that ended the scope.
+                    Err(NativeExit::Defect(mut first)) => {
+                        first.extend(defects);
+                        first
+                    }
+                    _ => defects,
+                }))
             })
         }
     }
@@ -271,14 +271,13 @@ struct NativeMachine {
 }
 enum NativeTurn {
     Runnable,
+    // Runnable after an operation that is a checkpoint, though it did not wait.
+    Checkpoint,
     Operation(ConcurrentOperation, Vec<V>),
     FileSystem(NativeFileOperation, Vec<V>),
     Stdin(NativeStdinOperation, Vec<V>),
     ProcessSignalPull(usize),
     ChildProcess(NativeChildOperation, Vec<V>),
-    Http(Vec<V>),
-    HttpNext(Vec<V>),
-    HttpWrite(Vec<V>),
     HttpServerWait(Vec<V>),
     WebSocket(NativeWebSocketOperation, Vec<V>),
     CloseScope(NativeOutcome, bool),
@@ -339,17 +338,9 @@ impl NativeMachine {
                         Instruction::SignalTransaction => {
                             signal_transaction(c[0].clone(), context, stack)
                         }
-                        Instruction::SignalSubscribe => match context
-                            .checkpoint()
-                            .and_then(|_| catch_native(|| Ok(c[0].apply(signal_current(&c[1])))))
-                        {
-                            Ok(plan) => {
-                                stack
-                                    .push(NativeFrame::SignalSubscribe(c[1].clone(), c[0].clone()));
-                                NativeState::Evaluate(plan)
-                            }
-                            Err(error) => NativeState::Return(Err(error)),
-                        },
+                        Instruction::SignalSubscribe => {
+                            signal_start_subscription(c[1].clone(), c[0].clone(), context, stack)
+                        }
                         Instruction::Native(code) => NativeState::Return(
                             context
                                 .checkpoint()
@@ -376,20 +367,6 @@ impl NativeMachine {
                                 return NativeTurn::FileSystem(operation, c);
                             }
                         }
-                        Instruction::HttpNext => {
-                            if let Err(exit) = context.checkpoint() {
-                                NativeState::Return(Err(exit))
-                            } else {
-                                return NativeTurn::HttpNext(c);
-                            }
-                        }
-                        Instruction::HttpWrite => {
-                            if let Err(exit) = context.checkpoint() {
-                                NativeState::Return(Err(exit))
-                            } else {
-                                return NativeTurn::HttpWrite(c);
-                            }
-                        }
                         Instruction::HttpServerWait => {
                             if let Err(exit) = context.checkpoint() {
                                 NativeState::Return(Err(exit))
@@ -409,13 +386,6 @@ impl NativeMachine {
                                 NativeState::Return(Err(exit))
                             } else {
                                 return NativeTurn::External(start, c);
-                            }
-                        }
-                        Instruction::HttpSend => {
-                            if let Err(exit) = context.checkpoint() {
-                                NativeState::Return(Err(exit))
-                            } else {
-                                return NativeTurn::Http(c);
                             }
                         }
                         Instruction::ChildProcess(operation) => {
@@ -533,10 +503,8 @@ impl NativeMachine {
                         NativeFrame::SignalPublication(publication) => {
                             publication.resume(result, context, stack)
                         }
-                        NativeFrame::SignalSubscribe(source, observer) => {
-                            NativeState::Return(result.and_then(|_| {
-                                catch_native(|| Ok(signal_subscribe(source, observer, context)))
-                            }))
+                        NativeFrame::SignalSubscribe(subscription) => {
+                            signal_resume_subscription(subscription, result, context, stack)
                         }
                         NativeFrame::Bind(next, source) => match result {
                             Ok(value) => match context
@@ -738,8 +706,13 @@ impl NativeMachine {
 
             // Only Effect checkpoints yield. A pure callback runs to completion.
             if context.checkpoints != before {
+                let checkpoint = matches!(state, NativeState::YieldReturn(_));
                 self.state = Some(state);
-                return NativeTurn::Runnable;
+                return if checkpoint {
+                    NativeTurn::Checkpoint
+                } else {
+                    NativeTurn::Runnable
+                };
             }
         }
     }

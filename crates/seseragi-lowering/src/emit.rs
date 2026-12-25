@@ -1,10 +1,11 @@
 use crate::failure::{emission_error, Lowered};
 use crate::typescript::types::{render_typescript_kind_body, render_typescript_type};
+use crate::typescript::INITIALIZED;
 use crate::{
-    TypeScriptAdt, TypeScriptAdtVariant, TypeScriptAlias, TypeScriptBinding, TypeScriptExpr,
-    TypeScriptForeignMember, TypeScriptForeignNamespace, TypeScriptForeignOpaqueType,
-    TypeScriptFunction, TypeScriptModule, TypeScriptRecordValueItem, TypeScriptStatement,
-    TypeScriptStruct, TypeScriptType,
+    source_uri, TypeScriptAdt, TypeScriptAdtVariant, TypeScriptAlias, TypeScriptBinding,
+    TypeScriptExpr, TypeScriptForeignMember, TypeScriptForeignNamespace,
+    TypeScriptForeignOpaqueType, TypeScriptFunction, TypeScriptModule, TypeScriptRecordValueItem,
+    TypeScriptStatement, TypeScriptStruct, TypeScriptType,
 };
 use serde::{Deserialize, Serialize};
 
@@ -168,9 +169,18 @@ fn render_typescript_with_sources(module: &TypeScriptModule, source_text: &str) 
         }
         output.push_str(&format!(
             "const $ssrg$source{} = {{ file: {:?}, line: {line}, column: {column}, uri: {:?}, start: {}, end: {}{} }};\n",
-            origin.start, origin.source, format!("seseragi://{}", module.module), origin.start, origin.end,
+            origin.start, origin.source, source_uri(&module.module), origin.start, origin.end,
             origin.function.as_ref().map_or(String::new(), |name| format!(", function: {name:?}")),
         ));
+    }
+    let checked_names = crate::self_tail_sources::referenced_names(module);
+    let initialized_flag = |name: &str| {
+        Some(format!("{INITIALIZED}{name}")).filter(|flag| checked_names.contains(flag))
+    };
+    for TypeScriptBinding::Const { name, .. } in &module.bindings {
+        if let Some(flag) = initialized_flag(name) {
+            output.push_str(&format!("let {flag} = false\n"));
+        }
     }
     output.push_str(&format!(
         "$ssrg$assertUnicodeVersion({:?})\n",
@@ -284,6 +294,9 @@ fn render_typescript_with_sources(module: &TypeScriptModule, source_text: &str) 
                         render_typescript_type(type_ref),
                         render_generic_function_initializer(initializer, type_parameters, type_ref)
                     ));
+                }
+                if let Some(flag) = initialized_flag(name) {
+                    output.push_str(&format!("{flag} = true\n"));
                 }
             }
         }
@@ -1110,6 +1123,29 @@ fn kind_body_has_object(value: &TypeScriptType) -> bool {
     }
 }
 
+/// The value without the fields that its record type does not show. The others
+/// keep their order, which `html.style` and host code can observe.
+fn render_visible_fields(
+    value: &TypeScriptExpr,
+    fields: &[crate::TypeScriptRecordTypeField],
+) -> String {
+    let record = render_typescript_type(&TypeScriptType::Record {
+        fields: fields.to_vec(),
+    });
+    let value = render_typescript_expr(value);
+    if fields.is_empty() {
+        return format!("(($ssrg_record: {record}): {record} => ({{}}))({value})");
+    }
+    let visible = fields
+        .iter()
+        .map(|field| format!("$ssrg_key === {:?}", field.name))
+        .collect::<Vec<_>>()
+        .join(" || ");
+    format!(
+        "(($ssrg_record: {record}): {record} => {{ for (const $ssrg_key in $ssrg_record) {{ if (!({visible})) return Object.fromEntries(Object.entries($ssrg_record).filter(([$ssrg_key]) => {visible})) as unknown as {record}; }} return $ssrg_record; }})({value})"
+    )
+}
+
 fn render_function_body(
     type_parameters: &[seseragi_syntax::TypeParameter],
     parameters: &[crate::TypeScriptParameter],
@@ -1474,16 +1510,20 @@ fn render_arrow_type_parameters(parameters: &[seseragi_syntax::TypeParameter]) -
     }
 }
 
+/// A JavaScript string literal. Rust's `{:?}` writes NUL as `\0`, which a
+/// following digit would turn into an octal escape.
+fn render_string(value: &str) -> String {
+    // A str has no custom serializer or fallible I/O operation.
+    serde_json::to_string(value).expect("serializing a string cannot fail")
+}
+
 fn render_typescript_expr(expr: &TypeScriptExpr) -> String {
     match expr {
         TypeScriptExpr::Undefined => "undefined".to_owned(),
         TypeScriptExpr::EmptyDictionary => "({})".to_owned(),
         TypeScriptExpr::Bigint { value } => format!("{value}n"),
         TypeScriptExpr::Number { value } => value.clone(),
-        TypeScriptExpr::String { value } => {
-            // A str has no custom serializer or fallible I/O operation.
-            serde_json::to_string(value).expect("serializing a string cannot fail")
-        }
+        TypeScriptExpr::String { value } => render_string(value),
         TypeScriptExpr::Boolean { value } => value.to_string(),
         TypeScriptExpr::Identifier { name } => name.clone(),
         TypeScriptExpr::RuntimeReference { name } => name.clone(),
@@ -1538,9 +1578,14 @@ fn render_typescript_expr(expr: &TypeScriptExpr) -> String {
                             object_property_key(name, true),
                             render_typescript_expr(value)
                         ),
-                        TypeScriptRecordValueItem::Spread { value } => {
-                            format!("...{}", render_typescript_expr(value))
-                        }
+                        TypeScriptRecordValueItem::Spread { value, visible } => format!(
+                            "...{}",
+                            match visible {
+                                Some(TypeScriptType::Record { fields }) =>
+                                    render_visible_fields(value, fields),
+                                _ => render_typescript_expr(value),
+                            }
+                        ),
                     })
                     .collect::<Vec<_>>()
                     .join(", ")
@@ -1661,7 +1706,7 @@ fn render_typescript_expr(expr: &TypeScriptExpr) -> String {
                 function
                     .as_ref()
                     .map_or("null".to_owned(), |name| format!("{name:?}")),
-                format!("seseragi://{module}"),
+                source_uri(module),
                 origin.start,
                 origin.end,
             )

@@ -35,7 +35,7 @@ fn erases_higher_kinded_parameters_in_instance_match_bodies() {
 #[test]
 fn carries_lexical_erasure_through_local_functions_lambdas_and_bindings() {
     let source = r#"
-type F<A> = | F A
+pub type F<A> = | F A
 pub fn scoped<F<_>, A> value: F<A> -> F<A> where Functor<F> = {
   let retained: F<A> = value
   fn local item: F<A> -> F<A> = match True {
@@ -119,7 +119,7 @@ fn imported_hkt_callers_keep_concrete_type_arguments() {
 #[test]
 fn keeps_lexical_hkt_identity_through_a_generic_local_call() {
     let source = r#"
-type F<A> = | F A
+pub type F<A> = | F A
 pub fn scoped<F<_>, A> value: F<A> -> F<A> = {
   fn local<G<_>, B> item: G<B> -> G<B> = item
   local value
@@ -164,7 +164,7 @@ fn projects_checked_hkt_calls_without_casting_ordinary_generics() {
         "callee.ssrg",
         "fixture/callee",
         r#"
-type F<A> = | Nominal A
+pub type F<A> = | Nominal A
 fn keep<F<_>, A> value: F<A> -> F<A> = value
 fn identity<A> value: A -> A = value
 pub fn wrapped value: F<Int> -> F<Int> = keep value

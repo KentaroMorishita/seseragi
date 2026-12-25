@@ -206,7 +206,8 @@ impl Lexer<'_> {
 
     fn scan_operator_run(&mut self) {
         let start = self.cursor;
-        while self.peek_char().is_some_and(is_operator_char) {
+        // `//` starts a comment also right after an operator.
+        while self.peek_char().is_some_and(is_operator_char) && !self.starts_with("//") {
             self.take_char();
         }
         let raw = &self.source[start..self.cursor];
@@ -290,13 +291,15 @@ impl Lexer<'_> {
     }
 
     fn number_has_decimal_point(&self) -> bool {
-        self.peek_char() == Some('.')
-            && !self.starts_with("..")
-            && self
-                .source
-                .get(self.cursor + 1..)
-                .and_then(|rest| rest.chars().next())
-                .is_none_or(|next| next != '_' && !is_xid_start(next))
+        let Some(rest) = self.source[self.cursor..].strip_prefix('.') else {
+            return false;
+        };
+        // `1._0` is one misspelled Float, not a member of `1`.
+        let digits = rest.trim_start_matches('_');
+        if digits.len() < rest.len() {
+            return digits.starts_with(|next: char| next.is_ascii_digit());
+        }
+        !rest.starts_with('.') && !rest.starts_with(is_xid_start)
     }
 
     fn has_hex_float_fraction(&self) -> bool {
@@ -403,6 +406,8 @@ fn is_operator_char(char: char) -> bool {
 pub fn is_custom_operator_candidate(spelling: &str) -> bool {
     spelling.len() >= 2
         && spelling.chars().all(is_operator_char)
+        && !spelling.contains("//")
+        && !spelling.starts_with("...")
         && !spelling
             .chars()
             .all(|character| matches!(character, '<' | '>'))
@@ -771,7 +776,7 @@ mod tests {
     fn lexes_decimal_exponent_and_malformed_float_literals_as_single_tokens() {
         let stream = lex(
             "main.ssrg",
-            "1.0 6.022e23 1e9 1.0e-9 -0.0 1_000.25_0 1. .5 1e 1..3",
+            "1.0 6.022e23 1e9 1.0e-9 -0.0 1_000.25_0 1. .5 1e 1..3 1._0 1.__2",
         );
         let numbers = stream
             .tokens
@@ -799,6 +804,8 @@ mod tests {
                 (TokenKind::LiteralFloat, "1e"),
                 (TokenKind::LiteralInteger, "1"),
                 (TokenKind::LiteralInteger, "3"),
+                (TokenKind::LiteralFloat, "1._0"),
+                (TokenKind::LiteralFloat, "1.__2"),
             ]
         );
     }

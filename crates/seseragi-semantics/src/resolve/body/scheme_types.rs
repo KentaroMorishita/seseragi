@@ -327,6 +327,7 @@ mod tests {
     #[test]
     fn collects_provider_types_from_trait_method_contracts() {
         let trait_export = InterfaceExport {
+            environment_parameters: Vec::new(),
             symbol: "fixture/provider::trait(Convert)".to_owned(),
             namespace: "trait".to_owned(),
             name: "Convert".to_owned(),
@@ -356,6 +357,7 @@ mod tests {
                     },
                 },
                 origin: ByteSpan { start: 20, end: 35 },
+                environment_parameters: Vec::new(),
             }],
             representation: None,
         };
@@ -398,6 +400,7 @@ mod tests {
         let provider = module(vec![
             type_export("ResponseHead", "std/http::ResponseHead"),
             InterfaceExport {
+                environment_parameters: Vec::new(),
                 symbol: "std/http::ResponseStarted".to_owned(),
                 namespace: "value".to_owned(),
                 name: "ResponseStarted".to_owned(),
@@ -531,6 +534,7 @@ mod tests {
 
     fn type_export(name: &str, symbol: &str) -> InterfaceExport {
         InterfaceExport {
+            environment_parameters: Vec::new(),
             symbol: symbol.to_owned(),
             namespace: "type".to_owned(),
             name: name.to_owned(),
@@ -559,6 +563,7 @@ mod tests {
         result: InterfaceType,
     ) -> InterfaceExport {
         InterfaceExport {
+            environment_parameters: Vec::new(),
             symbol: format!("fixture/provider::{name}"),
             namespace: "value".to_owned(),
             name: name.to_owned(),

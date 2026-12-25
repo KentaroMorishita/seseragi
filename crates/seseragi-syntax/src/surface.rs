@@ -6,10 +6,14 @@ pub use crate::surface_model::{
     SurfaceForeignModule, SurfaceImplMember, SurfaceImport, SurfaceImportItem, SurfaceInfixStep,
     SurfaceLambdaParameter, SurfaceMatchArm, SurfaceMethod, SurfaceModule, SurfaceParameter,
     SurfacePattern, SurfacePatternBinding, SurfaceRecordItem, SurfaceRecordPatternField,
-    SurfaceRequirement, SurfaceTemplatePart, SurfaceVariant, TypeParameter, TypeRef, Visibility,
+    SurfaceRequirement, SurfaceTemplatePart, SurfaceVariant, TypeParameter, TypeRecordField,
+    TypeRef, Visibility,
 };
 use crate::token::{Token, TokenKind};
 
+#[cfg(test)]
+mod clause_tests;
+mod clauses;
 mod constraints;
 mod effects;
 mod expression;

@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, expecting = "an object")]
 pub struct ProviderManifest {
     pub schema: u32,
     pub kind: ProviderManifestKind,
@@ -44,8 +44,14 @@ impl ProviderBindingKind {
 
 impl ProviderManifest {
     pub fn from_json(raw: &str) -> Result<Self, ProviderManifestError> {
-        let manifest: Self = serde_json::from_str(raw)
-            .map_err(|error| ProviderManifestError::new(format!("invalid JSON schema: {error}")))?;
+        let manifest: Self = serde_json::from_str(raw).map_err(|error| {
+            let error = error
+                .to_string()
+                .replace("expected u32", "expected a non-negative integer")
+                .replace("expected u64", "expected a non-negative integer")
+                .replace("expected a sequence", "expected an array");
+            ProviderManifestError::new(format!("invalid JSON schema: {error}"))
+        })?;
         manifest.validate()?;
         Ok(manifest)
     }
@@ -142,18 +148,19 @@ impl ProviderManifest {
         Ok(())
     }
 
-    /// The entry recorded in locks and build metadata: the TypeScript module,
-    /// or `<package name>/<entry.crate>` for a Rust provider (spec 15.62).
+    /// The entry recorded in locks and build metadata: the module specifier of
+    /// a toolchain provider, or the package name and the path in the package
+    /// (spec 15.10, 15.62).
     pub fn entry_module(&self) -> String {
+        let package = self
+            .identity
+            .split_once('#')
+            .map_or(self.identity.as_str(), |(package, _)| package);
         match (&self.entry.module, &self.entry.crate_path) {
-            (Some(module), _) => module.clone(),
-            (None, Some(crate_path)) => {
-                let package = self
-                    .identity
-                    .split_once('#')
-                    .map_or(self.identity.as_str(), |(package, _)| package);
-                format!("{package}/{crate_path}")
-            }
+            (Some(module), _) => module
+                .strip_prefix("./")
+                .map_or_else(|| module.clone(), |path| format!("{package}/{path}")),
+            (None, Some(crate_path)) => format!("{package}/{crate_path}"),
             (None, None) => String::new(),
         }
     }
@@ -169,14 +176,14 @@ pub enum ProviderManifestKind {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, expecting = "an object")]
 pub struct ProviderBackend {
     pub family: String,
     pub abi_major: u64,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, expecting = "an object")]
 pub struct ProviderEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub module: Option<String>,
@@ -187,14 +194,14 @@ pub struct ProviderEntry {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, expecting = "an object")]
 pub struct ProviderRequirements {
     pub runtime_features: Vec<String>,
     pub host_packages: Vec<HostPackageRequirement>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, expecting = "an object")]
 pub struct HostPackageRequirement {
     pub name: String,
     pub version: String,
@@ -240,7 +247,12 @@ fn validate_provider_identity(identity: &str) -> Result<(), ProviderManifestErro
     valid_kebab_identifier(provider, "provider identity name").map_err(ProviderManifestError::new)
 }
 
+/// Spec 15.10: a package specifier for a toolchain provider, or the path of a
+/// JavaScript file for a provider of another package.
 fn validate_module_specifier(specifier: &str) -> Result<(), ProviderManifestError> {
+    if let Some(path) = specifier.strip_prefix("./") {
+        return validate_module_path(path);
+    }
     if specifier.starts_with('.')
         || specifier.starts_with('/')
         || specifier.ends_with('/')
@@ -260,6 +272,31 @@ fn validate_module_specifier(specifier: &str) -> Result<(), ProviderManifestErro
     for segment in segments {
         valid_kebab_identifier(segment, "provider entry.module")
             .map_err(ProviderManifestError::new)?;
+    }
+    Ok(())
+}
+
+fn validate_module_path(path: &str) -> Result<(), ProviderManifestError> {
+    let segments = path.split('/').collect::<Vec<_>>();
+    let named = segments.iter().all(|segment| {
+        !segment.starts_with('.')
+            && !segment.is_empty()
+            && segment
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
+    });
+    if segments.len() < 2 || !named || segments[0] == "node_modules" {
+        return Err(ProviderManifestError::new(
+            "provider entry.module must be a file in a directory of the package, such as ./provider/clock.js",
+        ));
+    }
+    if ![".js", ".mjs"]
+        .iter()
+        .any(|extension| path.ends_with(extension))
+    {
+        return Err(ProviderManifestError::new(
+            "provider entry.module must be a .js or .mjs file",
+        ));
     }
     Ok(())
 }
@@ -362,6 +399,28 @@ fn validate_host_packages(
 mod tests {
     use super::ProviderManifest;
     use std::path::PathBuf;
+
+    #[test]
+    fn a_value_of_the_wrong_kind_names_the_json_kind() {
+        let source = include_str!(
+            "../../../examples/spec/artifacts/provider-manifest-schema-1/bun-clock/provider.json"
+        );
+        let manifest: serde_json::Value = serde_json::from_str(source).unwrap();
+        for (field, value, expected) in [
+            ("entry", serde_json::json!("x"), "expected an object"),
+            ("targets", serde_json::json!("x"), "expected an array"),
+            (
+                "schema",
+                serde_json::json!("1"),
+                "expected a non-negative integer",
+            ),
+        ] {
+            let mut manifest = manifest.clone();
+            manifest[field] = value;
+            let error = ProviderManifest::from_json(&manifest.to_string()).unwrap_err();
+            assert!(error.to_string().contains(expected), "{field}: {error}");
+        }
+    }
 
     #[test]
     fn reads_committed_provider_manifests_in_the_production_model() {

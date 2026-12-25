@@ -14,9 +14,12 @@ import {
   serviceFailure,
   serviceSuccess,
 } from "./service"
+import type { Either } from "./sum"
 
 export type PostgresValue = string | number | boolean | null | Uint8Array
-export type PostgresRow = Readonly<Record<string, PostgresValue>>
+/** A bigint is a value of a PostgreSQL `bigint` column. */
+export type PostgresColumnValue = PostgresValue | bigint
+export type PostgresRow = Readonly<Record<string, PostgresColumnValue>>
 export type PostgresConfig = Readonly<{
   connectionString: string
   maxConnections: number
@@ -118,9 +121,14 @@ export type PostgresDecoder<Value> =
   | PostgresDecoderFunction<Value>
   | Readonly<{ run: PostgresDecoderFunction<Value> }>
   | Readonly<{ tag: "Decoder"; value: PostgresDecoderFunction<Value> }>
-export type PostgresTransactionProgram<Value> = (
+type PostgresTransactionRun<Value> = (
   transaction: PostgresTransaction
 ) => Effect<PostgresEnvironment, PostgresError, Value>
+/** The representation of the newtype in the package source. */
+export type PostgresTransactionProgram<Value> = Readonly<{
+  tag: "TransactionProgram"
+  value: PostgresTransactionRun<Value>
+}>
 
 export const textValue = (value: string): PostgresValue => value
 export const intValue = (value: number): PostgresValue => value
@@ -133,21 +141,26 @@ export const emptyValues = (_unit: Unit): ReadonlyArray<PostgresValue> =>
 
 export const string = (column: string): PostgresDecoder<string> =>
   decodeColumn(column, (value) =>
-    typeof value === "string" ? decoded(value) : unexpected(column)
+    typeof value === "string" || typeof value === "bigint"
+      ? decoded(String(value))
+      : unexpected(column)
   )
 
 export const int = (column: string): PostgresDecoder<number> =>
   decodeColumn(column, (value) => {
-    if (typeof value !== "number") return unexpected(column)
-    return Number.isSafeInteger(value)
-      ? decoded(value)
+    if (typeof value !== "number" && typeof value !== "bigint")
+      return unexpected(column)
+    // Int has no negative zero, which a double precision column can hold.
+    const number = Number(value) + 0
+    return Number.isSafeInteger(number)
+      ? decoded(number)
       : decodeFailure({ tag: "IntOutsideRange", value: column })
   })
 
 export const float = (column: string): PostgresDecoder<number> =>
   decodeColumn(column, (value) =>
-    typeof value === "number" && Number.isFinite(value)
-      ? decoded(value)
+    typeof value === "number" || typeof value === "bigint"
+      ? decoded(Number(value))
       : unexpected(column)
   )
 
@@ -184,24 +197,36 @@ export function query<Value>(
   )
 }
 
-export const transactionQuery =
-  <Value>(
-    input: PostgresQuery,
-    decoder: PostgresDecoder<Value>
-  ): PostgresTransactionProgram<PostgresQueryResult<Value>> =>
-  (
-    transaction: PostgresTransaction
-  ): Effect<PostgresEnvironment, PostgresError, PostgresQueryResult<Value>> =>
+export const transactionQuery = <Value>(
+  input: PostgresQuery,
+  decoder: PostgresDecoder<Value>
+): PostgresTransactionProgram<PostgresQueryResult<Value>> =>
+  transactionProgram((transaction) =>
     decodeQueryResult(
       serviceEffect((environment, context) =>
         environment.postgres.transactionQuery(transaction, input, context)
       ),
       decoder
     )
+  )
 
-export function transaction<Value>(
+export const transaction = <Value>(
   pool: PostgresPool,
   program: PostgresTransactionProgram<Value>
+): Effect<PostgresEnvironment, PostgresError, Value> =>
+  runTransaction(pool, program, () => false)
+
+/** Commits a `Right` and rolls back a `Left`. Both are successes. */
+export const transactionEither = <Reason, Value>(
+  pool: PostgresPool,
+  program: PostgresTransactionProgram<Either<Reason, Value>>
+): Effect<PostgresEnvironment, PostgresError, Either<Reason, Value>> =>
+  runTransaction(pool, program, (value) => value.tag === "Left")
+
+function runTransaction<Value>(
+  pool: PostgresPool,
+  program: PostgresTransactionProgram<Value>,
+  refuses: (value: Value) => boolean
 ): Effect<PostgresEnvironment, PostgresError, Value> {
   return async (environment, context) => {
     const execution =
@@ -214,7 +239,7 @@ export function transaction<Value>(
       if (begun.kind === "failure")
         return fail(begun.error)(environment, active)
       try {
-        const used = await run(program(begun.value), environment, active)
+        const used = await run(program.value(begun.value), environment, active)
         if (used.kind === "failure") {
           const rolledBack = await run(
             rollbackPostgres(begun.value),
@@ -224,6 +249,18 @@ export function transaction<Value>(
           return fail(
             rolledBack.kind === "failure" ? rolledBack.error : used.error
           )(environment, active)
+        }
+        if (refuses(used.value)) {
+          // A rollback that fails is the failure, as nothing shows then that
+          // the changes are gone.
+          const rolledBack = await run(
+            rollbackPostgres(begun.value),
+            environment,
+            active
+          )
+          return rolledBack.kind === "failure"
+            ? fail(rolledBack.error)(environment, active)
+            : used.value
         }
         const committed = await run(
           commitPostgres(begun.value),
@@ -362,13 +399,19 @@ function decodeRows<Value>(
 
 function decodeColumn<Value>(
   column: string,
-  decode: (value: PostgresValue) => DecodeResult<Value>
+  decode: (value: PostgresColumnValue) => DecodeResult<Value>
 ): PostgresDecoder<Value> {
   return decoder((row) =>
     Object.hasOwn(row, column)
-      ? decode(row[column] as PostgresValue)
+      ? decode(row[column] as PostgresColumnValue)
       : decodeFailure({ tag: "MissingColumn", value: column })
   )
+}
+
+function transactionProgram<Value>(
+  run: PostgresTransactionRun<Value>
+): PostgresTransactionProgram<Value> {
+  return Object.freeze({ tag: "TransactionProgram" as const, value: run })
 }
 
 function decoder<Value>(

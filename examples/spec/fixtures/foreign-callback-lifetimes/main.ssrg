@@ -23,7 +23,7 @@ foreign "typescript" from "./host.mjs" {
   }
 }
 
-type AppError deriving Show =
+pub type AppError deriving Show =
   | ConsoleFailure ConsoleError
   | HostFailure Js.Error
 

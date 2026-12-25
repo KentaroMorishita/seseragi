@@ -1,7 +1,7 @@
 import type { AnalysisDocument } from "../compiler/types"
 import {
-  utf16OffsetToUtf8Byte,
   utf8RangeToUtf16,
+  utf16OffsetToUtf8Byte,
 } from "../diagnostics/source-range"
 import { queryAnalysisAt } from "./document"
 
@@ -27,18 +27,20 @@ export function analysisHoverAt(
   if (
     query.symbol === undefined &&
     query.type === undefined &&
-    query.callable === undefined
+    query.namedCallable === undefined
   ) {
     return undefined
   }
   const byteRange = query.range ?? query.symbol?.definition
   if (byteRange === undefined) return undefined
   const range = utf8RangeToUtf16(source, byteRange)
-  const callable = query.callable
+  const callable = query.namedCallable
   const fallbackName = query.symbol?.name ?? "expression"
   const title =
     callable?.signature ??
-    `${fallbackName}: ${query.symbol?.typeName ?? query.type ?? "_"}`
+    (query.symbol?.namespace === "module"
+      ? fallbackName
+      : `${fallbackName}: ${query.symbol?.typeName ?? query.type ?? "_"}`)
   return {
     from: range.from,
     to: Math.max(range.from + 1, range.to),

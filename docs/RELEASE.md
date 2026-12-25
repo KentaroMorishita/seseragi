@@ -176,16 +176,16 @@ archiveとchecksumです。
 
 release gateが確定したcommit SHAは、全artifact jobのcheckoutとActions artifact名へ
 埋め込みます。publish jobは同じworkflow run内でそのSHAを含むartifact名だけをdownloadし、
-native archiveのdownload後smoke、全VSIX package、WASM / runtime archiveが成功した場合だけ
-開始します。job retryでは同じSHAのartifactだけを置換・再利用するため、別commitの成果物が
-混在しません。source full gateではnative / VSIXをpackageせず、実際にuploadするmatrix jobが
-一度だけ生成して検証します。WASM archiveはsource gateがfreshnessを確認した同一SHAの
+native archiveのdownload後smoke、インストール用スクリプトの確認、全VSIX package、WASM / runtime archive、
+配布物を使うLocal WebのE2Eが成功した場合だけ開始します。job retryでは同じSHAのartifactだけを置換・再利用するため、別commitの成果物が
+混在しません。native / VSIXは、実際にuploadするmatrix jobが
+一度だけ生成して検証します。WASM archiveは`wasm-freshness`がfreshnessを確認した同一SHAの
 committed packageを再buildせずに収録します。
 
 配布WASMの正規再生成元はLinux x64です。Rust/wasm-pack、WASI SDK 25.0、
 `cargo install wasm-bindgen-cli --version 0.2.126 --locked`を揃えて生成します。
-releaseでは計画したexact SHAの全byte freshnessをLinux jobで確認し、その成功を
-macOS source gateとtag作成の必須前提にします。macOS CIは独立した2つのfresh
+releaseでは計画したexact SHAの全byte freshnessをLinux jobの`wasm-freshness`で確認し、その成功を
+tag作成の必須前提にします。macOS CIは独立した2つのfresh
 Cargo targetで再構築します。1回目はfresh output、2回目はrepo/pkgへのstagingを使い、
 全packageのfile集合とbyte一致・実行回帰を検証し、Linuxとの変換結果も比較します。
 macOSの生成packageは検証用で、commitやrelease archiveへ採用しません。
@@ -216,8 +216,8 @@ tapの版は戻りません。
 failed jobだけをretryします。SHA付きartifact名が同じcommitへ固定されるため、成功済みjobの
 artifactと安全に合流できます。
 
-full gateはtag作成前に実行されるため、その失敗は通常branchで修正して`main`へ統合すると、
-同じpending versionの次runが再検証します。tag作成後のartifact検証がsource起因で失敗した
+`wasm-freshness`と`gate`の版の照合はtag作成前に実行されます。ここでの失敗は通常branchで修正して`main`へ
+統合すると、同じpending versionの次runが再検証します。tag作成後のartifact検証がsource起因で失敗した
 場合はtagを削除・強制移動せず、修正を通常branchへ入れ、patch versionとCHANGELOG entryを
 追加して新しいcanonical tagから全artifactを作り直します。
 

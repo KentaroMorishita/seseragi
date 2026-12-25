@@ -8,7 +8,7 @@ module          = { [ "pub" ], import-decl }, { top-decl } ;
 
 import-decl     = "import", import-items, "from", STRING, terminator
                 | "import", "*", "as", lower-name, "from", STRING, terminator ;
-import-items    = "{", [ import-item, { ",", import-item } ], "}" ;
+import-items    = "{", [ import-item, { ",", import-item }, [ "," ] ], "}" ;
 import-item     = name, [ "as", name ]
                 | "operator", custom-operator,
                   [ "as", custom-operator ] ;
@@ -37,11 +37,11 @@ parameter       = lower-name, ":", type-atom ;
 fn-body         = "=", expr, terminator ;
 effect-fn-decl  = "effect", "fn", lower-name, [ type-params ],
                   [ fn-params ], effect-fn-contract, fn-body ;
-effect-fn-contract = [ "->", type,
-                       [ effect-requirements ], [ effect-failure ],
-                       [ constraints ] ] ;
-effect-requirements = "with", capability, { ",", capability } ;
-capability      = type-name | lower-name, ":", type ;
+effect-fn-contract = [ "->", type, { effect-clause } ] ;
+effect-clause   = effect-requirements | effect-failure | constraints
+                  (* どの順でも書ける。同じ節は一度だけ *) ;
+effect-requirements = "with", capability, { ",", capability }, [ "," ] ;
+capability      = type | lower-name, ":", type ;
 effect-failure  = "fails", type ;
 
 type-decl       = "type", upper-name, [ type-params ], [ deriving-clause ], "=",
@@ -73,8 +73,8 @@ custom-operator-decl = "operator", [ type-params ], fixity, INTEGER,
                        custom-operator, fn-params, "->", type,
                        [ constraints ], fn-body ;
 fixity          = "infixl" | "infixr" | "infix" ;
-constraints     = "where", constraint, { ",", constraint } ;
-constraint      = type-name, "<", type-arg, { ",", type-arg }, ">" ;
+constraints     = "where", constraint, { ",", constraint }, [ "," ] ;
+constraint      = type-name, type-args ;
 foreign-decl    = "foreign", STRING, "from", STRING,
                   "{", { foreign-member }, "}" ;
 foreign-member  = [ deprecation-clause ], foreign-member-body ;
@@ -99,21 +99,21 @@ rest-parameter  = "...", lower-name, ":", type-atom ;
 rec-group       = "rec", "{", recursive-fn, { recursive-fn }, "}" ;
 recursive-fn    = fn-decl | effect-fn-decl ;
 
-expr            = if-expr | match-expr | do-expr | for-expr
-                | lambda | assignment-expr ;
+expr            = open-expr | assignment-expr ;
+open-expr       = if-expr | match-expr | do-expr | for-expr | lambda ;
 if-expr         = "if", expr, "then", expr, "else", expr ;
 match-expr      = "match", match-subject, "{", { match-arm }, "}" ;
 match-subject   = expr (* `{` で始まる式は括弧で囲む *) ;
 match-arm       = pattern, [ "when", expr ], "->", expr, terminator ;
 lambda          = "\\", lambda-param, { lambda-param }, "->", expr ;
-lambda-param    = lower-name, [ ":", type-atom ] ;
+lambda-param    = ( lower-name | "_" ), [ ":", type-atom ] ;
 block           = "{", local-decl, { local-decl }, [ expr ], "}"
                 | "{", expr, "}" ;
 local-decl      = let-decl | fn-decl | effect-fn-decl | rec-group ;
 do-expr         = "do", "{", { do-item, terminator }, expr,
                   [ terminator ], "}" ;
 do-item         = pattern, "<-", expr
-                | "let", pattern, "=", expr
+                | "let", pattern, [ ":", type ], "=", expr
                 | expr ;
 for-expr        = "for", pattern, "<-", expr (* `{` で始まる式は括弧で囲む *), block ;
 
@@ -121,9 +121,9 @@ primary         = literal | generic-name | operator-reference
                 | tuple | array | list | record
                 | struct-value
                 | block | "(", expr, ")" ;
-array           = "[", [ expr, { ",", expr } ], "]"
+array           = "[", [ expr, { ",", expr }, [ "," ] ], "]"
                 | "[", expr, "|", comprehension-clauses, "]" ;
-list            = "`[", [ expr, { ",", expr } ], "]"
+list            = "`[", [ expr, { ",", expr }, [ "," ] ], "]"
                 | "`[", expr, "|", comprehension-clauses, "]" ;
 record          = "{", "}"
                 | "{", record-explicit-start,
@@ -147,47 +147,49 @@ postfix         = primary,
                   { ".", name, [ type-args ] | "[", expr, "]" } ;
 assignment-expr = low-application-expr, [ ":=", assignment-expr ] ;
 low-application-expr = pipeline-expr, [ "$", application-rhs ] ;
-application-rhs = if-expr | match-expr | do-expr | lambda
-                | low-application-expr ;
+application-rhs = open-expr | low-application-expr ;
 pipeline-expr   = fallback-expr,
                   { ( ">>=" | "<$>" | "<*>" | "|>" ), fallback-expr } ;
 fallback-expr   = operator-expr, [ "??", fallback-expr ] ;
 operator-expr   = unary-expr, { infix-operator, unary-expr } ;
 infix-operator  = arithmetic-operator | comparison-operator | ":"
                 | range-operator | "&&" | "||" | custom-operator ;
-unary-expr      = ( "!" | "-" | "*" ), unary-expr | application ;
+unary-expr      = ( "!" | "-" | "*" ), unary-expr | application
+                | open-expr (* 演算子の右側だけ *) ;
 
 pattern         = "_" | pattern-literal | lower-name | struct-pattern
                 | constructor-name, [ pattern ]
+                | "(", pattern, ")"
                 | "(", pattern, ",", pattern, { ",", pattern }, ")"
                 | record-pattern
                 | array-pattern | list-pattern ;
-pattern-literal = INTEGER | CHAR | STRING | "True" | "False" | "()" ;
+pattern-literal = [ "-" ], INTEGER | CHAR | STRING | "True" | "False" | "()" ;
 record-pattern  = "{", [ pattern-fields ], "}" ;
 struct-pattern  = constructor-name, "{", [ pattern-fields ], "}" ;
 pattern-fields  = pattern-field, { ",", pattern-field }, [ "," ] ;
 pattern-field   = lower-name, [ "?" ], [ ":", pattern ] ;
 array-pattern   = "[", [ pattern-items ], "]" ;
 list-pattern    = "`[", [ pattern-items ], "]" ;
-pattern-items   = pattern, { ",", pattern }, [ ",", "...", lower-name ]
-                | "...", lower-name ;
+pattern-items   = pattern, { ",", pattern }, [ ",", rest-pattern ], [ "," ]
+                | rest-pattern, [ "," ] ;
+rest-pattern    = "...", ( lower-name | "_" ) ;
 
 tuple           = "(", expr, ",", expr, { ",", expr }, ")" ;
 
 type            = function-type ;
 function-type   = requirement-merge-type, [ "->", function-type ] ;
 requirement-merge-type = type-atom, { "&", type-atom } ;
-type-atom       = type-name, [ "<", type, { ",", type }, ">" ]
+type-atom       = type-name, [ type-args ]
                 | "(", type, ",", type, { ",", type }, ")"
-                | "{", [ record-type-field, { ",", record-type-field } ], "}"
+                | "{", [ record-type-field, { ",", record-type-field }, [ "," ] ], "}"
                 | "(", type, ")" ;
-type-params     = "<", kind-param, { ",", kind-param }, ">" ;
-type-args       = "<", type, { ",", type }, ">" ;
-kind-param      = upper-name | upper-name, "<", "_", ">" ;
+type-params     = "<", kind-param, { ",", kind-param }, [ "," ], ">" ;
+type-args       = "<", type-arg, { ",", type-arg }, [ "," ], ">" ;
+kind-param      = upper-name, [ "<", "_", { ",", "_" }, ">" ] ;
 type-arg        = type | type-constructor ;
 type-constructor = type-name
                  | type-name, "<", constructor-arg,
-                   { ",", constructor-arg }, ">" ;
+                   { ",", constructor-arg }, [ "," ], ">" ;
 constructor-arg = type | "_" ;
 foreign-type    = type ;
 type-name       = upper-name
@@ -219,6 +221,9 @@ STRING、TEMPLATE_STRINGのtoken境界とescapeは1.2に従い、負号は数値
 - 関数 parameter は `->` でつなぎ、関数型も同じ構文です。
 - parameterを省略した関数宣言は匿名Unit parameterを一つ持ちます。
 - `&`を含むtypeはparse後に2.6のrequirement位置制限を検査します。
+- `_` を含む型引数は、型構築子を受け取る位置にだけ書けます（2.10）。
+- tupleの式・型・パターンと、`deriving` には、末尾の `,` を書けません。
+- `rec` の中の関数には、`pub` も `deprecated` も付けられません。
 - `if` は必ず `else` を持ちます。
 - ADT variant は `|` で始めます。
 - newtypeは型名と同名の一引数constructorを導入します。

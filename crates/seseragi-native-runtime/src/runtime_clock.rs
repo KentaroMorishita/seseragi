@@ -34,14 +34,17 @@ fn native_duration_nanoseconds(value: &V) -> Result<u64, String> {
 }
 // An external Clock provider's start functions for `now` and `sleep`, which a
 // program registers before `main` (spec 15.58). Without one, the built-in
-// host runs.
-static NATIVE_EXTERNAL_CLOCK: std::sync::OnceLock<(NativeExternalStart, NativeExternalStart)> =
-    std::sync::OnceLock::new();
+// host runs. Each start function of an external provider belongs to the
+// thread that registered it: a program runs on one thread, and two programs
+// in one process must not take each other's provider.
+thread_local! {
+    static NATIVE_EXTERNAL_CLOCK: std::cell::Cell<Option<(NativeExternalStart, NativeExternalStart)>> = const { std::cell::Cell::new(None) };
+}
 
 /// Routes `std/clock::now` and `std/clock::sleep` to an external provider.
 /// A program calls it once, before `main` runs.
 pub fn native_use_external_clock(now: NativeExternalStart, sleep: NativeExternalStart) {
-    let _ = NATIVE_EXTERNAL_CLOCK.set((now, sleep));
+    NATIVE_EXTERNAL_CLOCK.set(Some((now, sleep)));
 }
 
 /// The Rust named codec of `std/time::Duration` and `std/time::Instant`
@@ -82,8 +85,8 @@ pub fn native_clock_instant_from_parts(seconds: u64, nanoseconds: u32) -> Result
 pub fn native_clock_operation(name: &str, arguments: Vec<V>) -> V {
     if let Some((now, sleep)) = NATIVE_EXTERNAL_CLOCK.get() {
         match (name, arguments.as_slice()) {
-            ("std/clock::now", [V::Unit]) => return native_external_effect(*now, vec![]),
-            ("std/clock::sleep", [_]) => return native_external_effect(*sleep, arguments),
+            ("std/clock::now", [V::Unit]) => return native_external_effect(now, vec![]),
+            ("std/clock::sleep", [_]) => return native_external_effect(sleep, arguments),
             _ => {}
         }
     }
@@ -272,6 +275,65 @@ impl NativeScheduler {
             self.ready.push_back(id);
         }
     }
+    // The sleeper to wake next on a test clock. A case's clock stands still
+    // while one of its Fibers can go on or waits for the host.
+    fn next_test_sleeper(&self) -> Option<usize> {
+        if self.test_sleepers.is_empty() {
+            return None;
+        }
+        let environment = |id: &usize| self.tasks.get(id)?.machine.context.test.as_ref();
+        let mut busy = Vec::<&Rc<RefCell<NativeTestEnvironment>>>::new();
+        let hosted = self
+            .hosted_tasks()
+            .filter(|(_, task)| task.has_host_wait())
+            .filter_map(|(_, task)| task.machine.context.test.as_ref());
+        for test in self
+            .ready
+            .iter()
+            .chain(&self.yielded)
+            .chain(&self.settling)
+            .chain(&self.deciding)
+            .filter_map(environment)
+            .chain(hosted)
+        {
+            if !busy.iter().any(|known| Rc::ptr_eq(known, test)) {
+                busy.push(test);
+            }
+        }
+        self.test_sleepers
+            .iter()
+            .filter(|id| {
+                environment(id).is_some_and(|test| !busy.iter().any(|busy| Rc::ptr_eq(busy, test)))
+            })
+            .min_by_key(|id| self.tasks[id].test_sleep)
+            .copied()
+    }
+    // Wakes one Fiber only, so the work after its sleep is done before another
+    // Fiber with the same deadline wakes.
+    fn wake_test_sleeper(&mut self) {
+        let Some(id) = self.next_test_sleeper() else {
+            return;
+        };
+        self.test_sleepers.remove(&id);
+        let task = self.tasks.get_mut(&id).expect("sleeping native task");
+        let (deadline, _) = task.test_sleep.take().expect("sleep on a test clock");
+        let environment = task.machine.context.test.as_ref();
+        environment.expect("test clock").borrow_mut().instant = deadline;
+        task.checkpoint = true;
+        task.machine.resume(Ok(V::Unit));
+        self.ready.push_back(id);
+    }
+    // Whether a case sleeps on a clock that a wait for the host holds back.
+    fn test_clock_stopped(&self, environment: &Rc<RefCell<NativeTestEnvironment>>) -> bool {
+        let owned = |task: &NativeTask| {
+            let test = task.machine.context.test.as_ref();
+            test.is_some_and(|test| Rc::ptr_eq(test, environment))
+        };
+        self.test_sleepers.iter().any(|id| owned(&self.tasks[id]))
+            && self
+                .hosted_tasks()
+                .any(|(_, task)| task.has_host_wait() && owned(task))
+    }
     fn next_timer_wait(&self) -> Option<std::time::Duration> {
         self.hosted_tasks()
             .filter_map(|(_, task)| task.timer.as_ref().map(|t| t.deadline))
@@ -283,6 +345,54 @@ impl NativeScheduler {
 #[cfg(test)]
 mod clock_tests {
     use super::*;
+
+    #[test]
+    fn a_wait_for_the_host_holds_back_only_its_own_test_clock() {
+        fn run_until(scheduler: &mut NativeScheduler, done: impl Fn(&NativeScheduler) -> bool) {
+            for _ in 0..100 {
+                if done(scheduler) {
+                    return;
+                }
+                scheduler.tick(0);
+            }
+            panic!("the scheduler made no progress");
+        }
+        fn context(environment: &Rc<RefCell<NativeTestEnvironment>>) -> NativeContext {
+            NativeContext {
+                test: Some(environment.clone()),
+                ..NativeContext::default()
+            }
+        }
+        let waiting = Rc::new(RefCell::new(NativeTestEnvironment::default()));
+        let other = Rc::new(RefCell::new(NativeTestEnvironment::default()));
+        let mut scheduler = NativeScheduler::default();
+        // A timer of the host stands in for an operation of the host.
+        let hosted = scheduler
+            .spawn(NativeContext::default(), sleep(60_000))
+            .fiber()
+            .task;
+        run_until(&mut scheduler, |scheduler| {
+            scheduler.tasks[&hosted].timer.is_some()
+        });
+        let task = scheduler.tasks.get_mut(&hosted).unwrap();
+        task.machine.context.test = Some(waiting.clone());
+
+        let held = scheduler.spawn(context(&waiting), sleep(5)).fiber().task;
+        let free = scheduler.spawn(context(&other), sleep(7)).fiber().task;
+        run_until(&mut scheduler, |scheduler| {
+            !scheduler.tasks.contains_key(&free)
+        });
+        assert_eq!(other.borrow().instant, 7_000_000);
+        assert!(scheduler.idle());
+        assert!(scheduler.test_clock_stopped(&waiting));
+        assert_eq!(waiting.borrow().instant, 0);
+
+        scheduler.cancel(hosted);
+        run_until(&mut scheduler, |scheduler| {
+            !scheduler.tasks.contains_key(&held)
+        });
+        assert_eq!(waiting.borrow().instant, 5_000_000);
+    }
 
     #[test]
     fn rust_codec_parts_round_trip_durations_and_instants() {

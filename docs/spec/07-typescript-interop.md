@@ -150,7 +150,7 @@ pure fn clamp value: Float -> min: Float -> max: Float -> Float
 
 binding authorは、対象が同期的・決定的・非throw・外部状態を観測も変更もしないことを
 保証します。戻り値がStringやIntなどへ安全に変換できることも保証に含みます。違反は
-binding defectです。pure関数がPromiseを返す宣言は不正です。
+binding defectです。戻り値の型を `Js.Promise<A>` にすると `SES-F0001` です。
 
 ### task
 
@@ -159,7 +159,8 @@ task fn readFile path: String -> String
 task fn fetchJson url: String -> Js.Unknown
 ```
 
-宣言された最後の型はsuccess値です。Seseragiから見える型は自動的に次へなります。
+宣言された最後の型はsuccess値です。hostが返すPromiseは待つので、`Js.Promise<A>` ではなく `A` と書きます。
+`Js.Promise<A>` と書くと `SES-F0001` です。Seseragiから見える型は自動的に次へなります。
 
 ```text
 readFile  : String -> Effect<{}, Js.Error, String>
@@ -204,9 +205,9 @@ Js.MutableArray<A>
 Js.Callback<Args, Result>
 ```
 
-- `Js.Unknown` はdecoderで検査するまで通常値として操作できない。
+- `Js.Unknown` はdecoderで検査するまで通常値として操作できない。JSONの値は `json.fromUnknown` で読む（10.9）。
 - `Js.NullOr<A>` は `A | null` の境界表現。
-- `Js.Nullable<A>` は `Js.UndefinedOr<Js.NullOr<A>>` のconvenience alias。
+- `Js.Nullable<A>` は `Js.UndefinedOr<Js.NullOr<A>>` のconvenience alias。二つは同じ型で、診断は展開した形を表示する。
 - `Js.UndefinedOr<A>` は `A | undefined` の境界表現。
 - `Js.Promise<A>` はraw Promiseで、通常コードではTaskへ変換する。
 - `Js.Object` はfieldを直接読めないopaque object。
@@ -247,7 +248,7 @@ BytesとUint8Arrayは10.8の規則により両方向でcopyし、mutable viewを
 
 ## 7.7 collectionとrecord
 
-- `Array<A>` は境界で `ReadonlyArray<Ts(A)>` と相互変換する。
+- `Array<A>` は境界で `ReadonlyArray<Ts(A)>` と相互変換する。hostの配列の穴は `undefined` として検査する。
 - `Bytes` は境界で `Uint8Array` と相互変換し、必ずsnapshot copyする。
 - `List<A>` は自動変換しない。`Array` を経由する明示関数を使う。
 - tupleは同じ長さのreadonly tupleへ変換する。
@@ -269,7 +270,18 @@ raw foreign bindingのoptional parameterは `Js.UndefinedOr<A>` と宣言しま�
 保ちます。通常のSeseragi APIでは手書きadapterが `Maybe<A>` を受け、raw型へ変換します。
 末尾argumentを本当に省略する必要があるAPIには、引数数ごとに別bindingを定義します。
 
-nullable resultは `Js.Nullable<A>` で受け、`Js.nullableToMaybe` を明示的に使います。
+境界型と `Maybe<A>` は、次のPrelude関数で明示的に変換します。
+
+```text
+Js.nullableToMaybe    : Js.Nullable<A> -> Maybe<A>
+Js.nullOrToMaybe      : Js.NullOr<A> -> Maybe<A>
+Js.undefinedOrToMaybe : Js.UndefinedOr<A> -> Maybe<A>
+Js.maybeToNullOr      : Maybe<A> -> Js.NullOr<A>
+Js.maybeToUndefinedOr : Maybe<A> -> Js.UndefinedOr<A>
+```
+
+hostの `null` と `undefined` はそれぞれ一つだけなので、`Just` の中身が `null` か `undefined` なら、境界を往復すると
+`Nothing` になります。たとえば `Just ()` を `Js.maybeToUndefinedOr` へ渡すと `undefined` です（7.6）。
 
 rest parameterは次の形で末尾に一つだけ宣言できます。
 
@@ -385,8 +397,8 @@ foreign "typescript" from "./events.mjs" {
 hostを呼ばずに失敗し、`Js.Error` になります。
 
 登録するtaskがhostの応答を待つ間にcancelされた場合は、すぐにcallbackを呼べなくします。hostが登録を
-終えたら解除し、それからcancelを完了します。登録が済んだ後の解除は、`Effect.bracket` などのresource APIで
-保証します。
+終えたら解除し、それからcancelを完了します。この解除が失敗したときは、programに失敗を受け取る場所がないため、
+5.11のfinalizerと同じくdefectになります。登録が済んだ後の解除は、`Effect.bracket` などのresource APIで保証します。
 
 callbackからTaskを実行する場合は、`Js.Callback` とresource APIを使う手書きadapterが必要です。callbackの寿命、
 解除操作、cancellationをhostの型から推測しません。
@@ -421,6 +433,89 @@ wrapperはInt引数へfinite / integral / safe integer検査とnegative-zero正�
 environment requirementが残る `Effect<R, E, A>` はTypeScriptへ直接exportできません。
 Seseragi側の公開wrapperでenvironmentをprovideし、Taskへ変換してからexportします。
 
+### 出力の作り方
+
+`seseragi build --emit library` は、`[exports]` に書いた module ごとに `<module>.js` と `<module>.d.ts` を出力します。
+`[exports]` があり `[run]` がない package では、`seseragi build` だけで同じ出力になります。
+
+```toml
+[exports]
+"." = "api"
+```
+
+```typescript
+import { add } from "./dist/api.js"
+
+add(1, 2) // 3
+```
+
+- 複数の名前が同じ module を指すときは、一つにまとめます。
+- module が二つ以上あるときは、型の宣言を `library-types.d.ts` にまとめます。どの module から受け取った値も、同じ型として渡せます。
+- 出力するファイルが、package のほかの出力と同じ名前になるときは、上書きせずに build を止めます。
+- `pub import { … }` で再公開した package 内の関数も、その module の関数として出力します（6.7）。
+- 型は、出力する関数が参照するものだけを宣言します。`impl` の method は出力しません。
+- `Unit` だけを受け取る関数は、引数のない関数になります。
+- 失敗しない `Effect` は、`Task` と同じ `Promise<A>` になります。
+
+### 呼び出しの失敗
+
+| 起きたこと | 同期の関数 | `Promise` を返す関数 |
+| --- | --- | --- |
+| 引数の個数や値が型に合わない | `HostValueError` を throw する | `HostValueError` で reject する |
+| `Effect` の失敗 | - | `Left` で resolve する |
+| defect や取り消し | throw する | reject する |
+
+`HostValueError` の message は、合わなかった場所を示します。渡された値は載せません。
+
+### 関数を受け取る関数
+
+公開関数の引数が関数のとき、TypeScript の関数をそのまま渡せます。別名の先が関数の場合も同じです。
+
+```seseragi
+pub fn mapAll<A, B> convert: (A -> B) -> values: Array<A> -> Array<B> = ...
+```
+
+```typescript
+export declare function mapAll<A, B>(convert: (argument0: A) => B, values: readonly A[]): readonly B[];
+```
+
+- `A -> B -> C` の関数は、引数を並べた `(argument0: A, argument1: B) => C` になります。Seseragi の中で引数を
+  一部だけ渡した時点では呼ばず、引数がそろったときに呼びます。
+- `Unit` だけを受け取る関数は、引数のない関数になります。`Unit` を返す関数の結果は `undefined` です。
+- 関数であることは、公開関数を始める前に確かめます。返した値は呼ばれるたびに検査し、型に合わなければ
+  `HostValueError` です。message には、関数を受け取った公開関数の名前が入ります。
+- `A` そのものの値は検査できません。結果が型引数の関数に `async` の関数を渡すと、`Promise` がその型の値になります。
+- 渡した関数が投げたエラーのオブジェクトは、そのまま呼び出し側へ届きます。オブジェクト以外を投げたときは、
+  その値を `cause` に持つ `Error` が届きます。`Effect` の型付きの失敗にはなりません。
+
+渡す関数は、同じ引数に同じ結果を返し、副作用を持たないものにします。これは呼び出し側の責任です。
+呼ばれる回数と順序は決まっておらず、一度も呼ばれないこともあります。渡した関数の中から、同じ package の
+公開関数を呼んでもかまいません。
+
+Seseragi の側は、受け取った関数を値の中に保持できます。このため渡した関数は、別の公開関数の呼び出しや、
+`Promise` が決着した後にも呼ばれることがあります。`HostValueError` と、渡した関数が投げたエラーも、
+そのときの呼び出しで起きます。解放の手続きはありません。
+
+次の関数は渡せません。その引数を持つ公開関数は、下の `SES-F0104` になります。
+
+- `Effect` か `Task` を返す関数
+- 引数に関数を持つ関数と、配列・record・`Maybe` などの中に関数を持つ関数
+- 引数にだけ現れる型引数を持つ関数。ほかの引数か、渡す関数の結果にも現れれば使えます
+
+### 出力できない公開宣言
+
+次の公開宣言があると、`SES-F0104` で build を止め、何も出力しません。
+
+- environment が残る関数
+- trait 制約を持ち、その trait の設定がないか、7.14 の対応範囲に入らない関数
+- 上の「関数を受け取る関数」の範囲に入らない形で、引数か結果に関数の値を含む関数
+- TypeScript が引数から型引数を推論できない関数
+- 演算子
+- `pub let` の値
+- `pub import * as` で名前空間ごと再公開した値
+- `pub foreign` の関数と値。型だけの block は止めません
+- 標準ライブラリや foreign の値の再公開
+
 ## 7.13 ABI安定性
 
 生成物内部のclosure、dictionary、ADT layoutはbackend実装詳細です。外部から利用できるのは
@@ -449,29 +544,77 @@ typeofで検査したことにしません。Seseragiのparametricityにより�
 
 次はdefaultでTypeScript export errorです。
 
-- trait constraintを持つgeneric function
+- trait constraintを持ち、そのtraitの設定がないgeneric function
 - higher-kinded、rank-2以上、existentialな型parameter
 - Aのruntime codec、foreign opaque layout、mutable host identityを要求するsignature
 - public型へ現れない型parameter、またはTypeScriptが推論できない配置だけに現れる型parameter
 
-traitをTypeScript dictionary ABIへ公開する場合だけ、project設定でtraitごとのdictionary interfaceを明示します。
-wrapperはdictionaryを先頭の明示parameterとして受け、Seseragiのcoherent impl探索とは別のforeign dictionaryへ
-変換します。たとえばEq<A>は `{ readonly equals: (left: A, right: A) => boolean }` のような設定済みshapeにできます。
-mappingのないconstraintを名前の似たTypeScript `extends` へ推測しません。dictionary parameterの追加・shape変更は
-ABI breaking changeです。
+### trait の辞書を受け取る関数
 
-設定は `seseragi.toml` のtool tableへtrait identityをexactに書きます。
+trait 制約を持つ関数を公開するには、制約に書いた trait と、その上位の trait すべての設定を
+`seseragi.toml` に書きます。設定のない制約を、名前の似た TypeScript の `extends` へ推測しません。
 
 ```toml
 [tool.typescript-abi.traits."std/prelude::Eq"]
 name = "EqDictionary"
+methods = { eq = "equals" }
 
-[tool.typescript-abi.traits."std/prelude::Eq".methods]
-eq = "equals"
+[tool.typescript-abi.traits."std/prelude::Ord"]
+name = "OrdDictionary"
+methods = { compare = "compare" }
 ```
 
-未知trait / method、足りないrequired method、生成後の名前衝突はErrorです。このtableとgenerator versionのdigestを
-ABI metadataへ記録し、同じpublic Seseragi interfaceでも設定が変わればABI diff対象にします。
+- 表の名前は `<import のパス>::<trait 名>` です。パスはその package のソースに書く import と同じです。
+  標準の trait は `std/prelude::Eq`、自分の package の trait は `self/api::Size`、依存 package の trait は
+  `shapes::Area` のように書きます。再公開された trait は、元の宣言と同じ trait として扱います。
+- `name` は辞書の TypeScript の型名です。
+- `methods` は、その trait が宣言する method と TypeScript 名の対応です。trait の method は本体を
+  持たないので、すべての method に書きます。上位の trait の method は、上位の trait の設定に書きます。
+
+次の関数は、下の宣言になります。
+
+```seseragi
+pub fn largest<A> left: A -> right: A -> A
+where Ord<A> = ...
+```
+
+```typescript
+export type EqDictionary<A> = { readonly equals: (argument0: A, argument1: A) => boolean }
+export type OrdDictionary<A> = EqDictionary<A> & {
+  readonly compare: (argument0: A, argument1: A) => Readonly<{ tag: "Less" | "Equal" | "Greater" }>
+}
+export declare function largest<A>(ord: OrdDictionary<A>, left: A, right: A): A;
+```
+
+辞書は制約を書いた順に、元の引数より前に並びます。引数名が重なるときは、辞書の名前を変えます。
+上位の trait がある辞書は、上位の method も持つ一つのオブジェクトです。`eq` と `compare` の結果が
+食い違わないことなど、trait の法則を守るのは呼び出し側の責任です。
+
+wrapper は次のように検査します。
+
+- 関数を始める前に、辞書のすべての method を一度だけ取り出し、関数であることを確かめます。
+- method が返した値は、呼ばれるたびに検査します。型に合わなければ `HostValueError` です。この誤りは
+  message には公開関数の名前が入ります。関数の処理の途中でも起き、`Promise` を返す関数では `HostValueError` のまま reject します。
+- method が `A` そのものを返すときは、その値を検査できません。
+- method が投げたエラーのオブジェクトは、そのまま呼び出し側へ届きます。文字列などオブジェクト以外を
+  投げたときは、その値を `cause` に持つ `Error` が届きます。
+
+次の制約と trait は公開できません。
+
+- 関数の型引数そのものでない型への制約（`Eq<Array<A>>` など）
+- 型を受け取る型の trait（`Functor` など）
+- 自分の型引数か制約を持つ method、`Effect` を返す method がある trait
+
+次の設定は、`seseragi.toml` の誤りとして build を止めます。使わない設定も調べます。
+
+- 見つからない trait、同じ trait への二つの設定
+- trait にない method、名前のない method
+- TypeScript の型名に使えない `name`、重なった `name`
+- 一つの辞書の中で重なった method の名前
+
+公開した関数が使う設定と、生成した compiler の版と、その二つの digest を `artifact-manifest.json` の
+`typescriptAbi` に記録します。辞書の引数を足すことと、辞書の形を変えることは、TypeScript 側に直しが要る
+変更です。
 
 generic struct / ADTはすべてのfieldがexport可能で、type parameterが上のopaque leaf規則だけで使われる場合に
 TypeScript generic readonly typeを生成できます。brandはtype constructorごとに一つで、type argumentごとに
@@ -498,6 +641,9 @@ generated flagを持つmachine-readable formをdiagnostic JSONへ出せます。
 
 source mapが欠落・破損していても元errorを隠さず、unmapped frameとsource-map warningを出します。path traversalを
 含むsource URI、artifact外のsourcesContent読込、network source map取得は行いません。
+source mapは、hostのファイルの `sourceMappingURL` が指すdata URLか、同じpackageの中のファイルから読みます。
+`sourceMappingURL` がなければ、JS locationのまま警告も出しません。警告は通常の文字表示だけに出します。JSON診断は
+形を変えず、JS locationを持つframeをそのまま出します。
 host stackにabsolute pathが含まれる場合、known package root内はpackage-relative URIへ変換し、それ以外はbasename
 だけを既定表示します。machine path全体をdiagnostic artifactへ保存するには明示debug optionを要求します。
 known package root内のhost source URIは `package://<package-name>/<relative-path>`、外部host packageは

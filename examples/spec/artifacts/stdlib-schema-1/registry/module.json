@@ -65950,8 +65950,11 @@
               "type": {
                 "kind": "function",
                 "parameter": {
-                  "kind": "named",
+                  "kind": "external-named",
                   "name": "ZonedDateTime",
+                  "canonical": "std/time::ZonedDateTime",
+                  "providerModule": "std/time",
+                  "providerExport": "ZonedDateTime",
                   "arguments": []
                 },
                 "result": {
@@ -65988,16 +65991,22 @@
                     {
                       "name": "earlier",
                       "type": {
-                        "kind": "named",
+                        "kind": "external-named",
                         "name": "ZonedDateTime",
+                        "canonical": "std/time::ZonedDateTime",
+                        "providerModule": "std/time",
+                        "providerExport": "ZonedDateTime",
                         "arguments": []
                       }
                     },
                     {
                       "name": "later",
                       "type": {
-                        "kind": "named",
+                        "kind": "external-named",
                         "name": "ZonedDateTime",
+                        "canonical": "std/time::ZonedDateTime",
+                        "providerModule": "std/time",
+                        "providerExport": "ZonedDateTime",
                         "arguments": []
                       }
                     }
@@ -66037,24 +66046,33 @@
                     {
                       "name": "transition",
                       "type": {
-                        "kind": "named",
+                        "kind": "external-named",
                         "name": "Instant",
+                        "canonical": "std/time::Instant",
+                        "providerModule": "std/time",
+                        "providerExport": "Instant",
                         "arguments": []
                       }
                     },
                     {
                       "name": "offsetBefore",
                       "type": {
-                        "kind": "named",
+                        "kind": "external-named",
                         "name": "UtcOffset",
+                        "canonical": "std/time::UtcOffset",
+                        "providerModule": "std/time",
+                        "providerExport": "UtcOffset",
                         "arguments": []
                       }
                     },
                     {
                       "name": "offsetAfter",
                       "type": {
-                        "kind": "named",
+                        "kind": "external-named",
                         "name": "UtcOffset",
+                        "canonical": "std/time::UtcOffset",
+                        "providerModule": "std/time",
+                        "providerExport": "UtcOffset",
                         "arguments": []
                       }
                     }
@@ -81909,6 +81927,7 @@
             },
             "scheme": {
               "typeParameters": [
+                "R",
                 "E",
                 "A"
               ],
@@ -81936,9 +81955,9 @@
                   "name": "Effect",
                   "arguments": [
                     {
-                      "kind": "record",
-                      "closed": true,
-                      "fields": []
+                      "kind": "named",
+                      "name": "R",
+                      "arguments": []
                     },
                     {
                       "kind": "named",
@@ -81967,6 +81986,7 @@
             },
             "scheme": {
               "typeParameters": [
+                "R",
                 "E",
                 "A"
               ],
@@ -81996,9 +82016,9 @@
                     "name": "Effect",
                     "arguments": [
                       {
-                        "kind": "record",
-                        "closed": true,
-                        "fields": []
+                        "kind": "named",
+                        "name": "R",
+                        "arguments": []
                       },
                       {
                         "kind": "named",
@@ -90348,6 +90368,56 @@
                   "kind": "named",
                   "name": "String",
                   "arguments": []
+                }
+              }
+            }
+          },
+          {
+            "symbol": "std/json::fromUnknown",
+            "namespace": "value",
+            "name": "fromUnknown",
+            "visibility": "public",
+            "declarationKind": "function",
+            "declaration": {
+              "start": 0,
+              "end": 0
+            },
+            "scheme": {
+              "typeParameters": [],
+              "constraints": [],
+              "type": {
+                "kind": "function",
+                "parameter": {
+                  "kind": "named",
+                  "name": "Js.Unknown",
+                  "arguments": []
+                },
+                "result": {
+                  "kind": "named",
+                  "name": "Effect",
+                  "arguments": [
+                    {
+                      "kind": "record",
+                      "closed": true,
+                      "fields": []
+                    },
+                    {
+                      "kind": "external-named",
+                      "name": "DecodeError",
+                      "canonical": "std/json::DecodeError",
+                      "providerModule": "std/json",
+                      "providerExport": "DecodeError",
+                      "arguments": []
+                    },
+                    {
+                      "kind": "external-named",
+                      "name": "Json",
+                      "canonical": "std/json::Json",
+                      "providerModule": "std/json",
+                      "providerExport": "Json",
+                      "arguments": []
+                    }
+                  ]
                 }
               }
             }

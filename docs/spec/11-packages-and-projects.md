@@ -68,7 +68,7 @@ test hostはsignal入力とmonotonic timeを決定的に制御できなければ
 
 `hash_seed` は `"entropy"` またはsigned 64-bit integerで、省略時は `"entropy"` です。entropy modeは
 hostのsecure entropyを要求します。integerは同じHash implementationで内部bucket配置を再現するための
-test・benchmark用設定で、production packageでの使用はtool warningの対象です。seedはMap / Setの反復順や
+test・benchmark用設定で、`release` profileの`build`で使うと警告（`SES-K0105`）の対象です。seedはMap / Setの反復順や
 serialized dataを変えないため、通常testは固定seedへ依存してはなりません。
 
 signalを持たないtargetで `forward` を選ぶこと、またはsignal / graceful shutdown capabilityを持たない
@@ -199,6 +199,7 @@ import { User } from "acme/http/model/user"
 export key `.` はpackage root、それ以外はmodule pathと同じ正規化規則を使います。export targetは
 source root内のmoduleだけに限ります。directory、test module、generated bindingを直接export
 できません。generated bindingを公開APIに使う場合は、source rootに手書きadapterを置きます。
+targetのmoduleがない場合や、fileとcaseが違う場合はmanifest errorです。
 
 export mapにないpackage内部pathは、fileが存在しても外部packageからimportできません。
 同じtargetを複数keyで公開することはできますが、module identityは一つです。
@@ -310,6 +311,17 @@ bindings = "seseragi.bindings.toml"
 foreign blockのbare specifierだけをこのresolverへ渡します。
 
 host lockfileがない、manifestと不一致、同じspecifierが複数の実体へ解決される場合はbuild errorです。
+
+`foreign` blockが裸のspecifierで使うhost packageについて、`bun.lock`と`package-lock.json`は中身も調べます。
+次のどれかならbuild errorです。
+
+- lockfileの構文が壊れている。
+- host manifestの依存とlockfileの、どちらか一方にでも載っていない。
+- lockfileに写された要求が、host manifestの要求と違う。
+- lockfileの名前と版が、インストールされたpackageと違う。directoryやgitのように版が決まらない依存では比べない。
+
+版が要求の範囲に入るかは、host package managerに任せます。ほかの形式のlockfileは、有無だけを調べます。
+
 foreign moduleのexact identityとdeclaration digestも `seseragi.lock` へ記録します。これにより
 `.d.ts` binding生成時とbuild時が同じhost moduleを参照していることを検証できます。
 
@@ -672,8 +684,8 @@ provider の生成・寿命・所有の規則は 15.63 節で定めます。
 
 `Embedded` は logical target の名前にしません。
 未対応の組み合わせは 11.10 と同じく実行前に拒否し、別の組み合わせへ fallback しません。
-今の実装が受け付けるのは TypeScript backend の `bun-process`、`node-process`、`workers` の `Embedded` です。
-browser と native は各 adapter の実装後に受け付けます。
+今の実装が受け付ける `Embedded` は、TypeScript backend の `bun-process`、`node-process`、`workers` と、Rust backend の `native-process` です。
+browser は adapter の実装後に受け付けます。
 Host Target はビルド時に一つ選びます。provider は、選んだ target のものだけを使います。
 
 ### 公開 API と公開関数の選び方
@@ -757,6 +769,91 @@ export default {
 - 使える service は `Console`、`Logger`、`Clock`、`TimeZones`、`Random`、`Entropy`、`HttpClient`、`WebSocketClient` と、公式 package の `D1`（19 章）です。`Process` と標準入力は `SES-K0203`、そのほかの provider は `SES-K0201` で、ビルドを止めます。
 - `Console` と `Logger` は、ホストの `console` へ1行ずつ書きます。標準出力がないので、改行のない文字列は、改行が来るか、`flush` か `close` を呼ぶまで残します。エラー出力と `Logger` は `console.error` を使います。
 - Workers は、計算だけをしている間は時刻を進めないことがあります。`Clock` で測れるのは、`sleep` や通信を待った時間です。
+
+### Rust のホストで動かす
+
+`seseragi build --target native --emit embedding` は、ホストが依存に加えて使う Rust の crate を出力します。`main` は不要です。
+
+```toml
+[dependencies]
+seseragi-acme_reports = { path = "reports/dist" }
+```
+
+```rust
+use seseragi_acme_reports::{create, HostOutcome};
+
+let runtime = create()?;
+match runtime.invoke().total(vec![1, 2, 3]).await? {
+    HostOutcome::Success(total) => println!("{total}"),
+    HostOutcome::Failure(error) => eprintln!("{error}"),
+    HostOutcome::Cancelled => {}
+    HostOutcome::Defect(defect) => eprintln!("{defect}"),
+}
+runtime.close().await?;
+```
+
+- crate の名前は `seseragi-` に package の名前を続けたものです。`/` は `_` にします。package の名前には `_` を使えないので、違う package が同じ crate 名になることはありません。crate には、生成した compiler の版を記録します。
+- 最適化などの profile はホストの Cargo が決めます。ただし `panic = "abort"` ではコンパイルエラーになります。defect を結果として返せないからです。
+- 公開関数は `invoke()` が返す値の method です。Rust の予約語と同じ名前は `r#loop` のように書きます。`self`、`Self`、`super`、`crate` には後ろに `_` を付けます。`'` は `_` にします。変えた名前が重なるときは、後のものに `_2` からの番号を付けます。
+- 引数と結果には、次の節の型を使えます。ほかの型を使う関数が `run.exports` にあれば、`SES-F0104` でビルドを止めます。
+
+値の型は、次のように対応します。
+
+| Seseragi | Rust |
+| --- | --- |
+| `Unit`、`Bool`、`Int`、`Float`、`Char`、`String` | `()`、`bool`、`i64`、`f64`、`char`、`String` |
+| `Bytes`、`Array<A>` | `Vec<u8>`、`Vec<A>` |
+| `Maybe<A>` | `Option<A>` |
+| `Either<E, A>` | `Result<A, E>`。`Right` が `Ok` |
+| 12個までの tuple | tuple |
+| `struct` | 同じ名前の `struct` |
+| `newtype` | 値を一つ持つ `struct` |
+| ADT | 同じ名前の `enum` |
+
+- `Float` は NaN と無限大もそのまま渡します。JavaScript のホストと違い、有限かどうかを検査しません。
+- 失敗の型が `Never` なら、`std::convert::Infallible` になります。
+- `struct`、`newtype`、ADT は、公開関数が使うものだけを crate の module `types` に宣言します。どれも `Clone`、`Debug`、`PartialEq` を実装します。型 parameter はそのまま Rust の型 parameter になります。
+- 名前の付け方は method と同じです。違う module に同じ名前の型があれば、後のものに `_2` からの番号を付けます。
+- constructor の値が record なら、`Box { width, height }` のように field を持つ variant にします。省略できる field は `Option` です。
+- 型が自分自身を `Array` の外で含むときは、その場所を `Box` で包みます。
+- constructor を持たない record は使えません。Rust に当たる型がないので、`struct` で宣言します。`type User = { ... }` のような別名も record です。
+- 関数、opaque な型、上の表にない標準ライブラリの型、型 constructor を取る型 parameter、値に現れない型 parameter を持つ型も使えません。自分自身を `Nested<Array<A>>` のように違う型の引数で含む型も使えません。
+- 入れ子が深すぎて変換できない引数と結果は defect になります。深く入れ子になった値をホストが作ったり捨てたりするときは、ホストの thread のスタックを使います。
+
+呼び出しは、次のように動きます。
+
+- method を呼ぶと、すぐに始まります。返った値を `await` するか、`wait()` で thread を止めて待ちます。特定の非同期 runtime は要りません。
+- 結果は成功、失敗、取り消し、defect の4種類です。始められなかった呼び出しは、別の誤り `HostInvokeError` になります。閉じた後の呼び出しと、`Int` の範囲を超える値を含む引数がこれに当たります。
+- 返った値を捨てると、取り消しを頼みます。最後まで動かすには `detach()` を呼びます。待ちながら別の場所で取り消すには、`canceller()` で得た値を使います。
+- Runtime は専用の thread を一つ持ち、その Runtime の呼び出しをすべてそこで進めます。長い計算の間は、同じ Runtime のほかの呼び出しも取り消しも進みません。並列に計算したいホストは、Runtime を複数作ります。
+- その thread の上で `wait()` を呼ぶと、止まらずに `HostInvokeError::RuntimeThread` を返します。
+- Seseragi の関数の深い再帰は defect になります。
+
+Runtime とホストの境目は、次のとおりです。
+
+- `create` は top-level の値を評価し終えてから返ります。評価の途中で defect が起きると失敗します。Runtime は、同時にいくつでも、閉じた後にも作れます。ただし、package の provider を使う組み込みでは、同時に一つです（下を参照）。
+- `close` は 15.63 の順で終わらせます。後始末を最後まで行うには、ホストの `main` が終わる前に `close()` の結果を待ちます。Runtime を捨てたときも同じ順で終わらせますが、待ちません。
+- ホストのプロセスを終わらせず、signal handler を登録しません。
+- defect は Rust の panic hook に表示しません。最初の `create` は、いまの hook を包んだものに一度だけ替えます。Runtime の thread 以外の panic は、元の hook へそのまま渡します。
+- ホストの `Waker` が `wake` の中で panic しても、Runtime とほかの呼び出しは続きます。この panic は元の hook へ渡します。
+- `Process`、標準入力、signal を使う関数があれば、`SES-K0203` でビルドを止めます。
+
+HTTP と WebSocket の client、package が持つ native の provider（15.60）、`foreign` のブリッジ（7.16）を使うプログラムでは、出力の `crates/` に provider の crate も書き出します。
+
+- provider の選び方は、`main` を持つプログラムと同じです。公開関数の environment から選び、`seseragi.toml` の `[providers]` があればそれに従います。
+- crate の package 名は、組み込みの crate の名前で始めます（例 `seseragi-acme_reports-seseragi-native-clients`）。一つのホストが、同じ provider を使う組み込みをいくつも持てるようにするためです。ソースは変えません。
+- ブリッジの crate も、下の規則では provider の crate と同じに扱います。プログラムのどの関数も使わないブリッジは出力しません。
+- 違う package の crate でも、crate の名前が同じものは一緒に使えません。書き出すときにエラーになります。
+- Runtime が終わると、解除していない `retained` の callback（7.16）を閉じます。その後の呼び出しは `Reply::Aborted` になります。解除の操作は呼びません。
+- provider が使う crates.io の crate は、ホストの Cargo が解決します。最初のビルドには、ネットワークか、取得済みの crate が要ります。
+- 版を決めるのはホストの `Cargo.lock` です。provider の `vendor/` と `Cargo.lock` は、書き出すときに 15.61 の検査をしますが、出力には入れません。
+- provider の登録に失敗すると（15.58）、ホストのプロセスを終わらせず、`create` が失敗します。
+- package の provider は、組み込みごとに、同時に一つの Runtime だけが使えます（15.63）。二つ目の `create` は失敗します。`close` が終わった後と、`create` が失敗した後は、新しい instance で作れます。Seseragi の HTTP と WebSocket の client にはこの制限がありません。
+- 同じ provider でも、写しは組み込みごとに別の crate です。provider が `static` に持つ状態は共有されません。
+- provider の `Cargo.toml` に `links` があると、同じ値を持つ crate を一つのホストに二つ入れられません。書き出すときに警告します。`#[no_mangle]` などで固定した記号名も重なりますが、こちらは警告しません。
+- provider のテスト、benchmark、実行ファイル、開発用の依存は、ホストのビルドの対象にしません。`edition.workspace = true` のように workspace から値を受け継ぐ crate は、書き出すときにエラーになります。
+- 書き出し直すと、前に書いた provider のファイルのうち、要らなくなったものを消します。`crates/` に Seseragi が書いていないファイルがあれば残します。Seseragi が書いたことのない `crates/` がすでにあれば、何も書かずにエラーになります。
+- これらを使わないプログラムの出力に、`crates/` と crate への依存はありません。
 
 ### 宣言と一覧の出力
 

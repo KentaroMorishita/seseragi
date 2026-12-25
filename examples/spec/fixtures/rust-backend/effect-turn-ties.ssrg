@@ -1,0 +1,145 @@
+import * as effects from "std/effect"
+import * as refs from "std/ref"
+import * as time from "std/time"
+import * as clock from "std/clock"
+import * as deferreds from "std/deferred"
+import * as streams from "std/stream"
+
+effect fn work steps: Int -> value: Int -> Int fails String = do {
+  r <- refs.make 0
+  for n <- 0..steps { refs.set n r }
+  if value < 0 then effects.fail ("f" + show value) else succeed value
+}
+
+effect fn yielded steps: Int -> value: Int -> Int fails String = do {
+  effects.yieldNow ()
+  work steps value
+}
+
+effect fn slept steps: Int -> value: Int -> Int with Clock fails String = do {
+  clock.sleep (match time.milliseconds 200 { Left _ -> time.zeroDuration (); Right d -> d })
+  work steps value
+}
+
+effect fn loud steps: Int -> value: Int -> Int with Console fails String = do {
+  effects.mapError (\_ -> "console") (println ("loud" + show value))
+  work steps value
+}
+
+effect fn ready steps: Int -> value: Int -> Int fails String = do {
+  gate <- deferreds.make<Never, Unit> ()
+  _ <- deferreds.succeed () gate
+  effects.mapError (\_ -> "never") (deferreds.await gate)
+  work steps value
+}
+
+// Every side of `gated` waits for the same gate, then goes on in one turn.
+effect fn open gate: deferreds.Deferred<String, Int> -> Unit = do {
+  for _ <- 0..3 { effects.yieldNow () }
+  deferreds.succeed 1 gate
+  effects.succeed ()
+}
+
+effect fn direct turns: Int -> gate: deferreds.Deferred<String, Int> -> String fails String = do {
+  _ <- deferreds.await gate
+  for _ <- 0..turns { effects.yieldNow () }
+  succeed "direct"
+}
+
+effect fn merged gate: deferreds.Deferred<String, Int> -> String fails String = do {
+  _ <- streams.runCollect (streams.merge (streams.fromEffect (deferreds.await gate)) (streams.fromEffect (deferreds.await gate)))
+  succeed "stream"
+}
+
+effect fn zipped gate: deferreds.Deferred<String, Int> -> String fails String = do {
+  _ <- streams.runCollect (streams.zip (streams.fromEffect (deferreds.await gate)) (streams.fromEffect (deferreds.await gate)))
+  succeed "stream"
+}
+
+effect fn gated sides: (deferreds.Deferred<String, Int> -> Effect<{}, String, String>) -> String fails String = do {
+  gate <- deferreds.make<String, Int> ()
+  opening <- effects.fork (open gate)
+  winner <- sides gate
+  effects.join opening
+  succeed winner
+}
+
+effect fn forever r: refs.Ref<Int> -> Int fails String = do {
+  n <- refs.get r
+  refs.set (n + 1) r
+  forever r
+}
+
+effect fn streamTies turns: Int -> Unit
+with Console
+fails ConsoleError = do {
+  m <- effects.attempt (gated (\gate -> effects.race (direct turns gate) (merged gate)))
+  println `merge-right ${turns} ${show m}`
+  z <- effects.attempt (gated (\gate -> effects.race (direct turns gate) (zipped gate)))
+  println `zip-right ${turns} ${show z}`
+  l <- effects.attempt (gated (\gate -> effects.race (merged gate) (direct turns gate)))
+  println `merge-left ${turns} ${show l}`
+}
+
+pub effect fn main -> Unit
+with Console, Clock
+fails ConsoleError = do {
+  let zero = time.zeroDuration ()
+  r1 <- effects.attempt (effects.race (work 40 1) (work 0 2))
+  println ("race-left-long " + show r1)
+  r2 <- effects.attempt (effects.race (work 0 1) (work 40 2))
+  println ("race-right-long " + show r2)
+  r3 <- effects.attempt (effects.race (work 40 (-1)) (work 0 2))
+  println ("race-left-fails " + show r3)
+  r4 <- effects.attempt (effects.race (yielded 0 1) (work 40 2))
+  println ("race-yield-left " + show r4)
+  r5 <- effects.attempt (effects.race (work 40 1) (yielded 0 2))
+  println ("race-yield-right " + show r5)
+  r6 <- effects.attempt (effects.race (yielded 40 1) (yielded 0 2))
+  println ("race-yield-both " + show r6)
+  r7 <- effects.attempt (effects.race (slept 0 1) (work 40 2))
+  println ("race-sleep-left " + show r7)
+  r8 <- effects.attempt (effects.race (loud 40 1) (work 0 2))
+  println ("race-loud-left " + show r8)
+  r9 <- effects.attempt (effects.race (work 40 1) (loud 0 2))
+  println ("race-loud-right " + show r9)
+  r10 <- effects.attempt (effects.race (ready 40 1) (work 0 2))
+  println ("race-ready " + show r10)
+  r11 <- effects.attempt (effects.race (effects.race (work 9 1) (work 9 3)) (work 0 2))
+  println ("nested-left " + show r11)
+  r12 <- effects.attempt (effects.race (effects.race (work 0 1) (work 40 3)) (work 0 2))
+  println ("nested-short " + show r12)
+  r13 <- effects.attempt (effects.race (effects.race (yielded 0 1) (yielded 0 3)) (work 0 2))
+  println ("nested-yield " + show r13)
+  r14 <- effects.attempt (effects.race (effects.timeoutFail "late" zero (work 9 1)) (work 0 2))
+  println ("nested-timeout " + show r14)
+  r15 <- effects.attempt (effects.race (do { f <- effects.fork (work 9 1); effects.join f }) (work 0 2))
+  println ("forked " + show r15)
+  r16 <- effects.attempt (effects.timeoutFail "late" zero (work 40 1))
+  println ("timeout-ok " + show r16)
+  r17 <- effects.attempt (effects.timeoutFail "late" zero (work 40 (-1)))
+  println ("timeout-fails " + show r17)
+  r18 <- effects.attempt (effects.timeoutFail "late" zero (do { effects.yieldNow (); effects.yieldNow (); effects.yieldNow (); clock.sleep (match time.milliseconds 200 { Left _ -> zero; Right d -> d }); work 0 1 }))
+  println ("timeout-yield " + show r18)
+  r19 <- effects.attempt (effects.parallel [work 40 (-1), work 0 (-2)])
+  println ("parallel-long-first " + show r19)
+  r20 <- effects.attempt (effects.parallel [work 0 (-1), work 40 (-2)])
+  println ("parallel-long-last " + show r20)
+  r21 <- effects.attempt (effects.parallel [work 40 1, work 20 (-2), work 0 (-3)])
+  println ("parallel-middle " + show r21)
+  r22 <- effects.attempt (effects.parallel [yielded 0 (-1), work 5 (-2)])
+  println ("parallel-yield " + show r22)
+  r23 <- effects.attempt (effects.parallel [work 9 1, yielded 0 2, work 0 3])
+  println ("parallel-ok " + show r23)
+  let two = match effects.parallelism 2 { Left _ -> effects.unboundedParallelism (); Right p -> p }
+  r24 <- effects.attempt (effects.traverseParallel two (\n -> work (40 - n * 20) (0 - n - 1)) [0, 1, 2])
+  println ("traverse-long-first " + show r24)
+  r25 <- effects.attempt (effects.traverseParallel two (\n -> work (n * 20) (0 - n - 1)) [0, 1, 2])
+  println ("traverse-long-last " + show r25)
+  r <- refs.make 0
+  r26 <- effects.attempt (effects.race (work 0 1) (forever r))
+  println ("spin-right " + show r26)
+  r27 <- effects.attempt (effects.race (forever r) (work 0 2))
+  println ("spin-left " + show r27)
+  for turns <- 0..5 { streamTies turns }
+}

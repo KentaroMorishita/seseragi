@@ -1,6 +1,6 @@
 import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/runtime/unicode-version"
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
-const $ssrg$source575 = { file: "project/imported-show-debug-collection-evidence/src/domain.ssrg", line: 33, column: 3, uri: "seseragi://fixture/imported-show-debug-collection-evidence::domain", start: 575, end: 587, function: "renderImported" };
+const $ssrg$source575 = { file: "project/imported-show-debug-collection-evidence/src/domain.ssrg", line: 33, column: 3, uri: "seseragi://fixture/imported-show-debug-collection-evidence/domain", start: 575, end: 587, function: "renderImported" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 export type Badge =

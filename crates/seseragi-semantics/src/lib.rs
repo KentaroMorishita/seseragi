@@ -20,7 +20,7 @@ pub use effect_ops::{known_effect_operation_by_semantic, KnownEffectOperation};
 pub use model::*;
 pub use prelude::{
     special_standard_instance_by_identity, special_standard_instances,
-    standard_equality_instance_by_identity, standard_prelude_surface,
+    standard_equality_instance_by_identity, standard_prelude_surface, standard_trait_declarations,
     type_constructor_arity as prelude_type_constructor_arity, PreludeSpecialInstance,
     PreludeSpecialInstanceDispatch, StandardEqualityInstance, StandardModuleSurface,
 };
@@ -28,9 +28,9 @@ pub use query::{
     analysis_document, analysis_document_with_bindings, analysis_document_with_source,
     diagnostics_only_analysis, standard_library_catalog, standard_reference_surface,
     AnalysisCallable, AnalysisCallableOccurrence, AnalysisCompletionContext,
-    AnalysisCompletionField, AnalysisDocument, AnalysisParameter, AnalysisReferenceItem,
-    AnalysisSymbol, AnalysisSymbolOccurrence, AnalysisTypeOccurrence, StandardReferenceItem,
-    StandardReferenceModule, StandardReferenceSurface,
+    AnalysisCompletionField, AnalysisDocument, AnalysisOutlineItem, AnalysisParameter,
+    AnalysisReferenceItem, AnalysisSymbol, AnalysisSymbolOccurrence, AnalysisTypeOccurrence,
+    StandardReferenceItem, StandardReferenceModule, StandardReferenceSurface,
 };
 pub use resolve::{resolve_linked_module, resolve_module, resolve_module_interface};
 pub use standard::standard_instance_has_empty_dictionary;

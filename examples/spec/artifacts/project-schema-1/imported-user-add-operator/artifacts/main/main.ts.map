@@ -3,7 +3,7 @@
   "file": "dist/imported-user-add-operator/main.ts",
   "sourceRoot": "",
   "sources": [
-    "seseragi://fixture/imported-user-add-operator::main"
+    "seseragi://fixture/imported-user-add-operator/main"
   ],
   "sourcesContent": [
     "import { Points, Score } from \"./domain\"\n\nfn addBonus bonus: Int -> score: Score -> Score =\n  score + bonus\n\nfn total values: Array<Int> -> Score =\n  values\n  |> reduce (Points 0) (+)\n  |> addBonus 0\n\nfn render score: Score -> String =\n  match score {\n    Points 42 -> \"Imported Add: 42\"\n    _ -> \"unexpected score\"\n  }\n\npub effect fn main =\n  [10, 12, 20]\n  |> total\n  |> render\n  |> println\n"

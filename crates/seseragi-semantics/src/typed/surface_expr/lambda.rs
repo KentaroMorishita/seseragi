@@ -4,6 +4,7 @@ use crate::{TypedExpr, TypedParameter, TypedType};
 use seseragi_syntax::{ByteSpan, SurfaceExpr, SurfaceLambdaParameter};
 
 use super::{type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
+use crate::typed::effect_analysis::contracts::type_ref_span;
 use crate::typed::pure_issues::PureCallIssue;
 use crate::typed::semantic_types::{
     semantic_values_are_compatible, SemanticTypeKey, SemanticValueType,
@@ -44,11 +45,15 @@ pub(crate) fn type_lambda_with(
             if !typed_type_contains_hole(&expected.type_ref)
                 && !semantic_values_are_compatible(expected, actual) =>
         {
-            Some(PureCallIssue::LambdaParameterTypeMismatch {
-                parameter: parameter.name_span,
-                expected: expected.type_ref.clone(),
-                actual: actual.type_ref.clone(),
-            })
+            Some(PureCallIssue::lambda_parameter(
+                parameter.name_span,
+                parameter
+                    .type_ref
+                    .as_ref()
+                    .map_or(parameter.name_span, type_ref_span),
+                expected,
+                actual,
+            ))
         }
         _ => None,
     };
@@ -108,10 +113,8 @@ pub(crate) fn type_lambda_with(
             && !typed_type_contains_hole(&actual_result.type_ref)
             && !semantic_values_are_compatible(&expected, &actual_result)
         {
-            issue.get_or_insert(PureCallIssue::LambdaBodyTypeMismatch {
-                body: body.span(),
-                expected: expected.type_ref,
-                actual: actual_result.type_ref.clone(),
+            issue.get_or_insert_with(|| {
+                PureCallIssue::lambda_body(body.span(), &expected, &actual_result)
             });
         }
     }

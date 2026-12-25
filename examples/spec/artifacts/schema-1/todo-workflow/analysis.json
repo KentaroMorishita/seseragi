@@ -908,7 +908,7 @@
     {
       "range": {
         "start": 115,
-        "end": 126
+        "end": 120
       },
       "symbol": 14
     },
@@ -943,7 +943,7 @@
     {
       "range": {
         "start": 276,
-        "end": 287
+        "end": 281
       },
       "symbol": 14
     },
@@ -957,7 +957,7 @@
     {
       "range": {
         "start": 291,
-        "end": 302
+        "end": 296
       },
       "symbol": 14
     },
@@ -1041,7 +1041,7 @@
     {
       "range": {
         "start": 444,
-        "end": 455
+        "end": 449
       },
       "symbol": 14
     },
@@ -1055,7 +1055,7 @@
     {
       "range": {
         "start": 459,
-        "end": 470
+        "end": 464
       },
       "symbol": 14
     },
@@ -1118,7 +1118,7 @@
     {
       "range": {
         "start": 582,
-        "end": 593
+        "end": 587
       },
       "symbol": 14
     },
@@ -1132,7 +1132,7 @@
     {
       "range": {
         "start": 597,
-        "end": 608
+        "end": 602
       },
       "symbol": 14
     },
@@ -1195,7 +1195,7 @@
     {
       "range": {
         "start": 735,
-        "end": 746
+        "end": 740
       },
       "symbol": 14
     },
@@ -1251,7 +1251,7 @@
     {
       "range": {
         "start": 830,
-        "end": 843
+        "end": 835
       },
       "symbol": 14
     },
@@ -1352,6 +1352,27 @@
         "end": 1156
       },
       "symbol": 35
+    },
+    {
+      "range": {
+        "start": 307,
+        "end": 313
+      },
+      "symbol": 10
+    },
+    {
+      "range": {
+        "start": 475,
+        "end": 481
+      },
+      "symbol": 10
+    },
+    {
+      "range": {
+        "start": 613,
+        "end": 619
+      },
+      "symbol": 10
     }
   ],
   "typeOccurrences": [
@@ -5834,9 +5855,10 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "fromEither<E, A> arg1: Either<E, A> -> Effect<{}, E, A>",
+      "signature": "fromEither<R, E, A> arg1: Either<E, A> -> Effect<R, E, A>",
       "description": "Lifts Either into Effect without performing an external operation.",
       "typeParameters": [
+        "R",
         "E",
         "A"
       ],
@@ -5862,9 +5884,10 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "fromMaybe<E, A> arg1: E -> arg2: Maybe<A> -> Effect<{}, E, A>",
+      "signature": "fromMaybe<R, E, A> arg1: E -> arg2: Maybe<A> -> Effect<R, E, A>",
       "description": "Lifts Maybe into Effect with an explicit missing-value error.",
       "typeParameters": [
+        "R",
         "E",
         "A"
       ],
@@ -8309,6 +8332,17 @@
         "A",
         "B"
       ],
+      "constraints": []
+    },
+    {
+      "identity": "std/json::fromUnknown",
+      "name": "fromUnknown",
+      "module": "std/json",
+      "category": "JSON",
+      "kind": "function",
+      "signature": "fromUnknown arg1: Js.Unknown -> Effect<{}, DecodeError, Json>",
+      "description": "Copies an unchecked TypeScript value into Json when it runs, and fails with the path of a value that JSON cannot hold.",
+      "typeParameters": [],
       "constraints": []
     },
     {

@@ -169,14 +169,37 @@ async function handleRequest(
     await stream?.cancel()
     return closedResponse()
   }
+  const headers = response.headers.map(
+    ({ name, value }) => [name, value] as [string, string]
+  )
+  // Bun adds `content-type: application/octet-stream` to a body of bytes, but
+  // not to a stream or to the answer to HEAD.
+  if (
+    response.body instanceof Uint8Array &&
+    response.body.byteLength > 0 &&
+    request.method !== "HEAD" &&
+    !headers.some(([name]) => name.toLowerCase() === "content-type")
+  ) {
+    const content = Uint8Array.from(response.body)
+    return new Response(
+      new ReadableStream<Uint8Array>(
+        {
+          start(controller) {
+            controller.enqueue(content)
+            controller.close()
+          },
+        },
+        // Bun sends the length of a stream only when it can buffer all of it.
+        new ByteLengthQueuingStrategy({
+          highWaterMark: content.byteLength + 1,
+        })
+      ),
+      { status: response.status, headers }
+    )
+  }
   const nativeBody = responseBody(response.body, lifecycle.streams)
   try {
-    return new Response(nativeBody.value, {
-      status: response.status,
-      headers: response.headers.map(
-        ({ name, value }) => [name, value] as [string, string]
-      ),
-    })
+    return new Response(nativeBody.value, { status: response.status, headers })
   } catch (cause) {
     await nativeBody.cancel().catch(() => undefined)
     throw cause

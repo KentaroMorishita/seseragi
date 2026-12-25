@@ -4,7 +4,7 @@ import * as streams from "std/stream"
 import * as websocket from "std/websocket"
 import * as server from "std/websocket/server"
 
-type AppError deriving Show =
+pub type AppError deriving Show =
   | InvalidCapacity streams.BufferCapacityError
   | InvalidBytes bytes.ByteError
   | WebSocketFailure String

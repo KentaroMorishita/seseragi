@@ -30,7 +30,7 @@
 - モジュール、パッケージ、ロックファイル
 - TypeScript の関数を呼ぶ `foreign` と、`.d.ts` からの binding 生成
 
-仕様10章の標準モジュールは、TypeScript ターゲットで使えます。仕様と実装の細かなずれは、[#1274](https://github.com/KentaroMorishita/seseragi/issues/1274) の子 Issue で追っています。
+仕様10章の標準モジュールは、TypeScript ターゲットで使えます。仕様と実装のずれは、見つけるたびに Issue を作って直しています。
 
 ## ネイティブターゲット
 
@@ -44,7 +44,7 @@ TypeScript ターゲットと同じプログラムを、Bun や Node.js なし�
 - 言語機能（M1）: 公式サンプルが使う機能すべて
 - CLI ツールに要るもの（M2）: ファイル・プロセス・テキスト・正規表現・日時・テストなど
 - 並行処理（M3）: Fiber と Deferred、Effect の race・parallel・並行 traverse、Effect の service と provide、`std/queue`、`std/semaphore`、Stream の作成・変換・終端操作と zip・merge・buffer
-- HTTP（M3）: `std/http` のクライアントと multipart、`std/http/server` のサーバー（listen・serveOnce・close、Stream で返すレスポンス）、`std/sse` の Server-Sent Events（イベントの組み立てと符号化、HTTP のイベントからの読み取り、Stream で返すレスポンス）、`std/websocket` のクライアント（ws の接続、テキストとバイト列の送受信、サブプロトコル、close）、`std/websocket/server` のサーバー（listen・closeServer）
+- HTTP（M3）: `std/http` のクライアントと multipart、`std/http/server` のサーバー（listen・serveOnce・close、Stream で返すレスポンス）、`std/sse` の Server-Sent Events（イベントの組み立てと符号化、HTTP のイベントからの読み取り、Stream で返すレスポンス）、`std/websocket` のクライアント（ws と wss の接続、テキストとバイト列の送受信、サブプロトコル、close）、`std/websocket/server` のサーバー（listen・closeServer）
 
 ### 外部の Rust 実装とデータベース
 
@@ -52,11 +52,11 @@ TypeScript ターゲットと同じプログラムを、Bun や Node.js なし�
 [外部プロバイダーの試験例](../crates/seseragi-cli/tests/native_external_provider.rs)で、次の操作を確認できます。
 
 - SQLite と Postgres は、外部実装を通してクエリを実行し、結果の行を読み取り、トランザクションを扱えます。Postgres では接続プールとカーソルも使えます。試験例はメモリ上で動くテスト用の実装を使います。
-- 時刻・乱数・ファイル操作では `Clock`、`TimeZones`、`Entropy`、`Random`、`FileSystem` 、通信では `HttpServer`、`WebSocketClient`、`WebSocketServer` の外部実装を選べます。
+- 時刻・乱数・ファイル操作では `Clock`、`TimeZones`、`Entropy`、`Random`、`FileSystem` 、通信では `HttpClient`、`HttpServer`、`WebSocketClient`、`WebSocketServer` の外部実装を選べます。
 - 子プロセスの `runCaptured`、`runInherited`、`runStreaming` は、外部実装でも使えます。外部実装が `runStreaming` の入力ストリームに対応していなければ、`main` の前に終了コード 2 で止まります。
 - HTTP クライアントの `sendBytes`、`sendEmpty`、`exchange` も、外部実装で使えます。`https://` の URL も外部実装へ渡ります。
 
-既定のクライアントは `https://` と `wss://` に未対応です。ランタイムに通信路だけを登録することはできません。[TLS 対応（#1438）](https://github.com/KentaroMorishita/seseragi/issues/1438)では、ツールチェーンに同梱する公式プロバイダーに切り替えます。証明書の検証では既定で同梱の認証局だけを信頼します。
+既定の `HttpClient` と `WebSocketClient` は、ツールチェーンに同梱した公式プロバイダーで `https://` と `wss://` に対応しています。同梱した認証局だけを信頼し、OS の証明書ストアは参照しません。
 
 ### 外部関数とコールバック
 
@@ -87,7 +87,7 @@ TypeScript ターゲットと同じプログラムを、Bun や Node.js なし�
 | ツール | 状況 |
 | --- | --- |
 | CLI | `new`・`run`・`build`・`dev`・`lock update`・`test`・`benchmark`・`format`・`lint`・`doc --test`・`dts convert` |
-| LSP | 同じコンパイラー本体で、エディター上にエラーを表示します |
+| LSP | 同じコンパイラー本体で、エラーの表示、補完、定義への移動、名前の変更、整形などができます |
 | フォーマッター | `seseragi format` で整形できます。スタイルの設定はありません |
 | VS Code 拡張 | GitHub Releases の VSIX からインストールできます。LSP を同梱しています |
 | Playground | コンパイラーを WASM にしてブラウザで動かしています。Tour と公式サンプルを開けます |

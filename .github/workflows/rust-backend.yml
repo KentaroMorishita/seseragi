@@ -11,8 +11,10 @@ on:
       - "rust-toolchain.toml"
       - "crates/seseragi-backend-rust/**"
       - "crates/seseragi-native-runtime/**"
+      - "crates/seseragi-native-clients/**"
       - "crates/seseragi-provider-abi/**"
       - "crates/seseragi-cli/tests/native_external_provider.rs"
+      - "crates/seseragi-cli/tests/typescript_external_provider.rs"
       - "crates/seseragi-cli/tests/native_foreign_bridge.rs"
       - "examples/spec/fixtures/rust-provider-projects/**"
       - "examples/spec/fixtures/rust-foreign-bridges/**"
@@ -66,6 +68,8 @@ on:
       - "examples/spec/fixtures/diagnostics/**"
       - "crates/seseragi-cli/tests/async_filesystem.rs"
       - "crates/seseragi-cli/tests/host_embedding.rs"
+      - "crates/seseragi-cli/tests/native_host_embedding.rs"
+      - "crates/seseragi-cli/tests/library.rs"
       - "crates/seseragi-cli/tests/program_wasm.rs"
       - "crates/seseragi-cli/tests/program_wasm_host_effect.rs"
       - "crates/seseragi-cli/tests/fixtures/program-wasm-host-effect.mjs"
@@ -105,8 +109,10 @@ on:
       - "rust-toolchain.toml"
       - "crates/seseragi-backend-rust/**"
       - "crates/seseragi-native-runtime/**"
+      - "crates/seseragi-native-clients/**"
       - "crates/seseragi-provider-abi/**"
       - "crates/seseragi-cli/tests/native_external_provider.rs"
+      - "crates/seseragi-cli/tests/typescript_external_provider.rs"
       - "crates/seseragi-cli/tests/native_foreign_bridge.rs"
       - "examples/spec/fixtures/rust-provider-projects/**"
       - "examples/spec/fixtures/rust-foreign-bridges/**"
@@ -160,6 +166,8 @@ on:
       - "examples/spec/fixtures/diagnostics/**"
       - "crates/seseragi-cli/tests/async_filesystem.rs"
       - "crates/seseragi-cli/tests/host_embedding.rs"
+      - "crates/seseragi-cli/tests/native_host_embedding.rs"
+      - "crates/seseragi-cli/tests/library.rs"
       - "crates/seseragi-cli/tests/program_wasm.rs"
       - "crates/seseragi-cli/tests/program_wasm_host_effect.rs"
       - "crates/seseragi-cli/tests/fixtures/program-wasm-host-effect.mjs"
@@ -272,6 +280,9 @@ jobs:
       - name: Keep the Rust Provider Runtime ABI crate's call, cancellation, and subscription rules
         if: matrix.shard == 1
         run: cargo test --locked -p seseragi-provider-abi
+      - name: Keep the toolchain HTTP and WebSocket clients' TLS checks, limits, and connection release
+        if: matrix.shard == 1
+        run: cargo test --locked -p seseragi-native-clients
       - name: Verify native text, byte and Array boundaries and portable math values on every host
         if: matrix.shard == 1
         # One Cargo invocation with several libtest filters selects the same union.
@@ -325,21 +336,28 @@ jobs:
           --test computed_callees
           --test nominal_lambda_identity
           --test captured_primitive_identity
+          --test library
           --test host_embedding
+          --test prelude_effect_values
+          --test provider_selection
+          --test typescript_external_provider
+          --test native_host_embedding
           --test program_wasm
           --test program_wasm_host_effect
           --test alias_constructor_sections
           --test native_external_provider
           --test native_foreign_bridge
       # The native HTTP, SSE and WebSocket hosts bind local ports; they are
-      # compared with Bun and Node on Linux.
-      - name: Compare native HTTP, Server-Sent Events and WebSocket programs
+      # compared with Bun and Node on Linux. The interrupt suite sends SIGINT to
+      # a process group, which Windows does not have.
+      - name: Compare native HTTP, Server-Sent Events, WebSocket and interrupted programs
         if: runner.os == 'Linux'
         run: >-
           bun scripts/cargo-test-shard.ts ${{ matrix.shard }}/3
           --locked -p seseragi-cli
           --test native_http
           --test native_websocket
+          --test interrupt
       # Each extra Cargo invocation after the CLI suites rebuilt the workspace
       # (~32s on Ubuntu) because seseragi-release reruns on .git/index changes.
       # The filters below match only the intended tests in each binary.
@@ -580,11 +598,11 @@ jobs:
       - uses: ./.github/actions/setup-wasi-sdk
       - name: Install the locked wasm-bindgen CLI
         run: cargo install wasm-bindgen-cli --version 0.2.126 --locked
-      - name: Install Chromium for browser integration
+      - name: Install Chromium and WebKit for browser integration
         run: |
           cd apps/playground
           bun install --frozen-lockfile
-          bunx playwright install chromium
+          bunx playwright install chromium webkit
       - name: Verify the repository-wide source gate
         shell: bash
         run: |

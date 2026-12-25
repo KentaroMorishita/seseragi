@@ -12,6 +12,7 @@ pub(super) fn entry_source(
     entry_module: &str,
     providers: Option<&ProviderResolution>,
     options: ProcessRunOptions,
+    calls_foreign: bool,
 ) -> Result<String, String> {
     let mut imports = vec![
         "import { createEffectExecution, isEffectCancellation, run } from \"@seseragi/runtime/effect\";".to_owned(),
@@ -55,20 +56,30 @@ pub(super) fn entry_source(
     let mut imports_provider_websocket_server = false;
     let mut imports_provider_postgres = false;
     let mut imports_provider_sqlite = false;
+    let internals = options.show_internals;
+    // Only host code adds frames to what the message says. Reading them takes
+    // much code, which the output of other programs does without.
+    let shows_frames = internals
+        || calls_foreign
+        || providers.is_some_and(|providers| {
+            providers
+                .selected
+                .iter()
+                .any(|selection| !selection.provider.starts_with("seseragi/"))
+        });
     if options.diagnostic_format == DiagnosticFormat::Json {
         imports.push(
-            "import { renderCancellationDiagnostic, renderJsErrorDiagnostic, renderRuntimeDefectDiagnostic, renderTypedFailureDiagnostic } from \"@seseragi/runtime/foreign\";"
+            "import { defectWithSuppressed, renderCancellationDiagnostic, renderJsErrorDiagnostic, renderRuntimeDefectDiagnostic, renderTypedFailureDiagnostic } from \"@seseragi/runtime/foreign\";"
                 .to_owned(),
+        );
+    } else if !shows_frames {
+        imports.push(
+            "import { defectWithSuppressed, renderRuntimeDefectText } from \"@seseragi/runtime/foreign\";".to_owned(),
         );
     } else {
         imports.push(
-            "import { renderRuntimeDefectText } from \"@seseragi/runtime/foreign\";".to_owned(),
-        );
-    }
-    let expand = options.show_internals && options.diagnostic_format == DiagnosticFormat::Text;
-    if expand {
-        imports.push(
-            r#"import { renderDiagnosticFrames } from "@seseragi/runtime/foreign";"#.to_owned(),
+            "import { defectWithSuppressed, renderDiagnosticFrames, renderRuntimeDefectText } from \"@seseragi/runtime/foreign\";"
+                .to_owned(),
         );
         imports
             .push(r#"import { readFileSync, realpathSync, statSync } from "node:fs";"#.to_owned());
@@ -84,7 +95,8 @@ pub(super) fn entry_source(
 };"#
             .to_owned(),
         );
-    } else if options.diagnostic_format == DiagnosticFormat::Json {
+    }
+    if options.diagnostic_format == DiagnosticFormat::Json {
         imports.push("import { readFileSync } from \"node:fs\";".to_owned());
         imports.push("import { fileURLToPath } from \"node:url\";".to_owned());
         startup.push("const readDiagnosticSource = (url: string) => { try { return readFileSync(url.startsWith(\"file:\") ? fileURLToPath(url) : url, \"utf8\"); } catch { return undefined; } };".to_owned());
@@ -619,9 +631,11 @@ pub(super) fn entry_source(
             } else {
                 human.to_owned()
             };
-            let frames = if expand {
-                r#" + renderDiagnosticFrames(result.error, "TypedFailure", readDiagnosticSource)"#
-            } else { "" };
+            let frames = if options.diagnostic_format == DiagnosticFormat::Json || !shows_frames {
+                String::new()
+            } else {
+                format!(" + renderDiagnosticFrames(result.error, \"TypedFailure\", readDiagnosticSource, {internals})")
+            };
             format!("const message = {message};\n  if (typeof message !== \"string\") throw new TypeError(\"failure renderer returned a non-string value\");\n  await liveConsole.error((message.endsWith(\"\\n\") ? message : message + \"\\n\"){frames});\n  process.exitCode = 1;")
         }
     };
@@ -635,11 +649,12 @@ pub(super) fn entry_source(
         ProcessSignalMode::Forward => "forward",
     };
     let defect = if options.diagnostic_format == DiagnosticFormat::Json {
-        "await liveConsole.error(renderRuntimeDefectDiagnostic(runtimeDefect, readDiagnosticSource) + \"\\n\");\n  process.exitCode = 70;"
-    } else if expand {
-        "await liveConsole.error(renderRuntimeDefectText(runtimeDefect) + renderDiagnosticFrames(runtimeDefect, \"Defect\", readDiagnosticSource));\n  process.exitCode = 70;"
-    } else {
+        "await liveConsole.error(renderRuntimeDefectDiagnostic(runtimeDefect, readDiagnosticSource) + \"\\n\");\n  process.exitCode = 70;".to_owned()
+    } else if !shows_frames {
         "await liveConsole.error(renderRuntimeDefectText(runtimeDefect));\n  process.exitCode = 70;"
+            .to_owned()
+    } else {
+        format!("await liveConsole.error(renderRuntimeDefectText(runtimeDefect) + renderDiagnosticFrames(runtimeDefect, \"Defect\", readDiagnosticSource, {internals}));\n  process.exitCode = 70;")
     };
     let cancellation = if options.diagnostic_format == DiagnosticFormat::Json {
         "await liveConsole.error(renderCancellationDiagnostic() + \"\\n\");\n  process.exitCode = processShutdown.exitCode() ?? 130;"
@@ -650,11 +665,12 @@ pub(super) fn entry_source(
     // dynamic import must still use the language's Defect exit contract, and
     // must not continue into main or acquire any entry resources.
     let initialization_defect = if options.diagnostic_format == DiagnosticFormat::Json {
-        "renderRuntimeDefectDiagnostic(runtimeDefect, readDiagnosticSource) + \"\\n\""
-    } else if expand {
-        "renderRuntimeDefectText(runtimeDefect).trimEnd() + \" (during module initialization)\\n\" + renderDiagnosticFrames(runtimeDefect, \"Defect\", readDiagnosticSource)"
-    } else {
+        "renderRuntimeDefectDiagnostic(runtimeDefect, readDiagnosticSource) + \"\\n\"".to_owned()
+    } else if !shows_frames {
         "renderRuntimeDefectText(runtimeDefect).trimEnd() + \" (during module initialization)\\n\""
+            .to_owned()
+    } else {
+        format!("renderRuntimeDefectText(runtimeDefect).trimEnd() + \" (during module initialization)\\n\" + renderDiagnosticFrames(runtimeDefect, \"Defect\", readDiagnosticSource, {internals})")
     };
     startup.push(format!("const reportApplicationImportDefect = async (runtimeDefect: unknown) => {{ await liveConsole.error({initialization_defect}); process.exit(70); }};"));
     let application_imports = application_imports
@@ -667,7 +683,7 @@ pub(super) fn entry_source(
         })
         .collect::<Vec<_>>();
     Ok(format!(
-        "{}\n{}\nconst rootExecution = createEffectExecution();\nconst processShutdown = installProcessShutdown(rootExecution, {{ mode: {:?}, graceMs: {} }});\nconst environment = {{ {} }};\nlet result;\nlet hasRuntimeDefect = false;\nlet runtimeDefect;\nlet wasCancelled = false;\ntry {{\n  result = await run(main(undefined), environment, rootExecution.context);\n}} catch (runDefect) {{\n  if (isEffectCancellation(runDefect)) wasCancelled = true;\n  else {{ hasRuntimeDefect = true; runtimeDefect = runDefect; }}\n}}\ntry {{\n  await rootExecution.close();\n  await processShutdown.close();\n{}\n}} catch (cleanupDefect) {{\n  hasRuntimeDefect = true;\n  runtimeDefect ??= cleanupDefect;\n}}\nif (hasRuntimeDefect) {{\n  {}\n}} else if (wasCancelled) {{\n  {}\n}} else if (result?.kind === \"failure\") {{\n  {}\n}}\n",
+        "{}\n{}\nconst rootExecution = createEffectExecution();\nconst processShutdown = installProcessShutdown(rootExecution, {{ mode: {:?}, graceMs: {} }});\nconst environment = {{ {} }};\nlet result;\nlet hasRuntimeDefect = false;\nlet runtimeDefect;\nlet wasCancelled = false;\ntry {{\n  result = await run(main(undefined), environment, rootExecution.context);\n}} catch (runDefect) {{\n  if (isEffectCancellation(runDefect)) wasCancelled = true;\n  else {{ hasRuntimeDefect = true; runtimeDefect = runDefect; }}\n}}\ntry {{\n  await rootExecution.close();\n  await processShutdown.close();\n{}\n}} catch (cleanupDefect) {{\n  runtimeDefect = hasRuntimeDefect ? defectWithSuppressed([runtimeDefect, cleanupDefect]) : cleanupDefect;\n  hasRuntimeDefect = true;\n}}\nif (hasRuntimeDefect) {{\n  {}\n}} else if (wasCancelled) {{\n  {}\n}} else if (result?.kind === \"failure\") {{\n  {}\n}}\n",
         format!("{}\n{}\n{}", imports.join("\n"), startup.join("\n"), application_imports.join("\n")),
         setup.join("\n"),
         signal_mode,
@@ -773,6 +789,30 @@ mod tests {
         MainContract, ProcessRunOptions, ProcessSignalMode, RandomSeed,
     };
     #[test]
+    fn only_programs_with_host_code_read_diagnostic_frames() {
+        let contract = MainContract {
+            environment: Vec::new(),
+            failure_renderer: FailureRenderer::Show {
+                module: "./main.ts".to_owned(),
+                export: "show".to_owned(),
+                arguments: Vec::new(),
+            },
+        };
+        let reads_frames = |options, calls_foreign| {
+            entry_source(&contract, "./main.ts", None, options, calls_foreign)
+                .unwrap()
+                .contains("readDiagnosticSource")
+        };
+        assert!(!reads_frames(ProcessRunOptions::default(), false));
+        assert!(reads_frames(ProcessRunOptions::default(), true));
+        let internals = ProcessRunOptions {
+            show_internals: true,
+            ..ProcessRunOptions::default()
+        };
+        assert!(reads_frames(internals, false));
+    }
+
+    #[test]
     fn prepares_live_process_services_and_typed_failure_rendering() {
         let source = entry_source(
             &MainContract {
@@ -795,6 +835,7 @@ mod tests {
             "./main.ts",
             None,
             ProcessRunOptions::default(),
+            true,
         )
         .unwrap();
 
@@ -805,7 +846,7 @@ mod tests {
             .contains("failureRenderShow(failureShow, result.error, { layout: \"compact\" })"));
         assert!(source.contains("stdinAdapter1.close()"));
         assert!(source.contains("catch (cleanupDefect)"));
-        assert!(source.contains("runtimeDefect ??= cleanupDefect"));
+        assert!(source.contains("defectWithSuppressed([runtimeDefect, cleanupDefect])"));
         assert!(source.contains("renderRuntimeDefectText(runtimeDefect)"));
         assert!(source.contains("process.exitCode = 70"));
         assert!(!source.contains("target mismatch"));
@@ -836,6 +877,7 @@ mod tests {
             "./main.ts",
             None,
             ProcessRunOptions::default(),
+            true,
         )
         .unwrap();
 
@@ -865,6 +907,7 @@ mod tests {
                 show_internals: false,
                 arguments: Vec::new(),
             },
+            true,
         )
         .unwrap();
 
@@ -895,6 +938,7 @@ mod tests {
                 diagnostic_format: DiagnosticFormat::Json,
                 ..ProcessRunOptions::default()
             },
+            true,
         )
         .unwrap();
 
@@ -923,6 +967,7 @@ mod tests {
             "./main.ts",
             None,
             ProcessRunOptions::default(),
+            true,
         )
         .unwrap();
 
@@ -938,10 +983,21 @@ mod tests {
     }
 }
 
+/// Where a build puts the providers of the root package's dependencies, by
+/// package name.
+pub const EXTERNAL_PROVIDER_DIRECTORY: &str = "dist/providers";
+
 // An ESM binding is a value at this compiler-generated boundary. In a bundled
 // program its namespace can use export getters; materialize only the selected
 // binding as an own data property. The loader still rejects arbitrary accessor
 // namespaces and unbranded/malformed provider entries supplied by callers.
 fn provider_module_import(module: &str, export: &str) -> String {
+    // A toolchain provider has a package specifier without an extension. A
+    // provider of a dependency is a file that the build copied (spec 15.10).
+    let external = [".js", ".mjs"]
+        .iter()
+        .any(|extension| module.ends_with(extension))
+        .then(|| format!("./{EXTERNAL_PROVIDER_DIRECTORY}/{module}"));
+    let module = external.as_deref().unwrap_or(module);
     format!("async () => ({{ [{export:?}]: (await import({module:?}))[{export:?}] }})")
 }

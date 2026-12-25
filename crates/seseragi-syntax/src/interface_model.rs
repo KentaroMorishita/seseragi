@@ -98,6 +98,11 @@ pub struct InterfaceExport {
     pub methods: Vec<InterfaceMethod>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub representation: Option<InterfaceType>,
+    /// The indexes of the type parameters that the declaration uses as the
+    /// environment of an `Effect` or a `Stream`. Other modules cannot work them
+    /// out from an opaque type. Shallow syntax interfaces leave this empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub environment_parameters: Vec<usize>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -108,6 +113,9 @@ pub struct InterfaceMethod {
     pub deprecation: Option<crate::Deprecation>,
     pub scheme: InterfaceScheme,
     pub origin: ByteSpan,
+    /// The same as `InterfaceExport::environment_parameters`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub environment_parameters: Vec<usize>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

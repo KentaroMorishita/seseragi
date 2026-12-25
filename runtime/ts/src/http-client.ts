@@ -2,6 +2,7 @@ import { type Bytes, fromUint8Array, toUint8Array } from "./bytes"
 import {
   attempt,
   type Effect,
+  EffectCancellation,
   type EffectContext,
   fail,
   type Unit,
@@ -357,6 +358,30 @@ export const HttpClientUnavailable: HttpClientUnavailable =
     tag: "HttpClientUnavailable",
   })
 
+const httpErrorTags: ReadonlySet<unknown> = /* @__PURE__ */ new globalThis.Set<
+  HttpError["tag"]
+>([
+  "HttpDnsFailure",
+  "HttpConnectionFailure",
+  "HttpTlsFailure",
+  "HttpProtocolFailure",
+  "HttpRequestBodyFailure",
+  "HttpRequestLengthMismatch",
+  "HttpResponseBodyLimitExceeded",
+  "HttpClientUnavailable",
+])
+
+/** Whether a client rejected with a failure and not with a defect. */
+function isHttpError(cause: unknown): cause is HttpError {
+  return (
+    typeof cause === "object" &&
+    cause !== null &&
+    !(cause instanceof Error) &&
+    "tag" in cause &&
+    httpErrorTags.has(cause.tag)
+  )
+}
+
 export function customMethod(text: string): Either<HttpBuildError, Method> {
   const length = text.length
   if (length === 0) return Left(InvalidHttpMethod(text))
@@ -666,6 +691,9 @@ function exchangeImpl<Environment, Failure>(
       | Readonly<{ order: number; error: HttpError }>
       | undefined
 
+    let bodyDefect: Readonly<{ cause: unknown }> | undefined
+    let bodyStopped = false
+
     const observeBodyFailure = (error: Failure): void => {
       bodyFailure ??= { order: observation++, error }
     }
@@ -685,11 +713,22 @@ function exchangeImpl<Environment, Failure>(
           return { done: false, value: chunk }
         }
         while (true) {
-          const bodyResult = await attempt((() => bodyCursor.next()) as Effect<
-            Environment,
-            Failure,
-            IteratorResult<Bytes>
-          >)(environment, context)
+          let bodyResult: Either<Failure, IteratorResult<Bytes>>
+          try {
+            bodyResult = await attempt((() => bodyCursor.next()) as Effect<
+              Environment,
+              Failure,
+              IteratorResult<Bytes>
+            >)(environment, context)
+          } catch (cause) {
+            // The provider only sees a rejected pull, so a defect is kept to
+            // end the exchange. A body cancelled from inside stays a failure,
+            // and what a stopped body still raises does not matter.
+            if (!bodyStopped && !(cause instanceof EffectCancellation)) {
+              bodyDefect ??= { cause }
+            }
+            throw cause
+          }
           if (bodyResult.tag === "Left") {
             observeBodyFailure(bodyResult.value)
             throw bodyResult.value
@@ -722,6 +761,7 @@ function exchangeImpl<Environment, Failure>(
         }
       },
       async cancel() {
+        bodyStopped = true
         await bodyCursor.close()
       },
     })
@@ -744,7 +784,8 @@ function exchangeImpl<Environment, Failure>(
       )
     } catch (cause) {
       await bodyCursor.close()
-      return await fail(Right(cause as HttpError))(environment, context)
+      if (!isHttpError(cause)) throw cause
+      return await fail(Right(cause))(environment, context)
     }
 
     return Object.freeze({
@@ -757,12 +798,14 @@ function exchangeImpl<Environment, Failure>(
             value: publicEvent(next.value),
           } as IteratorResult<HttpEvent>
         } catch (cause) {
+          if (bodyDefect !== undefined) throw bodyDefect.cause
+          if (!isHttpError(cause)) throw cause
           const providerFailure: Readonly<{
             order: number
             error: HttpError
           }> = {
             order: observation++,
-            error: cause as HttpError,
+            error: cause,
           }
           let failure: Either<Failure, HttpError>
           if (

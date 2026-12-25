@@ -8,6 +8,14 @@ pub(crate) struct DiagnosticDocument<'a> {
     pub artifact: &'a DiagnosticArtifact,
 }
 
+/// Renders diagnostics as text. A place in another file is shown by its line
+/// and column, read from that file.
+pub(crate) fn render_text(artifact: &DiagnosticArtifact, source: &str) -> String {
+    seseragi_driver::render_terminal_diagnostics_with_sources(artifact, source, |path| {
+        seseragi_source::read_source(path).ok()
+    })
+}
+
 pub(crate) fn render_diagnostics(
     format: DiagnosticFormat,
     documents: &[DiagnosticDocument<'_>],
@@ -15,9 +23,7 @@ pub(crate) fn render_diagnostics(
     match format {
         DiagnosticFormat::Text => Ok(documents
             .iter()
-            .map(|document| {
-                seseragi_driver::render_terminal_diagnostics(document.artifact, document.source)
-            })
+            .map(|document| render_text(document.artifact, document.source))
             .collect()),
         DiagnosticFormat::Json => {
             let value = json!({

@@ -1,7 +1,9 @@
 use serde::{Deserialize, Serialize};
 
+mod byte_order_mark;
 mod line_index;
 
+pub use byte_order_mark::{read_source, strip_byte_order_mark, BYTE_ORDER_MARK};
 pub use line_index::{EncodedPosition, LineColumn, LineIndex, LineIndexError, PositionEncoding};
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

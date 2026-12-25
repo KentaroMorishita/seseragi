@@ -207,7 +207,7 @@ describe("Playground project compiler boundary", () => {
       'import * as logs from "std/log"',
       'import { LogEvent } from "std/log"',
       "",
-      "type AppError deriving Show =",
+      "pub type AppError deriving Show =",
       "  | OutputFailure ConsoleError",
       "  | LogFailure logs.LogError",
       "",
@@ -611,7 +611,7 @@ describe("Playground project compiler boundary", () => {
       'import * as text from "std/text"',
       'import * as time from "std/time"',
       "",
-      "type AppError deriving Show =",
+      "pub type AppError deriving Show =",
       "  | BuildFailure http.HttpBuildError",
       "  | HttpFailure String",
       "  | TextFailure text.Utf8DecodeError",
@@ -692,7 +692,7 @@ describe("Playground project compiler boundary", () => {
       'import * as effects from "std/effect"',
       'import * as navigation from "std/web/navigation"',
       "",
-      "type AppError deriving Show =",
+      "pub type AppError deriving Show =",
       "  | BuildFailure navigation.UrlBuildError",
       "  | NavigationFailure navigation.NavigationError",
       "",
@@ -787,7 +787,7 @@ describe("Playground project compiler boundary", () => {
       "fn decodeProfile text: String -> Either<json.JsonReadError, Profile> =",
       "  json.decodeString text",
       "",
-      "type AppError deriving Show =",
+      "pub type AppError deriving Show =",
       "  | StorageFailure storage.StorageError",
       "  | MissingProfile",
       "  | ConsoleFailure ConsoleError",
@@ -871,7 +871,7 @@ describe("Playground project compiler boundary", () => {
     const source = [
       'import * as storage from "std/web/storage"',
       "",
-      "type AppError deriving Show =",
+      "pub type AppError deriving Show =",
       "  | StorageFailure storage.StorageError",
       "",
       "pub effect fn main -> Unit",
@@ -927,8 +927,8 @@ describe("Playground project compiler boundary", () => {
       expect(error).toBeInstanceOf(Error)
       const message = (error as Error).message
       expect(message).toContain("StorageQuotaExceeded")
-      expect(message).toContain('key: "profile"')
-      expect(message).toContain('message: "storage quota reached"')
+      expect(message).toContain("key: profile")
+      expect(message).toContain("message: storage quota reached")
     }
   })
 

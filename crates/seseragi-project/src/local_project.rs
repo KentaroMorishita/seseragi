@@ -12,11 +12,12 @@ pub use model::{LoadedLocalAnalysis, LoadedLocalDocuments, LoadedLocalProject, L
 use crate::loader::audit;
 use crate::loader::filesystem;
 use crate::{
-    discover_local_package_graph, LoadedModule, LocalPackageGraph, ModuleGraph, ModuleGraphError,
-    ModuleIdentity, ModuleRoot, PackageIdentity, PackageLoadError, SourceOverlay,
+    discover_local_package_graph, LoadedModule, LocalPackageGraph, LocalPackageManifest,
+    ModuleGraph, ModuleGraphError, ModuleIdentity, ModuleRoot, PackageIdentity, PackageLoadError,
+    SourceOverlay,
 };
 use import::{resolve_import, ResolvedImport};
-use seseragi_syntax::parse_unlinked_module_interface;
+use seseragi_syntax::{parse_unlinked_module_interface, ByteRange};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -102,6 +103,47 @@ pub fn load_local_documents(
     Ok(LoadedLocalDocuments::new(packages, roots, graph, modules))
 }
 
+/// Every `[exports]` target must be a module of the source root, spelled as
+/// the file is.
+fn validate_exports(
+    package: &LocalPackageManifest,
+    source_root: &Path,
+) -> Result<(), LocalProjectLoadError> {
+    for (key, target) in &package.manifest().exports {
+        let Err(error) = filesystem::resolve_module_file(source_root, target) else {
+            continue;
+        };
+        let label = match &error {
+            PackageLoadError::CaseMismatch { actual, .. } => {
+                format!("the file name is spelled `{actual}`")
+            }
+            _ => format!("the source root has no module `{}`", target.as_str()),
+        };
+        let path = package.root().join("seseragi.toml");
+        let diagnostics = fs::read_to_string(&path).ok().and_then(|source| {
+            let range = crate::manifest::export_target_range(&source, key)?;
+            Some(Box::new(SourceDiagnostics::error(
+                &path,
+                &source,
+                ByteRange {
+                    start: range.start,
+                    end: range.end,
+                },
+                "SES-K0101",
+                "package.manifest-invalid",
+                label,
+            )))
+        });
+        return Err(LocalProjectLoadError::Export {
+            package: Box::new(package.identity().clone()),
+            key: key.clone(),
+            error: Box::new(error),
+            diagnostics,
+        });
+    }
+    Ok(())
+}
+
 fn discover_modules(
     package: &PackageIdentity,
     module_root: ModuleRoot,
@@ -165,6 +207,7 @@ fn discover_modules(
                         origin: seseragi_syntax::ByteSpan { start: 0, end: 0 },
                         code: "SES-N0104",
                         reason: error.to_string(),
+                        diagnostics: None,
                     }
                 })?;
                 modules.push(ModuleIdentity::new(package.clone(), module_root, module));
@@ -254,6 +297,7 @@ fn load_project_roots(
     let mut failed_program_sources = BTreeMap::new();
     let (graph, modules) = {
         let mut state = SourceDiscovery::new(&packages, overlays)?;
+        state.skips_unresolved_imports = include_programs;
         state.discover(entry.clone())?;
         if include_programs {
             for program in root_manifest
@@ -324,6 +368,9 @@ struct SourceDiscovery<'a> {
     physical_owners: BTreeMap<PathBuf, ModuleIdentity>,
     logical_owners: BTreeMap<String, ModuleIdentity>,
     overlays: BTreeMap<PathBuf, String>,
+    /// An editor leaves out the import being typed and keeps the other modules.
+    /// Linking reports it, since the graph has no edge for it.
+    skips_unresolved_imports: bool,
 }
 
 impl<'a> SourceDiscovery<'a> {
@@ -341,6 +388,17 @@ impl<'a> SourceDiscovery<'a> {
     ) -> Result<Self, LocalProjectLoadError> {
         let mut source_roots = BTreeMap::new();
         for (identity, package) in packages.packages() {
+            // A dependency that only distributes providers has no modules.
+            if identity != packages.root()
+                && !package.manifest().provider_artifacts.is_empty()
+                && package.manifest().exports.is_empty()
+                && !package
+                    .root()
+                    .join(package.manifest().layout.source.as_str())
+                    .exists()
+            {
+                continue;
+            }
             let source_root =
                 filesystem::resolve_source_root(package.root(), &package.manifest().layout.source)
                     .map_err(|error| LocalProjectLoadError::Filesystem {
@@ -353,6 +411,7 @@ impl<'a> SourceDiscovery<'a> {
                     error: Box::new(error),
                 }
             })?;
+            validate_exports(package, &source_root)?;
             source_roots.insert((identity.clone(), ModuleRoot::Source), source_root);
             let generated_candidate = package
                 .root()
@@ -406,6 +465,7 @@ impl<'a> SourceDiscovery<'a> {
             physical_owners: BTreeMap::new(),
             logical_owners: BTreeMap::new(),
             overlays,
+            skips_unresolved_imports: false,
         })
     }
 
@@ -463,6 +523,42 @@ impl<'a> SourceDiscovery<'a> {
         Ok(canonical_path)
     }
 
+    fn has_source(&self, import: &Result<ResolvedImport, import::ImportFailure>) -> bool {
+        match import {
+            Ok(ResolvedImport::Standard) => true,
+            Ok(ResolvedImport::Module(module)) => {
+                self.source_roots
+                    .contains_key(&(module.package().clone(), module.root()))
+                    && self.require_module_file(module).is_ok()
+            }
+            Err(_) => false,
+        }
+    }
+
+    /// Rejects an import of a module that has no source file. Any other
+    /// problem with the file is reported when the module is loaded.
+    fn require_module_file(&self, module: &ModuleIdentity) -> Result<(), String> {
+        let Err(LocalProjectLoadError::Filesystem { error, .. }) = self.resolve_module_path(module)
+        else {
+            return Ok(());
+        };
+        let PackageLoadError::Io { path, source, .. } = *error else {
+            return Ok(());
+        };
+        if source.kind() != std::io::ErrorKind::NotFound {
+            return Ok(());
+        }
+        let root = self
+            .packages
+            .package(module.package())
+            .expect("resolved import belongs to a discovered package")
+            .root();
+        Err(format!(
+            "there is no file `{}`",
+            path.strip_prefix(root).unwrap_or(&path).display()
+        ))
+    }
+
     fn read_source(
         &self,
         module: &ModuleIdentity,
@@ -470,7 +566,7 @@ impl<'a> SourceDiscovery<'a> {
     ) -> Result<String, LocalProjectLoadError> {
         match self.overlays.get(canonical_path) {
             Some(source) => Ok(source.clone()),
-            None => fs::read_to_string(canonical_path).map_err(|error| {
+            None => seseragi_syntax::read_source(canonical_path).map_err(|error| {
                 LocalProjectLoadError::Filesystem {
                     package: Box::new(module.package().clone()),
                     error: Box::new(PackageLoadError::io(
@@ -520,14 +616,21 @@ impl<'a> SourceDiscovery<'a> {
         );
         let mut edges = BTreeMap::new();
         for import in unlinked.imports {
-            let dependency = match resolve_import(self.packages, &module, &import.specifier)
-                .map_err(|failure| LocalProjectLoadError::Import {
-                    module: Box::new(module.clone()),
-                    specifier: import.specifier.clone(),
-                    origin: import.span,
-                    code: failure.code,
-                    reason: failure.reason,
-                })? {
+            let resolved = resolve_import(self.packages, &module, &import.specifier);
+            if self.skips_unresolved_imports && !self.has_source(&resolved) {
+                continue;
+            }
+            let dependency = match resolved.map_err(|failure| {
+                import_error(
+                    &module,
+                    &canonical_path,
+                    &source,
+                    &import.specifier,
+                    import.span,
+                    failure.code,
+                    failure.reason,
+                )
+            })? {
                 ResolvedImport::Standard => continue,
                 ResolvedImport::Module(dependency) => dependency,
             };
@@ -535,17 +638,19 @@ impl<'a> SourceDiscovery<'a> {
                 .source_roots
                 .contains_key(&(dependency.package().clone(), dependency.root()))
             {
-                return Err(LocalProjectLoadError::Import {
-                    module: Box::new(module.clone()),
-                    specifier: import.specifier,
-                    origin: import.span,
-                    code: "SES-N0104",
-                    reason: format!(
+                return Err(import_error(
+                    &module,
+                    &canonical_path,
+                    &source,
+                    &import.specifier,
+                    import.span,
+                    "SES-N0104",
+                    format!(
                         "{:?} module root has not been created for package `{}`",
                         dependency.root(),
                         dependency.package().name().as_str()
                     ),
-                });
+                ));
             }
             if dependency.root() == ModuleRoot::Generated {
                 let package = self
@@ -568,6 +673,20 @@ impl<'a> SourceDiscovery<'a> {
                     origin: import.span,
                     code: "SES-F0103",
                     reason,
+                    diagnostics: None,
+                })?;
+            }
+            if !self.modules.contains_key(&dependency) {
+                self.require_module_file(&dependency).map_err(|reason| {
+                    import_error(
+                        &module,
+                        &canonical_path,
+                        &source,
+                        &import.specifier,
+                        import.span,
+                        "SES-N0104",
+                        reason,
+                    )
                 })?;
             }
             edges.insert(import.specifier, dependency.clone());
@@ -606,4 +725,36 @@ fn module_label(module: &ModuleIdentity) -> String {
         module.package().name().as_str(),
         module.path().as_str()
     )
+}
+
+/// An import that cannot be resolved, reported at its specifier.
+fn import_error(
+    module: &ModuleIdentity,
+    path: &Path,
+    source: &str,
+    specifier: &str,
+    origin: seseragi_syntax::ByteSpan,
+    code: &'static str,
+    reason: String,
+) -> LocalProjectLoadError {
+    let message_key = if code == "SES-K0103" {
+        "package.dependency-undeclared"
+    } else {
+        "module.specifier-unresolved"
+    };
+    LocalProjectLoadError::Import {
+        module: Box::new(module.clone()),
+        specifier: specifier.to_owned(),
+        origin,
+        code,
+        diagnostics: Some(Box::new(SourceDiagnostics::error(
+            path,
+            source,
+            crate::import_specifier_range(source, origin),
+            code,
+            message_key,
+            reason.clone(),
+        ))),
+        reason,
+    }
 }

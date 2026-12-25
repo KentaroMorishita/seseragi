@@ -10,7 +10,7 @@ import * as lists from "std/list"
 import * as effects from "std/effect"
 import * as streams from "std/stream"
 
-type Log = | Log String
+pub type Log = | Log String
 instance Semigroup<Log> {
   fn append left: Log -> right: Log -> Log =
     match (left, right) { (Log a, Log b) -> Log (a + b) }

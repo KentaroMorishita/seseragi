@@ -1,16 +1,17 @@
 use crate::cst::parse_cst_from_tokens;
-use crate::decode_string_literal;
 use crate::lexer::lex;
 use crate::literal::decode_template_text;
 use crate::surface::parse_surface_ast_from_tokens;
 use crate::surface_model::SurfaceDecl;
 use crate::template::{scan_template, TemplateChunk};
+use crate::{decode_string_literal, LiteralDecodeError};
 use crate::{CstArtifact, CstError, CstMissing, CstNode, Token, TokenKind};
 use serde::Serialize;
 
 mod guidance;
 mod mistakes;
 mod surface_errors;
+pub(crate) use surface_errors::written_types;
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -35,9 +36,9 @@ pub struct Diagnostic {
     pub related: Vec<RelatedDiagnostic>,
     pub fixes: Vec<DiagnosticFix>,
     pub type_difference: Option<TypeDifference>,
-    /// The two constraints that could not both hold, kept from type checking
-    /// for `lint --explain`. It is not part of the serialized diagnostic.
-    pub inference_conflict: Option<InferenceConflict>,
+    /// What type checking found, kept for `lint --explain`. It is not part of
+    /// the serialized diagnostic.
+    pub inference_conflict: Option<InferenceExplanation>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
@@ -129,6 +130,10 @@ impl Diagnostic {
                 "Only a struct is built as `Name { ... }`".to_owned()
             }
             "todo.placeholder" => "A `todo` placeholder is left in this module".to_owned(),
+            "operator.invalid-spelling" => {
+                "This symbol cannot be declared as an operator".to_owned()
+            }
+            "operator.reserved-spelling" => "The language reserves this operator symbol".to_owned(),
             "operator.concatenation-unknown" => "`++` is not an operator".to_owned(),
             "operator.comparison-chain" => "Comparison operators cannot be chained".to_owned(),
             "impl.unused-type-parameter" => {
@@ -137,6 +142,12 @@ impl Diagnostic {
             "impl.trait-instance" => "A trait instance is declared with `instance`".to_owned(),
             "foreign.boundary-type-unsupported" => {
                 "This type cannot cross the foreign boundary".to_owned()
+            }
+            "foreign.pure-result-promise" => {
+                "A pure foreign function cannot return a promise".to_owned()
+            }
+            "foreign.task-result-promise" => {
+                "A foreign task names the type inside the promise".to_owned()
             }
             "foreign.rest-parameter-not-array" => "A rest parameter takes an `Array`".to_owned(),
             "foreign.callback-lifetime-not-function" => "Only a callback has a lifetime".to_owned(),
@@ -161,6 +172,9 @@ impl Diagnostic {
             "effect.compact-failure-conflict" => {
                 "This effect function can fail with more than one error type".to_owned()
             }
+            "effect.service-type-conflict" => {
+                "Two actions need one service name with different types".to_owned()
+            }
             "expression.type-annotation" => {
                 "An expression cannot carry a type annotation".to_owned()
             }
@@ -179,6 +193,10 @@ impl Diagnostic {
             "literal.invalid-escape" => {
                 "Literal contains an invalid or unsupported escape sequence".to_owned()
             }
+            "literal.raw-control-character" => {
+                "A literal cannot contain a raw control character, such as a tab".to_owned()
+            }
+            "literal.unterminated" => "This literal has no closing quote".to_owned(),
             "literal.char-scalar-count" => {
                 "Char literal must contain exactly one Unicode scalar value".to_owned()
             }
@@ -208,6 +226,10 @@ impl Diagnostic {
                 "The instance heads cannot yet be proved disjoint".to_owned()
             }
             "record.field-unresolved" => "This record has no such field".to_owned(),
+            "record.spread-optional-field" => {
+                "This spread leaves the type of a field open".to_owned()
+            }
+            "trait.supertrait-cycle" => "A trait cannot require itself".to_owned(),
             "struct.field-unresolved" => "This struct has no such field".to_owned(),
             "effect.do-statement-not-effect"
             | "effect.bind-value-not-effect"
@@ -219,6 +241,12 @@ impl Diagnostic {
             }
             "effect.explicit-success-mismatch" => {
                 "Effect body success does not match the declared return type".to_owned()
+            }
+            "effect.environment-not-record" => {
+                "The environment of an Effect or a Stream must be a record type".to_owned()
+            }
+            "effect.environment-optional-field" => {
+                "An environment cannot have an optional field".to_owned()
             }
             "effect.requirement-without-field-name" => {
                 "with takes a standard service or a named field".to_owned()
@@ -234,6 +262,9 @@ impl Diagnostic {
             "parser.template-list-open" => {
                 "A template string cannot start with `[`, which is read as a List literal."
                     .to_owned()
+            }
+            "parser.import-after-declaration" => {
+                "An import must come before every declaration".to_owned()
             }
             "parser.expected-pattern" => "Expected a pattern here".to_owned(),
             "parser.match-guard-if" => "A match guard is written with `when`".to_owned(),
@@ -271,9 +302,19 @@ impl Diagnostic {
             "parser.operator-self-annotation" => {
                 "The `self` of an operator takes no type annotation".to_owned()
             }
+            "parser.custom-operator-signature-required" => {
+                "A custom operator takes two typed operands and a result type".to_owned()
+            }
             "parser.operator-signature-required" => {
                 "An operator takes `self`, one typed operand and a result type".to_owned()
             }
+            "parser.rec-member-modifier" => {
+                "A function in `rec` takes no `pub` or `deprecated`".to_owned()
+            }
+            "parser.trait-type-parameter-required" => "A trait needs a type parameter".to_owned(),
+            "parser.empty-type-parameters" => "This type parameter list is empty".to_owned(),
+            "parser.duplicate-clause" => "This clause is written twice".to_owned(),
+            "parser.empty-clause" => "This clause has nothing after it".to_owned(),
             "parser.trait-method-body-forbidden" => {
                 "Trait methods declare signatures without implementation bodies".to_owned()
             }
@@ -325,7 +366,18 @@ impl Diagnostic {
             "type.hole-in-value-type" => "`_` cannot stand for a value type".to_owned(),
             "alias.cycle" => "Type alias expands recursively into itself".to_owned(),
             "alias.private-type-exposure" => "Public type alias exposes a private type".to_owned(),
+            "visibility.private-type-exposure" => {
+                "Public declaration exposes a private type".to_owned()
+            }
+            "visibility.private-trait-exposure" => {
+                "Public declaration exposes a private trait".to_owned()
+            }
             "module.import-cycle" => "Modules import each other in a cycle".to_owned(),
+            "package.dependency-undeclared" => {
+                "Import of a package that is not a dependency".to_owned()
+            }
+            "package.manifest-invalid" => "Invalid package manifest".to_owned(),
+            "package.fixed-hash-seed" => "Release build uses a fixed hash seed".to_owned(),
             "module.initialization-order" => {
                 "Top-level initializer reads a value before it is initialized".to_owned()
             }
@@ -466,6 +518,12 @@ impl Diagnostic {
             "alias.cycle" => {
                 "Break the expansion cycle, or use an ADT, struct, or newtype for recursive data."
             }
+            "package.dependency-undeclared" => {
+                "Add the package to `[dependencies]` in `seseragi.toml`, or fix the import."
+            }
+            "package.fixed-hash-seed" => {
+                "Remove `hash_seed`, or set it to \"entropy\"."
+            }
             "module.import-cycle" => {
                 "Move what the modules share into another module that imports none of them."
             }
@@ -473,10 +531,19 @@ impl Diagnostic {
                 "Move the required value before this binding, or defer the read inside a function."
             }
             "module.initialization-cycle" => {
-                "Break the eager call cycle, or defer the call until after module initialization."
+                "Break the eager call cycle, or write a function that refers to itself with `fn`."
             }
             "alias.private-type-exposure" => {
                 "Make the exposed type public, or keep the alias private."
+            }
+            "visibility.private-type-exposure" => {
+                "Make the type public, or keep the declaration private."
+            }
+            "visibility.private-trait-exposure" => {
+                "Make the trait public, or keep the declaration private."
+            }
+            "parser.import-after-declaration" => {
+                "Move the import above every declaration of the module."
             }
             "web.html.void-children" => {
                 "Remove `children`, or use a non-void element that can contain content."
@@ -503,6 +570,12 @@ impl Diagnostic {
             "lint.unused-local-binding" => {
                 "Use the binding, or prefix its name with `_` if the non-use is intentional."
             }
+            "record.spread-optional-field" => {
+                "Give both records the same field type, or write the field after this spread."
+            }
+            "trait.supertrait-cycle" => {
+                "Remove one of the `where` conditions that lead back to this trait."
+            }
             "record.field-unresolved" | "struct.field-unresolved" => {
                 "Check the field spelling and the type of the value being accessed."
             }
@@ -518,6 +591,12 @@ impl Diagnostic {
             }
             "effect.explicit-success-mismatch" => {
                 "Return the declared success type, or change the effect function return type."
+            }
+            "effect.environment-not-record" => {
+                "Write the services that the computation needs, as in `{ console: Console }`, or `{}` for none."
+            }
+            "effect.environment-optional-field" => {
+                "Make the field required, or let an operation of the service return a Maybe."
             }
             "effect.requirement-without-field-name" => {
                 "Write a standard service such as `Console`, or name the field, as in `with primary: Database`."
@@ -558,11 +637,20 @@ impl Diagnostic {
             "effect.compact-failure-conflict" => {
                 "Define one error type for this function and convert each failure with mapError or recover."
             }
+            "effect.service-type-conflict" => {
+                "Give each service its own field name, or write the environment type of the Effect."
+            }
             "impl.unused-type-parameter" => {
                 "Remove the parameter, or move it to the method that uses it, as in `fn map<B> self: Box<A> -> ...`."
             }
             "trait.instance-derived-and-explicit" => {
                 "Remove the trait from `deriving`, or remove the `instance`."
+            }
+            "foreign.pure-result-promise" => {
+                "Declare it with `task fn`, and write the type inside the promise as the result."
+            }
+            "foreign.task-result-promise" => {
+                "Write `A` in place of `Js.Promise<A>`. The task waits for the promise."
             }
             "foreign.rest-parameter-not-array" => {
                 "Write the rest parameter's type as `Array<A>`, as in `...parts: Array<String>`; its elements are passed to the host function one by one."
@@ -598,6 +686,10 @@ impl Diagnostic {
             "operator.comparison-chain" => {
                 "Join the comparisons with `&&`, as in `a < b && b < c`, or add parentheses."
             }
+            "operator.invalid-spelling" => {
+                "Use two or more of ! $ % & * + - . / : < = > ? @ ^ | ~. A symbol cannot contain `//`, start with `...`, or consist only of `<` and `>`."
+            }
+            "operator.reserved-spelling" => "Choose another symbol, such as `<+>`.",
             "operator.concatenation-unknown" => {
                 "Join two values with `append a b`; for strings, a template such as `${a}${b}` also works."
             }
@@ -629,9 +721,21 @@ impl Diagnostic {
             "parser.operator-self-annotation" => {
                 "Write `self` alone, as in `operator + self -> other: T -> T`. Its type is the type that the impl names."
             }
+            "parser.custom-operator-signature-required" => {
+                "Write the operator as `operator infixl 5 <+> left: A -> right: B -> C = ...`. A standard operator such as `+` belongs in an impl."
+            }
             "parser.operator-signature-required" => {
                 "Write the operator as `operator + self -> other: T -> T = ...`."
             }
+            "parser.rec-member-modifier" => {
+                "Write the function outside `rec`. The functions of a module can call each other without it."
+            }
+            "parser.trait-type-parameter-required" => {
+                "Name the type that instances give, as in `trait Name<A> { ... }`."
+            }
+            "parser.empty-type-parameters" => "Remove `<>`, or name a type parameter in it.",
+            "parser.duplicate-clause" => "Join both into one clause, separated by `,`.",
+            "parser.empty-clause" => "Remove the clause, or complete it.",
             "parser.trait-method-body-forbidden" => {
                 "Move the method implementation into an instance declaration."
             }
@@ -677,6 +781,12 @@ impl Diagnostic {
             "parser.body-equals-required" => "Write `=` before the block, as in `= { ... }`.",
             "parser.incomplete-declaration" => {
                 "Complete the declaration, as in `let name = value` or `effect fn name -> Type = body`."
+            }
+            "literal.unterminated" => {
+                "Close the quote on the same line. A template in backquotes can hold line breaks."
+            }
+            "literal.raw-control-character" => {
+                "Write the character as an escape, such as \\t for a tab or \\u{1B}."
             }
             "literal.invalid-escape" => {
                 "Use a supported escape such as \\n, \\r, \\t, \\\\, a delimiter escape, or \\u{...}."
@@ -739,16 +849,164 @@ pub struct InferenceConstraint {
     /// What required the type, such as `annotation` or `argument 1`.
     pub rule: String,
     pub span: crate::ByteSpan,
+    /// The types that the constraint starts from, written like `type_name`.
+    pub inputs: Vec<String>,
     /// The required type in source syntax. Type variables are `a`, `b`, `c` in
     /// source order, and a type that inference did not fix is `<unknown>`.
     pub type_name: String,
 }
 
+/// Why type checking could not give an expression a type.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum InferenceExplanation {
+    Conflict(InferenceConflict),
+    MissingInstance(InstanceSearch),
+}
+
+impl InferenceExplanation {
+    /// The steps in order. Their IDs start with `diagnostic_id`.
+    pub fn trace(&self, diagnostic_id: &str) -> Vec<InferenceTraceNode> {
+        match self {
+            Self::Conflict(conflict) => conflict.trace(diagnostic_id),
+            Self::MissingInstance(search) => search.trace(diagnostic_id),
+        }
+    }
+}
+
+/// The search for a trait instance that found none.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InstanceSearch {
+    /// The expression that needs the instance.
+    pub span: crate::ByteSpan,
+    /// The required instance, such as `Add<Int, String, <unknown>>`.
+    pub constraint: String,
+    /// The arguments of `constraint` that select an instance.
+    pub arguments: Vec<String>,
+    /// The nearest candidates.
+    pub candidates: Vec<InstanceCandidate>,
+    /// How many more there are.
+    pub omitted: usize,
+}
+
+/// A visible instance that does not meet the constraint.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InstanceCandidate {
+    pub instance: String,
+    /// Where this module declares it.
+    pub declared: Option<crate::ByteSpan>,
+    pub rejection: String,
+}
+
+impl InstanceSearch {
+    /// The constraint and the candidates in source order, then the result.
+    fn trace(&self, diagnostic_id: &str) -> Vec<InferenceTraceNode> {
+        const CONSTRAINT: &str = "constraint";
+        let node = |span, rule, output| InferenceTraceNode {
+            id: String::new(),
+            rule,
+            span,
+            inputs: self.arguments.clone(),
+            output,
+        };
+        let mut nodes = vec![node(
+            self.span,
+            CONSTRAINT.to_owned(),
+            self.constraint.clone(),
+        )];
+        nodes.extend(self.candidates.iter().map(|candidate| {
+            node(
+                candidate.declared.unwrap_or(self.span),
+                format!("candidate {}", candidate.instance),
+                format!("rejected, {}", candidate.rejection),
+            )
+        }));
+        if self.omitted > 0 {
+            nodes.push(node(
+                self.span,
+                format!("{} other candidates", self.omitted),
+                "rejected".to_owned(),
+            ));
+        }
+        nodes.sort_by_key(|node| node.span.start);
+        let constraint = nodes
+            .iter()
+            .position(|node| node.rule == CONSTRAINT)
+            .map_or(1, |index| index + 1);
+        nodes.push(InferenceTraceNode {
+            id: String::new(),
+            rule: format!("no instance({diagnostic_id}.{constraint})"),
+            span: self.span,
+            inputs: vec![self.constraint.clone()],
+            output: "<unknown>".to_owned(),
+        });
+        for (index, node) in nodes.iter_mut().enumerate() {
+            node.id = format!("{diagnostic_id}.{}", index + 1);
+        }
+        nodes
+    }
+}
+
 /// The first pair of constraints that could not both hold.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct InferenceConflict {
-    pub expected: InferenceConstraint,
-    pub actual: InferenceConstraint,
+    /// In source order.
+    pub steps: Vec<InferenceConstraint>,
+    /// The index of the step that gave the expected type.
+    pub expected: usize,
+    /// The index of the step that gave the actual type.
+    pub actual: usize,
+}
+
+/// One step of an explanation (spec 12.14).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InferenceTraceNode {
+    pub id: String,
+    pub rule: String,
+    pub span: crate::ByteSpan,
+    pub inputs: Vec<String>,
+    pub output: String,
+}
+
+impl InferenceTraceNode {
+    /// The node as one line of text. `place` is where it is in the source.
+    pub fn render(&self, place: &str) -> String {
+        format!(
+            "  {} {place} {}: [{}] -> {}\n",
+            self.id,
+            self.rule,
+            self.inputs.join(", "),
+            self.output,
+        )
+    }
+}
+
+impl InferenceConflict {
+    /// The steps, then the conflict between two of them, which always names
+    /// the expected type first.
+    fn trace(&self, diagnostic_id: &str) -> Vec<InferenceTraceNode> {
+        let id = |index: usize| format!("{diagnostic_id}.{}", index + 1);
+        let mut nodes = self
+            .steps
+            .iter()
+            .enumerate()
+            .map(|(index, step)| InferenceTraceNode {
+                id: id(index),
+                rule: step.rule.clone(),
+                span: step.span,
+                inputs: step.inputs.clone(),
+                output: step.type_name.clone(),
+            })
+            .collect::<Vec<_>>();
+        let (expected, actual) = (&self.steps[self.expected], &self.steps[self.actual]);
+        nodes.push(InferenceTraceNode {
+            id: id(nodes.len()),
+            rule: format!("conflict({}, {})", id(self.expected), id(self.actual)),
+            span: actual.span,
+            inputs: vec![expected.type_name.clone(), actual.type_name.clone()],
+            output: "<unknown>".to_owned(),
+        });
+        nodes
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
@@ -1111,7 +1369,7 @@ fn template_literal_diagnostics(tokens: &[Token]) -> Vec<Diagnostic> {
                 id: String::new(),
                 code: "SES-P0201".to_owned(),
                 severity: DiagnosticSeverity::Error,
-                message_key: "literal.invalid-escape".to_owned(),
+                message_key: invalid_text_key(&token.raw[range.clone()], &error).to_owned(),
                 primary: ByteRange {
                     start: token.start + range.start + error.range.start,
                     end: token.start + range.start + error.range.end,
@@ -1127,24 +1385,28 @@ fn template_literal_diagnostics(tokens: &[Token]) -> Vec<Diagnostic> {
 fn string_literal_diagnostics(tokens: &[Token]) -> Vec<Diagnostic> {
     tokens
         .iter()
-        .filter(|token| {
-            token.kind == TokenKind::LiteralString
-                && token.raw.starts_with('"')
-                && token.raw.ends_with('"')
-                && token.raw.len() >= 2
-        })
+        .filter(|token| token.kind == TokenKind::LiteralString && token.raw.starts_with('"'))
         .filter_map(|token| {
-            let error = decode_string_literal(&token.raw).err()?;
+            let (code, key, range) = if is_unterminated(&token.raw, '"') {
+                ("SES-P0001", "literal.unterminated", 0..token.raw.len())
+            } else {
+                let error = decode_string_literal(&token.raw).err()?;
+                (
+                    "SES-P0201",
+                    invalid_text_key(&token.raw, &error),
+                    error.range,
+                )
+            };
             Some(Diagnostic {
                 type_difference: None,
                 inference_conflict: None,
                 id: String::new(),
-                code: "SES-P0201".to_owned(),
+                code: code.to_owned(),
                 severity: DiagnosticSeverity::Error,
-                message_key: "literal.invalid-escape".to_owned(),
+                message_key: key.to_owned(),
                 primary: ByteRange {
-                    start: token.start + error.range.start,
-                    end: token.start + error.range.end,
+                    start: token.start + range.start,
+                    end: token.start + range.end,
                 },
                 related: Vec::new(),
                 fixes: Vec::new(),
@@ -1153,25 +1415,40 @@ fn string_literal_diagnostics(tokens: &[Token]) -> Vec<Diagnostic> {
         .collect()
 }
 
+/// Why the text of a literal does not decode. A raw control character does not
+/// show in the source, so its message names it.
+fn invalid_text_key(raw: &str, error: &LiteralDecodeError) -> &'static str {
+    if raw[error.range.clone()].starts_with('\\') {
+        "literal.invalid-escape"
+    } else {
+        "literal.raw-control-character"
+    }
+}
+
+/// Whether a String or Char token stops at the end of the line or the file
+/// instead of at its closing quote.
+fn is_unterminated(raw: &str, quote: char) -> bool {
+    let Some(body) = raw[1..].strip_suffix(quote) else {
+        return true;
+    };
+    let escapes = body.bytes().rev().take_while(|byte| *byte == b'\\');
+    escapes.count() % 2 == 1
+}
+
 fn char_literal_diagnostics(tokens: &[Token]) -> Vec<Diagnostic> {
     tokens
         .iter()
         .filter(|token| token.kind == TokenKind::LiteralChar)
         .filter_map(|token| {
-            let (code, key, range) = if token.raw.len() < 2
-                || !token.raw.ends_with('\'')
-                || token.raw[..token.raw.len() - 1]
-                    .bytes()
-                    .rev()
-                    .take_while(|byte| *byte == b'\\')
-                    .count()
-                    % 2
-                    == 1
-            {
-                ("SES-P0001", "parser.error", 0..token.raw.len())
+            let (code, key, range) = if is_unterminated(&token.raw, '\'') {
+                ("SES-P0001", "literal.unterminated", 0..token.raw.len())
             } else {
                 match crate::decode_char_literal(&token.raw) {
-                    Err(error) => ("SES-P0201", "literal.invalid-escape", error.range),
+                    Err(error) => (
+                        "SES-P0201",
+                        invalid_text_key(&token.raw, &error),
+                        error.range,
+                    ),
                     Ok(value) if value.chars().count() != 1 => {
                         ("SES-P0202", "literal.char-scalar-count", 0..token.raw.len())
                     }

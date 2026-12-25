@@ -59,8 +59,8 @@ fn native_json_encode_primitive(kind: &'static str, value: V) -> V {
 
 fn native_json_decode_primitive(kind: &'static str, value: V) -> V {
     let (tag, expected) = match kind {
-        "Bool" => ("std/json::JsonBool", "JsonBool"),
-        "String" => ("std/json::JsonString", "JsonString"),
+        "Bool" => ("std/json::JsonBool", "boolean"),
+        "String" => ("std/json::JsonString", "string"),
         "Int" | "Decimal" => ("std/json::JsonNumber", "number"),
         "Unit" => ("std/json::JsonNull", "null"),
         "Json" => return native_right(value),
@@ -207,8 +207,8 @@ mod json_codec_tests {
     #[test]
     fn decode_errors_preserve_root_path_kind_and_standard_messages() {
         for (kind, source, expected) in [
-            ("Bool", "null", "JsonBool"),
-            ("String", "false", "JsonString"),
+            ("Bool", "null", "boolean"),
+            ("String", "false", "string"),
             ("Int", "\"42\"", "number"),
             ("Decimal", "true", "number"),
             ("Unit", "0", "null"),

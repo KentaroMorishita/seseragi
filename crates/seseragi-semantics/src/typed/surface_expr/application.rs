@@ -3,7 +3,10 @@ use crate::{TypedExpr, TypedType};
 use seseragi_syntax::{ByteSpan, SurfaceExpr, TypeRef};
 use std::collections::BTreeMap;
 
-use super::open_branch::{fixed_by, has_open_position, is_open, open_positions_as_holes};
+use super::instantiation::{explain_value, GenericCall};
+use super::open_branch::{
+    fixed_by, has_open_position, is_open, needs_only_open_types, open_positions_as_holes,
+};
 use super::{type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
 use crate::typed::explained::ExplainedTypes;
 use crate::typed::functions::{
@@ -12,7 +15,9 @@ use crate::typed::functions::{
     reopen_widened_channels, substitute_type_parameters, widens_into, widens_services,
     InstantiatedApplication, ReopenedServices, TopLevelPureFunction,
 };
-use crate::typed::pure_issues::{ExpectedBy, PureCallIssue};
+use crate::typed::pure_issues::{
+    record_expected_source, ArrayIssue, ExpectedBy, PureCallIssue, SavedConflict, TypeSource,
+};
 use crate::typed::semantic_types::{
     semantic_values_are_compatible, SemanticTypeKey, SemanticValueType,
 };
@@ -278,6 +283,7 @@ pub(super) fn type_callable_value(
             .next()
             .expect("constrained callable must retain its first constraint");
         analysis.pure_call_issue = Some(PureCallIssue::MissingInstance {
+            scoped: context.scoped_evidence(),
             callee: span,
             unfixed_arguments: selecting_arguments(&constraint).iter().any(|argument| {
                 contains_unresolved_type_parameter(
@@ -871,6 +877,13 @@ pub(crate) fn type_application_with(
         if context.target(callee.span()).is_none() {
             if let Some(owner) = context.type_target(receiver.span()) {
                 if let Some(signature) = context.inherent_method_by_owner(owner, field) {
+                    if explicit_type_arguments
+                        .is_some_and(|written| written.len() == signature.type_parameters.len())
+                    {
+                        context
+                            .resolution
+                            .record_instantiated_method(callee.span(), &signature.symbol);
+                    }
                     return type_known_application_with_explicit(
                         signature,
                         explicit_type_arguments,
@@ -887,6 +900,13 @@ pub(crate) fn type_application_with(
             if let Some(signature) =
                 context.inherent_method(&receiver_analysis.semantic_type, field)
             {
+                if explicit_type_arguments
+                    .is_some_and(|written| written.len() == signature.type_parameters.len())
+                {
+                    context
+                        .resolution
+                        .record_instantiated_method(callee.span(), &signature.symbol);
+                }
                 let mut method_arguments = Vec::with_capacity(argument_nodes.len() + 1);
                 method_arguments.push(receiver.as_ref());
                 method_arguments.extend(argument_nodes);
@@ -1041,7 +1061,7 @@ pub(crate) fn type_application_with(
             context,
             type_argument,
         );
-        restore_source_operands(&mut analysis, &method_arguments);
+        restore_source_operands(&mut analysis, callee_span, &method_arguments);
         return analysis;
     }
 
@@ -1057,17 +1077,63 @@ pub(crate) fn type_application_with(
 }
 
 /// Puts the operands of a call typed in method order back in source order. An
-/// issue found inside an operand counts the arguments of its own call.
-fn restore_source_operands(analysis: &mut SurfaceExpressionAnalysis, operands: &[&SurfaceExpr]) {
+/// issue found inside an operand counts the arguments of its own call, unless
+/// its expected type comes from this one, whose operator is `callee`.
+fn restore_source_operands(
+    analysis: &mut SurfaceExpressionAnalysis,
+    callee: ByteSpan,
+    operands: &[&SurfaceExpr],
+) {
     if let TypedExpr::Call { arguments, .. } = &mut analysis.value {
         arguments.swap(0, 1);
     }
-    if let Some(PureCallIssue::ArgumentType {
-        argument, index, ..
-    }) = &mut analysis.pure_call_issue
-    {
-        if *index < 2 && operands.iter().any(|operand| operand.span() == *argument) {
+    let swapped = |index: &mut usize, explained: &mut ExplainedTypes| {
+        if *index < 2 {
             *index = 1 - *index;
+            if let Some(instantiation) = explained.instantiation_mut() {
+                instantiation.swap_operands();
+            }
+        }
+    };
+    match &mut analysis.pure_call_issue {
+        Some(PureCallIssue::ArgumentType {
+            argument,
+            index,
+            explained,
+            ..
+        }) if operands.iter().any(|operand| operand.span() == *argument) => {
+            swapped(index, explained);
+        }
+        Some(
+            PureCallIssue::LambdaBodyTypeMismatch {
+                expected_by: Some(by),
+                explained,
+                ..
+            }
+            | PureCallIssue::LambdaParameterTypeMismatch {
+                expected_by: Some(by),
+                explained,
+                ..
+            },
+        ) => {
+            if let Some(index) = by.parameter_of(callee) {
+                swapped(index, explained);
+            }
+        }
+        _ => {}
+    }
+    if let Some(ArrayIssue::ElementTypeMismatch {
+        conflict: Some(conflict),
+        ..
+    }) = &mut analysis.array_issue
+    {
+        let SavedConflict {
+            expected,
+            explained,
+            ..
+        } = conflict.as_mut();
+        if let Some(index) = expected.as_mut().and_then(|by| by.parameter_of(callee)) {
+            swapped(index, explained);
         }
     }
 }
@@ -1126,7 +1192,7 @@ fn type_lambda_flat_map(
         return flat_map.type_as_do(*value, expression_span, context);
     }
     if !source_order {
-        restore_source_operands(&mut analysis, method_arguments);
+        restore_source_operands(&mut analysis, callee_span, method_arguments);
     }
     *analysis
 }
@@ -1135,13 +1201,22 @@ pub(super) fn type_inherent_method_member(
     receiver: &SurfaceExpr,
     field: &str,
     field_span: ByteSpan,
+    explicit_type_arguments: Option<&[TypeRef]>,
     span: ByteSpan,
     context: &PureExpressionContext<'_>,
 ) -> Option<SurfaceExpressionAnalysis> {
     let receiver_analysis = type_surface_expression(receiver, &context.without_expected());
     let signature = context.inherent_method(&receiver_analysis.semantic_type, field)?;
-    Some(type_known_application(
+    if explicit_type_arguments
+        .is_some_and(|written| written.len() == signature.type_parameters.len())
+    {
+        context
+            .resolution
+            .record_instantiated_method(span, &signature.symbol);
+    }
+    Some(type_known_application_with_explicit(
         signature,
+        explicit_type_arguments,
         field_span,
         &[receiver],
         span,
@@ -1185,6 +1260,7 @@ pub(crate) fn type_known_application_with_explicit(
             .map(|argument| context.evidence_type(&context.semantic_value_from_type_ref(argument)))
             .collect::<Vec<_>>()
     });
+    let declared_signature = explicit_type_arguments.map(|_| Box::new(signature.clone()));
     let (mut signature, explicit_issue) =
         instantiate_explicit_signature(signature, explicit_type_arguments, callee_span, context);
     let method_factory_alias = method_factory_alias(&signature, context);
@@ -1260,17 +1336,21 @@ pub(crate) fn type_known_application_with_explicit(
     );
     // Arguments that need a callable context wait for the others. Among them,
     // an unannotated lambda goes last: in `filter (\x -> x > 2) (map f xs)`,
-    // the `map` call also waits, and only its result fixes `x`.
+    // the `map` call also waits, and only its result fixes `x`. A `pure 3`
+    // comes between: `x` fixes its Applicative in `pure f <*> x`, and it fixes
+    // the parameter in `pure (\x -> x + 1) <*> pure 3`.
     let mut argument_order = argument_nodes
         .iter()
         .enumerate()
         .map(|(index, argument)| {
-            let stage = if !requires_callable_context(argument, context) {
-                0
-            } else if is_unannotated_lambda(argument) {
+            let stage = if is_unannotated_lambda(argument) {
+                3
+            } else if requires_callable_context(argument, context) {
                 2
-            } else {
+            } else if leaves_applicative_open(argument, context) {
                 1
+            } else {
+                0
             };
             (stage, index)
         })
@@ -1588,11 +1668,68 @@ pub(crate) fn type_known_application_with_explicit(
             *parameter = context.hydrate_callable_parameter(parameter.clone(), callee_span);
         }
     }
+    // `Right 7` can have any failure, so `fromEither (Right 7)` fails with
+    // nothing. Type it again at the widening minimum of the result (spec 2.12).
+    if argument_nodes.len() == signature.parameters.len() {
+        let mut defaulted = false;
+        for (index, argument) in argument_nodes.iter().enumerate() {
+            let Some(expected) = analyses[index]
+                .as_ref()
+                .filter(|analysis| !analysis.has_issues() && is_open(analysis, context))
+                .and_then(|_| {
+                    let arguments = semantic_arguments.iter().flatten().collect::<Vec<_>>();
+                    widening_minimum_argument(&signature, &arguments, index, context)
+                })
+            else {
+                continue;
+            };
+            let analysis = type_argument(argument, &context.with_expected(Some(expected)));
+            if analysis.has_issues() {
+                continue;
+            }
+            semantic_arguments[index] = Some(SemanticValueType {
+                type_ref: application_argument_type_from_expr(&analysis.value),
+                key: analysis.semantic_type.clone(),
+            });
+            analyses[index] = Some(analysis);
+            defaulted = true;
+        }
+        if defaulted {
+            let indexed_arguments = semantic_arguments
+                .iter()
+                .enumerate()
+                .filter_map(|(index, argument)| argument.clone().map(|argument| (index, argument)))
+                .collect::<Vec<_>>();
+            application = instantiated_application_indexed(
+                &signature,
+                expected_application,
+                argument_nodes.len(),
+                &indexed_arguments,
+                &|value| context.evidence_type(value),
+                &context.prelude_never(),
+                &|value, other| fixed_by(value, other, context),
+            );
+            refine_collection_parameters(&mut application, &signature, context);
+            for parameter in &mut application.parameters {
+                *parameter = context.hydrate_callable_parameter(parameter.clone(), callee_span);
+            }
+        }
+    }
     application.result = context.hydrate_semantic_value(application.result);
-    let child_analyses = analyses
+    let mut child_analyses = analyses
         .into_iter()
         .map(|analysis| analysis.expect("every application argument is typed"))
         .collect::<Vec<_>>();
+    for (index, (child, argument)) in child_analyses.iter_mut().zip(argument_nodes).enumerate() {
+        record_expected_source(
+            child,
+            argument,
+            TypeSource::Parameter {
+                callee: callee_span,
+                index,
+            },
+        );
+    }
     let arguments = child_analyses
         .iter()
         .map(|analysis| analysis.value.clone())
@@ -1611,12 +1748,35 @@ pub(crate) fn type_known_application_with_explicit(
             &semantic_arguments,
         )
     });
+    let open = open_parameters(&signature, &application);
     if let Some(PureCallIssue::ArgumentType {
         index, explained, ..
     }) = &mut issue
     {
+        explain_value(
+            explained,
+            argument_nodes[*index],
+            &semantic_arguments[*index],
+            context,
+        );
         if let Some(declared) = declared_parameter(&signature, *index) {
-            explained.mark_open(declared, &open_parameters(&signature, &application));
+            explained.mark_open(declared, &open);
+        }
+    }
+    let generic = declared_signature.as_deref().unwrap_or(&signature);
+    if !generic.type_parameters.is_empty() {
+        let call = GenericCall {
+            callee: callee_span,
+            signature: generic,
+            application: &application,
+            open: &open,
+            arguments: argument_nodes,
+            argument_types: &semantic_arguments,
+            explicit: explicit_type_arguments.is_some(),
+        };
+        call.explain(&mut issue, context);
+        for (index, child) in child_analyses.iter_mut().enumerate() {
+            call.explain_argument(index, child, context);
         }
     }
     let computed_argument_issue = child_analyses
@@ -1814,8 +1974,21 @@ pub(crate) fn type_known_application_with_explicit(
                 });
                 Vec::new()
             }
+            // `show (Right 1)` needs `Show<E>` for the failure of `Right`.
+            Err(constraint)
+                if needs_only_open_types(&constraint, context)
+                    && open_argument(&semantic_arguments, context).is_some() =>
+            {
+                issue = open_argument(&semantic_arguments, context).map(|index| {
+                    PureCallIssue::AmbiguousTypeArguments {
+                        call: argument_nodes[index].span(),
+                    }
+                });
+                Vec::new()
+            }
             Err(constraint) => {
                 issue = Some(PureCallIssue::MissingInstance {
+                    scoped: context.scoped_evidence(),
                     callee: callee_span,
                     unfixed_arguments: has_unfixed_argument(&constraint),
                     constraint,
@@ -3201,11 +3374,160 @@ fn has_open_type_arguments(analysis: &SurfaceExpressionAnalysis, argument: &Surf
     )
 }
 
+fn open_argument(
+    arguments: &[SemanticValueType],
+    context: &PureExpressionContext<'_>,
+) -> Option<usize> {
+    arguments
+        .iter()
+        .position(|argument| has_open_position(argument, context))
+}
+
+/// The type of argument `index` with the widening minimum in place of each
+/// type parameter of `signature` that the arguments leave free and the result
+/// has only as a requirement or a failure (spec 2.12). `None` without one.
+#[inline(never)]
+fn widening_minimum_argument(
+    signature: &TopLevelPureFunction,
+    arguments: &[&SemanticValueType],
+    index: usize,
+    context: &PureExpressionContext<'_>,
+) -> Option<SemanticValueType> {
+    let minimums =
+        crate::typed::functions::result_widening_minimums(signature, &context.prelude_never());
+    let opened = arguments
+        .iter()
+        .map(|argument| open_positions_as_holes(argument, context).type_ref)
+        .collect::<Vec<_>>();
+    let free = minimums
+        .into_iter()
+        .filter(|(name, _)| {
+            signature
+                .parameters
+                .iter()
+                .zip(&opened)
+                .all(|(template, value)| leaves_free(template, value, name))
+        })
+        .collect::<BTreeMap<_, _>>();
+    let filled = fill_free(signature.parameters.get(index)?, opened.get(index)?, &free);
+    (filled != opened[index]).then(|| context.semantic_value_from_typed_type(&filled))
+}
+
+/// The type of an `Either` whose failure nothing fixes, with `Never` there.
+pub(crate) fn either_without_failure(
+    analysis: &SurfaceExpressionAnalysis,
+    context: &PureExpressionContext<'_>,
+) -> Option<SemanticValueType> {
+    if analysis.has_issues() {
+        return None;
+    }
+    let value = SemanticValueType {
+        type_ref: application_argument_type_from_expr(&analysis.value),
+        key: analysis.semantic_type.clone(),
+    };
+    let mut opened = open_positions_as_holes(&value, context).type_ref;
+    let (TypedType::Named { arguments, .. } | TypedType::ExternalNamed { arguments, .. }) =
+        &mut opened
+    else {
+        return None;
+    };
+    let [failure, _] = arguments.as_mut_slice() else {
+        return None;
+    };
+    if *failure != TypedType::Hole {
+        return None;
+    }
+    *failure = context.prelude_never();
+    Some(context.semantic_value_from_typed_type(&opened))
+}
+
+/// Whether `value` has a hole wherever `template` names the parameter.
+fn leaves_free(template: &TypedType, value: &TypedType, name: &str) -> bool {
+    if matches!(template, TypedType::Named { name: parameter, arguments } if parameter == name && arguments.is_empty())
+    {
+        return *value == TypedType::Hole;
+    }
+    if !contains_type_parameter(template, &[seseragi_syntax::TypeParameter::value(name)]) {
+        return true;
+    }
+    match (type_arguments(template), type_arguments(value)) {
+        (Some(templates), Some(values)) if templates.len() == values.len() => templates
+            .iter()
+            .zip(values)
+            .all(|(template, value)| leaves_free(template, value, name)),
+        _ => false,
+    }
+}
+
+fn fill_free(
+    template: &TypedType,
+    value: &TypedType,
+    free: &BTreeMap<String, TypedType>,
+) -> TypedType {
+    if let TypedType::Named { name, arguments } = template {
+        if let (true, Some(minimum)) = (arguments.is_empty(), free.get(name)) {
+            return minimum.clone();
+        }
+    }
+    let mut filled = value.clone();
+    if let (
+        Some(templates),
+        TypedType::Named { arguments, .. } | TypedType::ExternalNamed { arguments, .. },
+    ) = (type_arguments(template), &mut filled)
+    {
+        if templates.len() == arguments.len() {
+            for (template, argument) in templates.iter().zip(arguments) {
+                *argument = fill_free(template, argument, free);
+            }
+        }
+    }
+    filled
+}
+
+fn type_arguments(type_ref: &TypedType) -> Option<&[TypedType]> {
+    match type_ref {
+        TypedType::Named { arguments, .. } | TypedType::ExternalNamed { arguments, .. } => {
+            Some(arguments)
+        }
+        _ => None,
+    }
+}
+
 /// A lambda without a parameter annotation, in parentheses or not.
 fn is_unannotated_lambda(expression: &SurfaceExpr) -> bool {
     match expression {
         SurfaceExpr::Grouped { value, .. } => is_unannotated_lambda(value),
         SurfaceExpr::Lambda { parameter, .. } => parameter.type_ref.is_none(),
+        _ => false,
+    }
+}
+
+/// Whether nothing in the expression says which Applicative it is for, as in
+/// `pure 3`, `map f (pure 3)` and `pure f <*> pure 3`.
+fn leaves_applicative_open(expression: &SurfaceExpr, context: &PureExpressionContext<'_>) -> bool {
+    match expression {
+        SurfaceExpr::Grouped { value, .. } => leaves_applicative_open(value, context),
+        SurfaceExpr::Application { .. } => {
+            let (head, arguments) = flatten_application(expression);
+            let method = context
+                .target(head.span())
+                .or_else(|| context.operator_target(head.span()))
+                .and_then(|target| context.callable(target))
+                .filter(|callable| {
+                    matches!(
+                        callable.trait_identity.as_deref(),
+                        Some("std/prelude::Functor" | "std/prelude::Applicative")
+                    )
+                })
+                .and_then(|callable| callable.trait_method.as_deref());
+            let open = |argument: &&SurfaceExpr| leaves_applicative_open(argument, context);
+            match method {
+                Some("pure") => true,
+                Some("map") => arguments.last().is_some_and(open),
+                Some(_) => arguments.iter().all(open),
+                None => false,
+            }
+        }
         _ => false,
     }
 }

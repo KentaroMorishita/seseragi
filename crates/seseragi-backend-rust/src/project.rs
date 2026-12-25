@@ -48,7 +48,7 @@ pub(crate) fn emit_with_options(
     entry: &str,
     options: &crate::RustTargetOptions,
 ) -> Result<RustArtifact, RustBackendError> {
-    emit_body(modules, entry_module, Some(entry), options, None)
+    emit_body(modules, entry_module, Some(entry), options, None, None)
 }
 
 pub(crate) fn emit_library(
@@ -56,26 +56,39 @@ pub(crate) fn emit_library(
     entry_module: &str,
     options: &crate::RustTargetOptions,
 ) -> Result<RustArtifact, RustBackendError> {
-    emit_body(modules, entry_module, None, options, None)
+    emit_body(modules, entry_module, None, options, None, None)
+}
+
+/// A module of a crate whose functions a Rust host calls.
+pub(crate) fn emit_host(
+    modules: &[&CoreModule],
+    entry_module: &str,
+    calls: &[emit::HostCall],
+    options: &crate::RustTargetOptions,
+) -> Result<RustArtifact, RustBackendError> {
+    emit_body(modules, entry_module, None, options, None, Some(calls))
 }
 
 pub(crate) fn emit_tests(
     modules: &[&CoreModule],
     tests: &[(String, String)],
+    sources: std::collections::BTreeMap<String, crate::RustSourceFile>,
 ) -> Result<RustArtifact, RustBackendError> {
-    emit_tool(modules, tests, false)
+    emit_tool(modules, tests, sources, false)
 }
 
 pub(crate) fn emit_benchmarks(
     modules: &[&CoreModule],
     benchmarks: &[(String, String)],
+    sources: std::collections::BTreeMap<String, crate::RustSourceFile>,
 ) -> Result<RustArtifact, RustBackendError> {
-    emit_tool(modules, benchmarks, true)
+    emit_tool(modules, benchmarks, sources, true)
 }
 
 fn emit_tool(
     modules: &[&CoreModule],
     bindings: &[(String, String)],
+    sources: std::collections::BTreeMap<String, crate::RustSourceFile>,
     benchmark: bool,
 ) -> Result<RustArtifact, RustBackendError> {
     let root = CoreModule {
@@ -119,8 +132,12 @@ fn emit_tool(
         &graph,
         &root.module,
         None,
-        &crate::RustTargetOptions::default(),
+        &crate::RustTargetOptions {
+            sources,
+            ..Default::default()
+        },
         Some((bindings, benchmark)),
+        None,
     )?;
     artifact
         .metadata
@@ -135,6 +152,7 @@ fn emit_body(
     entry: Option<&str>,
     options: &crate::RustTargetOptions,
     tests: Option<(&[(String, String)], bool)>,
+    host: Option<&[emit::HostCall]>,
 ) -> Result<RustArtifact, RustBackendError> {
     let entry_core = modules
         .iter()
@@ -191,6 +209,16 @@ fn emit_body(
             &linked,
             tests,
             benchmark,
+            &owners,
+            &scalar_globals,
+            &type_names,
+            &trait_names,
+            options,
+        )
+    } else if let Some(calls) = host {
+        emit::emit_host(
+            &linked,
+            calls,
             &owners,
             &scalar_globals,
             &type_names,
@@ -423,4 +451,26 @@ pub(crate) fn diagnose(
         Err(error) => diagnostics.push(error),
     }
     diagnostics
+}
+
+/// A module without declarations, to read types with no names of their own.
+pub(crate) fn empty_module(name: &str) -> CoreModule {
+    CoreModule {
+        schema: 1,
+        stage: "core-ir".to_owned(),
+        module: name.to_owned(),
+        foreign_modules: vec![],
+        external_type_bindings: vec![],
+        member_type_bindings: vec![],
+        member_methods: vec![],
+        module_dependencies: vec![],
+        adts: vec![],
+        aliases: vec![],
+        structs: vec![],
+        instances: vec![],
+        trait_methods: vec![],
+        trait_supertraits: vec![],
+        bindings: vec![],
+        functions: vec![],
+    }
 }

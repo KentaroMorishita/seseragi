@@ -61,6 +61,7 @@ crates/
   seseragi-formatter       CST からの整形
   seseragi-project         パッケージとモジュールの同一性、seseragi.toml、ロックファイル
   seseragi-provider        実行環境に依存しない Provider Contract の形式と検証
+  seseragi-provider-abi    native の provider を Rust で書くための ABI
   seseragi-interop         ソースの言語によらない外部の型の意味
   seseragi-projection      共通の意味から作る、アプリ向けの変換
   seseragi-schema          JSON Schema の読み取り
@@ -69,6 +70,7 @@ crates/
   seseragi-runtime         コンパイルしたプログラムを実行する境
   seseragi-backend-rust    CoreIr から Rust のコードを出力する
   seseragi-native-runtime  native のプログラムが使う値と操作
+  seseragi-native-clients  native の既定の HTTP client（TLS を含む公式 provider）
   seseragi-release         公式ツールの配布の情報
   seseragi-cli             コマンドライン
   seseragi-lsp             言語サーバー

@@ -615,7 +615,7 @@ where Functor<F> {
   where Applicative<G>
 }
 
-type ReduceStep<A> =
+type ReduceStep<A> deriving Eq, Show, Debug =
   | Next A
   | Done A
 
@@ -1021,7 +1021,8 @@ Floatの通常のEqとOrdは提供しません。ieeeEqはNaNとの比較を常�
 ならcanonical NaNです。zero同士ではminimumNumberがnegative zero、maximumNumberがpositive zeroを返します。
 clampNumberはboundかvalueがNaN、またはtotalCompareでlowerがupperより大きければNothingです。absはNaNを
 canonical NaNへし、signはNaNだけNothing、negative zeroを含むzeroはJust 0です。powerはIEEE 754 / ECMAScript
-Math.pow互換の特殊値表に従い、backend差を許しません。
+Math.pow互換の特殊値表に従い、特殊値にはbackend差を許しません。通常の有限結果は、`std/math` と同じくbinary64の
+近似値で、backendやhostの間のbit一致は要求しません。`**` も同じ規則に従います。
 
 ### `std/math`
 
@@ -1404,7 +1405,7 @@ constructor宣言順です。公開error / enumには通常のDebug辞書もあ�
 ## 10.9 `std/json` とdecoder
 
 ```seseragi
-type Json =
+type Json deriving Eq =
   | JsonNull
   | JsonBool Bool
   | JsonNumber Decimal
@@ -1449,18 +1450,24 @@ trait JsonDecode<A> {
 
 fn parse text: String -> Either<JsonParseError, Json>
 fn stringify value: Json -> String
+effect fn fromUnknown value: Js.Unknown -> Json
+fails DecodeError
 fn encodeString<A> value: A -> String
 where JsonEncode<A>
 fn decodeString<A> text: String -> Either<JsonReadError, A>
 where JsonDecode<A>
 ```
 
+ExpectedJsonTypeの値は、期待したJSONの型の名前です。`null`、`boolean`、`number`、`string`、`array`、`object`の
+どれかになります。
+
 field、optionalField、index、array、record、oneOf、map、flatMap combinatorも提供します。decoder errorのpathは
 rootからfailure位置までのfield / index順です。combinatorはpathを外側から一件ずつ加え、最も内側の
 DecodeErrorKindを保持します。
 
 parseはRFC 8259のUTF-8 JSONを受理し、numberをexact Decimalとして読みます。NaN、infinity、comment、trailing
-commaを受理しません。objectの重複fieldは後勝ちにせずDuplicateJsonFieldです。offsetは0-based UTF-8 byteです。
+commaを受理しません。arrayとobjectの入れ子は1024段までで、超えたときは、超えた `[` または `{` の位置の
+InvalidJsonSyntaxです。objectの重複fieldは後勝ちにせずDuplicateJsonFieldです。offsetは0-based UTF-8 byteです。
 stringifyは空白なし、objectのMap挿入順、array順、canonical Decimal表記、必要最小限のJSON escapeで出力します。
 同じJson valueから同じbytesを生成しますが、MapのEqが順序を無視するためEqなobject同士のcanonical hashを
 保証するものではありません。
@@ -1477,6 +1484,9 @@ round-trip policyが一意でないためstandard instanceを持たず、Decimal
 IntはJsonNumberへ整数値としてencodeし、decodeはexact Decimalが整数かつsafe integer範囲内であることを検査します。
 JavaScript JSON value adapterでも通常の`number`を使い、finite / integral / safe integerを検査して`-0`を`0`へ
 正規化します。BigIntはJSON numberへ暗黙encodeせず、canonical decimal Stringなどの明示codecを使います。
+
+JsonのEqは中身を比べます。JsonObjectは項目の順番を見ず、JsonArrayは順番も見ます。JsonNumberはDecimalのEqに従うので、
+`1`と`1.0`は同じ値です。どれだけ深い入れ子でも、比較でスタックを使い切りません。
 
 Map<K, V>はkey型によらずentryの2要素Array列、SetはArrayとして10.5の順序と重複規則を使います。
 Map<String, V>とobjectの変換には名前付きadapterを使い、標準instanceでは暗黙変換しません。
@@ -1512,6 +1522,16 @@ decoderが`oneOf`や`flatMap`で同じsubtreeを複数回調べるcostは、そ�
 parseとdecodeはfailure位置より後を検証する必要がある規則を除き、最初の確定error後に部分結果を保持しません。
 
 `Js.Unknown` からapplication型へ直接castせず、JSONまたはdomain decoderを通します。
+
+`fromUnknown` は、hostの値をJsonへ写します。hostは中身を後から変えられるため、値を読むのはEffectを実行したときです。
+同期callbackの中ではEffectを実行できないので、そこでは使えません。
+
+- 写せるのは、`null`、真偽値、有限の数、unpaired surrogateのないstring、array、plain objectです。
+- 値が `undefined` のfieldは、ないものとして扱います。`Symbol` のkeyは無視します。`__proto__` は普通のfieldです。
+- ほかの値は、その場所の `InvalidJsonValue` になります。関数、BigInt、classのinstance、getter、arrayの中の `undefined` と穴、
+  自分自身を含む値、1024段を超える入れ子が当たります。
+- getterは呼びません。Proxyのtrapなど、読む途中でhostが例外を投げたときも `InvalidJsonValue` です。
+- 数はJavaScriptの10進表記のDecimalになり、`-0` は `0` になります。
 
 ## 10.10 `std/time`、`std/clock`、`std/random`、`std/entropy`
 
@@ -1616,10 +1636,11 @@ Durationは値に基づくEq、Ord、Hashを持ち、implicitなInt変換やFloa
 date/time parserはASCIIのextended ISO 8601 subsetだけを受理します。LocalDateはyear、month、dayを
 `-` で区切ります。year 0から9999は4桁、それ以外は符号と6桁以上のexpanded yearです。
 LocalTimeは `HH:mm:ss` と省略可能な1〜9桁の小数second、LocalDateTimeはdateとtimeを `T` で連結した
-形式です。OffsetDateTimeは末尾に `Z` または `+HH:mm` / `-HH:mm` を要求します。空白、locale依存表記、
+形式です。OffsetDateTimeは末尾に `Z` または `+HH:mm` / `-HH:mm` を要求します。秒の端数があるoffsetは
+`-04:56:02` のように秒も2桁で書きます。空白、locale依存表記、
 timezone abbreviationを受理しません。InvalidDateTimeTextのoffsetは最初の不正UTF-8 byteで、textが途中で
 終わる場合はtextの長さです。yearがIntの範囲外のときと、0から9999のyearを符号と6桁以上で書いたときは、offsetは0です。formatは同じsyntaxのcanonical
-表記を返し、小数secondの末尾0を除き、zero offsetは `Z` にします。UtcOffsetは絶対値18時間以下で、
+表記を返し、小数secondの末尾0を除き、zero offsetは `Z` にします。offsetの秒は、0でないときだけ付けます。UtcOffsetは絶対値18時間以下で、
 18時間の場合minuteとsecondが0の値だけを許可します。
 
 TimeZone IDはIANA tz databaseのcase-sensitiveなcanonical zone nameです。abbreviationと現在のsystem
@@ -1783,10 +1804,10 @@ fn service<R, S>
   -> Effect<R, Never, S>
 fn provideSome<R0, R, E, A>
   project: (R0 -> R)
-  -> effect: Effect<R, E, A>
+  -> operation: Effect<R, E, A>
   -> Effect<R0, E, A>
 fn attempt<R, E, A>
-  effect: Effect<R, E, A>
+  operation: Effect<R, E, A>
   -> Effect<R, Never, Either<E, A>>
 fn fromEither<R, E, A>
   value: Either<E, A>
@@ -1813,12 +1834,12 @@ environment requirementと評価時点を変えません。`fromEither`は`Left`
 ```seseragi
 fn timeout<R, E, A>
   duration: Duration
-  -> effect: Effect<R, E, A>
+  -> operation: Effect<R, E, A>
   -> Effect<R & { clock: Clock }, E, Maybe<A>>
 fn timeoutFail<R, E, A>
   error: E
   -> duration: Duration
-  -> effect: Effect<R, E, A>
+  -> operation: Effect<R, E, A>
   -> Effect<R & { clock: Clock }, E, A>
 ```
 
@@ -1826,6 +1847,7 @@ fn timeoutFail<R, E, A>
 failureはそのままfailureにします。`timeoutFail` は期限到達を指定した `E` で失敗させます。期限到達時は
 sourceへcancellationを要求し、finalizer完了後に結果を返します。source終了とtimerが同じscheduler turnなら
 sourceのsuccessまたはfailureを選びます。zero Durationでもsourceを先に開始し、同じtie-breakを使います。
+同じturnかどうかは、5.11節の「scheduler fairness」で定めます。
 
 retryとrepeatは同じschedule modelを使います。
 
@@ -1848,11 +1870,11 @@ fn whileInput<A> predicate: (A -> Bool) -> Schedule<A>
 
 fn retry<R, E, A>
   policy: Schedule<E>
-  -> effect: Effect<R, E, A>
+  -> operation: Effect<R, E, A>
   -> Effect<R & { clock: Clock }, E, A>
 fn repeat<R, E, A>
   policy: Schedule<A>
-  -> effect: Effect<R, E, A>
+  -> operation: Effect<R, E, A>
   -> Effect<R & { clock: Clock }, E, A>
 ```
 
@@ -1869,7 +1891,7 @@ failureで直ちに終了します。delay中または再実行中のcancellatio
 ### resource scope
 
 ```seseragi
-type EffectExit<E, A> =
+type EffectExit<E, A> deriving Eq, Show, Debug =
   | EffectSucceeded A
   | EffectFailed E
   | EffectCancelled
@@ -1885,13 +1907,13 @@ fn acquireRelease<R, E, A>
   -> Effect<R, E, A>
 fn ensuring<R, E, A>
   finalizer: Effect<R, Never, Unit>
-  -> effect: Effect<R, E, A>
+  -> operation: Effect<R, E, A>
   -> Effect<R, E, A>
 fn onCancel<R, E, A>
   finalizer: Effect<R, Never, Unit>
-  -> effect: Effect<R, E, A>
+  -> operation: Effect<R, E, A>
   -> Effect<R, E, A>
-fn scoped<R, E, A> effect: Effect<R, E, A> -> Effect<R, E, A>
+fn scoped<R, E, A> operation: Effect<R, E, A> -> Effect<R, E, A>
 ```
 
 `bracket` はacquireが成功した場合だけreleaseを一度実行し、useの終了状態を `EffectExit` で渡します。
@@ -1907,12 +1929,12 @@ failure禁止、cancellation mask、defect時の継続規則も5.11に従いま�
 ### concurrency
 
 ```seseragi
-type FiberExit<E, A> =
+type FiberExit<E, A> deriving Eq, Show, Debug =
   | FiberSucceeded A
   | FiberFailed E
   | FiberCancelled
 
-fn fork<R, E, A> effect: Effect<R, E, A>
+fn fork<R, E, A> operation: Effect<R, E, A>
   -> Effect<R, Never, Fiber<E, A>>
 fn await<E, A> fiber: Fiber<E, A> -> Task<FiberExit<E, A>>
 fn poll<E, A> fiber: Fiber<E, A> -> Task<Maybe<FiberExit<E, A>>>
@@ -1928,8 +1950,8 @@ fn race<R, E, A>
 
 `Fiber<E, A>` はstandard opaque typeです。`race` は `left` と `right` を同じ scheduler turn で入力順に起動し、
 最初に終了したsuccessまたはfailureを返し、loserへcancellationを要求してfinalizer完了を待ちます。
-同じscheduler turnで両方が終了した場合はleftを選びます。`println` などの I/O 境界は 5.11 節のとおり
-checkpoint になります。
+同じscheduler turnで両方が終了した場合はleftを選びます。turnの範囲は5.11節の「scheduler fairness」で
+定めます。`println` などの I/O 境界は checkpoint なので、その後の処理は後のturnになります。
 
 bounded parallelismはvalidated valueで指定します。
 
@@ -1958,7 +1980,7 @@ where Reducible<C, A>
 `parallelism` は正数だけを受理し、`unboundedParallelism ()` は有限入力の全要素を開始可能にします。
 parallel operationは入力をsource順にindex付けし、最大parallelism件だけ同時実行します。結果Arrayは
 完了順でなく入力順です。最初に観測したfailureで未開始要素を開始せず、実行中Fiberをcancelします。
-同じturnの複数failureは入力indexが小さいものを選びます。
+同じturnの複数failureは入力indexが小さいものを選びます。turnの範囲は5.11節の「scheduler fairness」で定めます。
 
 Iterableを逐次処理する基本signatureは次です。
 
@@ -1969,7 +1991,7 @@ fn forEach<C, R, E, A>
   -> Effect<R, E, Unit>
 where Iterable<C, A>
 
-type LoopControl =
+type LoopControl deriving Eq, Show, Debug =
   | Continue
   | Break
 
@@ -2059,7 +2081,7 @@ fn acquire semaphore: Semaphore -> Task<Permit>
 fn release permit: Permit -> Task<Unit>
 fn withPermit<R, E, A>
   semaphore: Semaphore
-  -> effect: Effect<R, E, A>
+  -> operation: Effect<R, E, A>
   -> Effect<R, E, A>
 fn available semaphore: Semaphore -> Task<Int>
 ```
@@ -2089,7 +2111,7 @@ fn singleton<R, E, A> value: A -> Stream<R, E, A>
 fn fromArray<R, E, A> values: Array<A> -> Stream<R, E, A>
 fn fromIterable<C, R, E, A> values: C -> Stream<R, E, A>
 where Iterable<C, A>
-fn fromEffect<R, E, A> effect: Effect<R, E, A> -> Stream<R, E, A>
+fn fromEffect<R, E, A> operation: Effect<R, E, A> -> Stream<R, E, A>
 fn unfold<S, R, E, A>
   step: (S -> Maybe<(A, S)>) -> initial: S -> Stream<R, E, A>
 
@@ -2147,7 +2169,10 @@ fn merge<R, E, A>
 finalizer完了後にそのfailureを返します。終了またはfailureで打ち切る前に、同じscheduler turnで出た他方の結果も
 見ます。`yieldNow` のあとに再開した処理は後のturnです。同じturnではfailureを終了より優先し、両方がfailureなら
 leftを選びます。
-`merge` は両sourceを同時に開始し、利用可能になった値から出します。同じscheduler turnならleftを先に出します。
+`merge` は両sourceを同時に開始し、利用可能になった値から出します。値が届いたscheduler turn（5.11）を比べ、
+早いturnに届いた側を先に、同じturnならleftを先に出します。leftが待たずに値を出し続け、consumerもcheckpointに
+着かない間は、すべて同じturnなのでleftが続きます。値を持っているときは、他方の到着を待たずに出します。
+すでに届いているfailureは、先に届いた値よりも優先します。
 一方が通常終了しても他方を継続し、一方がfailureなら他方をcancelしてfinalizer完了後にそのfailureを返します。同じturnのfailureはleftを選びます。mergeは各sourceに
 高々一件だけ未完了のdemandを出し、sourceごとに高々一件の完成済みvalueを保持します。
 failure時は選ばれなかったsourceを含む両sourceのfinalizer完了を待ちますが、sibling source間のfinalizer外部操作順は
@@ -2194,6 +2219,10 @@ fn bufferFailing<R, E, A>
 lossless backpressureです。`bufferDropping DropOldest` は満杯時に最古の未消費値を捨てて新値を入れ、
 `DropLatest` は到着した新値を捨てます。`bufferFailing` はsource failureを `Left error`、満杯時の
 overflowを `Right (BufferOverflow capacity)` として一度だけ失敗し、producerをcancelします。
+
+`bufferDropping` と `bufferFailing` のproducerは、bufferが満杯のときだけ、次の値をsourceへ要求する前に
+一度 `yieldNow` と同じように順番を譲ります。空きがある間は譲りません。値を捨てるか失敗するかは、
+その値が届いた時点の空きで決めます。譲っている間にcancelされたら、次の値を要求しません。
 
 bufferのconsumerがcancelされた場合、待機中producerへcancellationを伝播して保持値を破棄します。
 producerの完了後は保持値をFIFOでdrainしてから完了します。producer failureは保持値より優先し、保持値を
@@ -2382,7 +2411,8 @@ parseは`.` と `..` を含むsegmentを保持します。normalizeだけが空s
 保持します。filesystemへ渡す前のnormalizeはsecurity boundaryではなく、symlinkを解決しません。
 
 `join child base` はrelative childだけをbase末尾へ加え、absolute childをAbsoluteChildPathとして拒否します。
-`child name base` はseparator、`.`、`..` を含まない単一segmentだけを加えます。currentはrelativeな `.` です。
+どちらかがcurrent（`.`）なら、もう一方をそのまま返します。
+`child name base` はseparator、`.`、`..` を含まない単一segmentだけを加えます。baseがcurrentでも省かず、`child "a" current` は `./a` です。currentはrelativeな `.` です。
 parentはrootとcurrentでNothing、fileNameはrootでNothingです。extensionは最後のnameについて、先頭以外の
 最後の`.`より後を返し、`.gitignore` と末尾`.`はNothingです。
 PathはEqを持ち、renderの結果が同じ二値を等しいとします。比べる前にnormalizeやcase foldingを行わず、
@@ -2766,7 +2796,8 @@ input Streamをcancelし、pipeをdrainしてから最後のexit eventを出し�
 返し、cleanup中に判明した後続failureをdiagnosticへ添付します。
 
 runCapturedはinput writeとstdout / stderr readをconcurrentに進め、stdinを閉じてからchild終了まで待ち、
-stdout / stderrをそれぞれCaptureLimitまで保持します。既定limitは
+stdout / stderrをそれぞれCaptureLimitまで保持します。childがinputを読み終える前に終了した場合は失敗にせず、
+残りのinputを捨てて結果を返します。既定limitは
 各channel 8 MiBです。どちらかがlimitを超えた時点でchildをtermination手順に従って終了し、
 ChildOutputLimitExceededで失敗します。runInheritedはparent hostのstdin / stdout / stderrをそのまま継承し、
 終了statusだけを返します。どちらもcancellation時はrunStreamingと同じtermination / reapを保証します。
@@ -2927,7 +2958,8 @@ framingを選びます。GETやHEADへbodyを付けること自体はcoreで禁�
 
 Body<R, E>、Request、Headers、Method、Status、HttpUrl、HttpBodyLimitはstandard opaque typeです。Requestの
 初期headersはemptyHeadersです。`connection`、`proxy-connection`、`keep-alive`、`transfer-encoding`、`upgrade`、
-`te`、HTTP/2・HTTP/3 pseudo-headerはclientが管理し、withRequestHeaderで設定するとManagedHttpHeaderです。
+`te`、`host`はclientが管理し、withRequestHeaderで設定するとManagedHttpHeaderです。HTTP/2・HTTP/3 pseudo-headerも
+clientが作ります。`:path`のような名前はtokenではないので、InvalidHeaderNameです。
 HostはURLから生成します。Content-Lengthは設定できますが、重複・不正値は送信開始前にHttpProtocolFailureです。
 
 exchangeはterminal operationごとに新しいrequestを一件開始するcold Streamです。0件以上の
@@ -2988,30 +3020,30 @@ fn requestUrl request: HttpServerRequest -> String
 fn requestPath request: HttpServerRequest -> String
 fn requestQuery request: HttpServerRequest -> Maybe<String>
 fn requestHeaders request: HttpServerRequest -> Array<HttpHeader>
-fn requestHeaderValues name: String request: HttpServerRequest -> Array<String>
+fn requestHeaderValues name: String -> request: HttpServerRequest -> Array<String>
 fn requestBody request: HttpServerRequest -> Bytes
 
-fn header name: String value: String -> HttpHeader
-fn emptyResponse status: Int headers: Array<HttpHeader> -> HttpServerResponse
+fn header name: String -> value: String -> HttpHeader
+fn emptyResponse status: Int -> headers: Array<HttpHeader> -> HttpServerResponse
 fn bytesResponse
   status: Int
-  headers: Array<HttpHeader>
-  body: Bytes
+  -> headers: Array<HttpHeader>
+  -> body: Bytes
   -> HttpServerResponse
-effect fn streamResponse<R>
+fn streamResponse<R>
   status: Int
-  headers: Array<HttpHeader>
-  body: Stream<R, Never, Bytes>
-  -> HttpServerResponse
+  -> headers: Array<HttpHeader>
+  -> body: Stream<R, Never, Bytes>
+  -> Effect<R, Never, HttpServerResponse>
 fn textResponse
   status: Int
-  headers: Array<HttpHeader>
-  body: String
+  -> headers: Array<HttpHeader>
+  -> body: String
   -> HttpServerResponse
 fn jsonResponse
   status: Int
-  headers: Array<HttpHeader>
-  json: String
+  -> headers: Array<HttpHeader>
+  -> json: String
   -> HttpServerResponse
 
 fn pureHandler
@@ -3089,10 +3121,10 @@ browserのfile inputはhost `File` / `Blob`をapplicationへ公開せず、`std/
 opaque type Blob
 opaque type File
 
-type BlobBuildError =
+type BlobBuildError deriving Eq, Show, Debug =
   | InvalidBlobMimeType String
 
-type BlobReadError =
+type BlobReadError deriving Eq, Show, Debug =
   | BlobReadLimitExceeded { limitBytes: Int, sizeBytes: Int }
   | BlobReadFailure String
 
@@ -3121,7 +3153,7 @@ errorです。
 ```seseragi
 opaque type Multipart<R, E>
 
-type MultipartBuildError =
+type MultipartBuildError deriving Eq, Show, Debug =
   | InvalidMultipartFieldName String
   | InvalidMultipartFileName String
   | InvalidMultipartMimeType String
@@ -3158,14 +3190,14 @@ browser `EventSource`をcanonical engineにせず、processとbrowserで同じ`s
 type Event
 type DecodeLimit
 
-type SseBuildError =
+type SseBuildError deriving Eq, Show, Debug =
   | InvalidSseEventName String
   | InvalidSseEventId String
   | InvalidSseRetryMillis Int
   | InvalidSseComment String
   | InvalidSseDecodeLimit Int
 
-type SseParseError =
+type SseParseError deriving Eq, Show, Debug =
   | SseUnexpectedStatus Int
   | SseInvalidContentType String
   | SseInvalidUtf8
@@ -3175,9 +3207,9 @@ type SseParseError =
   | SseMalformedHttpEvents String
 
 fn event data: String -> Event
-fn withEventName name: String event: Event -> Either<SseBuildError, Event>
-fn withId id: String event: Event -> Either<SseBuildError, Event>
-fn withRetryMillis millis: Int event: Event -> Either<SseBuildError, Event>
+fn withEventName name: String -> event: Event -> Either<SseBuildError, Event>
+fn withId id: String -> event: Event -> Either<SseBuildError, Event>
+fn withRetryMillis millis: Int -> event: Event -> Either<SseBuildError, Event>
 fn eventData event: Event -> String
 fn eventName event: Event -> Maybe<String>
 fn eventId event: Event -> Maybe<String>
@@ -3187,21 +3219,22 @@ fn keepAlive comment: String -> Either<SseBuildError, Bytes>
 
 fn decodeLimit bytes: Int -> Either<SseBuildError, DecodeLimit>
 fn defaultDecodeLimit unit: Unit -> DecodeLimit
-fn withLastEventId id: String request: http.Request
+fn withLastEventId id: String -> request: http.Request
   -> Either<SseBuildError, http.Request>
 fn events<R, E>
   limit: DecodeLimit
-  source: Stream<R, E, http.HttpEvent>
+  -> source: Stream<R, E, http.HttpEvent>
   -> Stream<R, Either<E, SseParseError>, Event>
-effect fn response<R>
+fn response<R>
   headers: Array<httpServer.HttpHeader>
-  source: Stream<R, Never, Event>
-  -> httpServer.HttpServerResponse
+  -> source: Stream<R, Never, Event>
+  -> Effect<R, Never, httpServer.HttpServerResponse>
 ```
 
 wire encodingはUTF-8で、CRLF、CR、LFをline endingとして受理します。複数の`data` fieldは間へLFを
 一つ入れて`eventData`へ復元し、`event`、`id`、`retry`はそれぞれ最後のfieldを保持します。先頭UTF-8
-BOMは無視し、commentとunknown fieldはeventを生成しません。空行で終端していない最後のblockはremote EOF時に
+BOMは無視し、commentとunknown fieldはeventを生成しません。`data`がなくても`event`、`id`、`retry`のどれかがあるblockは、
+`eventData`が空のeventとして届きます。WHATWGの`EventSource`と違い、idやretryだけの通知もapplicationが読めます。空行で終端していない最後のblockはremote EOF時に
 discardし、EOF自体は正常なStream終了です。`encode`はStringやmetadataをJSONへ暗黙変換しません。
 
 `event`はdataだけを持つ値を作ります。event nameとidはCR / LFを、idはさらにNULを拒否し、retryは
@@ -3219,6 +3252,8 @@ chunkを跨ぐUTF-8 code pointとline endingを正しく復元し、上限超過
 `Right SseParseError`に置き、remote EOFは正常終了、downstream stopはcancellationのまま保ちます。final responseは
 2xxかつ単一の`Content-Type: text/event-stream`でなければなりません。informational responseはfinal headの前だけ、
 trailersはbodyの後だけを許し、out-of-order HTTP eventは`SseMalformedHttpEvents`です。
+`SseInvalidContentType`と`SseMalformedRetry`は、相手から受け取った文字列をそのまま持ちます。ShowとDebugも
+その文字列を伏せずに表示します。ほかのSseParseErrorは受信した文字列を持ちません。
 
 `response`はstatus 200のstreaming responseを作り、呼出側が指定していない場合だけ
 `Content-Type: text/event-stream`と`Cache-Control: no-cache`を補います。`withLastEventId`は検証済みidを
@@ -3239,7 +3274,7 @@ type WebSocketConnection
 type WebSocketEvent
 type WebSocketClose
 
-type WebSocketError =
+type WebSocketError deriving Eq, Show, Debug =
   | InvalidWebSocketUrl String
   | WebSocketConnectionFailed String
   | WebSocketProtocolMismatch String
@@ -3259,23 +3294,23 @@ effect fn connect
 
 fn messages connection: WebSocketConnection
   -> Stream<{}, WebSocketError, WebSocketEvent>
-effect fn sendText text: String connection: WebSocketConnection -> Unit
+effect fn sendText text: String -> connection: WebSocketConnection -> Unit
   fails WebSocketError
-effect fn sendBytes bytes: Bytes connection: WebSocketConnection -> Unit
+effect fn sendBytes bytes: Bytes -> connection: WebSocketConnection -> Unit
   fails WebSocketError
 effect fn closeConnection
   code: Int
-  reason: String
-  connection: WebSocketConnection
+  -> reason: String
+  -> connection: WebSocketConnection
   -> Unit
   fails WebSocketError
 fn selectedProtocol connection: WebSocketConnection -> String
 
 fn foldEvent<A>
   onText: (String -> A)
-  onBytes: (Bytes -> A)
-  onClose: (WebSocketClose -> A)
-  event: WebSocketEvent
+  -> onBytes: (Bytes -> A)
+  -> onClose: (WebSocketClose -> A)
+  -> event: WebSocketEvent
   -> A
 fn closeCode close: WebSocketClose -> Int
 fn closeReason close: WebSocketClose -> String
@@ -3288,6 +3323,10 @@ fragment境界は公開せず、一つのWebSocket messageを一つのeventに�
 `WebSocketClose`を持つ最後のeventを一件出してからStreamを正常終了し、typed failureへ変換しません。
 transport failure、invalid frame、handshake failure、明示capacity超過だけがWebSocketErrorです。
 
+`errorMessage`は、constructorの名前を付けずに中の文だけを返します。`Show`と`Debug`は
+`WebSocketClosed ...`のようにconstructorも書きます。標準のproviderが作る文は、接続先のURLも、
+相手から受信した内容も含みません。証明書がほかの名前のものだったときも、その名前を文に入れません。
+
 受信はhost callbackを直接Streamへ漏らさず、Provider subscription bridgeを使います。`receiveBuffer`は
 message数による正の有限capacityで、consumer demandのない間だけFIFO保持します。満杯後の次のmessageは
 `WebSocketBufferOverflow`でStreamを失敗させ、connectionをcloseします。暗黙のunbounded queue、drop-oldest、
@@ -3299,8 +3338,10 @@ send Effectはhost APIへの同期投入だけでは完了せず、そのmessage
 heartbeatはapplicationが明示的に構成します。
 
 `protocols`はapplicationの優先順で、RFC tokenとして有効な重複のない値です。clientはserverが選択した値を
-`selectedProtocol`で返し、未選択は空Stringです。serverは設定順でclient offerとの最初の共通値を選び、serverが
-protocolを要求して共通値がなければupgradeを拒否します。ping / pongはprotocol維持のhost責務でありportable
+`selectedProtocol`で返し、候補を渡さなかったときは空Stringです。候補を渡したのにserverが選ばなかった接続は、
+どのtargetでも`WebSocketConnectionFailed`です。RFC 6455は接続の継続も許しますが、browserの規格（WHATWG
+WebSockets）が失敗と決めているので、それに合わせます。serverは設定順でclient offerとの最初の共通値を選び、
+`protocols`が空なら何も選びません。serverがprotocolを要求して共通値がなければupgradeを拒否します。ping / pongはprotocol維持のhost責務でありportable
 application eventやsend operationへ公開しません。
 
 close codeは1000または3000から4999、reasonはUTF-8で123 bytes以下です。`closeConnection`はclose frameを一度だけ
@@ -3317,7 +3358,7 @@ type WebSocketServerHandle
 alias Handler<R> =
   WebSocketConnection -> Effect<R, Never, Unit>
 
-effect fn listen<R>
+fn listen<R>
   options: {
     hostname?: String,
     port: Int,
@@ -3326,9 +3367,11 @@ effect fn listen<R>
     receiveBuffer: BufferCapacity,
     handler: Handler<R>
   }
-  -> WebSocketServerHandle
-  with webSocketServer: WebSocketServer
-  fails WebSocketError
+  -> Effect<
+      R & { webSocketServer: WebSocketServer },
+      WebSocketError,
+      WebSocketServerHandle
+    >
 effect fn closeServer handle: WebSocketServerHandle -> Unit
   with webSocketServer: WebSocketServer
 ```
@@ -3354,13 +3397,13 @@ type Url
 type Query
 type Location
 
-type UrlBuildError deriving Show, Debug =
+type UrlBuildError deriving Eq, Show, Debug =
   | InvalidUrl { offset: Int }
   | UnsupportedUrlScheme String
   | UrlContainsUserInfo
   | InvalidPercentEncoding { offset: Int }
 
-type NavigationError deriving Show, Debug =
+type NavigationError deriving Eq, Show, Debug =
   | CrossOriginNavigation { expected: String, actual: String }
   | NavigationUnavailable String
   | NavigationSecurityFailure String
@@ -3413,7 +3456,8 @@ effect fn locationSignal -> Signal<Location>
 dot segment、percent encodingを正規化します。`parseUrl`、`resolveUrl`、`parseQuery`は、16進数2桁を伴わない `%` と、
 decodeした結果がUTF-8にならないpercent escapeを`InvalidPercentEncoding`にします。`offset`は該当する `%` の位置です。
 ブラウザーの現在地を表す`Location`は、UTF-8にならないpercent escapeを含むURLも受け入れます。`resolveUrl`だけがrelative referenceを受け、baseを明示します。
-`pathSegments`はdecoded segmentを返し、root pathは空Arrayです。`Query`はimmutableなordered multi-mapで、
+`pathSegments`はdecoded segmentを返し、root pathは空Arrayです。`withPathSegments`は各segmentの`/`や`%`をescapeしますが、
+`.`と`..`はURLの規則でdot segmentとして解決するため、結果のpathには残りません。`Query`はimmutableなordered multi-mapで、
 同名keyの順序と重複を保ちます。`appendQuery`は末尾へ追加し、`setQuery`は同名entryを一件へ置換、
 `removeQuery`は同名entryをすべて除去します。form-style queryのspaceはrender時に`+`となります。
 
@@ -3442,11 +3486,11 @@ capabilityとして提供します。canonical requirementは`storage`です。�
 ```seseragi
 type Storage
 
-type StorageArea deriving Show, Debug =
+type StorageArea deriving Eq, Show, Debug =
   | Local
   | Session
 
-type StorageError deriving Show, Debug =
+type StorageError deriving Eq, Show, Debug =
   | StorageQuotaExceeded {
       area: StorageArea,
       key: String,
@@ -3498,8 +3542,8 @@ decodeします。`Storage`はJSON codec、schema migration、namespacing、encr
 
 Provider Contractは`get`、`set`、`remove`、`clear`、`keys`を所有します。lookupのwire上の
 `null`は登録済み`StorageLookup` codecだけがmissingとして解釈し、一般の`null`から`Maybe`を
-推測しません。browser provider manifestだけを既定候補にし、process targetではprovider resolutionの
-`SES-K0201 provider.missing`でentry評価前に拒否します。storage eventはこのsliceへ含めず、必要なら
+推測しません。browser provider manifestだけを既定候補にし、process targetではimportの検査の
+`SES-K0203 provider.target-mismatch`でentry評価前に拒否します。storage eventはこのsliceへ含めず、必要なら
 Signalのdistinct / lifetime contractと合わせて別途追加します。
 
 Playground adapterは同一originにあるeditor設定やworkspace persistenceをapplicationから隔離するため、
@@ -3550,7 +3594,7 @@ fn isFalse actual: Bool -> Effect<{}, TestFailure, Unit>
 fn fail message: String -> Effect<{}, TestFailure, Unit>
 fn expectFailure<R, E, A>
   predicate: (E -> Bool)
-  -> effect: Effect<R, E, A>
+  -> operation: Effect<R, E, A>
   -> Effect<R, TestFailure, Unit>
 where Debug<E>
 ```
@@ -3567,8 +3611,10 @@ timeoutはrunnerのhost monotonic timeで測ります。期限を過ぎても、
 打ち切りません。runnerが期限を見るのは、どのFiberもasync wait・sleep・I/Oなどで待っているときと、`yieldNow`で
 譲ったFiberが再開するときだけです。したがって、待たずに終わるbodyは期限が0でも成功します。benchmark caseの
 timeoutも同じです。timeoutによる終了はbodyのcancellationとfinalizer完了を待ち、
-TestFailureのerror channelへ偽装しません。未終了child Fiber、登録解除されていないtest-owned resource、
-uncaught defectはcase failureです。
+TestFailureのerror channelへ偽装しません。bodyが終わったときに残っているchild Fiberとresourceは、5.11の規則で
+取り消して解放します。解放が`cleanup_grace_ms`までに終われば、caseの結果はbodyの結果です。ただし、解放で
+起きたdefectは、5.11のとおりbodyの成功やtyped failureより優先し、case failureです。解放が終わらないときと、
+uncaught defectもcase failureです。
 
 test rootから発見される値の型は正確に`Test`です。bodyが要求する標準serviceが少ない場合は
 Effect requirement wideningでこのenvironmentへ揃えます。FileSystem、HTTP、databaseなど追加serviceが必要なら、
@@ -3580,6 +3626,19 @@ clockです。Randomの初期状態はテスト実行時のシードだけで決
 各ケースのRandomは独立しており、ほかのケースで乱数をいくつ使っても影響を受けません。
 ConsoleとLoggerはcase専用captureです。case間でservice instance、
 Fiber、resource scope、captured outputを共有しません。
+
+テストのClockは、実際の時間では進みません。`sleep` と、`timeout` や `debounce` などの待ち時間は、次の順で終わります。
+
+- `sleep` は、始めた時刻に長さを足した期限まで待ちます。長さが0でも同じです。
+- そのcaseに、待たずに進めるFiberもホストの処理を待つFiberもなくなったら、時計をいちばん早い期限まで進めます。
+  `yieldNow` で譲ったFiberは、待たずに進めるFiberに数えます。
+- 期限が来たFiberは、期限の早い順に1つずつ起こします。期限が同じなら `sleep` を始めた順です。次のFiberを
+  起こすのは、ふたたび上の状態になってからです。
+- 取り消した `sleep` の期限には、時計を進めません。
+
+このため、待たずに届く値は、いつもtimerより先に届きます。ホストの処理は、時計の上では時間がかかりません。
+ホストの処理が終わらなければ時計も止まり、caseのtimeoutで終わります。ホストの処理を待つFiberと、それを終わらせる
+Fiberの順番を合わせるときは、`sleep` ではなく `Deferred` を使います。
 
 ### 性質と法則のテスト
 

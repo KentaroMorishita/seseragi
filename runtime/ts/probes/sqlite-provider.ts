@@ -15,8 +15,8 @@ import {
   query,
   type SqliteDecoder,
   type SqliteRow,
-  string,
   type SqliteTransactionProgram,
+  string,
   transaction,
   transactionExecute,
   transactionQuery,
@@ -33,6 +33,7 @@ function assert(condition: unknown, message: string): asserts condition {
 const trace: string[] = []
 const driverBytes = new Uint8Array([1, 2, 3])
 let failCommit = false
+let inTransaction = false
 const database: DriverDatabase = Object.freeze({
   query(statement) {
     if (statement.sql === "busy") {
@@ -54,6 +55,7 @@ const database: DriverDatabase = Object.freeze({
   },
   beginImmediate() {
     trace.push("begin")
+    inTransaction = true
   },
   commit() {
     trace.push("commit")
@@ -62,10 +64,14 @@ const database: DriverDatabase = Object.freeze({
         code: "SQLITE_BUSY",
       })
     }
+    inTransaction = false
   },
   rollback() {
     trace.push("rollback")
+    inTransaction = false
   },
+  lastInsertRowId: () => 0n,
+  inTransaction: () => inTransaction,
   close() {
     trace.push("close")
   },
@@ -247,12 +253,14 @@ assert(
 )
 
 const transactionExecution = createEffectExecution()
-const neverCompletes: SqliteTransactionProgram<never> =
-  () => (_environment, context) =>
+const neverCompletes: SqliteTransactionProgram<never> = {
+  tag: "TransactionProgram",
+  value: () => (_environment, context) =>
     new Promise<never>(() => {
       trace.push("transaction-body-start")
       context?.onCancel(() => undefined)
-    })
+    }),
+}
 const cancelledTransaction = run(
   transaction(opened.value, neverCompletes),
   environment,

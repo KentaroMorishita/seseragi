@@ -7,8 +7,11 @@ import {
 } from "./clock-value"
 import type { Console } from "./console-service"
 import {
+  awaitIdle,
+  awaitsHost,
   createEffectExecution,
   type Effect,
+  type EffectContext,
   fail as effectFail,
   isEffectCancellation,
   run,
@@ -19,6 +22,7 @@ import type { LogEvent, Logger } from "./logger-service"
 import { renderLogEvent } from "./logger-service"
 import type { Random } from "./random"
 import { EmptyRandomIntRange, InvalidProbability } from "./random"
+import { locatedDefectMessage } from "./runtime-diagnostic"
 import { serviceFailure, serviceSuccess } from "./service"
 import type { Debug } from "./show"
 import { renderDebug } from "./show"
@@ -318,15 +322,33 @@ type CaseResult = Readonly<{
   readonly stderr: string
 }>
 
+type TestModuleSource =
+  | TestModule
+  | Readonly<{
+      readonly name: string
+      readonly load: () => Promise<Test>
+    }>
+
+/** The exit code of a run that Ctrl-C or a termination request stopped. */
+const INTERRUPTED = 130
+
 export async function runTestModules(
-  modules: ReadonlyArray<TestModule>,
+  sources: ReadonlyArray<TestModuleSource>,
   options: TestRunOptions
 ): Promise<number> {
   let cases: FlatCase[]
   try {
+    const modules: TestModule[] = []
+    for (const source of sources) {
+      modules.push(
+        "load" in source
+          ? { name: source.name, tests: await source.load() }
+          : source
+      )
+    }
     cases = discover(modules)
   } catch (error) {
-    process.stderr.write(`seseragi: ${messageOf(error)}\n`)
+    process.stderr.write(`seseragi: ${locatedDefectMessage(error)}\n`)
     return 2
   }
   cases = cases.filter((entry) =>
@@ -339,27 +361,42 @@ export async function runTestModules(
     return 2
   }
 
-  const results = new Array<CaseResult>(cases.length)
+  const results = new Array<CaseResult | undefined>(cases.length)
   let next = 0
+  let stopped = false
+  let interrupt = (): void => {}
+  const interruption = new Promise<"interrupted">((resolve) => {
+    interrupt = () => {
+      if (stopped) process.exit(INTERRUPTED)
+      stopped = true
+      resolve("interrupted")
+    }
+  })
+  process.on("SIGINT", interrupt)
+  process.on("SIGTERM", interrupt)
   const workers = Array.from(
     { length: Math.min(options.jobs, cases.length) },
     async () => {
-      while (next < cases.length) {
+      while (next < cases.length && !stopped) {
         const position = next
         next += 1
         const entry = cases[position]
         if (entry !== undefined) {
-          results[position] = await runCase(entry, options)
+          results[position] = await runCase(entry, options, interruption)
         }
       }
     }
   )
   await Promise.all(workers)
+  process.off("SIGINT", interrupt)
+  process.off("SIGTERM", interrupt)
 
   let passed = 0
   let failed = 0
   let skipped = 0
   for (const result of results) {
+    // An interrupted run does not start the cases that are left.
+    if (result === undefined) continue
     if (result.status === "passed") {
       passed += 1
       process.stdout.write(`PASS ${result.name}\n`)
@@ -385,13 +422,14 @@ export async function runTestModules(
   process.stdout.write(
     `${passed} passed; ${failed} failed; ${skipped} skipped\n`
   )
+  if (stopped) return INTERRUPTED
   return failed === 0 ? 0 : 1
 }
 
 function discover(modules: ReadonlyArray<TestModule>): FlatCase[] {
   const cases: FlatCase[] = []
   for (const module of modules) {
-    validateName("module", module.name)
+    validateName([], "module", module.name)
     flatten(module.tests, [module.name], {}, cases)
   }
   const names = new Set<string>()
@@ -410,7 +448,7 @@ function flatten(
   cases: FlatCase[]
 ): void {
   if (tree.kind === "skip") {
-    validateName("skip reason", tree.reason)
+    validateName(parents, "skip reason", tree.reason)
     flatten(
       tree.child,
       parents,
@@ -424,7 +462,7 @@ function flatten(
     flatten(tree.child, parents, { ...inherited, timeoutMs }, cases)
     return
   }
-  validateName(tree.kind, tree.name)
+  validateName(parents, `${tree.kind} name`, tree.name)
   if (tree.kind === "suite") {
     for (const child of tree.children) {
       flatten(child, [...parents, tree.name], inherited, cases)
@@ -446,7 +484,12 @@ function hasAsciiControl(value: string): boolean {
   return false
 }
 
-export function validateName(kind: string, value: string): void {
+/** Spec 11.7. `parents` says where in the tree the name is. */
+export function validateName(
+  parents: ReadonlyArray<string>,
+  kind: string,
+  value: string
+): void {
   if (
     value.length === 0 ||
     value.includes("::") ||
@@ -454,13 +497,22 @@ export function validateName(kind: string, value: string): void {
     whitespace(value.charCodeAt(value.length - 1)) ||
     hasAsciiControl(value)
   ) {
-    throw new Error(`${kind} name is not canonical: ${JSON.stringify(value)}`)
+    const place = parents.length === 0 ? "" : `${parents.join("::")}: `
+    throw new Error(
+      `${place}${kind} ${JSON.stringify(value)} is not allowed; it cannot be empty, start or end with a space, or contain "::" or a control character`
+    )
   }
 }
 
+// Whether a Fiber sleeps on the clock of a test environment.
+const testClockSleeping = new WeakMap<TestEnvironment, () => boolean>()
+const stoppedClock =
+  "; the test clock stands still while a Fiber waits for the host"
+
 async function runCase(
   entry: FlatCase,
-  options: TestRunOptions
+  options: TestRunOptions,
+  interruption: Promise<"interrupted">
 ): Promise<CaseResult> {
   if (entry.skipReason !== undefined) {
     return {
@@ -482,35 +534,65 @@ async function runCase(
   const body = run(entry.body, environment, execution.context)
     .then((result) => ({ kind: "result" as const, result }))
     .catch((error: unknown) => ({ kind: "defect" as const, error }))
-  const outcome = await Promise.race([body, timeoutSignal])
+  const outcome = await Promise.race([body, timeoutSignal, interruption])
   if (timer !== undefined) clearTimeout(timer)
 
-  if (outcome === "timeout") {
-    const clean = await within(execution.cancel(), options.cleanupGraceMs)
+  if (outcome === "interrupted") {
+    const teardown = await within(execution.cancel(), options.cleanupGraceMs)
     return {
       status: "failed",
       name: entry.name,
-      detail: clean
-        ? `timed out after ${timeoutMs} ms`
-        : "resource leak after timeout",
+      detail:
+        teardown === "leaked"
+          ? "resource leak after interruption"
+          : "interrupted",
+      ...output,
+    }
+  }
+  if (outcome === "timeout") {
+    const stopped =
+      (testClockSleeping.get(environment)?.() ?? false) &&
+      awaitsHost(execution.context)
+    const teardown = await within(execution.cancel(), options.cleanupGraceMs)
+    return {
+      status: "failed",
+      name: entry.name,
+      detail:
+        teardown === "leaked"
+          ? "resource leak after timeout"
+          : `timed out after ${timeoutMs} ms${stopped ? stoppedClock : ""}`,
       ...output,
     }
   }
   if (outcome.kind === "defect") {
-    const clean = await within(execution.cancel(), options.cleanupGraceMs)
+    const teardown = await within(execution.cancel(), options.cleanupGraceMs)
+    // A Defect from a finalizer explains more than a cancelled body.
+    const error =
+      isEffectCancellation(outcome.error) && typeof teardown === "object"
+        ? teardown.defect
+        : outcome.error
     return {
       status: "failed",
       name: entry.name,
-      detail: !clean
-        ? "resource leak after defect"
-        : isEffectCancellation(outcome.error)
-          ? "cancelled"
-          : `defect: ${messageOf(outcome.error)}`,
+      detail:
+        teardown === "leaked"
+          ? "resource leak after defect"
+          : isEffectCancellation(error)
+            ? "cancelled"
+            : `defect: ${locatedDefectMessage(error)}`,
       ...output,
     }
   }
-  const clean = await within(execution.close(), options.cleanupGraceMs)
-  if (!clean) {
+  const teardown = await within(execution.close(), options.cleanupGraceMs)
+  if (typeof teardown === "object") {
+    return {
+      status: "failed",
+      name: entry.name,
+      detail: `defect: ${locatedDefectMessage(teardown.defect)}`,
+      ...output,
+    }
+  }
+  if (teardown === "leaked") {
     return {
       status: "failed",
       name: entry.name,
@@ -534,6 +616,30 @@ export function testEnvironment(
   benchmarkNameHash?: string
 ): TestEnvironment {
   let instant = 0n
+  // In the order they began, so the first of the earliest deadline is next.
+  const sleepers = new Set<{ deadline: bigint; wake: () => void }>()
+  let advancing = false
+  // Wakes one Fiber at a time, and the next one only when no Fiber can go on.
+  const advance = async (context: EffectContext): Promise<void> => {
+    if (advancing) return
+    advancing = true
+    while (sleepers.size > 0) {
+      await awaitIdle(context, () => sleepers.size > 0)
+      const next = [...sleepers].reduce<
+        { deadline: bigint; wake: () => void } | undefined
+      >(
+        (first, sleeper) =>
+          first === undefined || sleeper.deadline < first.deadline
+            ? sleeper
+            : first,
+        undefined
+      )
+      if (next === undefined) break
+      instant = next.deadline
+      next.wake()
+    }
+    advancing = false
+  }
   let state =
     (BigInt(seed) ^ (BigInt(benchmarkNameHash ?? 0) + 0x9e3779b97f4a7c15n)) &
     0xffff_ffff_ffff_ffffn
@@ -550,7 +656,20 @@ export function testEnvironment(
     },
     async sleep(duration, context) {
       if (context.cancelled) return unit
-      instant += durationNanoseconds(duration)
+      await new Promise<void>((resolve) => {
+        const wake = (): void => {
+          sleepers.delete(sleeper)
+          detach()
+          resolve()
+        }
+        const sleeper = {
+          deadline: instant + durationNanoseconds(duration),
+          wake,
+        }
+        sleepers.add(sleeper)
+        const detach = context.onCancel(async () => wake())
+        void advance(context)
+      })
       return unit
     },
   })
@@ -568,8 +687,8 @@ export function testEnvironment(
       if (upperExclusive <= lower) {
         return serviceFailure(EmptyRandomIntRange({ lower, upperExclusive }))
       }
-      const width = BigInt(upperExclusive - lower)
-      return serviceSuccess(lower + Number(next() % width))
+      const width = BigInt(upperExclusive) - BigInt(lower)
+      return serviceSuccess(Number(BigInt(lower) + (next() % width)))
     },
     async unitFloat() {
       return Number(next() >> 11n) / 9_007_199_254_740_992
@@ -639,18 +758,28 @@ export function testEnvironment(
   })
   const environment = Object.freeze({ clock, random, console, logger })
   propertySeed.set(environment, seed)
+  testClockSleeping.set(environment, () => sleepers.size > 0)
   return environment
 }
+
+/** How closing a case ended: a finalizer can raise a Defect of its own. */
+type Teardown = "released" | "leaked" | Readonly<{ defect: unknown }>
 
 async function within(
   source: Promise<void>,
   timeoutMs: number
-): Promise<boolean> {
+): Promise<Teardown> {
   let timer: ReturnType<typeof setTimeout> | undefined
-  const expired = new Promise<false>((resolve) => {
-    timer = setTimeout(() => resolve(false), timeoutMs)
+  const expired = new Promise<"leaked">((resolve) => {
+    timer = setTimeout(() => resolve("leaked"), timeoutMs)
   })
-  const result = await Promise.race([source.then(() => true), expired])
+  const result = await Promise.race([
+    source.then(
+      () => "released" as const,
+      (defect: unknown) => ({ defect })
+    ),
+    expired,
+  ])
   if (timer !== undefined) clearTimeout(timer)
   return result
 }
@@ -670,8 +799,4 @@ function renderFailure(failure: TestFailure): string {
       ? `; actual ${failure.value.actual.value}`
       : ""
   return `${failure.value.message}${expected}${actual}`
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

@@ -3,7 +3,8 @@ use seseragi_driver::{
     LinkedCompileError, ProjectCompileError,
 };
 use seseragi_project::{
-    select_project_target, LocalProjectLoadError, ProjectCommand, ProjectTarget,
+    select_project_target, LocalProjectLoadError, LockError, ProjectCommand, ProjectTarget,
+    SourceDiagnostics,
 };
 use seseragi_runtime::{
     project_main_contract, validate_target, DiagnosticFormat, ExecutionTarget, ProcessRunOptions,
@@ -89,6 +90,31 @@ impl ResolvedLocalProject {
     }
 }
 
+/// A release build with a fixed `hash_seed` works, but its `Map` and `Set`
+/// layout is predictable (11.1).
+fn fixed_hash_seed_warning(
+    project: &seseragi_project::LoadedLocalProject,
+    profile: Option<seseragi_project::BuildProfile>,
+) -> Option<(String, String, seseragi_syntax::DiagnosticArtifact)> {
+    let root = project.packages().package(project.packages().root())?;
+    let profile = profile.or(root.manifest().build_profile);
+    if profile != Some(seseragi_project::BuildProfile::Release) {
+        return None;
+    }
+    let run = root.manifest().run.as_ref()?;
+    if run.hash_seed == seseragi_project::RunSeed::Entropy {
+        return None;
+    }
+    let path = root.root().join("seseragi.toml");
+    let source = std::fs::read_to_string(&path).ok()?;
+    let warning = seseragi_project::SourceDiagnostics::fixed_hash_seed(&path, &source)?;
+    Some((
+        warning.artifact.source.clone(),
+        warning.source,
+        warning.artifact,
+    ))
+}
+
 /// Whether any of the artifacts holds a Warning.
 pub(crate) fn has_warning<'a>(
     artifacts: impl IntoIterator<Item = &'a seseragi_syntax::DiagnosticArtifact>,
@@ -164,7 +190,9 @@ pub(crate) fn prepare_package_build(
             root_package.root(),
             &web.programs,
             command,
-            profile.unwrap_or_default(),
+            profile
+                .or(root_package.manifest().build_profile)
+                .unwrap_or_default(),
         )?
         else {
             return Ok(None);
@@ -210,18 +238,21 @@ pub(crate) fn prepare_package_build(
     }))
 }
 
+/// Compiles without the lockfile on disk, with the packages of the one that
+/// `lock update` is making.
 pub(crate) fn compile_path_unlocked(
     path: &Path,
     command: ProjectCommand,
     invocation_target: Option<ProjectTarget>,
     diagnostic_format: DiagnosticFormat,
+    packages: &[seseragi_project::LockPackage],
 ) -> Result<LocalProjectCompilation, String> {
     compile_path_inner(
         path,
         command,
         invocation_target,
         diagnostic_format,
-        false,
+        Some(packages),
         None,
         &[],
     )
@@ -257,7 +288,7 @@ pub(crate) fn compile_path_with_programs(
         command,
         invocation_target,
         diagnostic_format,
-        true,
+        None,
         profile,
         programs,
     )
@@ -268,18 +299,24 @@ fn compile_path_inner(
     command: ProjectCommand,
     invocation_target: Option<ProjectTarget>,
     diagnostic_format: DiagnosticFormat,
-    validate_lock: bool,
+    unlocked: Option<&[seseragi_project::LockPackage]>,
     profile: Option<seseragi_project::BuildProfile>,
     programs: &[seseragi_project::GeneratedProgramRuntime],
 ) -> Result<LocalProjectCompilation, String> {
-    let lockfile = if !validate_lock {
+    let lockfile = if unlocked.is_some() {
         Ok(None)
     } else if command == ProjectCommand::Dev {
         seseragi_project::read_and_validate_development_lockfile(path).map(Some)
     } else {
         seseragi_project::read_and_validate_lockfile(path).map(Some)
     };
-    let lockfile = lockfile.map_err(|error| format!("{}: {error}", error.code()))?;
+    let lockfile = match lockfile {
+        Ok(lockfile) => lockfile,
+        Err(error) => {
+            report_lock_error(&error, diagnostic_format)?;
+            return Ok(LocalProjectCompilation::Diagnostics);
+        }
+    };
     let project = match seseragi_project::load_local_project(path) {
         Ok(project) => project,
         Err(error) => {
@@ -320,6 +357,7 @@ fn compile_path_inner(
     {
         preflight_foreign_runtime(&project, target, diagnostic_format, programs)?;
     }
+    let artifacts = crate::provider_artifacts::read(&project)?;
     let process_run_options = project_run_options(&project);
     let baseline = match render_compile_result(
         &project,
@@ -353,7 +391,19 @@ fn compile_path_inner(
     preflight_foreign_runtime(&project, selection.target, diagnostic_format, programs)?;
     let (result, provider_target) = match selection.target {
         ProjectTarget::Process => {
-            let configuration = seseragi_runtime::bun_process_provider_configuration()?;
+            let mut configuration = with_root_selections(
+                seseragi_runtime::bun_process_provider_configuration()?,
+                &project,
+            );
+            crate::provider_artifacts::add_candidates(
+                &mut configuration,
+                &artifacts,
+                unlocked
+                    .or(lockfile
+                        .as_ref()
+                        .map(|lockfile| lockfile.packages.as_slice()))
+                    .unwrap_or_default(),
+            )?;
             let provider_target = configuration.context.target.clone();
             let resolved =
                 compile_local_project_with_providers_and_profile(&project, configuration, profile);
@@ -368,6 +418,10 @@ fn compile_path_inner(
                                     .reasons
                                     .iter()
                                     .any(|reason| reason == "standard-module-target")
+                                && !artifacts.iter().any(|artifact| {
+                                    diagnostic.details.provider.as_ref()
+                                        == Some(&artifact.manifest.identity)
+                                })
                     ) =>
                 {
                     compile_local_project_with_profile(&project, profile)
@@ -378,7 +432,10 @@ fn compile_path_inner(
             (result, provider_target)
         }
         ProjectTarget::Web => {
-            let configuration = seseragi_runtime::browser_provider_configuration()?;
+            let configuration = with_root_selections(
+                seseragi_runtime::browser_provider_configuration()?,
+                &project,
+            );
             let provider_target = configuration.context.target.clone();
             (
                 compile_local_project_with_providers_and_profile(&project, configuration, profile),
@@ -391,9 +448,16 @@ fn compile_path_inner(
             return Err("the wasm target builds a program WASM library, not a TS app".into())
         }
     };
+    let result = result.map_err(|mut error| {
+        if let ProjectCompileError::Provider { diagnostic } = error.error_mut() {
+            crate::provider_artifacts::explain(diagnostic, &artifacts);
+        }
+        error
+    });
     Ok(
         match render_compile_result(&project, result, diagnostic_format)? {
-            Some(compiled) => {
+            Some(mut compiled) => {
+                crate::provider_artifacts::stage_selected(&mut compiled, &artifacts)?;
                 if let Some(lockfile) = lockfile {
                     let expected = lockfile
                         .providers
@@ -414,7 +478,7 @@ fn compile_path_inner(
                     }
                 }
                 let root = project.packages().root();
-                let retained = project
+                let mut retained = project
                     .modules()
                     .filter(|(identity, _)| identity.package() == root)
                     .filter_map(|(identity, module)| {
@@ -431,7 +495,10 @@ fn compile_path_inner(
                             )
                         })
                     })
-                    .collect();
+                    .collect::<Vec<_>>();
+                if command == ProjectCommand::Build {
+                    retained.extend(fixed_hash_seed_warning(&project, profile));
+                }
                 LocalProjectCompilation::Compiled(ResolvedLocalProject {
                     source_snapshots,
                     compiled,
@@ -487,6 +554,36 @@ pub(crate) fn compatible_targets(contract: &seseragi_runtime::MainContract) -> V
         .collect()
 }
 
+/// Rejects a single-file program that imports a standard module `target` does
+/// not have. A package gets this check from its provider configuration.
+pub(crate) fn validate_file_target(
+    source_name: &str,
+    source: &str,
+    target: ProjectTarget,
+) -> Result<(), String> {
+    let target = match target {
+        ProjectTarget::Process => "bun-process",
+        ProjectTarget::Web => "browser",
+        ProjectTarget::Wasm => return Ok(()),
+    };
+    let input =
+        seseragi_driver::ProjectModuleInput::new(source_name, "single-file/main", source, "");
+    seseragi_driver::validate_module_targets(&input, target)
+        .map_err(|diagnostic| render_provider_diagnostic(&diagnostic))
+}
+
+/// Adds the providers that the root manifest selects (spec 15.13).
+pub(crate) fn with_root_selections(
+    mut configuration: seseragi_driver::ProjectProviderConfiguration,
+    project: &seseragi_project::LoadedLocalProject,
+) -> seseragi_driver::ProjectProviderConfiguration {
+    let packages = project.packages();
+    if let Some(root) = packages.package(packages.root()) {
+        configuration.context.explicit = root.manifest().providers.clone();
+    }
+    configuration
+}
+
 /// Renders a provider resolution diagnostic (spec 15.14) as one error.
 pub(crate) fn render_provider_diagnostic(
     diagnostic: &seseragi_driver::ProjectProviderDiagnostic,
@@ -522,6 +619,25 @@ pub(crate) fn report_load_error(
     let Some(diagnostics) = error.diagnostics() else {
         return Err(format!("{}: {error}", error.code()));
     };
+    print_source_diagnostics(diagnostics, diagnostic_format)
+}
+
+/// Prints the diagnostics of a package whose lock file could not be checked.
+/// An error that points at no source position is returned as a message.
+pub(crate) fn report_lock_error(
+    error: &LockError,
+    diagnostic_format: DiagnosticFormat,
+) -> Result<(), String> {
+    let Some(diagnostics) = error.diagnostics() else {
+        return Err(format!("{}: {error}", error.code()));
+    };
+    print_source_diagnostics(diagnostics, diagnostic_format)
+}
+
+fn print_source_diagnostics(
+    diagnostics: &SourceDiagnostics,
+    diagnostic_format: DiagnosticFormat,
+) -> Result<(), String> {
     let document = DiagnosticDocument {
         path: &diagnostics.artifact.source,
         source: &diagnostics.source,
@@ -588,7 +704,7 @@ pub(crate) fn render_compile_result<T>(
                 return Err(render_provider_diagnostic(diagnostic));
             }
             Err(format!(
-                "project compiler rejected package: {:?}",
+                "project compiler rejected package: {}",
                 error.error()
             ))
         }

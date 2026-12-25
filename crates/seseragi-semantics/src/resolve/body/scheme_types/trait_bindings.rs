@@ -324,6 +324,7 @@ mod tests {
 
     fn trait_export(name: &str, constraints: Vec<InterfaceConstraint>) -> InterfaceExport {
         InterfaceExport {
+            environment_parameters: Vec::new(),
             symbol: format!("fixture/provider::trait({name})"),
             namespace: "trait".to_owned(),
             name: name.to_owned(),
@@ -353,6 +354,7 @@ mod tests {
                     },
                 },
                 origin: ByteSpan { start: 2, end: 7 },
+                environment_parameters: Vec::new(),
             }],
             representation: None,
         }
@@ -360,6 +362,7 @@ mod tests {
 
     fn function_export(name: &str) -> InterfaceExport {
         InterfaceExport {
+            environment_parameters: Vec::new(),
             symbol: format!("fixture/provider::{name}"),
             namespace: "value".to_owned(),
             name: name.to_owned(),

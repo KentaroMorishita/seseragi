@@ -1,0 +1,12 @@
+import * as float from "std/float"
+
+pub effect fn main = do {
+  println $ show (compare 1 2)
+  println $ debug (compare "b" "a")
+  println $ show (float.totalCompare 1.0 1.0)
+  println $ show (compare 1 2 == compare 2 3)
+  println `${compare 2 1}`
+  println $ show [compare x 2 | x <- [1, 2, 3]]
+  println $ show (map (\x -> compare x 2) (Just 3))
+  println $ show { order: compare 1 2 }
+}

@@ -484,6 +484,12 @@ fn race_and_timeout_boundaries_and_user_schedules_match_the_ts_target() {
 }
 
 #[test]
+fn effect_control_results_fit_wider_parameters_like_the_ts_target() {
+    // A parameter that allows more services and a failure takes each result.
+    compare_clock_fixture("effect-control-wider-services", CLOCK_PROVIDER, false);
+}
+
+#[test]
 fn parallel_traversals_match_the_ts_target() {
     // Result order, the concurrency limit, the failure that wins in one turn,
     // finalizers of cancelled Fibers and collections other than Array.
@@ -1317,6 +1323,14 @@ fn manifest_clock_pins_follow_the_native_catalog_and_conflicts_are_rejected() {
                 }
                 .into(),
             );
+            // A provider of a package names a module of that package.
+            provider["entry"]["module"] = "./provider/clock.js".into();
+            fs::create_dir(owner.join("provider")).unwrap();
+            fs::write(
+                owner.join("provider/clock.js"),
+                "export const provider = {}\n",
+            )
+            .unwrap();
             fs::write(&path, serde_json::to_vec_pretty(&provider).unwrap()).unwrap();
             artifact_path = Some(path);
         }

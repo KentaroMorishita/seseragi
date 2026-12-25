@@ -45,68 +45,69 @@ import * as module40 from "../../../../runtime/ts/src/foreign.ts"
 import * as module41 from "../../../../runtime/ts/src/grapheme.ts"
 import * as module42 from "../../../../runtime/ts/src/hash.ts"
 import * as module43 from "../../../../runtime/ts/src/host-embedding.ts"
-import * as module44 from "../../../../runtime/ts/src/html.ts"
-import * as module45 from "../../../../runtime/ts/src/http-client.ts"
-import * as module46 from "../../../../runtime/ts/src/http-server.ts"
-import * as module47 from "../../../../runtime/ts/src/int.ts"
-import * as module48 from "../../../../runtime/ts/src/iterator.ts"
-import * as module49 from "../../../../runtime/ts/src/json.ts"
-import * as module50 from "../../../../runtime/ts/src/list.ts"
-import * as module51 from "../../../../runtime/ts/src/map.ts"
-import * as module52 from "../../../../runtime/ts/src/math.ts"
-import * as module53 from "../../../../runtime/ts/src/multipart.ts"
-import * as module54 from "../../../../runtime/ts/src/navigation.ts"
-import * as module55 from "../../../../runtime/ts/src/number.ts"
-import * as module56 from "../../../../runtime/ts/src/path.ts"
-import * as module57 from "../../../../runtime/ts/src/postgres.ts"
-import * as module58 from "../../../../runtime/ts/src/provider.ts"
-import * as module59 from "../../../../runtime/ts/src/provider-child-process.ts"
-import * as module60 from "../../../../runtime/ts/src/provider-clock.ts"
-import * as module61 from "../../../../runtime/ts/src/provider-conformance.ts"
-import * as module62 from "../../../../runtime/ts/src/provider-d1.ts"
-import * as module63 from "../../../../runtime/ts/src/provider-entropy.ts"
-import * as module64 from "../../../../runtime/ts/src/provider-filesystem.ts"
-import * as module65 from "../../../../runtime/ts/src/provider-http-client.ts"
-import * as module66 from "../../../../runtime/ts/src/provider-http-server.ts"
-import * as module67 from "../../../../runtime/ts/src/provider-navigation.ts"
-import * as module68 from "../../../../runtime/ts/src/provider-package.ts"
-import * as module69 from "../../../../runtime/ts/src/provider-postgres.ts"
-import * as module70 from "../../../../runtime/ts/src/provider-random.ts"
-import * as module71 from "../../../../runtime/ts/src/provider-sqlite.ts"
-import * as module72 from "../../../../runtime/ts/src/provider-storage.ts"
-import * as module73 from "../../../../runtime/ts/src/provider-timezones.ts"
-import * as module74 from "../../../../runtime/ts/src/provider-websocket.ts"
-import * as module75 from "../../../../runtime/ts/src/provider-websocket-server.ts"
-import * as module76 from "../../../../runtime/ts/src/queue.ts"
-import * as module77 from "../../../../runtime/ts/src/random.ts"
-import * as module78 from "../../../../runtime/ts/src/range.ts"
-import * as module79 from "../../../../runtime/ts/src/ref.ts"
-import * as module80 from "../../../../runtime/ts/src/regex.ts"
-import * as module81 from "../../../../runtime/ts/src/semaphore.ts"
-import * as module82 from "../../../../runtime/ts/src/service.ts"
-import * as module83 from "../../../../runtime/ts/src/set.ts"
-import * as module84 from "../../../../runtime/ts/src/show.ts"
-import * as module85 from "../../../../runtime/ts/src/signal.ts"
-import * as module86 from "../../../../runtime/ts/src/sqlite.ts"
-import * as module87 from "../../../../runtime/ts/src/sse.ts"
-import * as module88 from "../../../../runtime/ts/src/storage.ts"
-import * as module89 from "../../../../runtime/ts/src/stream.ts"
-import * as module90 from "../../../../runtime/ts/src/stream-signal.ts"
-import * as module91 from "../../../../runtime/ts/src/string.ts"
-import * as module92 from "../../../../runtime/ts/src/sum.ts"
-import * as module93 from "../../../../runtime/ts/src/svg.ts"
-import * as module94 from "../../../../runtime/ts/src/test.ts"
-import * as module95 from "../../../../runtime/ts/src/text.ts"
-import * as module96 from "../../../../runtime/ts/src/time.ts"
-import * as module97 from "../../../../runtime/ts/src/timezone-rules.js"
-import * as module98 from "../../../../runtime/ts/src/transformer.ts"
-import * as module99 from "../../../../runtime/ts/src/unicode.ts"
-import * as module100 from "../../../../runtime/ts/src/unicode-version.ts"
-import * as module101 from "../../../../runtime/ts/src/validation.ts"
-import * as module102 from "../../../../runtime/ts/src/web-file.ts"
-import * as module103 from "../../../../runtime/ts/src/websocket.ts"
-import * as module104 from "../../../../runtime/ts/src/websocket-host-provider.ts"
-import * as module105 from "../../../../runtime/ts/src/workers/console.ts"
+import * as module44 from "../../../../runtime/ts/src/host-library.ts"
+import * as module45 from "../../../../runtime/ts/src/html.ts"
+import * as module46 from "../../../../runtime/ts/src/http-client.ts"
+import * as module47 from "../../../../runtime/ts/src/http-server.ts"
+import * as module48 from "../../../../runtime/ts/src/int.ts"
+import * as module49 from "../../../../runtime/ts/src/iterator.ts"
+import * as module50 from "../../../../runtime/ts/src/json.ts"
+import * as module51 from "../../../../runtime/ts/src/list.ts"
+import * as module52 from "../../../../runtime/ts/src/map.ts"
+import * as module53 from "../../../../runtime/ts/src/math.ts"
+import * as module54 from "../../../../runtime/ts/src/multipart.ts"
+import * as module55 from "../../../../runtime/ts/src/navigation.ts"
+import * as module56 from "../../../../runtime/ts/src/number.ts"
+import * as module57 from "../../../../runtime/ts/src/path.ts"
+import * as module58 from "../../../../runtime/ts/src/postgres.ts"
+import * as module59 from "../../../../runtime/ts/src/provider.ts"
+import * as module60 from "../../../../runtime/ts/src/provider-child-process.ts"
+import * as module61 from "../../../../runtime/ts/src/provider-clock.ts"
+import * as module62 from "../../../../runtime/ts/src/provider-conformance.ts"
+import * as module63 from "../../../../runtime/ts/src/provider-d1.ts"
+import * as module64 from "../../../../runtime/ts/src/provider-entropy.ts"
+import * as module65 from "../../../../runtime/ts/src/provider-filesystem.ts"
+import * as module66 from "../../../../runtime/ts/src/provider-http-client.ts"
+import * as module67 from "../../../../runtime/ts/src/provider-http-server.ts"
+import * as module68 from "../../../../runtime/ts/src/provider-navigation.ts"
+import * as module69 from "../../../../runtime/ts/src/provider-package.ts"
+import * as module70 from "../../../../runtime/ts/src/provider-postgres.ts"
+import * as module71 from "../../../../runtime/ts/src/provider-random.ts"
+import * as module72 from "../../../../runtime/ts/src/provider-sqlite.ts"
+import * as module73 from "../../../../runtime/ts/src/provider-storage.ts"
+import * as module74 from "../../../../runtime/ts/src/provider-timezones.ts"
+import * as module75 from "../../../../runtime/ts/src/provider-websocket.ts"
+import * as module76 from "../../../../runtime/ts/src/provider-websocket-server.ts"
+import * as module77 from "../../../../runtime/ts/src/queue.ts"
+import * as module78 from "../../../../runtime/ts/src/random.ts"
+import * as module79 from "../../../../runtime/ts/src/range.ts"
+import * as module80 from "../../../../runtime/ts/src/ref.ts"
+import * as module81 from "../../../../runtime/ts/src/regex.ts"
+import * as module82 from "../../../../runtime/ts/src/semaphore.ts"
+import * as module83 from "../../../../runtime/ts/src/service.ts"
+import * as module84 from "../../../../runtime/ts/src/set.ts"
+import * as module85 from "../../../../runtime/ts/src/show.ts"
+import * as module86 from "../../../../runtime/ts/src/signal.ts"
+import * as module87 from "../../../../runtime/ts/src/sqlite.ts"
+import * as module88 from "../../../../runtime/ts/src/sse.ts"
+import * as module89 from "../../../../runtime/ts/src/storage.ts"
+import * as module90 from "../../../../runtime/ts/src/stream.ts"
+import * as module91 from "../../../../runtime/ts/src/stream-signal.ts"
+import * as module92 from "../../../../runtime/ts/src/string.ts"
+import * as module93 from "../../../../runtime/ts/src/sum.ts"
+import * as module94 from "../../../../runtime/ts/src/svg.ts"
+import * as module95 from "../../../../runtime/ts/src/test.ts"
+import * as module96 from "../../../../runtime/ts/src/text.ts"
+import * as module97 from "../../../../runtime/ts/src/time.ts"
+import * as module98 from "../../../../runtime/ts/src/timezone-rules.js"
+import * as module99 from "../../../../runtime/ts/src/transformer.ts"
+import * as module100 from "../../../../runtime/ts/src/unicode.ts"
+import * as module101 from "../../../../runtime/ts/src/unicode-version.ts"
+import * as module102 from "../../../../runtime/ts/src/validation.ts"
+import * as module103 from "../../../../runtime/ts/src/web-file.ts"
+import * as module104 from "../../../../runtime/ts/src/websocket.ts"
+import * as module105 from "../../../../runtime/ts/src/websocket-host-provider.ts"
+import * as module106 from "../../../../runtime/ts/src/workers/console.ts"
 
 export const runtimeModules: Readonly<Record<string, unknown>> = {
   "@seseragi/runtime/array": module8,
@@ -146,70 +147,71 @@ export const runtimeModules: Readonly<Record<string, unknown>> = {
   "@seseragi/runtime/grapheme": module41,
   "@seseragi/runtime/hash": module42,
   "@seseragi/runtime/host-embedding": module43,
-  "@seseragi/runtime/html": module44,
-  "@seseragi/runtime/http-client": module45,
-  "@seseragi/runtime/http-server": module46,
-  "@seseragi/runtime/int": module47,
-  "@seseragi/runtime/iterator": module48,
-  "@seseragi/runtime/json": module49,
-  "@seseragi/runtime/list": module50,
+  "@seseragi/runtime/host-library": module44,
+  "@seseragi/runtime/html": module45,
+  "@seseragi/runtime/http-client": module46,
+  "@seseragi/runtime/http-server": module47,
+  "@seseragi/runtime/int": module48,
+  "@seseragi/runtime/iterator": module49,
+  "@seseragi/runtime/json": module50,
+  "@seseragi/runtime/list": module51,
   "@seseragi/runtime/logger": module16,
-  "@seseragi/runtime/map": module51,
-  "@seseragi/runtime/math": module52,
-  "@seseragi/runtime/multipart": module53,
-  "@seseragi/runtime/navigation": module54,
-  "@seseragi/runtime/number": module55,
-  "@seseragi/runtime/path": module56,
-  "@seseragi/runtime/postgres": module57,
-  "@seseragi/runtime/provider": module58,
-  "@seseragi/runtime/provider-child-process": module59,
-  "@seseragi/runtime/provider-clock": module60,
-  "@seseragi/runtime/provider-conformance": module61,
-  "@seseragi/runtime/provider-d1": module62,
-  "@seseragi/runtime/provider-entropy": module63,
-  "@seseragi/runtime/provider-filesystem": module64,
-  "@seseragi/runtime/provider-http-client": module65,
-  "@seseragi/runtime/provider-http-server": module66,
-  "@seseragi/runtime/provider-navigation": module67,
-  "@seseragi/runtime/provider-package": module68,
-  "@seseragi/runtime/provider-postgres": module69,
-  "@seseragi/runtime/provider-random": module70,
-  "@seseragi/runtime/provider-sqlite": module71,
-  "@seseragi/runtime/provider-storage": module72,
-  "@seseragi/runtime/provider-timezones": module73,
-  "@seseragi/runtime/provider-websocket": module74,
-  "@seseragi/runtime/provider-websocket-server": module75,
-  "@seseragi/runtime/queue": module76,
-  "@seseragi/runtime/random": module77,
-  "@seseragi/runtime/range": module78,
-  "@seseragi/runtime/ref": module79,
-  "@seseragi/runtime/regex": module80,
-  "@seseragi/runtime/semaphore": module81,
-  "@seseragi/runtime/service": module82,
-  "@seseragi/runtime/set": module83,
-  "@seseragi/runtime/show": module84,
-  "@seseragi/runtime/signal": module85,
-  "@seseragi/runtime/sqlite": module86,
-  "@seseragi/runtime/sse": module87,
+  "@seseragi/runtime/map": module52,
+  "@seseragi/runtime/math": module53,
+  "@seseragi/runtime/multipart": module54,
+  "@seseragi/runtime/navigation": module55,
+  "@seseragi/runtime/number": module56,
+  "@seseragi/runtime/path": module57,
+  "@seseragi/runtime/postgres": module58,
+  "@seseragi/runtime/provider": module59,
+  "@seseragi/runtime/provider-child-process": module60,
+  "@seseragi/runtime/provider-clock": module61,
+  "@seseragi/runtime/provider-conformance": module62,
+  "@seseragi/runtime/provider-d1": module63,
+  "@seseragi/runtime/provider-entropy": module64,
+  "@seseragi/runtime/provider-filesystem": module65,
+  "@seseragi/runtime/provider-http-client": module66,
+  "@seseragi/runtime/provider-http-server": module67,
+  "@seseragi/runtime/provider-navigation": module68,
+  "@seseragi/runtime/provider-package": module69,
+  "@seseragi/runtime/provider-postgres": module70,
+  "@seseragi/runtime/provider-random": module71,
+  "@seseragi/runtime/provider-sqlite": module72,
+  "@seseragi/runtime/provider-storage": module73,
+  "@seseragi/runtime/provider-timezones": module74,
+  "@seseragi/runtime/provider-websocket": module75,
+  "@seseragi/runtime/provider-websocket-server": module76,
+  "@seseragi/runtime/queue": module77,
+  "@seseragi/runtime/random": module78,
+  "@seseragi/runtime/range": module79,
+  "@seseragi/runtime/ref": module80,
+  "@seseragi/runtime/regex": module81,
+  "@seseragi/runtime/semaphore": module82,
+  "@seseragi/runtime/service": module83,
+  "@seseragi/runtime/set": module84,
+  "@seseragi/runtime/show": module85,
+  "@seseragi/runtime/signal": module86,
+  "@seseragi/runtime/sqlite": module87,
+  "@seseragi/runtime/sse": module88,
   "@seseragi/runtime/stdin": module23,
-  "@seseragi/runtime/storage": module88,
-  "@seseragi/runtime/stream": module89,
-  "@seseragi/runtime/stream-signal": module90,
-  "@seseragi/runtime/string": module91,
-  "@seseragi/runtime/sum": module92,
-  "@seseragi/runtime/svg": module93,
-  "@seseragi/runtime/test": module94,
-  "@seseragi/runtime/text": module95,
-  "@seseragi/runtime/time": module96,
-  "@seseragi/runtime/timezone-rules": module97,
-  "@seseragi/runtime/transformer": module98,
-  "@seseragi/runtime/unicode": module99,
-  "@seseragi/runtime/unicode-version": module100,
-  "@seseragi/runtime/validation": module101,
-  "@seseragi/runtime/web-file": module102,
-  "@seseragi/runtime/websocket": module103,
-  "@seseragi/runtime/websocket-host-provider": module104,
-  "@seseragi/runtime/workers/console": module105,
+  "@seseragi/runtime/storage": module89,
+  "@seseragi/runtime/stream": module90,
+  "@seseragi/runtime/stream-signal": module91,
+  "@seseragi/runtime/string": module92,
+  "@seseragi/runtime/sum": module93,
+  "@seseragi/runtime/svg": module94,
+  "@seseragi/runtime/test": module95,
+  "@seseragi/runtime/text": module96,
+  "@seseragi/runtime/time": module97,
+  "@seseragi/runtime/timezone-rules": module98,
+  "@seseragi/runtime/transformer": module99,
+  "@seseragi/runtime/unicode": module100,
+  "@seseragi/runtime/unicode-version": module101,
+  "@seseragi/runtime/validation": module102,
+  "@seseragi/runtime/web-file": module103,
+  "@seseragi/runtime/websocket": module104,
+  "@seseragi/runtime/websocket-host-provider": module105,
+  "@seseragi/runtime/workers/console": module106,
   "seseragi/runtime-browser/clock": module0,
   "seseragi/runtime-browser/entropy": module1,
   "seseragi/runtime-browser/http-client": module2,

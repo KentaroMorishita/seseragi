@@ -31,7 +31,9 @@ mod runtime_modules;
 mod runtime_types;
 mod self_tail_sources;
 mod signal_ops;
+mod source_uri;
 mod span;
+pub use source_uri::source_uri;
 mod standard_ops;
 mod stream_ops;
 mod sum_ops;
@@ -48,16 +50,16 @@ pub use reachability::{retain_application, ApplicationReachability, RetainedDecl
 mod web_html_ops;
 
 pub use core::{
-    closed_standard_display_key, core_list_prefix_plan, lower_typed_module, CoreAdt,
-    CoreAdtVariant, CoreAlias, CoreBinding, CoreCallEvidence, CoreCallSignature,
-    CoreComprehensionClause, CoreDecisionBinding, CoreDecisionBranch, CoreDecisionProjection,
-    CoreDecisionTest, CoreExpr, CoreForeignMember, CoreForeignModule, CoreFunction, CoreInstance,
-    CoreInstanceConstraint, CoreInstanceEvidence, CoreInstanceImplementation, CoreInstanceMethod,
-    CoreListPrefixPlan, CoreModule, CoreModuleDependency, CoreModuleImport, CoreMonadDoStatement,
-    CoreParameter, CorePattern, CoreRecordField, CoreRecordPatternField, CoreRecordValueItem,
-    CoreShowPayloadEvidence, CoreStatement, CoreStruct, CoreStructField, CoreTemplatePart,
-    CoreTraitDispatch, CoreTraitMethodContract, CoreTraitMethodDeclaration, CoreTraitSupertraits,
-    CoreType,
+    closed_standard_display_key, core_list_prefix_plan, lower_typed_module,
+    standard_trait_declarations, CoreAdt, CoreAdtVariant, CoreAlias, CoreBinding, CoreCallEvidence,
+    CoreCallSignature, CoreComprehensionClause, CoreDecisionBinding, CoreDecisionBranch,
+    CoreDecisionProjection, CoreDecisionTest, CoreExpr, CoreForeignMember, CoreForeignModule,
+    CoreFunction, CoreInstance, CoreInstanceConstraint, CoreInstanceEvidence,
+    CoreInstanceImplementation, CoreInstanceMethod, CoreListPrefixPlan, CoreModule,
+    CoreModuleDependency, CoreModuleImport, CoreMonadDoStatement, CoreParameter, CorePattern,
+    CoreRecordField, CoreRecordPatternField, CoreRecordValueItem, CoreShowPayloadEvidence,
+    CoreStatement, CoreStruct, CoreStructField, CoreTemplatePart, CoreTraitDispatch,
+    CoreTraitMethodContract, CoreTraitMethodDeclaration, CoreTraitSupertraits, CoreType,
 };
 pub use emit::{
     emit_typescript_module, emit_typescript_module_with_output_paths, GeneratedBundle,
@@ -132,11 +134,53 @@ mod tests {
             .contains("type Handle = object & { readonly [__ssrg$foreign$brand$Handle]: true };"));
         assert!(generated
             .typescript
-            .contains("[{ nullable: \"string\" }], { mutableArray: \"int\" }"));
+            .contains("[{ undefinedOr: { nullOr: \"string\" } }], { mutableArray: \"int\" }"));
         assert!(generated
             .typescript
             .contains("[\"opaque\"], \"js-unknown\""));
         assert!(!generated.typescript.contains("\"unknown\""));
+    }
+
+    #[test]
+    fn only_actions_that_fail_with_a_js_error_name_their_receiver() {
+        let source = concat!(
+            "effect fn host value: Int -> Int\nfails Js.Error = succeed value\n",
+            "effect fn other value: Int -> Int\nfails String = succeed value\n",
+            "effect fn both -> Int\nfails Js.Error = do {\n",
+            "  first <- host 1\n  host 2\n  host first\n}\n",
+            "effect fn neither -> Int\nfails String = do {\n",
+            "  first <- other 1\n  other first\n}\n",
+        );
+        let typed = type_module("artifact/receivers/main.ssrg", source);
+        let core = lower_typed_module(typed).expect("valid test lowering input");
+        let typescript = lower_core_module_to_typescript_ir_with_options(
+            core,
+            &TypeScriptOutputPlan::default(),
+            &TypeScriptLoweringOptions {
+                runtime_sources: true,
+                ..Default::default()
+            },
+        )
+        .expect("valid test lowering input");
+        let generated =
+            emit_typescript_module(typescript, source).expect("valid test lowering input");
+        // The bind and the discarded action, but not the result.
+        assert_eq!(
+            generated
+                .typescript
+                .matches("_ssrg_foreign_observeTask(")
+                .count(),
+            2,
+            "{}",
+            generated.typescript
+        );
+        assert_eq!(
+            generated
+                .typescript
+                .matches("import { observeForeignTask")
+                .count(),
+            1
+        );
     }
 
     #[test]
@@ -241,6 +285,33 @@ mod tests {
     }
 
     #[test]
+    fn a_spread_drops_hidden_fields_without_reordering_the_others() {
+        let source = concat!(
+            "let base = { zIndex: \"2\", color: \"red\" }\n",
+            "pub let all = { ...base, width: \"1\" }\n",
+        );
+        let typed = type_module("artifact/record-spread/main.ssrg", source);
+        let core = lower_typed_module(typed).expect("valid test lowering input");
+        let typescript =
+            lower_core_module_to_typescript_ir(core).expect("valid test lowering input");
+        let bundle = emit_typescript_module(typescript, source).expect("valid test lowering input");
+        assert!(
+            bundle.typescript.contains(concat!(
+                "if (!($ssrg_key === \"color\" || $ssrg_key === \"zIndex\")) ",
+                "return Object.fromEntries(Object.entries($ssrg_record).filter("
+            )),
+            "{}",
+            bundle.typescript
+        );
+        // Building the copy from the type would put the fields in name order.
+        assert!(
+            !bundle.typescript.contains("$ssrg_record[\"color\"]"),
+            "{}",
+            bundle.typescript
+        );
+    }
+
+    #[test]
     fn lowers_optional_record_field_access_to_maybe_presence() {
         let source = "pub fn optionalId user: { id?: String } -> Maybe<String> = user.id\n";
         let typed = type_module("artifact/record-optional/main.ssrg", source);
@@ -304,7 +375,7 @@ mod tests {
         assert!(
             bundle
                 .typescript
-                .contains("({ ...base, \"label\": label } as const)"),
+                .contains("return $ssrg_record; })(base), \"label\": label } as const)"),
             "{}",
             bundle.typescript
         );

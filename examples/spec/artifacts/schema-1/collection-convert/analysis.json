@@ -422,7 +422,7 @@
     {
       "range": {
         "start": 92,
-        "end": 102
+        "end": 97
       },
       "symbol": 5
     },
@@ -464,7 +464,7 @@
     {
       "range": {
         "start": 178,
-        "end": 187
+        "end": 182
       },
       "symbol": 11
     },
@@ -513,7 +513,7 @@
     {
       "range": {
         "start": 289,
-        "end": 302
+        "end": 294
       },
       "symbol": 5
     },
@@ -621,6 +621,62 @@
         "end": 566
       },
       "symbol": 17
+    },
+    {
+      "range": {
+        "start": 323,
+        "end": 329
+      },
+      "symbol": 3
+    },
+    {
+      "range": {
+        "start": 364,
+        "end": 369
+      },
+      "symbol": 4
+    },
+    {
+      "range": {
+        "start": 406,
+        "end": 411
+      },
+      "symbol": 4
+    },
+    {
+      "range": {
+        "start": 421,
+        "end": 427
+      },
+      "symbol": 3
+    },
+    {
+      "range": {
+        "start": 462,
+        "end": 468
+      },
+      "symbol": 3
+    },
+    {
+      "range": {
+        "start": 477,
+        "end": 482
+      },
+      "symbol": 4
+    },
+    {
+      "range": {
+        "start": 519,
+        "end": 525
+      },
+      "symbol": 3
+    },
+    {
+      "range": {
+        "start": 553,
+        "end": 558
+      },
+      "symbol": 4
     }
   ],
   "typeOccurrences": [
@@ -4778,9 +4834,10 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "fromEither<E, A> arg1: Either<E, A> -> Effect<{}, E, A>",
+      "signature": "fromEither<R, E, A> arg1: Either<E, A> -> Effect<R, E, A>",
       "description": "Lifts Either into Effect without performing an external operation.",
       "typeParameters": [
+        "R",
         "E",
         "A"
       ],
@@ -4806,9 +4863,10 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "fromMaybe<E, A> arg1: E -> arg2: Maybe<A> -> Effect<{}, E, A>",
+      "signature": "fromMaybe<R, E, A> arg1: E -> arg2: Maybe<A> -> Effect<R, E, A>",
       "description": "Lifts Maybe into Effect with an explicit missing-value error.",
       "typeParameters": [
+        "R",
         "E",
         "A"
       ],
@@ -7253,6 +7311,17 @@
         "A",
         "B"
       ],
+      "constraints": []
+    },
+    {
+      "identity": "std/json::fromUnknown",
+      "name": "fromUnknown",
+      "module": "std/json",
+      "category": "JSON",
+      "kind": "function",
+      "signature": "fromUnknown arg1: Js.Unknown -> Effect<{}, DecodeError, Json>",
+      "description": "Copies an unchecked TypeScript value into Json when it runs, and fails with the path of a value that JSON cannot hold.",
+      "typeParameters": [],
       "constraints": []
     },
     {

@@ -7,6 +7,10 @@ Playground の「Discover」とCLI のサンプルチェックは、どちらも
 
 - **ブラウザで**: [Playground](https://seseragi.vercel.app/) の Discover から開けます
 - **CLI で**: `seseragi run examples/samples/<サンプル名>/main.ssrg`
+- **`seseragi.toml` があるサンプルを CLI で**: `seseragi run examples/samples/<サンプル名>`。画面を動かすものは `seseragi dev examples/samples/<サンプル名>`
+
+`interactive-app` は画面を動かす1ファイルのサンプルなので、`run` では動きません。
+`seseragi build examples/samples/interactive-app/main.ssrg --target web` でビルドできます。
 
 関連するディレクトリ:
 

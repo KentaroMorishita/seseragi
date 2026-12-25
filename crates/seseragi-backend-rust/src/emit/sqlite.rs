@@ -40,7 +40,8 @@ fn arity(operation: &str) -> Option<usize> {
         "textValue" | "intValue" | "floatValue" | "boolValue" | "bytesValue" | "nullValue"
         | "emptyValues" | "string" | "int" | "float" | "bool" | "bytes" | "openMemory"
         | "openFile" | "transactionExecute" | "close" => 1,
-        "execute" | "transactionQuery" | "transactionThen" | "transaction" => 2,
+        "execute" | "transactionQuery" | "transactionThen" | "transaction"
+        | "transactionEither" => 2,
         "query" => 3,
         _ => return None,
     })
@@ -49,8 +50,9 @@ fn arity(operation: &str) -> Option<usize> {
 fn tags_literal(prefix: &str) -> String {
     let tag = |name: &str| quoted(&format!("{prefix}{name}"));
     format!(
-        "NativeSqliteTags {{ decoder: {}, decoded: {}, decode_failure: {}, missing_column: {}, unexpected_column_type: {}, int_outside_range: {}, busy_failure: {}, driver_failure: {}, row_decode_failure: {} }}",
+        "NativeSqliteTags {{ decoder: {}, transaction_program: {}, decoded: {}, decode_failure: {}, missing_column: {}, unexpected_column_type: {}, int_outside_range: {}, busy_failure: {}, driver_failure: {}, row_decode_failure: {} }}",
         tag("Decoder"),
+        tag("TransactionProgram"),
         tag("Decoded"),
         tag("DecodeFailure"),
         tag("MissingColumn"),
@@ -74,7 +76,7 @@ impl Backend<'_> {
             "execute" => &["execute"],
             "transactionQuery" => &["transactionQuery"],
             "transactionExecute" => &["transactionExecute"],
-            "transaction" => &["begin", "commit", "rollback"],
+            "transaction" | "transactionEither" => &["begin", "commit", "rollback"],
             "close" => &["close"],
             _ => &[],
         };

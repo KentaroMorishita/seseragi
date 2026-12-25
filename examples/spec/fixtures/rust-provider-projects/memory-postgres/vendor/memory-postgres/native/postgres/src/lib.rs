@@ -19,7 +19,7 @@ impl Cell {
         match value {
             Value::Unit => Ok(Self::Null),
             Value::Int(n) => Ok(Self::Int(*n)),
-            Value::Float(f) if f.is_finite() => Ok(Self::Float(*f)),
+            Value::Float(f) => Ok(Self::Float(*f)),
             Value::Bool(b) => Ok(Self::Bool(*b)),
             Value::String(s) => Ok(Self::Text(s.clone())),
             Value::Bytes(b) => Ok(Self::Bytes(b.clone())),

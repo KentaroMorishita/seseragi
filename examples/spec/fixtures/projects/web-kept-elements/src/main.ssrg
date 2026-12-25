@@ -1,0 +1,132 @@
+import * as dom from "std/web/dom"
+import * as effects from "std/effect"
+import * as html from "std/web/html"
+import * as signals from "std/signal"
+
+/// `log` lists each Action, and the other fields are what the program writes.
+struct Page { log: String, name: String, agreed: Bool, rows: Array<String>, step: Int }
+
+type Action =
+  | Mark String
+  | Typed String
+  | Refused String
+  | Sent
+  | Grow
+  | Shuffle
+  | Next
+
+fn row name: String -> html.Html<Action> = html.li {
+  key: name,
+  children: [
+    html.input { id: `row-${name}` },
+    html.button { class: `row-${name}`, onClick: Mark name, children: name }
+  ]
+}
+
+fn stepView step: Int -> html.Html<Action> =
+  if step == 1 then
+    html.input { id: "first", class: "step", onBlur: Mark "left" }
+  else
+    html.input { id: "second", class: "step" }
+
+fn view page: Page -> html.Html<Action> = html.div {
+  children: [
+    html.button { id: "click", onClick: Mark "click", children: "click" },
+    html.button {
+      id: "enter",
+      onKeyDown: \e -> html.Dispatch $ Mark "down",
+      onClick: Mark "enter",
+      children: "enter"
+    },
+    html.button {
+      id: "press",
+      onPointerDown: \e -> html.Dispatch $ Mark "press",
+      onClick: Mark "release",
+      children: `press ${page.log}`
+    },
+    html.input {
+      class: "plain",
+      onKeyDown: \e -> html.Dispatch $ Mark "key",
+      onBlur: Mark "blur"
+    },
+    html.input {
+      class: "name",
+      value: page.name,
+      onInput: \e: html.InputEvent -> Typed e.value
+    },
+    html.input {
+      class: "refused",
+      value: "fixed",
+      onInput: \e: html.InputEvent -> Refused e.value
+    },
+    html.input { class: "draft", value: "" },
+    html.textarea { class: "note" },
+    html.input { class: "agreed", inputType: "checkbox", checked: page.agreed },
+    html.input { class: "free", inputType: "checkbox" },
+    html.select {
+      class: "written",
+      value: "b",
+      children: [
+        html.option { value: "a", children: "a" },
+        html.option { value: "b", children: "b" }
+      ]
+    },
+    html.select {
+      class: "chosen",
+      children: [
+        html.option { value: "a", children: "a" },
+        html.option { value: "b", children: "b" }
+      ]
+    },
+    html.details { class: "free-details", children: "text" },
+    html.details { class: "shut", open: False, children: "text" },
+    html.div {
+      id: "scroll",
+      style: html.style { height: "40px", overflow: "auto" },
+      children: html.div { style: html.style { height: "400px" }, children: "tall" }
+    },
+    stepView page.step,
+    html.ul { children: page.rows |> map row },
+    html.button { id: "sent", onClick: Sent, children: "send" },
+    html.button { id: "grow", onClick: Grow, children: "grow" },
+    html.button { id: "shuffle", onClick: Shuffle, children: "shuffle" },
+    html.button { id: "next", onClick: Next, children: "next" },
+    html.p { id: "log", children: page.log }
+  ]
+}
+
+fn note page: Page -> name: String -> Page = Page {
+  ...page,
+  log: `${page.log}${name};`
+}
+
+fn step action: Action -> page: Page -> Page = match action {
+  Mark name -> note page name
+  Typed value -> Page { ...page, name: value }
+  Refused _ -> note page "refused"
+  Sent -> Page { ...note page "sent", name: "" }
+  Grow -> Page { ...page, rows: ["new", "a", "b"] }
+  Shuffle -> Page { ...page, rows: ["b", "a"] }
+  Next -> Page { ...page, step: 2 }
+}
+
+pub effect fn main -> Unit with dom: dom.Dom fails String = do {
+  root <- dom.query "#app" |> mapError (\_e: dom.DomError -> "missing #app")
+  // The page has `#server` where the server rendered the first HTML.
+  server <- effects.attempt $ dom.query "#server"
+  let options = match server {
+    Right _ -> dom.DomOptions {
+      ...dom.defaultOptions (),
+      hydration: dom.HydrateOrReplace
+    }
+    Left _ -> dom.defaultOptions ()
+  }
+  page <- signals.make $
+    Page { log: "", name: "", agreed: False, rows: ["a", "b"], step: 1 }
+  let update = \action: Action -> do {
+    current <- *page
+    page := step action current
+  }
+  dom.run options root update (signals.map view page)
+    |> mapError (\_e: dom.DomRuntimeError<Never> -> "failed")
+}

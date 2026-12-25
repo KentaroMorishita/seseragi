@@ -1,15 +1,15 @@
 // Program WASM passes Arrays, Lists, records, structs and ADTs in the same
 // shape as the TS target.
-type Shape =
+pub type Shape =
   | Circle Int
   | Rect (Int, Int)
   | Empty
 
-type Tree<A> =
+pub type Tree<A> =
   | Leaf
   | Node (Tree<A>, A, Tree<A>)
 
-struct Point { y: Int, x: Int }
+pub struct Point { y: Int, x: Int }
 
 pub fn shapes size: Int -> Array<Shape> = [Circle size, Rect (2, 3), Empty]
 

@@ -79,11 +79,11 @@ pub const SOURCE: &str = concat!(
     include_str!("../../seseragi-native-runtime/src/runtime_http_url.rs"),
     include_str!("../../seseragi-native-runtime/src/runtime_http.rs"),
     include_str!("../../seseragi-native-runtime/src/runtime_http_client.rs"),
-    include_str!("../../seseragi-native-runtime/src/runtime_http_exchange.rs"),
     include_str!("../../seseragi-native-runtime/src/runtime_http_external.rs"),
     include_str!("../../seseragi-native-runtime/src/runtime_http_multipart.rs"),
     include_str!("../../seseragi-native-runtime/src/runtime_http_server.rs"),
     include_str!("../../seseragi-native-runtime/src/runtime_sse.rs"),
+    include_str!("../../seseragi-native-runtime/src/runtime_websocket_frame.rs"),
     include_str!("../../seseragi-native-runtime/src/runtime_websocket.rs"),
     include_str!("../../seseragi-native-runtime/src/runtime_websocket_server.rs"),
     include_str!("../../seseragi-native-runtime/src/runtime_process_signals.rs"),
@@ -108,4 +108,5 @@ pub const SOURCE: &str = concat!(
     include_str!("../../seseragi-native-runtime/src/runtime_timezones.rs"),
     include_str!("../../seseragi-native-runtime/src/runtime_sqlite.rs"),
     include_str!("../../seseragi-native-runtime/src/runtime_postgres.rs"),
+    include_str!("../../seseragi-native-runtime/src/runtime_embedding.rs"),
 );

@@ -269,6 +269,24 @@ pub(crate) fn is_standard_type_coercion_canonical(expected: &str, actual: &str) 
     expected == SIGNAL && actual == MUTABLE_SIGNAL
 }
 
+/// The read-only Signal of a MutableSignal, for a trait whose instance only
+/// Signal has.
+pub(crate) fn readable_signal(actual: &TypedType) -> Option<TypedType> {
+    let TypedType::ExternalNamed {
+        canonical,
+        arguments,
+        ..
+    } = actual
+    else {
+        return None;
+    };
+    (canonical == MUTABLE_SIGNAL).then(|| TypedType::ExternalNamed {
+        name: "Signal".to_owned(),
+        canonical: SIGNAL.to_owned(),
+        arguments: arguments.clone(),
+    })
+}
+
 pub(crate) fn standard_type_coercion(expected: &TypedType, actual: &TypedType) -> bool {
     standard_type_coercion_arguments(expected, actual)
         .is_some_and(|(expected, actual)| expected == actual)
@@ -497,6 +515,7 @@ mod tests {
             deprecation: None,
             scheme: marker.scheme.clone(),
             origin: marker.declaration,
+            environment_parameters: Vec::new(),
         });
         assert!(!module_trait_has_empty_dictionary(&marker));
 

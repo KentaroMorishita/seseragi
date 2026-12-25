@@ -1,6 +1,8 @@
-use crate::{ModulePathError, PackageNameError};
+use crate::{ModulePathError, PackageNameError, SourceDiagnostics};
+use seseragi_syntax::ByteRange;
 use std::fmt;
 use std::ops::Range;
+use std::path::Path;
 
 #[derive(Debug, Eq, PartialEq)]
 pub enum ManifestError {
@@ -67,12 +69,31 @@ impl ManifestError {
     pub(super) fn toml(error: toml::de::Error, source: &str) -> Self {
         Self::Toml {
             range: error.span().map(|range| expand_table_header(range, source)),
-            message: error.message().to_owned(),
+            message: plain_types(error.message()),
         }
     }
 
     pub const fn code(&self) -> &'static str {
         "SES-K0101"
+    }
+
+    /// The error at its position in the manifest, when it has one.
+    pub(crate) fn diagnostics(&self, path: &Path, source: &str) -> Option<SourceDiagnostics> {
+        let Self::Toml { message, range } = self else {
+            return None;
+        };
+        let range = range.as_ref()?;
+        Some(SourceDiagnostics::error(
+            path,
+            source,
+            ByteRange {
+                start: range.start,
+                end: range.end,
+            },
+            self.code(),
+            "package.manifest-invalid",
+            message.trim().replace('\n', "; "),
+        ))
     }
 
     pub fn range(&self) -> Option<Range<usize>> {
@@ -222,3 +243,19 @@ impl fmt::Display for ManifestError {
 }
 
 impl std::error::Error for ManifestError {}
+
+/// Names the types of TOML in place of those of the parser.
+fn plain_types(message: &str) -> String {
+    let Some((found, expected)) = message.rsplit_once("expected ") else {
+        return message.to_owned();
+    };
+    let expected = match expected {
+        "u64" | "usize" => "a non-negative integer",
+        "i64" => "an integer",
+        "f64" => "a number",
+        "a sequence" => "an array",
+        "a map" => "a table",
+        _ => return message.to_owned(),
+    };
+    format!("{found}expected {expected}")
+}

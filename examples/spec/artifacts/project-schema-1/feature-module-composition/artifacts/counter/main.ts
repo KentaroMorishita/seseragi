@@ -5,21 +5,21 @@ import { update as _ssrg_signal_update, make as _ssrg_signal_make, map as _ssrg_
 import { section as _ssrg_html_section, button as _ssrg_html_button, h2 as _ssrg_html_h2, p as _ssrg_html_p, type Html as Html } from "@seseragi/runtime/html"
 import { intShow as _ssrg_show_intShow } from "@seseragi/runtime/show"
 import { flatMap as _ssrg_effect_flatMap, succeed as _ssrg_effect_succeed, type Effect as Effect } from "@seseragi/runtime/effect"
-const $ssrg$source345 = { file: "project/feature-module-composition/src/counter.ssrg", line: 15, column: 40, uri: "seseragi://fixture/feature-module-composition::counter", start: 345, end: 360, function: "update" };
-const $ssrg$source402 = { file: "project/feature-module-composition/src/counter.ssrg", line: 16, column: 40, uri: "seseragi://fixture/feature-module-composition::counter", start: 402, end: 417, function: "update" };
-const $ssrg$source532 = { file: "project/feature-module-composition/src/counter.ssrg", line: 22, column: 3, uri: "seseragi://fixture/feature-module-composition::counter", start: 532, end: 568, function: "dispatch" };
-const $ssrg$source548 = { file: "project/feature-module-composition/src/counter.ssrg", line: 22, column: 19, uri: "seseragi://fixture/feature-module-composition::counter", start: 548, end: 561, function: "dispatch" };
-const $ssrg$source703 = { file: "project/feature-module-composition/src/counter.ssrg", line: 28, column: 3, uri: "seseragi://fixture/feature-module-composition::counter", start: 703, end: 977, function: "view" };
-const $ssrg$source740 = { file: "project/feature-module-composition/src/counter.ssrg", line: 30, column: 7, uri: "seseragi://fixture/feature-module-composition::counter", start: 740, end: 805, function: "view" };
-const $ssrg$source763 = { file: "project/feature-module-composition/src/counter.ssrg", line: 30, column: 30, uri: "seseragi://fixture/feature-module-composition::counter", start: 763, end: 787, function: "view" };
-const $ssrg$source813 = { file: "project/feature-module-composition/src/counter.ssrg", line: 31, column: 7, uri: "seseragi://fixture/feature-module-composition::counter", start: 813, end: 878, function: "view" };
-const $ssrg$source836 = { file: "project/feature-module-composition/src/counter.ssrg", line: 31, column: 30, uri: "seseragi://fixture/feature-module-composition::counter", start: 836, end: 860, function: "view" };
-const $ssrg$source886 = { file: "project/feature-module-composition/src/counter.ssrg", line: 32, column: 7, uri: "seseragi://fixture/feature-module-composition::counter", start: 886, end: 913, function: "view" };
-const $ssrg$source921 = { file: "project/feature-module-composition/src/counter.ssrg", line: 33, column: 7, uri: "seseragi://fixture/feature-module-composition::counter", start: 921, end: 967, function: "view" };
-const $ssrg$source1096 = { file: "project/feature-module-composition/src/counter.ssrg", line: 41, column: 14, uri: "seseragi://fixture/feature-module-composition::counter", start: 1096, end: 1136, function: "create" };
-const $ssrg$source1141 = { file: "project/feature-module-composition/src/counter.ssrg", line: 42, column: 5, uri: "seseragi://fixture/feature-module-composition::counter", start: 1141, end: 1187, function: "create" };
-const $ssrg$source1151 = { file: "project/feature-module-composition/src/counter.ssrg", line: 42, column: 15, uri: "seseragi://fixture/feature-module-composition::counter", start: 1151, end: 1187, function: "create" };
-const $ssrg$source1164 = { file: "project/feature-module-composition/src/counter.ssrg", line: 42, column: 28, uri: "seseragi://fixture/feature-module-composition::counter", start: 1164, end: 1180, function: "create" };
+const $ssrg$source345 = { file: "project/feature-module-composition/src/counter.ssrg", line: 15, column: 40, uri: "seseragi://fixture/feature-module-composition/counter", start: 345, end: 360, function: "update" };
+const $ssrg$source402 = { file: "project/feature-module-composition/src/counter.ssrg", line: 16, column: 40, uri: "seseragi://fixture/feature-module-composition/counter", start: 402, end: 417, function: "update" };
+const $ssrg$source532 = { file: "project/feature-module-composition/src/counter.ssrg", line: 22, column: 3, uri: "seseragi://fixture/feature-module-composition/counter", start: 532, end: 568, function: "dispatch" };
+const $ssrg$source548 = { file: "project/feature-module-composition/src/counter.ssrg", line: 22, column: 19, uri: "seseragi://fixture/feature-module-composition/counter", start: 548, end: 561, function: "dispatch" };
+const $ssrg$source703 = { file: "project/feature-module-composition/src/counter.ssrg", line: 28, column: 3, uri: "seseragi://fixture/feature-module-composition/counter", start: 703, end: 977, function: "view" };
+const $ssrg$source740 = { file: "project/feature-module-composition/src/counter.ssrg", line: 30, column: 7, uri: "seseragi://fixture/feature-module-composition/counter", start: 740, end: 805, function: "view" };
+const $ssrg$source763 = { file: "project/feature-module-composition/src/counter.ssrg", line: 30, column: 30, uri: "seseragi://fixture/feature-module-composition/counter", start: 763, end: 787, function: "view" };
+const $ssrg$source813 = { file: "project/feature-module-composition/src/counter.ssrg", line: 31, column: 7, uri: "seseragi://fixture/feature-module-composition/counter", start: 813, end: 878, function: "view" };
+const $ssrg$source836 = { file: "project/feature-module-composition/src/counter.ssrg", line: 31, column: 30, uri: "seseragi://fixture/feature-module-composition/counter", start: 836, end: 860, function: "view" };
+const $ssrg$source886 = { file: "project/feature-module-composition/src/counter.ssrg", line: 32, column: 7, uri: "seseragi://fixture/feature-module-composition/counter", start: 886, end: 913, function: "view" };
+const $ssrg$source921 = { file: "project/feature-module-composition/src/counter.ssrg", line: 33, column: 7, uri: "seseragi://fixture/feature-module-composition/counter", start: 921, end: 967, function: "view" };
+const $ssrg$source1096 = { file: "project/feature-module-composition/src/counter.ssrg", line: 41, column: 14, uri: "seseragi://fixture/feature-module-composition/counter", start: 1096, end: 1136, function: "create" };
+const $ssrg$source1141 = { file: "project/feature-module-composition/src/counter.ssrg", line: 42, column: 5, uri: "seseragi://fixture/feature-module-composition/counter", start: 1141, end: 1187, function: "create" };
+const $ssrg$source1151 = { file: "project/feature-module-composition/src/counter.ssrg", line: 42, column: 15, uri: "seseragi://fixture/feature-module-composition/counter", start: 1151, end: 1187, function: "create" };
+const $ssrg$source1164 = { file: "project/feature-module-composition/src/counter.ssrg", line: 42, column: 28, uri: "seseragi://fixture/feature-module-composition/counter", start: 1164, end: 1180, function: "create" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 type CounterAction =

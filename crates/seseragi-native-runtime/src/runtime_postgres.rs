@@ -1,6 +1,7 @@
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub struct NativePostgresTags {
     pub decoder: &'static str,
+    pub transaction_program: &'static str,
     pub decoded: &'static str,
     pub decode_failure: &'static str,
     pub missing_column: &'static str,
@@ -24,8 +25,9 @@ const NATIVE_POSTGRES_MAX_SAFE_INT: i64 = 9_007_199_254_740_991;
 
 static NATIVE_POSTGRES_TAG_SETS: std::sync::Mutex<Vec<NativePostgresTags>> =
     std::sync::Mutex::new(Vec::new());
-static NATIVE_EXTERNAL_POSTGRES: std::sync::OnceLock<NativeExternalStart> =
-    std::sync::OnceLock::new();
+thread_local! {
+    static NATIVE_EXTERNAL_POSTGRES: std::cell::Cell<Option<NativeExternalStart>> = const { std::cell::Cell::new(None) };
+}
 
 pub fn native_postgres_register_tags(tags: NativePostgresTags) -> i64 {
     let mut sets = NATIVE_POSTGRES_TAG_SETS.lock().unwrap();
@@ -46,7 +48,7 @@ pub fn native_postgres_tags_by_id(tag_id: i64) -> NativePostgresTags {
 
 /// Routes `seseragi/postgres` operations to an external Rust provider (spec 15.58).
 pub fn native_use_external_postgres(start: NativeExternalStart) {
-    let _ = NATIVE_EXTERNAL_POSTGRES.set(start);
+    NATIVE_EXTERNAL_POSTGRES.set(Some(start));
 }
 
 pub fn native_postgres_value_text(value: String) -> V {
@@ -178,7 +180,7 @@ fn native_postgres_external_call(tag_id: i64, operation: &'static str, mut argum
         captures.push(V::text(operation));
         captures.push(V::Int(tag_id));
         captures.append(&mut arguments);
-        native_external_effect(*start, captures)
+        native_external_effect(start, captures)
     } else {
         V::leaf(vec![V::text(operation)], |captures, _| {
             Err(NativeExit::defects(vec![format!(
@@ -287,14 +289,7 @@ fn native_postgres_decode_column(
                     "float" => {
                         if value.tagged(NATIVE_POSTGRES_VALUE_FLOAT) {
                             if let V::Float(number) = value.payload() {
-                                if number.is_finite() {
-                                    V::adt(tags.decoded, V::Float(number))
-                                } else {
-                                    V::adt(
-                                        tags.decode_failure,
-                                        V::adt(tags.unexpected_column_type, V::text(column)),
-                                    )
-                                }
+                                V::adt(tags.decoded, V::Float(number))
                             } else {
                                 V::adt(
                                     tags.decode_failure,
@@ -503,67 +498,95 @@ pub fn native_postgres_operation(tags: NativePostgresTags, name: &str, arguments
                 native_postgres_external_call(tag_id, "query", vec![pool.clone(), query.clone()]);
             native_postgres_decode_query_effect(tag_id, raw, decoder.clone())
         }
-        ("transactionQuery", [query, decoder]) => V::fun(
-            vec![V::Int(tag_id), query.clone(), decoder.clone()],
-            |captures, transaction| {
-                let V::Int(tag_id) = captures[0] else {
-                    panic!("Rust ABI: expected Postgres tag id");
-                };
-                let raw = native_postgres_external_call(
-                    tag_id,
-                    "transactionQuery",
-                    vec![transaction, captures[1].clone()],
-                );
-                native_postgres_decode_query_effect(tag_id, raw, captures[2].clone())
-            },
+        ("transactionQuery", [query, decoder]) => V::adt(
+            tags.transaction_program,
+            V::fun(
+                vec![V::Int(tag_id), query.clone(), decoder.clone()],
+                |captures, transaction| {
+                    let V::Int(tag_id) = captures[0] else {
+                        panic!("Rust ABI: expected Postgres tag id");
+                    };
+                    let raw = native_postgres_external_call(
+                        tag_id,
+                        "transactionQuery",
+                        vec![transaction, captures[1].clone()],
+                    );
+                    native_postgres_decode_query_effect(tag_id, raw, captures[2].clone())
+                },
+            ),
         ),
-        ("transaction", [pool, program]) => {
+        ("transaction" | "transactionEither", [pool, program]) => {
             let acquire = native_postgres_external_call(tag_id, "begin", vec![pool.clone()]);
             let use_fn = V::fun(
-                vec![V::Int(tag_id), program.clone()],
+                vec![
+                    V::Int(tag_id),
+                    program.payload(),
+                    V::Bool(name == "transactionEither"),
+                ],
                 |captures, transaction| {
                     let tag_id_val = captures[0].clone();
                     let run_program = captures[1].apply(transaction.clone());
                     V::bind(
                         V::effect(Instruction::Attempt, vec![run_program]),
-                        V::fun(vec![tag_id_val, transaction], |captures, outcome| {
-                            let V::Int(tag_id) = captures[0] else {
-                                panic!("Rust ABI: expected Postgres tag id");
-                            };
-                            let tx = captures[1].clone();
-                            if outcome.tagged("std/prelude::Left") {
-                                native_postgres_rollback_then_fail(tag_id, tx, outcome.payload())
-                            } else {
-                                let value = outcome.payload();
-                                V::bind(
-                                    V::effect(
-                                        Instruction::Attempt,
-                                        vec![native_postgres_external_call(
-                                            tag_id,
-                                            "commit",
-                                            vec![tx.clone()],
-                                        )],
-                                    ),
-                                    V::fun(
-                                        vec![V::Int(tag_id), tx, value],
-                                        |captures, commit_result| {
-                                            let V::Int(tag_id) = captures[0] else {
-                                                panic!("Rust ABI: expected Postgres tag id");
-                                            };
-                                            if commit_result.tagged("std/prelude::Left") {
-                                                native_postgres_rollback_then_fail(
-                                                    tag_id,
-                                                    captures[1].clone(),
-                                                    commit_result.payload(),
-                                                )
-                                            } else {
-                                                native_postgres_succeed(captures[2].clone())
-                                            }
-                                        },
-                                    ),
-                                )
-                            }
-                        }),
+                        V::fun(
+                            vec![tag_id_val, transaction, captures[2].clone()],
+                            |captures, outcome| {
+                                let V::Int(tag_id) = captures[0] else {
+                                    panic!("Rust ABI: expected Postgres tag id");
+                                };
+                                let tx = captures[1].clone();
+                                if outcome.tagged("std/prelude::Left") {
+                                    native_postgres_rollback_then_fail(
+                                        tag_id,
+                                        tx,
+                                        outcome.payload(),
+                                    )
+                                } else if matches!(captures[2], V::Bool(true))
+                                    && outcome.payload().tagged("std/prelude::Left")
+                                {
+                                    // The program refused. A rollback that fails
+                                    // is the failure, as nothing shows then that
+                                    // the changes are gone.
+                                    let rollback =
+                                        native_postgres_external_call(tag_id, "rollback", vec![tx]);
+                                    V::bind(
+                                        rollback,
+                                        V::fun(vec![outcome.payload()], |captures, _| {
+                                            native_postgres_succeed(captures[0].clone())
+                                        }),
+                                    )
+                                } else {
+                                    let value = outcome.payload();
+                                    V::bind(
+                                        V::effect(
+                                            Instruction::Attempt,
+                                            vec![native_postgres_external_call(
+                                                tag_id,
+                                                "commit",
+                                                vec![tx.clone()],
+                                            )],
+                                        ),
+                                        V::fun(
+                                            vec![V::Int(tag_id), tx, value],
+                                            |captures, commit_result| {
+                                                let V::Int(tag_id) = captures[0] else {
+                                                    panic!("Rust ABI: expected Postgres tag id");
+                                                };
+                                                if commit_result.tagged("std/prelude::Left") {
+                                                    native_postgres_rollback_then_fail(
+                                                        tag_id,
+                                                        captures[1].clone(),
+                                                        commit_result.payload(),
+                                                    )
+                                                } else {
+                                                    native_postgres_succeed(captures[2].clone())
+                                                }
+                                            },
+                                        ),
+                                    )
+                                }
+                            },
+                        ),
                     )
                 },
             );

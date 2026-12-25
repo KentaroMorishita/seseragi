@@ -272,6 +272,132 @@ fn an_effect_block_joins_its_services_and_its_failure() {
     }
 }
 
+/// Reads the service `seed` of the given type.
+fn seed(field_type: &str) -> String {
+    format!("effects.service (\\env: {{ seed: {field_type} }} -> env.seed)")
+}
+
+const SERVICE_IMPORTS: &str = "import * as effects from \"std/effect\"\nimport * as streams from \"std/stream\"\nimport * as con from \"std/console\"\nalias Seed = Int\n";
+
+/// One environment cannot hold a service as two types (spec 5.4).
+#[test]
+fn a_service_that_two_actions_need_with_different_types_is_an_error() {
+    let actions = |first: &str, second: &str| {
+        format!("do {{\n  a <- {first}\n  println \"x\"\n  b <- {second}\n  succeed b\n}}")
+    };
+    let block = actions(&seed("Int"), &seed("String"));
+    // Needs nothing but `seed`, which the nested forms provide.
+    let seeds = format!(
+        "do {{\n  a <- {}\n  b <- {}\n  succeed b\n}}",
+        seed("Int"),
+        seed("String")
+    );
+    let nested = [
+        ("effect fn b u: Unit = ", ""),
+        (
+            "effect fn b -> Unit = do {\n  let r = ",
+            "\n  succeed ()\n}",
+        ),
+        ("effect fn b -> String = effects.provide { seed: 1 } (", ")"),
+        (
+            "effect fn b -> String = do {\n  r <- effects.provide { seed: 1 } (",
+            ")\n  succeed r\n}",
+        ),
+        (
+            "effect fn b -> Unit = effects.scoped $ do {\n  let r = ",
+            "\n  succeed ()\n}",
+        ),
+    ];
+    let mut cases = places(&block)
+        .into_iter()
+        .chain(nested.map(|(before, after)| format!("{before}{seeds}{after}")))
+        .map(|place| (place, seed("String")))
+        .collect::<Vec<_>>();
+    let streams = |field_type: &str| format!("streams.fromEffect ({})", seed(field_type));
+    cases.push((
+        format!(
+            "let b = do {{\n  a <- {}\n  {}\n}}",
+            streams("Int"),
+            streams("String")
+        ),
+        streams("String"),
+    ));
+    let missed = cases
+        .into_iter()
+        .filter_map(|(source, at)| {
+            let found = errors(&format!("{SERVICE_IMPORTS}{source}\n"));
+            let expected = [("effect.service-type-conflict".to_owned(), at)];
+            (found != expected).then(|| format!("{source}\n{found:?}"))
+        })
+        .collect::<Vec<_>>();
+    assert!(missed.is_empty(), "{}", missed.join("\n\n"));
+}
+
+/// A block may need one type twice, spelled in two ways. The services of the
+/// block still take part in the conflict of the block around it.
+#[test]
+fn a_service_with_two_spellings_of_one_type_conflicts_with_another_type() {
+    let first = seed("{ a: Int, b: String }");
+    let second = seed("{ b: String, a: Int }");
+    let inner = format!("do {{\n  x <- {first}\n  {second}\n}}");
+    for outer in ["effect fn b u: Unit", "let b"] {
+        let source = |last: &str| {
+            format!("{SERVICE_IMPORTS}let inner = {inner}\n{outer} = do {{\n  n <- inner\n  t <- {last}\n  succeed n\n}}\n")
+        };
+        assert_eq!(
+            errors(&source(&seed("String"))),
+            [("effect.service-type-conflict".to_owned(), seed("String"))],
+            "{outer}"
+        );
+        assert_eq!(errors(&source(&first)), [], "{outer}");
+        assert_eq!(errors(&source(&second)), [], "{outer}");
+    }
+}
+
+/// The effect function around a block with a conflict does not repeat the
+/// error.
+#[test]
+fn a_service_conflict_inside_a_block_is_reported_once() {
+    let inner = format!("do {{\n  x <- {}\n  {}\n}}", seed("Int"), seed("String"));
+    for last in ["Int", "String", "Bool"] {
+        let source = format!(
+            "{SERVICE_IMPORTS}let inner = {inner}\neffect fn b u: Unit = do {{\n  n <- inner\n  t <- {}\n  succeed t\n}}\n",
+            seed(last)
+        );
+        assert_eq!(
+            errors(&source),
+            [("effect.service-type-conflict".to_owned(), seed("String"))],
+            "{last}"
+        );
+    }
+}
+
+#[test]
+fn a_service_that_two_actions_need_with_one_type_is_joined() {
+    for (first, second) in [
+        ("Int", "Int"),
+        ("Seed", "Int"),
+        ("Console", "con.Console"),
+        ("Maybe<Seed>", "Maybe<Int>"),
+    ] {
+        let block = format!(
+            "do {{\n  a <- {}\n  b <- {}\n  succeed ()\n}}",
+            seed(first),
+            seed(second)
+        );
+        for place in places(&block)
+            .into_iter()
+            .chain([format!("effect fn b u: Unit = {block}")])
+        {
+            assert_eq!(
+                errors(&format!("{SERVICE_IMPORTS}{place}\n")),
+                [],
+                "{place}"
+            );
+        }
+    }
+}
+
 /// Finding the joined type must not type the statements again at every level.
 #[test]
 fn nested_effect_blocks_do_not_multiply_the_checking_time() {

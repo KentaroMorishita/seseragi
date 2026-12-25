@@ -467,9 +467,9 @@ type EventAction<Action> =
   | DispatchStopPropagation Action
   | DispatchPreventDefaultAndStop Action
 
-fn capturePointer event: PointerEvent -> action: EventAction<Action> -> EventAction<Action>
-fn releasePointer event: PointerEvent -> action: EventAction<Action> -> EventAction<Action>
-fn suppressCompatibilityClick event: PointerEvent -> action: EventAction<Action> -> EventAction<Action>
+fn capturePointer<Action> event: PointerEvent -> action: EventAction<Action> -> EventAction<Action>
+fn releasePointer<Action> event: PointerEvent -> action: EventAction<Action> -> EventAction<Action>
+fn suppressCompatibilityClick<Action> event: PointerEvent -> action: EventAction<Action> -> EventAction<Action>
 ```
 
 `onFocus: action`と`onBlur: action`は、bubbleする`focusin` / `focusout`をruntime内で正規化してActionをqueueへ
@@ -484,6 +484,42 @@ pointer eventを提供しないbrowserではpointer handlerは発火せず、cli
 `activePointerCount`はmount単位のactive pointer数です。pointerdown snapshotには現在のpointerを含み、pointerup / pointercancel
 snapshotでは現在のpointerを除きます。mouse / touch / penを同じledgerで数え、pointer IDごとに独立して管理します。
 scroll eventはbubbleしないためDOM rootのcapture listenerで観測しますが、mapperへ渡すoffsetはmarkerを持つcurrent targetの値です。
+`onScroll`はその要素自身がscrollしたときだけ呼び、子孫のscrollでは呼びません。
+
+### 入れ子のhandler
+
+同じ種類のhandlerを親と子の両方が持つとき、eventが起きた要素から外側へ、順にすべて呼びます。
+途中のhandlerが止めると、その外側のhandlerは呼びません。
+
+| 子の書き方 | 親のhandler |
+| --- | --- |
+| `Dispatch action`、`DispatchPreventDefault action`、`IgnoreEvent` | 呼ばれる |
+| `DispatchStopPropagation action`、`DispatchPreventDefaultAndStop action` | 呼ばれない |
+| `onClick: action` | 呼ばれる |
+| `onClick: action`と`stopClickPropagation: True` | 呼ばれない |
+
+```seseragi
+// 背景のclickで閉じる。中の箱は、clickを止めて背景へ届かせない
+fn dialog content: html.Html<Action> -> html.Html<Action> = html.div {
+  onClick: Close,
+  children: html.div {
+    onClick: Stay,
+    stopClickPropagation: True,
+    children: content
+  }
+}
+```
+
+- 呼ぶhandlerはeventの始めに決める。先に出たActionで外側の要素が消えても、そのhandlerを呼ぶ。
+- 子のmapper、子のbrowser制御、子のActionのenqueueを済ませてから、親のmapperを呼ぶ。Actionはこの順で
+  queueに入る。途中でqueueの上限を超えたときは`DomEventQueueOverflow`で終わり、残りのhandlerは呼ばない。
+- mapperがdefectになったときも、残りのhandlerは呼ばない。
+- `preventDefault`は、どれか一つのhandlerが指定すれば効く。外側のhandlerを呼ぶのは止めない。
+- `onFocus`と`onBlur`も同じ規則に従う。focusが子から別の子へ動くと、親の両方のhandlerを呼ぶ。
+- 子と親の両方が`capturePointer`を返したら、後から呼ばれる親がpointerをcaptureする。
+- `onScroll`は例外で、scrollした要素のhandlerだけを呼ぶ。
+- 一回の操作でbrowserが二つのeventを出すと、それぞれに規則を当てはめる。例えば`label`のclickは、
+  対応するinputのclickも起こすので、両方を囲む親の`onClick`は二回呼ばれる。
 
 event mapperはnative listener内で同期的に一度だけ評価します。modifierを付けない`IgnoreEvent`ならbrowser制御も
 Action dispatchも行いません。
@@ -621,6 +657,9 @@ NewContext linkは `target="_blank"` とし、relにnoopenerがなければ自�
 SSRはeventを実行せずDOM serviceを要求しません。render結果を再parseしても同じHTML tree semanticsを持ちますが、
 browserが行うtable補正などHTML parser固有normalizationが必要な構造はhydration時に13.11の規則で検査します。
 
+textとattribute値のCRは `&#13;` と書きます。`textarea` と `pre` の中身が改行で始まるときは、開始tagの直後に
+改行を一つ足します。どちらもHTML parserが元の値を読み取れるようにするためです。
+
 ## 13.8 Dom serviceとtarget
 
 ```seseragi
@@ -633,7 +672,7 @@ type DomError deriving Eq, Show, Debug =
   | DomTargetRemoved
   | DomOperationFailed String
 
-type DomRuntimeError<E> =
+type DomRuntimeError<E> deriving Eq, Show, Debug =
   | DomFailure DomError
   | DispatchFailure E
 
@@ -776,6 +815,10 @@ compact mainがそのまま推論できるString failureへ正規化します。
 
 ## 13.9 event dispatchとresource lifetime
 
+mountした要素の中に、別の要素をtargetとするmountを作れます。内側で起きたeventは、内側のmountのhandlerを呼んだ後、
+外側のmountが持つ祖先のhandlerを、13.4の規則で呼びます。内側のmountが作った要素のhandlerを、外側のmountが
+自分のものとして呼ぶことはありません。
+
 mountはmanaged subtreeのevent listener、Signal subscription、dispatch Fiber、event queueを現在Effect scopeへ登録します。
 success、failure、cancellationのすべてで新規event受付を止め、queueとdispatch Fiberをcancelし、listenerとsubscriptionを
 解除してから終了します。unmountはidempotentです。CleanupModeに従いmanaged childを削除または最終DOMを残しますが、
@@ -831,6 +874,10 @@ attribute / style propertyの削除です。他のattribute、property、style�
 同値ならwriteしません。bindValueはIME composition中のhost valueを上書きせず、composition commit後のstable valueまで
 適用を遅延します。leaf updateはElement identity、focus、selection、event listenerを置換しません。
 
+`styleTarget`と`bindStyle`の名前は、CSSの名前（`"background-color"`）でも、`html.style`のfield名
+（`"backgroundColor"`）でも書けます。小文字で始まり`-`を含まない名前は、13.5と同じ規則でkebab-caseへ直します。
+それ以外の名前は、書いたまま使います。CSSにない名前は、`html.style`と同じくbrowserが無視します。
+
 bindRegionのSignal値は入れ子の`DomContent<Action>`です。region target Element自身は置換せず、そのchildrenだけを
 current contentのinitial Htmlへ切り替え、入れ子bindingとevent handlerを同じscopeへ接続します。切替時は旧contentの
 subscriptionとevent bindingを解除してから新contentを接続し、region外node identityとlistenerを維持します。initial
@@ -838,6 +885,12 @@ attachment時に既存childrenがinitial Htmlと一致する場合はnodeを再�
 structural valueとして扱いますが、direct childrenがすべて`key`を持つ場合はregion-local keyed collectionとしてbounded
 reconciliationを行います。keyが一つもない場合は従来どおりcoarse replacementです。一つでもkeyがある場合はすべてのdirect
 childがkey付きElementでなければならず、空key、重複key、keyed / unkeyed混在は`DomOperationFailed`です。
+
+region内の`select`に`value`を書くと、その選択肢を選びます。更新の後も`select`が残り、書いた値も選択肢も変わって
+いなければ、利用者の選択を残します。`select`自身をregionにして`option`だけを流し込むときは、いまの選択が新しい
+`option`にもあれば残し、なければ書いた値を選びます。その`select`に`valueTarget`か`bindValue`のbindingがあれば、
+書いた値の代わりに、そのSignalの値を選びます。bindingの並び順には左右されません。選ぶ値がまだ`option`にない間に
+browserが自動で選んだものは、いまの選択に数えません。後の更新でその値が届けば、それを選びます。
 
 keyは現在のregion内だけで一意なsibling identityです。同じkeyかつ同じnamespace / tagのElementはinsert、remove、move、
 attribute / child更新をまたいでhost node identityを維持し、期待順へ既存nodeを移動します。同じkeyでもnamespaceまたはtagが
@@ -903,11 +956,45 @@ plainなtarget値とSignal projectionの組合せをapplication boundaryとし�
 最小例です。large collectionのidentity契約はkeyed region fixtures、実運用のmutation / latencyはconsumer側の
 browser gateで検証します。
 
-互換用coarse updateはmanaged childrenを置換してもよく、一般のDOM node identityを保証しません。ただしevent受付と
-subscriptionの所有権を二重化せず、IME composition中の入力を破棄せず、対応するcontrolled controlを識別できる場合は
-focusとselectionを復元します。更新algorithmの違いでunmount、cancellation、cleanup、typed failureの意味を変えては
-なりません。renderer外からactiveなmanaged subtreeを書き換えることはcontract外ですが、その検出方法をglobal
-whole-tree snapshot比較へ固定しません。
+### 画面を描き直しても残る要素
+
+`dom.run`と`mount`は、`content`が変わるたびに画面を描き直します。前に描いた画面と次の画面の両方にある要素は、
+作り直さずに使い続けます。そのため、フォーカス、押している途中のclick、スクロール位置、pointer captureが残ります。
+
+子は、次の画面の兄弟がすべて違う`key`を持てば`key`で、それ以外は並びの位置で、前の子と対応付けます。
+対応する要素は、次がすべて同じときに使い続けます。一つでも違えば作り直します。
+
+- namespaceとtag
+- `key`と`id`
+- `input`なら`type`
+
+並びが変わる一覧の項目には`key`を付けます。付けないと、先頭に一件足したときに、入力した文字やフォーカスが隣の
+項目へ移ります。同じ場所に別の入力欄を出すときは、`id`か`key`を変えます。
+
+```seseragi
+fn row item: Item -> html.Html<Action> = html.li {
+  key: item.id,
+  children: html.input { value: item.name, onInput: \e: html.InputEvent -> Rename item.id e.value }
+}
+```
+
+利用者やbrowserが変えた状態は、画面に書いてあるかどうかで扱いが変わります。
+
+| 状態 | 書いてある | 書いていない |
+| --- | --- | --- |
+| `input`・`textarea`・`select`の`value` | 描き直すたびに書いた値へ戻す | 利用者の入力を残す |
+| `checked`、`option`の`selected`、`details`の`open` | `False`も含め、描き直すたびに書いた値へ戻す | 利用者の操作を残す |
+| その他の属性 | 前の画面と値が違うときに書き換える | 触らない |
+
+- 前の画面に書いてあり、次の画面に書いていない属性は消す。`value`と`checked`は、空と`False`へ戻す。
+- 利用者が変えた状態を戻すのは、属性と子を直した後にする。`select`の`value`は、新しい`option`から選ぶ。
+- renderer以外が子を足したり、消したり、別の種類に替えたりしていたら、その親の子をすべて作り直す。
+- フォーカスのある`input`か`textarea`を作り直したときは、同じ`id`の要素があればフォーカスと選択範囲を戻す。
+- 描き直しでフォーカスが動いても、`onFocus`と`onBlur`は呼ばない。
+- event受付とsubscriptionの所有権は二重にしない。IME composition中の描き直しは、確定まで待つ。
+
+更新algorithmの違いでunmount、cancellation、cleanup、typed failureの意味を変えてはなりません。renderer外から
+activeなmanaged subtreeを書き換えることはcontract外ですが、その検出方法をglobal whole-tree snapshot比較へ固定しません。
 
 ## 13.11 hydration
 
@@ -915,6 +1002,9 @@ FreshMountはtargetの既存childを削除してinitial treeをrenderします�
 照合し、tag、namespace、text、typed propが一致するnodeを再利用します。eventとkeyはSSR出力に存在しないため、tree側
 からlistenerと将来binding metadataを登録します。browserが隣接text nodeをmergeしている場合は同じ連結textなら境界を
 splitして再利用できます。この照合はinitial attachmentだけを対象とし、mount後の更新algorithmとは独立です。
+
+HTMLの`select`には`value`属性がないため、server側のHTMLでは書いた選択肢が選ばれません。照合の後に、`select`を
+13.10の規則で書いた値に合わせます。照合の前に利用者が別の選択肢を選んでいても、書いてあれば書いた値にします。
 
 mismatch時、HydrateStrictは最初のpathをHydrationMismatchとして返して既存DOMを変更しません。
 HydrateOrReplaceは一致したancestorを保ち、最小の不一致subtreeをinitial treeで置換します。replace modeの
@@ -957,6 +1047,9 @@ eventsは一件のdispatch Effectと、それが起こした全Signal transactio
 selectorが0件または複数件、event fieldの型違い、afterHtml不一致、program終了前の未送信event、expected resource数の
 不一致はfixture failureです。programがevent処理中に終了した場合はそのeventを完了させてcleanupを待ち、後続eventを
 送信しません。real browser、network、wall clockへfallbackせず、scenario外のhost mutationを生成しません。
+
+HTMLを比べるときは、runtimeがelementへ付ける内部用のattribute（名前が`data-ssrg-`で始まるもの）と、programを読み込む
+`script` elementを除きます。
 
 ### Document metadata
 
@@ -1018,7 +1111,7 @@ opaque struct WheelEvent {
 ```
 
 wheel mapperはnative listener内で同期評価し、`DispatchPreventDefault`等のbrowser controlをActionの
-enqueue前に適用します。pointer move/cancelとwheel handlerはSSR attributeへ出力せず、mount中の
+enqueue前に適用します。mountのtargetが`body`でも、defaultを止められます。pointer move/cancelとwheel handlerはSSR attributeへ出力せず、mount中の
 delegated listener tableだけに存在します。
 
 pointer captureはevent-time controlです。`html.capturePointer`を付けたpointerdownはAction queueを待たずcurrent targetへ
@@ -1039,9 +1132,9 @@ fn measure target: DomTarget
 fn observeResize<R, Failure> target: DomTarget
   -> callback: (ElementRect -> Effect<R, Failure, Unit>)
   -> Effect<R & { dom: Dom }, DomError, DomObservation<Failure>>
-fn awaitObservation observation: DomObservation<Failure>
+fn awaitObservation<Failure> observation: DomObservation<Failure>
   -> Effect<{}, Failure, Unit>
-fn disconnect observation: DomObservation<Failure>
+fn disconnect<Failure> observation: DomObservation<Failure>
   -> Effect<{}, Never, Unit>
 ```
 

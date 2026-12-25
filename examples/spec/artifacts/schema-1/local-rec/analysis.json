@@ -340,8 +340,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 348,
-        "end": 388
+        "start": 364,
+        "end": 365
       }
     },
     {
@@ -365,8 +365,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 389,
-        "end": 512
+        "start": 403,
+        "end": 404
       }
     },
     {
@@ -460,8 +460,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 513,
-        "end": 593
+        "start": 531,
+        "end": 532
       }
     },
     {
@@ -799,8 +799,8 @@
     },
     {
       "range": {
-        "start": 348,
-        "end": 388
+        "start": 364,
+        "end": 365
       },
       "symbol": 24
     },
@@ -813,8 +813,8 @@
     },
     {
       "range": {
-        "start": 389,
-        "end": 512
+        "start": 403,
+        "end": 404
       },
       "symbol": 26
     },
@@ -834,8 +834,8 @@
     },
     {
       "range": {
-        "start": 513,
-        "end": 593
+        "start": 531,
+        "end": 532
       },
       "symbol": 32
     },
@@ -6270,9 +6270,10 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "fromEither<E, A> arg1: Either<E, A> -> Effect<{}, E, A>",
+      "signature": "fromEither<R, E, A> arg1: Either<E, A> -> Effect<R, E, A>",
       "description": "Lifts Either into Effect without performing an external operation.",
       "typeParameters": [
+        "R",
         "E",
         "A"
       ],
@@ -6298,9 +6299,10 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "fromMaybe<E, A> arg1: E -> arg2: Maybe<A> -> Effect<{}, E, A>",
+      "signature": "fromMaybe<R, E, A> arg1: E -> arg2: Maybe<A> -> Effect<R, E, A>",
       "description": "Lifts Maybe into Effect with an explicit missing-value error.",
       "typeParameters": [
+        "R",
         "E",
         "A"
       ],
@@ -8745,6 +8747,17 @@
         "A",
         "B"
       ],
+      "constraints": []
+    },
+    {
+      "identity": "std/json::fromUnknown",
+      "name": "fromUnknown",
+      "module": "std/json",
+      "category": "JSON",
+      "kind": "function",
+      "signature": "fromUnknown arg1: Js.Unknown -> Effect<{}, DecodeError, Json>",
+      "description": "Copies an unchecked TypeScript value into Json when it runs, and fails with the path of a value that JSON cannot hold.",
+      "typeParameters": [],
       "constraints": []
     },
     {

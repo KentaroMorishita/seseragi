@@ -8,7 +8,7 @@ import {
 } from "./effect"
 import { type List, toArray } from "./list"
 import { type Path, pathFromProvider } from "./path"
-import { serviceEffect, serviceFailure, serviceSuccess } from "./service"
+import { serviceRead, serviceFailure, serviceSuccess } from "./service"
 import { fromPull, type Stream } from "./stream"
 import { Just, type Maybe, Nothing } from "./sum"
 
@@ -112,7 +112,7 @@ export const CurrentDirectoryUnavailable: CurrentDirectoryUnavailable =
 export function processArguments(
   _unit?: Unit
 ): Effect<ProcessEnvironment, ProcessError, ReadonlyArray<string>> {
-  return serviceEffect(async () => {
+  return serviceRead(async () => {
     const values = nodeProcess.argv.slice(2)
     if (values.some((value) => typeof value !== "string")) {
       return serviceFailure(InvalidArgumentEncoding(0))
@@ -124,7 +124,7 @@ export function processArguments(
 export function processEnvironment(
   name: string
 ): Effect<ProcessEnvironment, ProcessError, Maybe<string>> {
-  return serviceEffect(async () => {
+  return serviceRead(async () => {
     if (name.length === 0 || name.includes("\0")) {
       return serviceFailure(InvalidEnvironmentName(name))
     }
@@ -136,7 +136,7 @@ export function processEnvironment(
 export function currentDirectory(
   _unit?: Unit
 ): Effect<ProcessEnvironment, ProcessError, Path> {
-  return serviceEffect(async () => {
+  return serviceRead(async () => {
     try {
       const value = nodeProcess.cwd().replaceAll("\\", "/")
       return serviceSuccess(pathFromProvider(value))
@@ -253,15 +253,17 @@ export function signals(
         handlers.set(name, handler)
         nodeProcess.on(name, handler)
       }
+      let unregisterClose = (): void => undefined
       const close = (): void => {
         if (closed) return
         closed = true
+        unregisterClose()
         for (const [name, handler] of handlers) nodeProcess.off(name, handler)
         handlers.clear()
         settlePending({ done: true, value: undefined })
         queue.length = 0
       }
-      context.onCancel(close)
+      unregisterClose = context.onCancel(close)
       return {
         pull: async (pullContext: EffectContext) => {
           if (closed) return { done: true, value: undefined } as const
@@ -273,10 +275,15 @@ export function signals(
           }
           return await new Promise<IteratorResult<ProcessSignal>>((resolve) => {
             let unregister = (): void => undefined
+            pending = Object.freeze({
+              resolve,
+              get unregister() {
+                return unregister
+              },
+            })
             unregister = pullContext.onCancel(() => {
               settlePending({ done: true, value: undefined })
             })
-            pending = Object.freeze({ resolve, unregister })
           })
         },
         close,

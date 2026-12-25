@@ -356,6 +356,13 @@ export type {
   HostExportSignature,
 } from "./host-embedding-dts"
 export { renderHostEmbeddingDeclaration } from "./host-embedding-dts"
+export type {
+  LibraryCallback,
+  LibraryDictionary,
+  LibraryEffect,
+  LibraryFunction,
+} from "./host-library"
+export { libraryEffect, libraryFunction } from "./host-library"
 export type { HostValueField, HostValueShape } from "./host-value"
 export { HostValueError, hostInput, hostOutput } from "./host-value"
 export type {
@@ -715,6 +722,7 @@ export {
   string as postgresString,
   textValue as postgresTextValue,
   transaction as postgresTransaction,
+  transactionEither as postgresTransactionEither,
   transactionQuery as postgresTransactionQuery,
 } from "./postgres"
 export type {
@@ -1044,6 +1052,7 @@ export {
   string as sqliteString,
   textValue as sqliteTextValue,
   transaction as sqliteTransaction,
+  transactionEither as sqliteTransactionEither,
   transactionExecute as sqliteTransactionExecute,
   transactionQuery as sqliteTransactionQuery,
   transactionThen as sqliteTransactionThen,

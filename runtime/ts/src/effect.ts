@@ -159,7 +159,10 @@ function contextWithResourceScope(
   return child
 }
 
-function maskedContext(scope: ResourceScope): EffectContext {
+function maskedContext(
+  scope: ResourceScope,
+  owner: EffectContext
+): EffectContext {
   const controller = new AbortController()
   const context = Object.freeze({
     signal: controller.signal,
@@ -167,7 +170,169 @@ function maskedContext(scope: ResourceScope): EffectContext {
     onCancel: (_cleanup: EffectCancellationCleanup) => () => undefined,
   })
   resourceScopes.set(context, scope)
+  shareTurn(owner, context)
   return context
+}
+
+// The scheduler turn that a Fiber is in, or ended in. The runtime runs a turn
+// as microtasks only, so the numbers just tell apart turns that began at
+// different checkpoints.
+type Turn = {
+  id: number
+  /** The Fibers it interrupted and waits for, itself or through a child. */
+  readonly interrupting: Set<Turn>
+  /** How many cancellations, its own or a child's, await a quiet timer turn. */
+  draining: number
+  readonly parent: Turn | undefined
+}
+
+let latestTurn = 0
+// By the signal that every context of one execution shares.
+const turns = new WeakMap<AbortSignal, Turn>()
+
+function turnOf(context: EffectContext): Turn {
+  const existing = turns.get(context.signal)
+  if (existing !== undefined) return existing
+  const turn: Turn = {
+    id: latestTurn,
+    interrupting: new Set(),
+    draining: 0,
+    parent: undefined,
+  }
+  turns.set(context.signal, turn)
+  return turn
+}
+
+/** Internal: notes that the Fiber resumed from a checkpoint, in a new turn. */
+export function passCheckpoint(context: EffectContext): void {
+  latestTurn += 1
+  turnOf(context).id = latestTurn
+}
+
+/**
+ * What keeps the test clock of one execution from moving: its Fibers that
+ * yielded, and those that wait for the host. Every other Fiber that can run
+ * does so in microtasks, so none is left when a timer fires.
+ */
+type Activity = { yielding: number; hosted: number }
+const activities = new WeakMap<AbortSignal, Activity>()
+
+function activityOf(context: EffectContext): Activity {
+  const existing = activities.get(context.signal)
+  if (existing !== undefined) return existing
+  const activity = { yielding: 0, hosted: 0 }
+  activities.set(context.signal, activity)
+  return activity
+}
+
+/** Internal: waits for the host, during which the test clock stands still. */
+export async function awaitHost<Value>(
+  value: Promise<Value> | Value,
+  context: EffectContext
+): Promise<Value> {
+  const activity = activityOf(context)
+  activity.hosted += 1
+  try {
+    return await value
+  } finally {
+    activity.hosted -= 1
+  }
+}
+
+/** Internal: whether a Fiber of the execution waits for the host. */
+export function awaitsHost(context: EffectContext): boolean {
+  return activityOf(context).hosted > 0
+}
+
+// Timers of the runtime itself. The work after them belongs to a turn that
+// began before they were set.
+let internalTimers = 0
+
+function nextTimerTurn(): Promise<void> {
+  internalTimers += 1
+  return new Promise((resolve) =>
+    setTimeout(() => {
+      internalTimers -= 1
+      resolve()
+    }, 0)
+  )
+}
+
+/**
+ * Internal: resolves when no Fiber of the execution can go on before a sleep
+ * on the test clock ends, or when no Fiber sleeps any more.
+ */
+export async function awaitIdle(
+  context: EffectContext,
+  sleeping: () => boolean
+): Promise<void> {
+  const activity = activityOf(context)
+  for (let quiet = 0; quiet < 2 && sleeping(); ) {
+    await new Promise<void>((resolve) =>
+      setTimeout(resolve, activity.hosted > 0 ? 1 : 0)
+    )
+    const busy =
+      activity.yielding > 0 ||
+      activity.hosted > 0 ||
+      internalTimers > 0 ||
+      turnEndWaiters.size > 0
+    quiet = busy ? 0 : quiet + 1
+  }
+}
+
+/** Internal: a Fiber's work in `child` stays in the turn of `parent`. */
+export function shareTurn(parent: EffectContext, child: EffectContext): void {
+  turns.set(child.signal, turnOf(parent))
+}
+
+/** Internal: a branch of a Fiber's work keeps a turn of its own. */
+export function forkTurn(parent: EffectContext, child: EffectContext): void {
+  turns.set(child.signal, startedTurn(turnOf(parent)))
+}
+
+// The turn of work that starts in `parent`.
+function startedTurn(parent: Turn): Turn {
+  return {
+    id: parent.id,
+    interrupting: new Set(),
+    draining: 0,
+    parent,
+  }
+}
+
+/** Internal: the turn that the Fiber is in; a lower number is earlier. */
+export function currentTurn(context: EffectContext): number {
+  return turnOf(context).id
+}
+
+/** Internal: enters the turn that something the Fiber took arrived in. */
+export function enterTurn(context: EffectContext, id: number): void {
+  const turn = turnOf(context)
+  turn.id = Math.max(turn.id, id)
+}
+
+function turnAndParents(turn: Turn): readonly Turn[] {
+  const found = [turn]
+  for (let next = turn.parent; next !== undefined; next = next.parent) {
+    found.push(next)
+  }
+  return found
+}
+
+// Whether a cancellation that the Fiber waits for is only awaiting its quiet
+// timer turn. A cleanup that sleeps or waits for the host is not.
+function awaitsDrain(turn: Turn, seen = new Set<Turn>()): boolean {
+  if (turn.draining > 0) return true
+  seen.add(turn)
+  for (const interrupted of turn.interrupting) {
+    if (!seen.has(interrupted) && awaitsDrain(interrupted, seen)) return true
+  }
+  return false
+}
+
+// Whether a Fiber in `turn` is no later than one that ended in `limit`.
+function turnWithin(turn: Turn, limit: number): boolean {
+  return turn.id <= limit
 }
 
 /** Registers cleanup in the current lexical Effect resource scope. */
@@ -259,6 +424,9 @@ export function createEffectExecution(
   reportCleanupFailures = false
 ): EffectExecution {
   const controller = new AbortController()
+  if (parentContext !== undefined) {
+    activities.set(controller.signal, activityOf(parentContext))
+  }
   const rootScope = new ResourceScope()
   const cleanups = new Set<EffectCancellationCleanup>()
   const started = new Set<EffectCancellationCleanup>()
@@ -284,7 +452,10 @@ export function createEffectExecution(
         continue
       }
       const quietEpoch = cleanupEpoch
-      await new Promise<void>((resolve) => setTimeout(resolve, 0))
+      const draining = turnAndParents(turnOf(context))
+      for (const turn of draining) turn.draining += 1
+      await nextTimerTurn()
+      for (const turn of draining) turn.draining -= 1
       if (
         cleanups.size === 0 &&
         pending.size === 0 &&
@@ -312,6 +483,7 @@ export function createEffectExecution(
     },
   })
   resourceScopes.set(context, rootScope)
+  if (parentContext !== undefined) shareTurn(parentContext, context)
   executionCleanups.set(context, cleanups)
   let detachParent = (): void => undefined
   const execution = Object.freeze({
@@ -527,6 +699,14 @@ export function atSource<Value>(
   }
 }
 
+/** The Defect of a top-level value that is read before its initializer ran. */
+export function uninitialized(name: string, source?: RuntimeSource): never {
+  throw locateRuntimeDefect(
+    new ReferenceError(`\`${name}\` is read before it is initialized`),
+    source
+  )
+}
+
 function locateEffectDefect(
   error: unknown,
   source: RuntimeSource | undefined
@@ -633,28 +813,30 @@ export const effectFunctor = /* @__PURE__ */ Object.freeze({
       }),
 })
 
-export const effectApplicative = /* @__PURE__ */ Object.freeze({
-  ...effectFunctor,
-  pure: succeed,
-  apply:
-    <Environment, Failure, Value, Result>(
-      functions: Effect<Environment, Failure, (value: Value) => Result>
-    ) =>
-    (
-      values: Effect<Environment, Failure, Value>
-    ): Effect<Environment, Failure, Result> =>
-      flatMap(functions, (f) => effectFunctor.map(f)(values)),
-})
+export const effectApplicative = /* @__PURE__ */ (() =>
+  Object.freeze({
+    ...effectFunctor,
+    pure: succeed,
+    apply:
+      <Environment, Failure, Value, Result>(
+        functions: Effect<Environment, Failure, (value: Value) => Result>
+      ) =>
+      (
+        values: Effect<Environment, Failure, Value>
+      ): Effect<Environment, Failure, Result> =>
+        flatMap(functions, (f) => effectFunctor.map(f)(values)),
+  }))()
 
-export const effectMonad = /* @__PURE__ */ Object.freeze({
-  ...effectApplicative,
-  flatMap:
-    <Value, NextEnvironment, NextFailure, Result>(
-      f: (value: Value) => Effect<NextEnvironment, NextFailure, Result>
-    ) =>
-    <Environment, Failure>(effect: Effect<Environment, Failure, Value>) =>
-      flatMap(effect, f),
-})
+export const effectMonad = /* @__PURE__ */ (() =>
+  Object.freeze({
+    ...effectApplicative,
+    flatMap:
+      <Value, NextEnvironment, NextFailure, Result>(
+        f: (value: Value) => Effect<NextEnvironment, NextFailure, Result>
+      ) =>
+      <Environment, Failure>(effect: Effect<Environment, Failure, Value>) =>
+        flatMap(effect, f),
+  }))()
 
 export function fail<Failure>(error: Failure): Effect<unknown, Failure, never> {
   return () => {
@@ -780,7 +962,7 @@ export function acquireRelease<Environment, Failure, Resource>(
     return withResourceAcquisition(activeContext, async () => {
       const resource = await acquire(environment, activeContext)
       const scope = resourceScopeOf(activeContext)
-      const finalizerContext = maskedContext(scope)
+      const finalizerContext = maskedContext(scope, activeContext)
       const registration = scope.register(() =>
         release(resource)(environment, finalizerContext)
       )
@@ -854,7 +1036,10 @@ function guarded<Environment, Failure, Resource, Success>(
     let released: Promise<void> | undefined
     const releaseOnce = (resource: Resource): Promise<void> => {
       released ??= (async () => {
-        await release(resource, exit)(environment, maskedContext(scope))
+        await release(resource, exit)(
+          environment,
+          maskedContext(scope, activeContext)
+        )
       })()
       return released
     }
@@ -956,18 +1141,30 @@ export function scoped<Environment, Failure, Success>(
     const innerContext = contextWithResourceScope(activeContext, innerScope)
     const registration = outerScope.register(() => innerScope.close())
     await registration.ready
+    // A parent cancellation must observe this same lexical close, including
+    // its failure. Unregister only after success; otherwise an early abort
+    // can consume the source rejection before the parent drains cleanup.
+    let value: Success
     try {
-      return await awaitWithCancellation(
+      value = await awaitWithCancellation(
         effect(environment, innerContext),
         innerContext
       )
-    } finally {
-      // A parent cancellation must observe this same lexical close, including
-      // its failure. Unregister only after success; otherwise an early abort
-      // can consume the source rejection before the parent drains cleanup.
-      await innerScope.close()
+    } catch (error) {
+      try {
+        await innerScope.close()
+      } catch (cleanupDefect) {
+        // It wins over a typed failure, and follows a defect.
+        throw error instanceof TypedFailureSignal || isEffectCancellation(error)
+          ? cleanupDefect
+          : defectWithSuppressed([error, cleanupDefect])
+      }
       registration.unregister()
+      throw error
     }
+    await innerScope.close()
+    registration.unregister()
+    return value
   }
 }
 
@@ -997,7 +1194,10 @@ export type Fiber<Failure, Success> = Readonly<{
 type FiberState<Failure, Success> = {
   readonly execution: EffectExecution
   readonly completion: Promise<FiberExit<Failure, Success>>
+  readonly turn: Turn
   exit: FiberExit<Failure, Success> | undefined
+  /** Set with `exit`, and when the Fiber ended with a defect. */
+  ended: boolean
 }
 
 const fibers = new WeakMap<object, FiberState<unknown, unknown>>()
@@ -1027,10 +1227,92 @@ function fiberState<Failure, Success>(
 }
 
 async function interruptFiberState<Failure, Success>(
-  state: FiberState<Failure, Success>
+  state: FiberState<Failure, Success>,
+  context: EffectContext
 ): Promise<void> {
-  if (state.exit === undefined) await state.execution.cancel()
-  await state.completion
+  const owner = turnOf(context)
+  const interruptedIn = state.turn.id
+  const waiting = turnAndParents(owner).filter(
+    (turn) => !turn.interrupting.has(state.turn)
+  )
+  for (const turn of waiting) turn.interrupting.add(state.turn)
+  try {
+    if (state.exit === undefined) await state.execution.cancel()
+    await state.completion
+  } finally {
+    for (const turn of waiting) turn.interrupting.delete(state.turn)
+    // Its turn counts only when its cleanup passed a checkpoint.
+    if (state.turn.id > interruptedIn) {
+      owner.id = Math.max(owner.id, state.turn.id)
+    }
+  }
+}
+
+/** Waits for a Fiber, and enters the turn it ended in. */
+async function awaitFiberState<Failure, Success>(
+  state: FiberState<Failure, Success>,
+  context: EffectContext
+): Promise<FiberExit<Failure, Success>> {
+  try {
+    return await awaitWithCancellation(state.completion, context)
+  } finally {
+    if (state.ended) {
+      enterTurn(context, state.turn.id)
+    }
+  }
+}
+
+// Counts the Effect steps of every Fiber; see `endsInTurn`.
+let effectSteps = 0
+// How many microtasks may pass without an Effect step before the Fibers count
+// as waiting, and how many a turn may take at most, so that a Fiber that never
+// waits does not suspend the one that asks.
+const idleMicrotasks = 256
+const turnBudget = 100_000
+
+// Whether `state` ends no later than in the turn `limit`. It waits
+// while the Fiber can still end in that turn. Only microtasks run meanwhile,
+// so no Fiber resumes from a timer or host event. Only the quiet timer turn that
+// ends a cancellation is waited for, as it is no checkpoint.
+async function endsInTurn(
+  state: FiberState<unknown, unknown>,
+  limit: number
+): Promise<boolean> {
+  let steps = effectSteps
+  let idle = 0
+  for (let spent = 0; spent < turnBudget && !state.ended; spent += 1) {
+    if (!turnWithin(state.turn, limit)) return false
+    if (awaitsDrain(state.turn)) {
+      await nextTimerTurn()
+      idle = 0
+      continue
+    }
+    await undefined
+    idle = effectSteps === steps ? idle + 1 : 0
+    steps = effectSteps
+    if (idle > idleMicrotasks) return false
+  }
+  return state.ended && turnWithin(state.turn, limit)
+}
+
+/** Internal: counts a step that is no Effect, such as a pull of a stream. */
+export function countStep(): void {
+  effectSteps += 1
+}
+
+/**
+ * Internal: lets the work that this turn can still do run, until `settled` or
+ * until nothing takes a step. It never waits for a later turn.
+ */
+export async function settleTurn(settled: () => boolean): Promise<void> {
+  let steps = effectSteps
+  let idle = 0
+  for (let spent = 0; spent < turnBudget && !settled(); spent += 1) {
+    await undefined
+    idle = effectSteps === steps ? idle + 1 : 0
+    steps = effectSteps
+    if (idle >= 64) return
+  }
 }
 
 function spawnFiber<Environment, Failure, Success>(
@@ -1040,6 +1322,8 @@ function spawnFiber<Environment, Failure, Success>(
 ): Fiber<Failure, Success> {
   throwIfCancelled(context)
   const execution = createEffectExecution(context)
+  const turn = startedTurn(turnOf(context))
+  turns.set(execution.context.signal, turn)
   let resolveCompletion = (_exit: FiberExit<Failure, Success>): void =>
     undefined
   let rejectCompletion = (_error: unknown): void => undefined
@@ -1053,12 +1337,14 @@ function spawnFiber<Environment, Failure, Success>(
   const state: FiberState<Failure, Success> = {
     execution,
     completion,
+    turn,
     exit: undefined,
+    ended: false,
   }
   const fiber = Object.freeze({}) as Fiber<Failure, Success>
   fibers.set(fiber, state as FiberState<unknown, unknown>)
   const registration = resourceScopeOf(context).register(() =>
-    interruptFiberState(state)
+    interruptFiberState(state, context)
   )
 
   void registration.ready.then(async () => {
@@ -1092,10 +1378,11 @@ function spawnFiber<Environment, Failure, Success>(
           await execution.close()
           rejectCompletion(error)
         } catch (cleanupDefect) {
-          rejectCompletion(cleanupDefect)
+          rejectCompletion(defectWithSuppressed([error, cleanupDefect]))
         }
       }
     } finally {
+      state.ended = true
       registration.unregister()
     }
   }, rejectCompletion)
@@ -1116,10 +1403,7 @@ export function awaitFiber<Failure, Success>(
 ): Effect<unknown, never, FiberExit<Failure, Success>> {
   return (_environment, context) => {
     const activeContext = context ?? createEffectExecution().context
-    return awaitWithCancellation(
-      fiberState<Failure, Success>(fiber).completion,
-      activeContext
-    )
+    return awaitFiberState(fiberState<Failure, Success>(fiber), activeContext)
   }
 }
 
@@ -1137,18 +1421,9 @@ export function join<Failure, Success>(
 ): Effect<unknown, Failure, Success> {
   return async (_environment, context) => {
     const activeContext = context ?? createEffectExecution().context
-    const exit = await awaitWithCancellation(
-      fiberState<Failure, Success>(fiber).completion,
-      activeContext
+    return resumeFiberExit(
+      await awaitFiberState(fiberState<Failure, Success>(fiber), activeContext)
     )
-    switch (exit.tag) {
-      case "FiberSucceeded":
-        return exit.value
-      case "FiberFailed":
-        throw new TypedFailureSignal(exit.value)
-      case "FiberCancelled":
-        throw new EffectCancellation()
-    }
   }
 }
 
@@ -1158,7 +1433,7 @@ export function interrupt<Failure, Success>(
   return async (_environment, context) => {
     const activeContext = context ?? createEffectExecution().context
     await awaitWithCancellation(
-      interruptFiberState(fiberState<Failure, Success>(fiber)),
+      interruptFiberState(fiberState<Failure, Success>(fiber), activeContext),
       activeContext
     )
     return undefined
@@ -1190,16 +1465,23 @@ function releaseTurnEndWaiters(): boolean {
 export function yieldNow(_unit?: Unit): Effect<unknown, never, Unit> {
   return async (_environment, context) => {
     const activeContext = context ?? createEffectExecution().context
-    await awaitWithCancellation(
-      new Promise<void>((resolve) => {
-        const resume = (): void => {
-          if (releaseTurnEndWaiters()) setTimeout(resume, 0)
-          else resolve()
-        }
-        setTimeout(resume, 0)
-      }),
-      activeContext
-    )
+    const activity = activityOf(activeContext)
+    activity.yielding += 1
+    try {
+      await awaitWithCancellation(
+        new Promise<void>((resolve) => {
+          const resume = (): void => {
+            if (releaseTurnEndWaiters()) setTimeout(resume, 0)
+            else resolve()
+          }
+          setTimeout(resume, 0)
+        }),
+        activeContext
+      )
+    } finally {
+      activity.yielding -= 1
+    }
+    passCheckpoint(activeContext)
     return undefined
   }
 }
@@ -1223,37 +1505,67 @@ export function race<Environment, Failure, Success>(
 ): Effect<Environment, Failure, Success> {
   return async (environment, context) => {
     const activeContext = context ?? createEffectExecution().context
-    const leftFiber = spawnFiber(left, environment, activeContext)
-    const rightFiber = spawnFiber(right, environment, activeContext)
-    const leftState = fiberState<Failure, Success>(leftFiber)
-    const rightState = fiberState<Failure, Success>(rightFiber)
-    try {
-      const winner = await awaitWithCancellation(
-        Promise.race([
-          leftState.completion.then((exit) => ({
-            side: "left" as const,
-            exit,
-          })),
-          rightState.completion.then((exit) => ({
-            side: "right" as const,
-            exit,
-          })),
-        ]),
-        activeContext
-      )
-      if (winner.side === "left") {
-        await interruptFiberState(rightState)
-      } else {
-        await interruptFiberState(leftState)
-      }
-      return resumeFiberExit(winner.exit)
-    } catch (error) {
-      await Promise.allSettled([
-        interruptFiberState(leftState),
-        interruptFiberState(rightState),
-      ])
-      throw error
+    const { exit } = await raceFibers(left, right, environment, activeContext)
+    return resumeFiberExit(exit)
+  }
+}
+
+// Runs both Effects as Fibers and returns the exit of the first that ends.
+// When the right side ends first and the left one can still end in the same
+// turn, the left one is waited for and wins.
+async function raceFibers<Environment, Failure, Left, Right>(
+  left: Effect<Environment, Failure, Left>,
+  right: Effect<Environment, Failure, Right>,
+  environment: Environment,
+  context: EffectContext
+): Promise<
+  | Readonly<{ side: "left"; exit: FiberExit<Failure, Left> }>
+  | Readonly<{ side: "right"; exit: FiberExit<Failure, Right> }>
+> {
+  const leftState = fiberState<Failure, Left>(
+    spawnFiber(left, environment, context)
+  )
+  const rightState = fiberState<Failure, Right>(
+    spawnFiber(right, environment, context)
+  )
+  // Either side may also end with a defect, which its completion reports.
+  const isLeft = (): boolean => true
+  const isRight = (): boolean => false
+  try {
+    const leftFirst = await awaitWithCancellation(
+      Promise.race([
+        leftState.completion.then(isLeft, isLeft),
+        rightState.completion.then(isRight, isRight),
+      ]),
+      context
+    )
+    // Closing a stream or a scope can take timers, which are no checkpoints.
+    // So the right side may still end in a turn before the one the left side
+    // ended in, and only then does it win.
+    const leftWins = leftFirst
+      ? !(
+          rightState.turn.id < leftState.turn.id &&
+          (await awaitWithCancellation(
+            endsInTurn(rightState, leftState.turn.id - 1),
+            context
+          ))
+        )
+      : await awaitWithCancellation(
+          endsInTurn(leftState, rightState.turn.id),
+          context
+        )
+    if (leftWins) {
+      await interruptFiberState(rightState, context)
+      return { side: "left", exit: await awaitFiberState(leftState, context) }
     }
+    await interruptFiberState(leftState, context)
+    return { side: "right", exit: await awaitFiberState(rightState, context) }
+  } catch (error) {
+    await Promise.allSettled([
+      interruptFiberState(leftState, context),
+      interruptFiberState(rightState, context),
+    ])
+    throw error
   }
 }
 
@@ -1322,6 +1634,28 @@ function reducibleValues<Collection, Element>(
   })(values)
 }
 
+// The failure of the lowest input index among the first one and those that
+// still end in its turn.
+async function earliestFailure<Failure, Success>(
+  active: ReadonlyMap<number, FiberState<Failure, Success>>,
+  [first, failed]: readonly [number, FiberFailed<Failure>],
+  context: EffectContext
+): Promise<TypedFailureSignal<Failure>> {
+  const ended = active.get(first) as FiberState<Failure, Success>
+  // The Fibers start in input order, so the map holds them in it.
+  for (const [index, state] of active) {
+    if (index >= first) break
+    if (
+      !(await awaitWithCancellation(endsInTurn(state, ended.turn.id), context))
+    ) {
+      continue
+    }
+    const exit = await awaitFiberState(state, context)
+    if (exit.tag === "FiberFailed") return new TypedFailureSignal(exit.value)
+  }
+  return new TypedFailureSignal(failed.value)
+}
+
 async function traverseParallelValues<Environment, Failure, Element, Success>(
   limit: number,
   action: (value: Element) => Effect<Environment, Failure, Success>,
@@ -1331,6 +1665,8 @@ async function traverseParallelValues<Environment, Failure, Element, Success>(
 ): Promise<ReadonlyArray<Success>> {
   const results: Success[] = new Array(values.length)
   const active = new Map<number, FiberState<Failure, Success>>()
+  // The indices of the Fibers that ended, in the order they ended.
+  let ended: number[] = []
   let nextIndex = 0
   const start = (index: number): void => {
     const fiber = spawnFiber(
@@ -1338,7 +1674,12 @@ async function traverseParallelValues<Environment, Failure, Element, Success>(
       environment,
       context
     )
-    active.set(index, fiberState<Failure, Success>(fiber))
+    const state = fiberState<Failure, Success>(fiber)
+    active.set(index, state)
+    const end = (): void => {
+      ended.push(index)
+    }
+    void state.completion.then(end, end)
   }
   const fill = (): void => {
     while (nextIndex < values.length && active.size < limit) {
@@ -1355,31 +1696,31 @@ async function traverseParallelValues<Environment, Failure, Element, Success>(
         context
       )
       await Promise.resolve()
-      const settled = [...active.entries()]
-        .filter(([, state]) => state.exit !== undefined)
-        .sort(([leftIndex], [rightIndex]) => leftIndex - rightIndex)
-      const failed = settled.find(
-        ([, state]) => state.exit?.tag === "FiberFailed"
-      )
-      if (failed !== undefined) {
-        const exit = failed[1].exit as FiberFailed<Failure>
-        throw new TypedFailureSignal(exit.value)
+      const settled = ended
+      ended = []
+      let failed: readonly [number, FiberFailed<Failure>] | undefined
+      let cancelled = false
+      for (const index of settled) {
+        const state = active.get(index) as FiberState<Failure, Success>
+        const exit = await awaitFiberState(state, context)
+        if (exit.tag === "FiberFailed") {
+          failed ??= [index, exit]
+        } else if (exit.tag === "FiberCancelled") {
+          cancelled = true
+        } else {
+          results[index] = exit.value
+          active.delete(index)
+        }
       }
-      const cancelled = settled.find(
-        ([, state]) => state.exit?.tag === "FiberCancelled"
-      )
-      if (cancelled !== undefined) throw new EffectCancellation()
-      for (const [index, state] of settled) {
-        const exit = state.exit as FiberSucceeded<Success>
-        results[index] = exit.value
-        active.delete(index)
-      }
+      if (failed !== undefined)
+        throw await earliestFailure(active, failed, context)
+      if (cancelled) throw new EffectCancellation()
       fill()
     }
     return results
   } catch (error) {
     await Promise.allSettled(
-      [...active.values()].map((state) => interruptFiberState(state))
+      [...active.values()].map((state) => interruptFiberState(state, context))
     )
     throw error
   }
@@ -1625,10 +1966,12 @@ async function sleepWithClock(
   duration: Duration,
   context: EffectContext
 ): Promise<Unit> {
-  return awaitWithCancellation(
+  const slept = await awaitWithCancellation(
     environment.clock.sleep(duration, context),
     context
   )
+  passCheckpoint(context)
+  return slept
 }
 
 function raceWithTimeout<Environment, Failure, Success, Result>(
@@ -1639,45 +1982,21 @@ function raceWithTimeout<Environment, Failure, Success, Result>(
 ): Effect<Environment & ClockRequirement, Failure, Result> {
   return async (environment, context) => {
     const activeContext = context ?? createEffectExecution().context
-    const sourceExecution = createEffectExecution()
-    const timerExecution = createEffectExecution()
-    const cancelChildren = activeContext.onCancel(async () => {
-      await Promise.all([sourceExecution.cancel(), timerExecution.cancel()])
-    })
-    const source = Promise.resolve()
-      .then(() => effect(environment, sourceExecution.context))
-      .then(
-        (value) => ({ tag: "source" as const, value }),
-        (error: unknown) => ({ tag: "source-error" as const, error })
-      )
-    const timer = Promise.resolve()
-      .then(() => environment.clock.sleep(duration, timerExecution.context))
-      .then(
-        () => ({ tag: "timer" as const }),
-        (error: unknown) => ({ tag: "timer-error" as const, error })
-      )
-    try {
-      const outcome = await awaitWithCancellation(
-        Promise.race([source, timer]),
-        activeContext
-      )
-      if (outcome.tag === "source") {
-        await timerExecution.cancel()
-        return completed(outcome.value)
-      }
-      if (outcome.tag === "source-error") {
-        await timerExecution.cancel()
-        throw outcome.error
-      }
-      if (outcome.tag === "timer-error") {
-        await sourceExecution.cancel()
-        throw outcome.error
-      }
-      await sourceExecution.cancel()
-      return expired()
-    } finally {
-      cancelChildren()
-    }
+    // The source is the left side, so it wins a tie with the timer.
+    const outcome = await raceFibers<
+      Environment & ClockRequirement,
+      Failure,
+      Success,
+      Unit
+    >(
+      effect,
+      (clock, timer = activeContext) => sleepWithClock(clock, duration, timer),
+      environment,
+      activeContext
+    )
+    if (outcome.side === "left") return completed(resumeFiberExit(outcome.exit))
+    resumeFiberExit(outcome.exit)
+    return expired()
   }
 }
 
@@ -1730,11 +2049,13 @@ function awaitWithCancellation<Success>(
   value: Promise<Success> | Success,
   context: EffectContext
 ): Promise<Success> {
+  effectSteps += 1
   return new Promise((resolve, reject) => {
     let settled = false
     const finish = (settle: () => void): void => {
       if (settled) return
       settled = true
+      effectSteps += 1
       context.signal.removeEventListener("abort", abort)
       settle()
     }

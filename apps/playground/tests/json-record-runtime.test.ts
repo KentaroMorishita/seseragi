@@ -89,7 +89,7 @@ test("optional prototype fields keep absence, null rejection, and unknown-first 
     tag: "Left",
     value: {
       path: [{ tag: "JsonField", value: "__proto__" }],
-      kind: { tag: "ExpectedJsonType", value: "JsonString" },
+      kind: { tag: "ExpectedJsonType", value: "string" },
     },
   })
   expect(codec.decodeJson(parsed('{"__proto__":null,"extra":false}'))).toEqual({

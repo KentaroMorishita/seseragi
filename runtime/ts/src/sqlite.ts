@@ -14,9 +14,14 @@ import {
   serviceFailure,
   serviceSuccess,
 } from "./service"
+import type { Either } from "./sum"
 
-export type SqliteValue = string | number | null | Uint8Array
-export type SqliteRow = Readonly<Record<string, SqliteValue>>
+/** A `Float` without a fraction, which a number alone would show as an `Int`. */
+export type SqliteReal = Readonly<{ tag: "Float"; value: number }>
+export type SqliteValue = string | number | null | Uint8Array | SqliteReal
+/** A bigint is an SQLite integer that is outside the range of `Int`. */
+export type SqliteColumnValue = string | number | bigint | null | Uint8Array
+export type SqliteRow = Readonly<Record<string, SqliteColumnValue>>
 export type SqliteFileConfig = Readonly<{
   filename: string
   readOnly: boolean
@@ -120,13 +125,19 @@ export type SqliteDecoder<Value> =
   | SqliteDecoderFunction<Value>
   | Readonly<{ run: SqliteDecoderFunction<Value> }>
   | Readonly<{ tag: "Decoder"; value: SqliteDecoderFunction<Value> }>
-export type SqliteTransactionProgram<Value> = (
+type SqliteTransactionRun<Value> = (
   transaction: SqliteTransaction
 ) => Effect<SqliteEnvironment, SqliteError, Value>
+/** The representation of the newtype in the package source. */
+export type SqliteTransactionProgram<Value> = Readonly<{
+  tag: "TransactionProgram"
+  value: SqliteTransactionRun<Value>
+}>
 
 export const textValue = (value: string): SqliteValue => value
 export const intValue = (value: number): SqliteValue => value
-export const floatValue = (value: number): SqliteValue => value
+export const floatValue = (value: number): SqliteValue =>
+  Number.isInteger(value) ? Object.freeze({ tag: "Float", value }) : value
 export const boolValue = (value: boolean): SqliteValue => (value ? 1 : 0)
 export const bytesValue = (value: Bytes): SqliteValue => new Uint8Array(value)
 export const nullValue = (_unit: Unit): SqliteValue => null
@@ -140,18 +151,20 @@ export const string = (column: string): SqliteDecoder<string> =>
 
 export const int = (column: string): SqliteDecoder<number> =>
   decodeColumn(column, (value) => {
-    if (typeof value !== "number") return unexpected(column)
-    return Number.isSafeInteger(value)
+    if (typeof value !== "number" && typeof value !== "bigint")
+      return unexpected(column)
+    return typeof value === "number" && Number.isSafeInteger(value)
       ? decoded(value)
       : decodeFailure({ tag: "IntOutsideRange", value: column })
   })
 
 export const float = (column: string): SqliteDecoder<number> =>
-  decodeColumn(column, (value) =>
-    typeof value === "number" && Number.isFinite(value)
+  decodeColumn(column, (value) => {
+    if (typeof value === "bigint") return decoded(Number(value))
+    return typeof value === "number" && Number.isFinite(value)
       ? decoded(value)
       : unexpected(column)
-  )
+  })
 
 export const bool = (column: string): SqliteDecoder<boolean> =>
   decodeColumn(column, (value) =>
@@ -207,48 +220,58 @@ export function execute(
   )
 }
 
-export const transactionQuery =
-  <Value>(
-    statement: SqliteStatement,
-    decoder: SqliteDecoder<Value>
-  ): SqliteTransactionProgram<SqliteQueryResult<Value>> =>
-  (
-    transaction: SqliteTransaction
-  ): Effect<SqliteEnvironment, SqliteError, SqliteQueryResult<Value>> =>
+export const transactionQuery = <Value>(
+  statement: SqliteStatement,
+  decoder: SqliteDecoder<Value>
+): SqliteTransactionProgram<SqliteQueryResult<Value>> =>
+  transactionProgram((transaction) =>
     decodeQueryResult(
       serviceEffect((environment, context) =>
         environment.sqlite.transactionQuery(transaction, statement, context)
       ),
       decoder
     )
+  )
 
-export const transactionExecute =
-  (statement: SqliteStatement): SqliteTransactionProgram<SqliteExecuteResult> =>
-  (
-    transaction: SqliteTransaction
-  ): Effect<SqliteEnvironment, SqliteError, SqliteExecuteResult> =>
+export const transactionExecute = (
+  statement: SqliteStatement
+): SqliteTransactionProgram<SqliteExecuteResult> =>
+  transactionProgram((transaction) =>
     serviceEffect((environment, context) =>
       environment.sqlite.transactionExecute(transaction, statement, context)
     )
+  )
 
-export const transactionThen =
-  <First, Second>(
-    first: SqliteTransactionProgram<First>,
-    second: SqliteTransactionProgram<Second>
-  ): SqliteTransactionProgram<Second> =>
-  (transaction) =>
-  async (environment, context) => {
-    const left = await run(first(transaction), environment, context)
+export const transactionThen = <First, Second>(
+  first: SqliteTransactionProgram<First>,
+  second: SqliteTransactionProgram<Second>
+): SqliteTransactionProgram<Second> =>
+  transactionProgram((transaction) => async (environment, context) => {
+    const left = await run(first.value(transaction), environment, context)
     if (left.kind === "failure") return fail(left.error)(environment, context)
-    const right = await run(second(transaction), environment, context)
+    const right = await run(second.value(transaction), environment, context)
     return right.kind === "failure"
       ? fail(right.error)(environment, context)
       : right.value
-  }
+  })
 
-export function transaction<Value>(
+export const transaction = <Value>(
   database: SqliteDatabase,
   program: SqliteTransactionProgram<Value>
+): Effect<SqliteEnvironment, SqliteError, Value> =>
+  runTransaction(database, program, () => false)
+
+/** Commits a `Right` and rolls back a `Left`. Both are successes. */
+export const transactionEither = <Reason, Value>(
+  database: SqliteDatabase,
+  program: SqliteTransactionProgram<Either<Reason, Value>>
+): Effect<SqliteEnvironment, SqliteError, Either<Reason, Value>> =>
+  runTransaction(database, program, (value) => value.tag === "Left")
+
+function runTransaction<Value>(
+  database: SqliteDatabase,
+  program: SqliteTransactionProgram<Value>,
+  refuses: (value: Value) => boolean
 ): Effect<SqliteEnvironment, SqliteError, Value> {
   return async (environment, context) => {
     const execution =
@@ -262,7 +285,7 @@ export function transaction<Value>(
         return fail(begun.error)(environment, active)
       let completed: ServiceResult<SqliteError, Value>
       try {
-        const used = await run(program(begun.value), environment, active)
+        const used = await run(program.value(begun.value), environment, active)
         if (used.kind === "failure") {
           const rolledBack = await run(
             rollbackSqlite(begun.value),
@@ -272,6 +295,18 @@ export function transaction<Value>(
           completed = sqliteFailure(
             rolledBack.kind === "failure" ? rolledBack.error : used.error
           )
+        } else if (refuses(used.value)) {
+          // A rollback that fails is the failure, as nothing shows then that
+          // the changes are gone.
+          const rolledBack = await run(
+            rollbackSqlite(begun.value),
+            environment,
+            active
+          )
+          completed =
+            rolledBack.kind === "failure"
+              ? sqliteFailure(rolledBack.error)
+              : sqliteSuccess(used.value)
         } else {
           const committed = await run(
             commitSqlite(begun.value),
@@ -378,13 +413,19 @@ export function decodeRows<Value>(
 
 function decodeColumn<Value>(
   column: string,
-  decode: (value: SqliteValue) => DecodeResult<Value>
+  decode: (value: SqliteColumnValue) => DecodeResult<Value>
 ): SqliteDecoder<Value> {
   return decoder((row) =>
     Object.hasOwn(row, column)
-      ? decode(row[column] as SqliteValue)
+      ? decode(row[column] as SqliteColumnValue)
       : decodeFailure({ tag: "MissingColumn", value: column })
   )
+}
+
+function transactionProgram<Value>(
+  run: SqliteTransactionRun<Value>
+): SqliteTransactionProgram<Value> {
+  return Object.freeze({ tag: "TransactionProgram" as const, value: run })
 }
 
 function decoder<Value>(

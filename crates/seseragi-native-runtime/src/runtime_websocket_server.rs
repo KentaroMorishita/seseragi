@@ -180,9 +180,7 @@ fn native_ws_server_handshake(
         native_ws_server_refuse(stream, "426 Upgrade Required");
         return None;
     }
-    let accept = native_ws_base64(&native_sha1(
-        format!("{}{NATIVE_WS_GUID}", key[0]).as_bytes(),
-    ));
+    let accept = native_ws_accept(key[0]);
     let protocol_header = protocol
         .as_ref()
         .map(|protocol| format!("Sec-WebSocket-Protocol: {protocol}\r\n"))
@@ -216,7 +214,6 @@ fn native_ws_server_connection(
             writer,
             shutdown,
             shared.options.capacity,
-            true,
             protocol,
             &shared.runtime,
         )
@@ -603,7 +600,7 @@ fn native_ws_server_close_effect(handle: V) -> V {
             // and waits for the handlers, which end meanwhile.
             let drained = match NATIVE_EXTERNAL_WEBSOCKET_SERVER.get() {
                 Some(start) => V::bind(
-                    native_external_effect(*start, vec![V::text("closeServer"), c[0].clone()]),
+                    native_external_effect(start, vec![V::text("closeServer"), c[0].clone()]),
                     V::fun(vec![c[0].clone()], |c, _| {
                         native_ws_server_wait(
                             NativeWebSocketOperation::ServerDrained,
@@ -638,7 +635,7 @@ fn native_ws_server_close_effect(handle: V) -> V {
 // server when it ends.
 fn native_ws_server_listen_effect(options: V) -> V {
     let listen = match NATIVE_EXTERNAL_WEBSOCKET_SERVER.get() {
-        Some(start) => native_external_effect(*start, vec![V::text("listen"), options.clone()]),
+        Some(start) => native_external_effect(start, vec![V::text("listen"), options.clone()]),
         None => V::leaf(vec![options.clone()], native_ws_server_listen),
     };
     let acquire = V::bind(

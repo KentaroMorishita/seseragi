@@ -79,6 +79,7 @@ ${archive("linux-x64")}
     bin.install "seseragi", "seseragi-lsp"
     # The license notice covers Unicode data inside the binaries.
     prefix.install "UNICODE-LICENSE" if File.exist?("UNICODE-LICENSE")
+    prefix.install "THIRD-PARTY-LICENSES" if File.exist?("THIRD-PARTY-LICENSES")
   end
 
   def caveats

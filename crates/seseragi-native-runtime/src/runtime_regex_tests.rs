@@ -483,4 +483,16 @@ mod regex_tests {
         assert!(collect_cycles().unwrap().reclaimed > 0);
         assert_eq!(LIVE.with(Cell::get), 0);
     }
+
+    #[test]
+    fn nested_repetition_stays_linear_in_the_input_length() {
+        let input = V::text(&"a".repeat(4_000));
+        for pattern in ["(\\w+\\s?)+z", "(a+)+b", "((a*)*)*b"] {
+            let found = native_regex_operation(
+                "std/regex::isMatch",
+                vec![compiled(pattern), input.clone()],
+            );
+            assert!(matches!(found, V::Bool(false)), "{pattern}");
+        }
+    }
 }
