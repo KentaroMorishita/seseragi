@@ -39,19 +39,19 @@ const strictEq = <Value>(): Eq<Value> =>
   })
 
 /** Standard `Eq<Int>` dictionary. */
-export const intEq = strictEq<number>()
+export const intEq = /* @__PURE__ */ strictEq<number>()
 
 /** Standard `Eq<Bool>` dictionary. */
-export const boolEq = strictEq<boolean>()
+export const boolEq = /* @__PURE__ */ strictEq<boolean>()
 
 /** Standard `Eq<String>` dictionary. */
-export const stringEq = strictEq<string>()
+export const stringEq = /* @__PURE__ */ strictEq<string>()
 
 /** Standard `Eq<Char>` dictionary. */
-export const charEq = strictEq<string>()
+export const charEq = /* @__PURE__ */ strictEq<string>()
 
 /** Standard `Eq<Unit>` dictionary. */
-export const unitEq = strictEq<undefined>()
+export const unitEq = /* @__PURE__ */ strictEq<undefined>()
 
 // Equality of standard error types whose variants carry nothing, one Int or
 // String, or a record of Int and String fields. It compares the tag, then the
@@ -525,18 +525,19 @@ const ordLessOrEqualSymbol = /* @__PURE__ */ Symbol.for(
   "seseragi.runtime.ord.le"
 )
 
-export const intOrd: Ord<number> & Eq<number> = /* @__PURE__ */ Object.freeze({
-  ...intEq,
-  compare:
-    (left: number) =>
-    (right: number): Ordering =>
-      left < right ? Less : left > right ? Greater : Equal,
-  [ordLessOrEqualSymbol]: (left: number, right: number): boolean =>
-    !(left > right),
-})
+export const intOrd: Ord<number> & Eq<number> = /* @__PURE__ */ (() =>
+  Object.freeze({
+    ...intEq,
+    compare:
+      (left: number) =>
+      (right: number): Ordering =>
+        left < right ? Less : left > right ? Greater : Equal,
+    [ordLessOrEqualSymbol]: (left: number, right: number): boolean =>
+      !(left > right),
+  }))()
 
-export const boolOrd: Ord<boolean> & Eq<boolean> =
-  /* @__PURE__ */ Object.freeze({
+export const boolOrd: Ord<boolean> & Eq<boolean> = /* @__PURE__ */ (() =>
+  Object.freeze({
     ...boolEq,
     compare:
       (left: boolean) =>
@@ -544,17 +545,18 @@ export const boolOrd: Ord<boolean> & Eq<boolean> =
         left === right ? Equal : left ? Greater : Less,
     [ordLessOrEqualSymbol]: (left: boolean, right: boolean): boolean =>
       !(left > right),
-  })
+  }))()
 
-export const charOrd: Ord<string> & Eq<string> = /* @__PURE__ */ Object.freeze({
-  ...charEq,
-  compare:
-    (left: string) =>
-    (right: string): Ordering =>
-      intOrd.compare(left.codePointAt(0)!)(right.codePointAt(0)!),
-  [ordLessOrEqualSymbol]: (left: string, right: string): boolean =>
-    left.codePointAt(0)! <= right.codePointAt(0)!,
-})
+export const charOrd: Ord<string> & Eq<string> = /* @__PURE__ */ (() =>
+  Object.freeze({
+    ...charEq,
+    compare:
+      (left: string) =>
+      (right: string): Ordering =>
+        intOrd.compare(left.codePointAt(0)!)(right.codePointAt(0)!),
+    [ordLessOrEqualSymbol]: (left: string, right: string): boolean =>
+      left.codePointAt(0)! <= right.codePointAt(0)!,
+  }))()
 
 /** Unicode scalar lexicographic comparison, deliberately not UTF-16 code-unit order. */
 export function compareStringScalars(left: string, right: string): number {
@@ -581,8 +583,8 @@ export function compareStringScalars(left: string, right: string): number {
 }
 
 /** Unicode scalar lexicographic order, deliberately not UTF-16 code-unit order. */
-export const stringOrd: Ord<string> & Eq<string> =
-  /* @__PURE__ */ Object.freeze({
+export const stringOrd: Ord<string> & Eq<string> = /* @__PURE__ */ (() =>
+  Object.freeze({
     ...stringEq,
     compare:
       (left: string) =>
@@ -592,16 +594,16 @@ export const stringOrd: Ord<string> & Eq<string> =
       },
     [ordLessOrEqualSymbol]: (left: string, right: string): boolean =>
       compareStringScalars(left, right) <= 0,
-  })
+  }))()
 
-export const unitOrd: Ord<undefined> & Eq<undefined> =
-  /* @__PURE__ */ Object.freeze({
+export const unitOrd: Ord<undefined> & Eq<undefined> = /* @__PURE__ */ (() =>
+  Object.freeze({
     ...unitEq,
     compare:
       (_left: undefined) =>
       (_right: undefined): Ordering =>
         Equal,
-  })
+  }))()
 
 export const arrayEq = <Value>(element: Eq<Value>): Eq<ReadonlyArray<Value>> =>
   Object.freeze({

@@ -149,8 +149,18 @@ fn main_entry_source(
     let contract = main_contract(compiled).map_err(RunError::InvalidEntry)?;
     validate_target(&contract, ExecutionTarget::Process).map_err(RunError::TargetMismatch)?;
     let providers = standalone_process_providers(compiled);
-    entry_source(&contract, "./main.ts", providers.as_ref(), options)
-        .map_err(RunError::InvalidEntry)
+    entry_source(
+        &contract,
+        "./main.ts",
+        providers.as_ref(),
+        options,
+        calls_foreign(compiled),
+    )
+    .map_err(RunError::InvalidEntry)
+}
+
+pub(super) fn calls_foreign(module: &CompiledModule) -> bool {
+    !module.typescript_ir.foreign_modules.is_empty()
 }
 
 /// Selects the providers a standalone source file uses on the process target.
