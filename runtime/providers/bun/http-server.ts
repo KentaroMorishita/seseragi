@@ -38,6 +38,7 @@ type BunHost = Readonly<{
       hostname?: string
       port: number
       development: boolean
+      reusePort: boolean
       fetch: (request: Request) => Promise<Response>
       error: (cause: unknown) => Response
     }>
@@ -91,6 +92,8 @@ export function createBunHttpServerProvider(
             // Bun's development page shows the source and the stack of an
             // error to the client. The details belong on standard error.
             development: false,
+            // Without the development page, Bun lets servers share a port.
+            reusePort: false,
             error(cause) {
               console.error(cause)
               return new Response(null, { status: 500 })
