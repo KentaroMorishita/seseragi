@@ -388,6 +388,17 @@ impl<'a> SourceDiscovery<'a> {
     ) -> Result<Self, LocalProjectLoadError> {
         let mut source_roots = BTreeMap::new();
         for (identity, package) in packages.packages() {
+            // A dependency that only distributes providers has no modules.
+            if identity != packages.root()
+                && !package.manifest().provider_artifacts.is_empty()
+                && package.manifest().exports.is_empty()
+                && !package
+                    .root()
+                    .join(package.manifest().layout.source.as_str())
+                    .exists()
+            {
+                continue;
+            }
             let source_root =
                 filesystem::resolve_source_root(package.root(), &package.manifest().layout.source)
                     .map_err(|error| LocalProjectLoadError::Filesystem {

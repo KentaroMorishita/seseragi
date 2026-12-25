@@ -1,0 +1,8 @@
+Less
+Greater
+Equal
+True
+Greater
+[Less, Equal, Greater]
+Just Greater
+{ order: Less }

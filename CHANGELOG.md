@@ -1,5 +1,15 @@
 # Change Log
 
+## [0.88.1] - 2026-12-25
+
+### Fixed
+
+- The result of `compare` and `totalCompare` can be shown, debugged and compared without writing `Ordering` anywhere, as in `show (compare 1 2)`. It used to be `SES-T0101` (#2286).
+- A dependency that only distributes providers works without a `src` directory, as `docs/PROVIDER_AUTHORING.md` describes (#2279).
+- Errors in `seseragi.toml` and `provider.json` name the missing or unknown key, or the kind of value that is expected, instead of internal type names (#2279).
+- `process.signals` no longer waits forever when it is cancelled while it starts to wait, and closing it removes its cancellation listener (#2277).
+- `seseragi help` names the `seseragi.toml` setting that an option falls back to, together with the default (#2282).
+
 ## [0.88.0] - 2026-12-25
 
 ### Changed

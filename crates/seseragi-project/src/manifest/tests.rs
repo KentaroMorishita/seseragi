@@ -500,3 +500,61 @@ fn rejects_reserved_provider_package_and_malformed_target_ids() {
         assert!(parse_manifest(&source).is_err(), "{target}");
     }
 }
+
+#[test]
+fn a_value_of_the_wrong_kind_names_the_forms_that_the_manifest_takes() {
+    let package = "[package]\nname = \"a/b\"\nversion = \"0.1.0\"\nlanguage = \"^0.1.0\"\n";
+    for (settings, expected) in [
+        (
+            "[dependencies]\n\"x/y\" = { path = \"../y\" }",
+            "missing field `package`",
+        ),
+        (
+            "[dependencies]\n\"x/y\" = { package = \"x/y\", git = \"u\" }",
+            "unknown field `git`, expected one of `package`, `version`, `path`",
+        ),
+        (
+            "[dependencies]\n\"x/y\" = 1",
+            "expected a version range, or a table with `package` and one of `version` and `path`",
+        ),
+        (
+            "[run]\nentry = \"main\"\nhash_seed = true",
+            "expected `\"entropy\"` or an integer",
+        ),
+        (
+            "[run]\nentry = \"main\"\nshutdown_grace_ms = -1",
+            "expected a non-negative integer",
+        ),
+        ("[test]\nseed = \"x\"", "expected an integer"),
+        ("[test]\njobs = \"x\"", "expected a non-negative integer"),
+        (
+            "[benchmark]\nregression_threshold_percent = \"x\"",
+            "expected a number",
+        ),
+        ("[provider]\nartifacts = \"p.json\"", "expected an array"),
+        ("[foreign]\ntypescript = 1", "expected a table"),
+    ] {
+        let error = parse_manifest(&format!("{package}{settings}\n")).unwrap_err();
+        assert!(error.to_string().ends_with(expected), "{settings}: {error}");
+    }
+    for table in [
+        "build",
+        "layout",
+        "exports",
+        "dependencies",
+        "provider",
+        "providers",
+        "foreign",
+        "web",
+        "run",
+        "test",
+        "benchmark",
+        "tool",
+    ] {
+        let error = parse_manifest(&format!("{table} = 1\n{package}")).unwrap_err();
+        assert!(
+            error.to_string().ends_with("expected a table"),
+            "{table}: {error}"
+        );
+    }
+}

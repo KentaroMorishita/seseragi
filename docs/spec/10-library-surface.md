@@ -1021,7 +1021,8 @@ Floatの通常のEqとOrdは提供しません。ieeeEqはNaNとの比較を常�
 ならcanonical NaNです。zero同士ではminimumNumberがnegative zero、maximumNumberがpositive zeroを返します。
 clampNumberはboundかvalueがNaN、またはtotalCompareでlowerがupperより大きければNothingです。absはNaNを
 canonical NaNへし、signはNaNだけNothing、negative zeroを含むzeroはJust 0です。powerはIEEE 754 / ECMAScript
-Math.pow互換の特殊値表に従い、backend差を許しません。
+Math.pow互換の特殊値表に従い、特殊値にはbackend差を許しません。通常の有限結果は、`std/math` と同じくbinary64の
+近似値で、backendやhostの間のbit一致は要求しません。`**` も同じ規則に従います。
 
 ### `std/math`
 

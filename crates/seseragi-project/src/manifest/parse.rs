@@ -59,13 +59,13 @@ pub fn parse_manifest(source: &str) -> Result<Manifest, ManifestError> {
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, expecting = "a table")]
 struct RawBuild {
     profile: Option<crate::BuildProfile>,
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, expecting = "a table")]
 struct RawWeb {
     index: Option<String>,
     public: Option<String>,
@@ -74,7 +74,7 @@ struct RawWeb {
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, expecting = "a table")]
 struct RawProgramWasm {
     module: String,
     exports: Vec<String>,
@@ -162,7 +162,7 @@ pub fn valid_program_name(name: &str) -> bool {
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, expecting = "a table")]
 struct RawForeignTypescript {
     resolver: String,
     manifest: String,
@@ -186,7 +186,7 @@ fn parse_foreign_typescript(
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, expecting = "a table")]
 struct RawForeignNative {
     #[serde(rename = "crate")]
     crate_path: String,
@@ -263,7 +263,7 @@ fn parse_manifest_file_path(
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, expecting = "a table")]
 struct RawManifest {
     build: Option<RawBuild>,
     package: RawPackage,
@@ -292,7 +292,7 @@ struct RawManifest {
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, expecting = "a table")]
 struct RawForeign {
     #[serde(default)]
     typescript: Option<RawForeignTypescript>,
@@ -301,13 +301,13 @@ struct RawForeign {
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, expecting = "a table")]
 struct RawProvider {
     artifacts: Vec<String>,
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, expecting = "a table")]
 struct RawPackage {
     name: String,
     version: String,
@@ -315,7 +315,7 @@ struct RawPackage {
 }
 
 #[derive(Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default, deny_unknown_fields, expecting = "a table")]
 struct RawLayout {
     source: String,
     tests: String,
@@ -335,7 +335,7 @@ impl Default for RawLayout {
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, expecting = "a table")]
 struct RawRun {
     entry: String,
     #[serde(default)]
@@ -353,7 +353,7 @@ struct RawRun {
 }
 
 #[derive(Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default, deny_unknown_fields, expecting = "a table")]
 struct RawTest {
     target: Option<String>,
     jobs: usize,
@@ -383,7 +383,7 @@ enum RawSignalMode {
 }
 
 #[derive(Clone, Deserialize)]
-#[serde(untagged)]
+#[serde(untagged, expecting = "expected `\"entropy\"` or an integer")]
 enum RawSeed {
     Name(String),
     Fixed(i64),
@@ -682,7 +682,7 @@ fn parse_seed(field: &'static str, seed: RawSeed) -> Result<RunSeed, ManifestErr
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, expecting = "a table")]
 struct RawBenchmark {
     target: Option<String>,
     warmup: Option<u64>,

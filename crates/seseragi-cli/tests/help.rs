@@ -65,7 +65,10 @@ fn every_command_explains_its_arguments_and_options() {
     }
     let run = String::from_utf8_lossy(&seseragi(&["help", "run"]).stdout).into_owned();
     assert!(run.contains("  --signal-mode cancel|forward\n"), "{run}");
-    assert!(run.contains("      Default: cancel\n"), "{run}");
+    assert!(
+        run.contains("      Default: the manifest's [run].signal_mode, else cancel\n"),
+        "{run}"
+    );
     assert!(
         run.contains("Examples:\n  seseragi run hello.ssrg\n"),
         "{run}"

@@ -437,4 +437,36 @@ mod tests {
             }
         }
     }
+
+    /// An option that falls back to the manifest says so in its help page,
+    /// together with the value used when the manifest has none.
+    #[test]
+    fn the_help_pages_name_the_manifest_keys_and_defaults() {
+        for command in COMMANDS {
+            for option in command.options {
+                let Some((section, key)) = option.manifest_key.and_then(|key| key.split_once('.'))
+                else {
+                    continue;
+                };
+                let documented = option
+                    .flags
+                    .iter()
+                    .find_map(|flag| crate::help::documented_default(command.name, flag))
+                    .unwrap_or_default();
+                let name = format!("{} {}: {documented}", command.name, option.id);
+                assert!(
+                    documented.contains(&format!("the manifest's [{section}].{key}")),
+                    "{name}"
+                );
+                let default = match option.default {
+                    Default::None => continue,
+                    Default::Boolean(value) => value.to_string(),
+                    Default::Integer(value) => value.to_string(),
+                    Default::Float(value) => format!("{value:?}"),
+                    Default::String(value) => value.to_owned(),
+                };
+                assert!(documented.ends_with(&format!(", else {default}")), "{name}");
+            }
+        }
+    }
 }

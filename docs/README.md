@@ -14,6 +14,7 @@
 - [仕様で決まっていること](./SPEC_COVERAGE.md)
 - [コンパイラーの構成](./IMPLEMENTATION.md)
 - [Local Web Getting Started](./GETTING_STARTED.md)
+- [はじめての CLI ツール](./GETTING_STARTED_CLI.md)
 - [言語の定義と設計原則](./spec/00-language.md)
 - [字句・構文・演算子](./spec/01-syntax.md)
 - [型システム](./spec/02-types.md)
@@ -33,6 +34,7 @@
 - [Runtime Provider Contract](./spec/15-runtime-providers.md)
 - [PostgreSQL application package](./spec/16-postgresql-package.md)
 - [SQLite application package](./spec/17-sqlite-package.md)
+- [外部型意味論の共通境界](./spec/18-semantic-interop.md)
 - [Runtime Provider authoring guide](./PROVIDER_AUTHORING.md)
 - [Appendix A: 文法要約](./spec/grammar.md)
 
