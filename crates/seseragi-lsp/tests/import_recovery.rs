@@ -13,7 +13,7 @@ import * as arrays from \"std/array\"
 
 fn local v: Int -> Int = twice v
 
-let n = local (arrays.length [1])
+pub let n: Int = local (arrays.length [1])
 ";
 const FACADE: &str = "pub import { twice } from \"./util\"
 

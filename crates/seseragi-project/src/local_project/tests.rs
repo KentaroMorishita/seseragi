@@ -50,7 +50,7 @@ fn analysis_program_roots_share_identity_and_overlays_without_widening_builds() 
 }
 
 #[test]
-fn analysis_program_discovery_rolls_back_a_failed_root_and_keeps_its_error() {
+fn analysis_keeps_a_program_with_an_import_that_has_no_source() {
     let project = TempProject::new();
     project.write("seseragi.toml", concat!(
         "[package]\nname = \"fixture/analysis-programs\"\nversion = \"0.1.0\"\nlanguage = \"^0.1.0\"\n",
@@ -72,34 +72,26 @@ fn analysis_program_discovery_rolls_back_a_failed_root_and_keeps_its_error() {
         "import { base } from \"./shared\"\npub fn amount -> Int = base\n",
     );
     let analysis = load_local_project_for_analysis(project.path(), []).unwrap();
-    assert_eq!(analysis.program_errors().len(), 1);
-    let (identity, error) = analysis.program_errors().first_key_value().unwrap();
-    assert_eq!(identity.path().as_str(), "bad");
-    assert!(error.to_string().contains("missing"));
-    assert_eq!(analysis.failed_program_sources().len(), 1);
-    let failed = &analysis.failed_program_sources()[identity];
-    assert_eq!(
-        failed.source(),
-        fs::read_to_string(project.path().join("src/bad.ssrg")).unwrap()
-    );
-    assert_eq!(
-        failed.source_path(),
-        fs::canonicalize(project.path().join("src/bad.ssrg")).unwrap()
-    );
-    assert_eq!(analysis.project().modules().count(), 3);
-    assert!(analysis
+    assert!(analysis.program_errors().is_empty());
+    assert!(analysis.failed_program_sources().is_empty());
+    let modules = analysis
         .project()
         .modules()
-        .all(|(id, _)| id.path().as_str() != "bad"));
-    assert_eq!(
-        analysis
-            .project()
-            .graph()
-            .topological_order()
-            .unwrap()
-            .len(),
-        3
-    );
+        .map(|(id, _)| id.path().as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(modules, ["bad", "good", "main", "shared"]);
+    let (bad, _) = analysis
+        .project()
+        .modules()
+        .find(|(id, _)| id.path().as_str() == "bad")
+        .unwrap();
+    // Linking reports the import, because the graph has no edge for it.
+    assert!(analysis
+        .project()
+        .graph()
+        .dependencies_for(bad)
+        .unwrap()
+        .is_empty());
     assert_eq!(
         load_local_project(project.path())
             .unwrap()
