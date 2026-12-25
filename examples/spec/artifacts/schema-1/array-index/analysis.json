@@ -747,6 +747,13 @@
         "end": 513
       },
       "symbol": 1
+    },
+    {
+      "range": {
+        "start": 494,
+        "end": 500
+      },
+      "symbol": 5
     }
   ],
   "typeOccurrences": [

@@ -1050,6 +1050,69 @@
         "end": 896
       },
       "symbol": 34
+    },
+    {
+      "range": {
+        "start": 269,
+        "end": 276
+      },
+      "symbol": 2
+    },
+    {
+      "range": {
+        "start": 326,
+        "end": 333
+      },
+      "symbol": 2
+    },
+    {
+      "range": {
+        "start": 360,
+        "end": 367
+      },
+      "symbol": 2
+    },
+    {
+      "range": {
+        "start": 404,
+        "end": 411
+      },
+      "symbol": 2
+    },
+    {
+      "range": {
+        "start": 451,
+        "end": 458
+      },
+      "symbol": 2
+    },
+    {
+      "range": {
+        "start": 522,
+        "end": 529
+      },
+      "symbol": 2
+    },
+    {
+      "range": {
+        "start": 550,
+        "end": 557
+      },
+      "symbol": 2
+    },
+    {
+      "range": {
+        "start": 603,
+        "end": 610
+      },
+      "symbol": 2
+    },
+    {
+      "range": {
+        "start": 765,
+        "end": 772
+      },
+      "symbol": 2
     }
   ],
   "typeOccurrences": [

@@ -180,4 +180,59 @@ describe("hover", () => {
     expect(title(7)).toBe("expression: Int")
     expect(title(9)).toBe("+: Int")
   })
+
+  test("a module alias names its module, not the member after it", () => {
+    const source = "arrays.length xs"
+    const length = {
+      identity: "std/array::length",
+      name: "length",
+      module: "std/array",
+      typeParameters: ["A"],
+      parameters: [{ type: "Array<A>" }],
+      result: "Int",
+      constraints: [],
+      signature: "length arg1: Array<A> -> Int",
+      remainingParameters: [],
+    }
+    const symbol = {
+      module: "std/array",
+      definition: { start: 0, end: 0 },
+      kind: "import",
+    }
+    const analysis: AnalysisDocument = {
+      ...document(source),
+      symbols: [
+        {
+          ...symbol,
+          id: 0,
+          identity: "std/array::*",
+          name: "arrays",
+          namespace: "module",
+        },
+        {
+          ...symbol,
+          id: 1,
+          identity: length.identity,
+          name: "length",
+          namespace: "value",
+          callable: length,
+        },
+      ],
+      symbolOccurrences: [
+        { range: { start: 0, end: 13 }, symbol: 1 },
+        { range: { start: 0, end: 6 }, symbol: 0 },
+      ],
+      typeOccurrences: [{ range: { start: 0, end: 13 }, type: "Int" }],
+      callableOccurrences: [{ range: { start: 0, end: 16 }, callable: length }],
+    }
+    expect(analysisHoverAt(analysis, source, 2)).toEqual({
+      from: 0,
+      to: 6,
+      title: "arrays",
+      module: "std/array",
+      constraints: [],
+      remaining: [],
+    })
+    expect(analysisHoverAt(analysis, source, 8)?.title).toBe(length.signature)
+  })
 })

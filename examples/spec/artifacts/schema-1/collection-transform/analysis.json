@@ -1303,6 +1303,48 @@
         "end": 878
       },
       "symbol": 3
+    },
+    {
+      "range": {
+        "start": 595,
+        "end": 601
+      },
+      "symbol": 7
+    },
+    {
+      "range": {
+        "start": 643,
+        "end": 648
+      },
+      "symbol": 8
+    },
+    {
+      "range": {
+        "start": 691,
+        "end": 697
+      },
+      "symbol": 7
+    },
+    {
+      "range": {
+        "start": 747,
+        "end": 752
+      },
+      "symbol": 8
+    },
+    {
+      "range": {
+        "start": 804,
+        "end": 810
+      },
+      "symbol": 7
+    },
+    {
+      "range": {
+        "start": 854,
+        "end": 859
+      },
+      "symbol": 8
     }
   ],
   "typeOccurrences": [

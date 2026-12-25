@@ -127,7 +127,8 @@ fn imported_namespace_aliases_and_reexports_keep_the_provider_source_once_per_ow
     let consumer =
         "import * as lib from \"./facade\"\npub fn answer -> Int = lib.api.legacy.read 41\n";
     let unused = "import * as lib from \"./facade\"\npub fn answer -> Int = 41\n";
-    for (source, count) in [(consumer, 1), (unused, 0)] {
+    let template = "import * as lib from \"./facade\"\npub fn answer -> String = `${lib.api.legacy.read 41}`\n";
+    for (source, count) in [(consumer, 1), (template, 1), (unused, 0)] {
         let mut graph = ModuleGraph::new();
         graph
             .add_module("api/model".into(), std::iter::empty::<(String, String)>())

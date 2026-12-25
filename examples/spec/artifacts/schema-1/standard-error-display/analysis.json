@@ -1834,6 +1834,62 @@
         "end": 660
       },
       "symbol": 69
+    },
+    {
+      "range": {
+        "start": 100,
+        "end": 103
+      },
+      "symbol": 7
+    },
+    {
+      "range": {
+        "start": 167,
+        "end": 170
+      },
+      "symbol": 7
+    },
+    {
+      "range": {
+        "start": 241,
+        "end": 244
+      },
+      "symbol": 7
+    },
+    {
+      "range": {
+        "start": 330,
+        "end": 333
+      },
+      "symbol": 7
+    },
+    {
+      "range": {
+        "start": 418,
+        "end": 422
+      },
+      "symbol": 42
+    },
+    {
+      "range": {
+        "start": 498,
+        "end": 502
+      },
+      "symbol": 42
+    },
+    {
+      "range": {
+        "start": 592,
+        "end": 596
+      },
+      "symbol": 42
+    },
+    {
+      "range": {
+        "start": 641,
+        "end": 645
+      },
+      "symbol": 42
     }
   ],
   "typeOccurrences": [
