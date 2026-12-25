@@ -2,7 +2,9 @@ import * as dom from "std/web/dom"
 import * as html from "std/web/html"
 import * as signals from "std/signal"
 
-struct Page { log: String, options: Array<String> }
+struct Form { wanted: String, options: Array<String> }
+
+struct Page { log: String, options: Array<String>, form: Form }
 
 type Outer =
   | Save
@@ -10,6 +12,7 @@ type Outer =
   | Zoomed
   | Load
   | Offer Array<String>
+  | Write Form
 
 type Inner =
   | Close
@@ -17,6 +20,10 @@ type Inner =
 let choice: html.ElementRef = html.elementRef "choice"
 
 let early: html.ElementRef = html.elementRef "early"
+
+let formSlot: html.ElementRef = html.elementRef "formSlot"
+
+let written: html.ElementRef = html.elementRef "written"
 
 let box: html.ElementRef = html.elementRef "box"
 
@@ -27,6 +34,28 @@ fn offer id: String -> options: Array<String> -> html.Html<Outer> = html.button 
   onClick: Offer options,
   children: id
 }
+
+fn write id: String -> wanted: String -> options: Array<String> -> html.Html<Outer> =
+  html.button {
+    id: id,
+    onClick: Write (Form { wanted: wanted, options: options }),
+    children: id
+  }
+
+fn formOptions form: Form -> dom.DomContent<Outer> =
+  dom.content (html.fragment (form.options |> map option)) []
+
+// The key keeps the select while the region around it writes another value.
+fn formContent page: Page -> dom.DomContent<Outer> = dom.content (
+  html.fragment
+    [html.select {
+      key: "written",
+      id: "written",
+      elementRef: written,
+      value: page.form.wanted,
+      children: html.fragment []
+    }]
+) [dom.bind (dom.regionTarget written) (signals.constant (formOptions page.form))]
 
 fn choices page: Page -> dom.DomContent<Outer> =
   dom.content (html.fragment (page.options |> map option)) []
@@ -48,6 +77,11 @@ fn page state: signals.MutableSignal<Page> -> dom.DomContent<Outer> = dom.conten
       },
       html.select { id: "choice", elementRef: choice, children: html.fragment [] },
       html.select { id: "early", elementRef: early, children: html.fragment [] },
+      html.div { elementRef: formSlot, children: html.fragment [] },
+      write "form-b" "b" ["x", "a", "b"],
+      write "form-c" "c" ["x", "a", "b"],
+      write "form-cc" "c" ["x", "a", "b", "c"],
+      write "form-ca" "c" ["c", "a"],
       html.div { id: "box", elementRef: box, children: "box" },
       html.div {
         id: "wheel",
@@ -63,6 +97,7 @@ fn page state: signals.MutableSignal<Page> -> dom.DomContent<Outer> = dom.conten
   dom.bind (dom.valueTarget choice) (signals.constant "b"),
   dom.bind (dom.valueTarget early) (signals.constant "b"),
   dom.bind (dom.regionTarget early) (signals.map choices state),
+  dom.bind (dom.regionTarget formSlot) (signals.map formContent state),
   dom.bind (dom.styleTarget box "backgroundColor") (signals.constant (Just "red")),
   dom.bind (dom.styleTarget box "Border-Top-Width") (signals.constant (Just "2px"))
 ]
@@ -88,6 +123,10 @@ fn update state: signals.MutableSignal<Page> -> action: Outer
     Zoomed -> note state "zoomed"
     Load -> offerOptions state ["c", "b", "a"]
     Offer options -> offerOptions state options
+    Write form -> do {
+      current <- *state
+      state := Page { ...current, form: form }
+    }
   }
 
 fn failed _error: dom.DomError -> String = "DOM failed"
@@ -103,7 +142,8 @@ let closeButton: html.Html<Inner> = html.button {
 }
 
 pub effect fn main -> Unit with dom: dom.Dom fails String = do {
-  state <- signals.make $ Page { log: "", options: ["a", "b"] }
+  state <- signals.make $
+    Page { log: "", options: ["a", "b"], form: Form { wanted: "a", options: ["x"] } }
   body <- dom.query "body" |> mapError failed
   let options = dom.defaultOptions ()
   outer <- dom.mountContent options body (update state) (page state) |> mapError failed

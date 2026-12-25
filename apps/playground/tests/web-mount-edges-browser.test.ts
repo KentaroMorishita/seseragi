@@ -141,6 +141,33 @@ for (const engine of testEngines) {
     })
   }, 30_000)
 
+  test(`${engine}: a kept select follows the value that is written to it`, async () => {
+    await withPage(engine, async (page) => {
+      const select = page.locator("#written")
+      const write = async (id: string, options: string) => {
+        await page.locator(`#${id}`).click()
+        await page.waitForFunction((expected) => {
+          const element = document.getElementById("written")
+          return (
+            [...(element as HTMLSelectElement).options]
+              .map(({ value }) => value)
+              .join("") === expected
+          )
+        }, options)
+        return select.inputValue()
+      }
+      // "a" is written, and "x" is the only option.
+      expect(await select.inputValue()).toBe("x")
+      expect(await write("form-b", "xab")).toBe("b")
+      await write("form-c", "xab")
+      expect(await write("form-cc", "xabc")).toBe("c")
+      // The user's choice stays while the written value does.
+      await select.selectOption("a")
+      expect(await write("form-ca", "ca")).toBe("a")
+      expect(await write("form-b", "xab")).toBe("b")
+    })
+  }, 30_000)
+
   test(`${engine}: styleTarget takes the names of html.style and of CSS`, async () => {
     await withPage(engine, async (page) => {
       expect(

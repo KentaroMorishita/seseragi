@@ -910,8 +910,10 @@ export function createBrowserDom(
           listen(
             "change",
             ({ target }) => {
-              const selection = selections.get(target as Element)
-              if (selection !== undefined) selection.chosen = true
+              if ((target as Element).localName !== "select") return
+              const select = target as HTMLSelectElement
+              const selection = selectChoice(select, selections)
+              if (selection !== undefined) selection.chosen = select.value
             },
             true
           )
@@ -1414,8 +1416,9 @@ export function createBrowserDom(
                           document
                         )
                         selections.set(control, {
+                          bound: true,
                           wanted: next,
-                          chosen: control.value === next,
+                          chosen: control.value === next ? next : undefined,
                         })
                         return wrote
                       }
@@ -2469,10 +2472,36 @@ function selectValue(select: HTMLSelectElement, value: string): void {
 }
 
 type SelectChoice = {
+  /** Whether `wanted` comes from a binding. */
+  readonly bound: boolean
   /** The value of the binding, or else the `value` that the content writes. */
   readonly wanted: string
-  /** Whether the select shows `wanted` or what the user chose since. */
-  chosen: boolean
+  /** What the user chose, or `wanted` once the select shows it. */
+  chosen: string | undefined
+}
+
+/** What `select` shows; a written `value` that changed starts a new choice. */
+function selectChoice(
+  select: HTMLSelectElement,
+  selections: WeakMap<Element, SelectChoice>
+): SelectChoice | undefined {
+  const known = selections.get(select)
+  const written = select.getAttribute("value")
+  if (known?.bound || known?.wanted === (written ?? undefined)) return known
+  if (written === null) {
+    selections.delete(select)
+    return undefined
+  }
+  const choice: SelectChoice = {
+    bound: false,
+    wanted: written,
+    chosen:
+      known === undefined && select.selectedIndex !== -1
+        ? select.value
+        : undefined,
+  }
+  selections.set(select, choice)
+  return choice
 }
 
 /**
@@ -2486,23 +2515,21 @@ function regionSelection(
 ): () => void {
   const select = root.closest("select")
   if (select === null) return () => {}
-  const written = select.getAttribute("value")
   const shown = select.selectedIndex === -1 ? undefined : select.value
-  const selection =
-    selections.get(select) ??
-    (written === null
-      ? undefined
-      : { wanted: written, chosen: shown !== undefined })
+  const selection = selectChoice(select, selections)
   if (selection === undefined) return () => {}
   if (shown !== undefined && select.multiple) return () => {}
-  selections.set(select, selection)
   return () => {
-    if (selection.chosen && shown !== undefined) {
-      selectValue(select, shown)
-      if (select.value === shown) return
+    // The options may be gone by now when the content around them is new.
+    const kept =
+      selection.chosen === undefined ? undefined : (shown ?? selection.chosen)
+    if (kept !== undefined) {
+      selectValue(select, kept)
+      if (select.value === kept) return
     }
     selectValue(select, selection.wanted)
-    selection.chosen = select.value === selection.wanted
+    selection.chosen =
+      select.value === selection.wanted ? selection.wanted : undefined
   }
 }
 
