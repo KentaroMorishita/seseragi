@@ -179,3 +179,10 @@ test("a double click selects a whole name", () => {
     "1.5",
   ])
 })
+
+test("a backtick stays alone, since it also starts a list", () => {
+  const { autoClosingPairs } = JSON.parse(
+    readFileSync(join(EXTENSION, "language-configuration.json"), "utf8")
+  )
+  expect(JSON.stringify(autoClosingPairs)).not.toContain("`")
+})
