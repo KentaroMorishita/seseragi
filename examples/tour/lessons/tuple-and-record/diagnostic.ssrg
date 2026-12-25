@@ -1,7 +1,4 @@
-fn summarize info: {
-  city: String,
-  stops: Int
-} -> String =
+fn summarize info: { city: String, stops: Int } -> String =
   `${info.city} (${info.stops})`
 
 let incomplete = { city: "Kyoto" }

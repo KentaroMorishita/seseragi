@@ -4,9 +4,18 @@ pub type Zone deriving Eq, Show, Debug =
   | Domestic
   | Island
 
-pub struct Parcel deriving Eq, Show, Debug { label: String, subtotalYen: Int, weightGrams: Int, zone: Zone, }
+pub struct Parcel deriving Eq, Show, Debug {
+  label: String,
+  subtotalYen: Int,
+  weightGrams: Int,
+  zone: Zone,
+}
 
-pub struct ShippingQuote deriving Eq, Show, Debug { shippingYen: Int, totalYen: Int, freeShipping: Bool, }
+pub struct ShippingQuote deriving Eq, Show, Debug {
+  shippingYen: Int,
+  totalYen: Int,
+  freeShipping: Bool,
+}
 
 let freeShippingThreshold = 5000
 
