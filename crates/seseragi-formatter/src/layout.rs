@@ -1145,9 +1145,8 @@ struct Splits {
 }
 
 /// A brace whose lines a later run reads as separate logical lines: a block,
-/// a member body, or a record a single field keeps from reading as one. A
-/// newline directly inside a block ends a statement, so only a line break at
-/// the brace itself keeps the block's meaning.
+/// or a member body. A newline directly inside a block ends a statement, so
+/// only a line break at the brace itself keeps the block's meaning.
 fn is_block_brace(index: usize, tokens: &[Token], delimiters: &Delimiters) -> bool {
     tokens[index].kind == TokenKind::PunctuationBraceLeft
         && !delimiters.joinable_open(index)
@@ -1375,11 +1374,36 @@ fn mark_expanded_groups(
         let Some(close) = local_close else {
             continue;
         };
+        // A record of one field opens only when it does not fit a line of its
+        // own, together with the names no line break can follow. Otherwise the
+        // line breaks around it.
+        let lone_field_is_long = starts_with_field(indices[position], tokens) && {
+            let names = indices[..position]
+                .iter()
+                .rev()
+                .take_while(|index| {
+                    matches!(
+                        tokens[**index].kind,
+                        TokenKind::IdentifierLower
+                            | TokenKind::IdentifierUpper
+                            | TokenKind::PunctuationDot
+                            | TokenKind::PunctuationColon
+                    )
+                })
+                .count();
+            display_width(&render_flat(
+                &indices[position - names..=close],
+                tokens,
+                angles,
+            )) + (base_indent + local.depth(position).max(1)) * 2
+                > line_width
+        };
         if close <= position
             || !member_body && fitting_header.is_some_and(|equals| close < equals)
             || (!record_like
                 && !member_body
                 && !application_group
+                && !lone_field_is_long
                 && !local.has_direct_comma(position, close, indices, tokens, angles))
         {
             continue;
@@ -2280,6 +2304,7 @@ impl Delimiters {
             if !match_body_braces.contains(&open)
                 && (!matches!(kind, TokenKind::PunctuationBraceLeft)
                     || has_direct_comma_in_range(open, close, tokens, &matching, angles)
+                    || starts_with_field(open, tokens)
                     || is_record_like_brace(open, tokens, angles))
             {
                 joinable.insert(open);
@@ -2353,6 +2378,27 @@ impl Delimiters {
     fn branch_depth(&self, index: usize) -> usize {
         self.branch_depth.get(index).copied().unwrap_or_default()
     }
+}
+
+/// Whether an opening brace is followed by `name:` or `name?:`. No block
+/// statement and no match arm starts that way, so a single field is enough to
+/// tell a record without a type name before it.
+fn starts_with_field(open: usize, tokens: &[Token]) -> bool {
+    if tokens[open].kind != TokenKind::PunctuationBraceLeft {
+        return false;
+    }
+    let mut inside = tokens[open + 1..]
+        .iter()
+        .filter(|token| !is_trivia(token.kind));
+    let named = inside.next().is_some_and(|token| {
+        token
+            .raw
+            .starts_with(|first: char| first == '_' || first.is_alphabetic())
+    });
+    named
+        && inside
+            .find(|token| token.raw != "?")
+            .is_some_and(|token| matches!(token.raw.as_str(), ":" | "?:"))
 }
 
 fn is_record_like_brace(open: usize, tokens: &[Token], angles: &HashSet<usize>) -> bool {
