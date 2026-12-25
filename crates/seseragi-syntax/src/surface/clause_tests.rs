@@ -100,6 +100,23 @@ fn a_header_part_the_grammar_does_not_have_is_reported_where_it_is() {
 }
 
 #[test]
+fn an_operator_named_with_empty_angles_is_not_a_parameter_list() {
+    let keys = |source| {
+        findings(source)
+            .into_iter()
+            .map(|(key, _)| key)
+            .collect::<Vec<_>>()
+    };
+    let named = keys("operator <> a: Int -> b: Int -> Int = a\n");
+    assert!(!named.is_empty());
+    assert!(!named.contains(&"parser.empty-type-parameters".to_owned()));
+    assert_eq!(
+        findings("operator<> infixl 5 <+> a: Int -> b: Int -> Int = a\n"),
+        [("parser.empty-type-parameters".to_owned(), "<>")]
+    );
+}
+
+#[test]
 fn clauses_of_different_declarations_are_apart() {
     for source in [
         "effect fn f -> Unit where Eq<A> fails { a: Int } with { b: Int } = g ()\neffect fn h -> Unit with C = g ()\n",

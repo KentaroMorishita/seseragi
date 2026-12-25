@@ -51,6 +51,16 @@ impl SurfaceParser<'_> {
         };
         let open = next(before_parameters).filter(|open| self.is_angle_left(*open));
         match open.and_then(|open| Some((open, next(open)?))) {
+            // `operator <> a: ...` names an operator `<>`, which its own check
+            // refuses; only a fixity after it makes this a parameter list.
+            Some((_, close))
+                if raw == "operator"
+                    && !next(close).is_some_and(|fixity| {
+                        matches!(
+                            self.raw_at(fixity),
+                            Some("infix" | "infixl" | "infixr" | "prefix")
+                        )
+                    }) => {}
             Some((open, close)) if self.raw_at(close) == Some(">") => {
                 found.extend(self.part("parser.empty-type-parameters", open, close));
             }
