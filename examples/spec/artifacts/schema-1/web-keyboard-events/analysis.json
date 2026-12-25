@@ -1286,6 +1286,97 @@
         "end": 810
       },
       "symbol": 49
+    },
+    {
+      "range": {
+        "start": 138,
+        "end": 142
+      },
+      "symbol": 10
+    },
+    {
+      "range": {
+        "start": 160,
+        "end": 164
+      },
+      "symbol": 10
+    },
+    {
+      "range": {
+        "start": 189,
+        "end": 193
+      },
+      "symbol": 10
+    },
+    {
+      "range": {
+        "start": 308,
+        "end": 312
+      },
+      "symbol": 10
+    },
+    {
+      "range": {
+        "start": 330,
+        "end": 334
+      },
+      "symbol": 10
+    },
+    {
+      "range": {
+        "start": 363,
+        "end": 367
+      },
+      "symbol": 10
+    },
+    {
+      "range": {
+        "start": 405,
+        "end": 409
+      },
+      "symbol": 10
+    },
+    {
+      "range": {
+        "start": 427,
+        "end": 431
+      },
+      "symbol": 10
+    },
+    {
+      "range": {
+        "start": 456,
+        "end": 460
+      },
+      "symbol": 10
+    },
+    {
+      "range": {
+        "start": 489,
+        "end": 493
+      },
+      "symbol": 10
+    },
+    {
+      "range": {
+        "start": 511,
+        "end": 515
+      },
+      "symbol": 10
+    },
+    {
+      "range": {
+        "start": 720,
+        "end": 724
+      },
+      "symbol": 10
+    },
+    {
+      "range": {
+        "start": 746,
+        "end": 750
+      },
+      "symbol": 10
     }
   ],
   "typeOccurrences": [

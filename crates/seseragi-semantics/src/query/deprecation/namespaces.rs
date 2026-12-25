@@ -1,6 +1,6 @@
 use super::*;
 use crate::ResolvedNamespaceDeprecation;
-use seseragi_syntax::{lex, Token, TokenKind};
+use seseragi_syntax::{Token, TokenKind};
 
 pub(in crate::query) struct NamespaceUse<'a> {
     entry: &'a ResolvedNamespaceDeprecation,
@@ -14,21 +14,6 @@ pub(in crate::query) fn uses<'a>(
     if resolved.namespace_deprecations.is_empty() {
         return Vec::new();
     }
-    let tokens = source.map(|source| {
-        lex(&resolved.source, source)
-            .tokens
-            .into_iter()
-            .filter(|token| {
-                !matches!(
-                    token.kind,
-                    TokenKind::TriviaSpace
-                        | TokenKind::TriviaNewline
-                        | TokenKind::TriviaComment
-                        | TokenKind::Eof
-                )
-            })
-            .collect::<Vec<_>>()
-    });
     let mut result = Vec::new();
     let mut seen = BTreeSet::new();
     for entry in &resolved.namespace_deprecations {
@@ -38,7 +23,7 @@ pub(in crate::query) fn uses<'a>(
             }
         }
     }
-    let Some(tokens) = tokens else { return result };
+    let Some(source) = source else { return result };
     for reference in &resolved.references {
         let Some(identity) = reference
             .target
@@ -53,6 +38,8 @@ pub(in crate::query) fn uses<'a>(
         }) {
             continue;
         }
+        let tokens =
+            super::super::name_ranges::code_tokens(&resolved.source, source, reference.origin);
         for entry in &resolved.namespace_deprecations {
             if !entry
                 .metadata
@@ -86,10 +73,8 @@ fn owner_token(
     if spelling.len() <= owner.len() || !spelling.starts_with(&owner) {
         return None;
     }
-    let start = tokens.partition_point(|token| token.end <= reference.origin.start);
-    let reference_tokens = &tokens[start..];
     for (index, name) in spelling.iter().enumerate() {
-        let token = reference_tokens.get(index * 2)?;
+        let token = tokens.get(index * 2)?;
         if token.start < reference.origin.start
             || token.end > reference.origin.end
             || !matches!(
@@ -101,12 +86,12 @@ fn owner_token(
             return None;
         }
         if index + 1 < spelling.len()
-            && reference_tokens.get(index * 2 + 1)?.kind != TokenKind::PunctuationDot
+            && tokens.get(index * 2 + 1)?.kind != TokenKind::PunctuationDot
         {
             return None;
         }
     }
-    let token = reference_tokens.get((owner.len() - 1) * 2)?;
+    let token = tokens.get((owner.len() - 1) * 2)?;
     Some(ByteSpan {
         start: token.start,
         end: token.end,

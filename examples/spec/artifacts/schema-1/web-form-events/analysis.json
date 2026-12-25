@@ -1587,6 +1587,104 @@
         "end": 1243
       },
       "symbol": 60
+    },
+    {
+      "range": {
+        "start": 155,
+        "end": 159
+      },
+      "symbol": 8
+    },
+    {
+      "range": {
+        "start": 233,
+        "end": 237
+      },
+      "symbol": 8
+    },
+    {
+      "range": {
+        "start": 397,
+        "end": 401
+      },
+      "symbol": 8
+    },
+    {
+      "range": {
+        "start": 417,
+        "end": 421
+      },
+      "symbol": 8
+    },
+    {
+      "range": {
+        "start": 470,
+        "end": 474
+      },
+      "symbol": 8
+    },
+    {
+      "range": {
+        "start": 526,
+        "end": 530
+      },
+      "symbol": 8
+    },
+    {
+      "range": {
+        "start": 732,
+        "end": 736
+      },
+      "symbol": 8
+    },
+    {
+      "range": {
+        "start": 788,
+        "end": 792
+      },
+      "symbol": 8
+    },
+    {
+      "range": {
+        "start": 894,
+        "end": 898
+      },
+      "symbol": 8
+    },
+    {
+      "range": {
+        "start": 950,
+        "end": 954
+      },
+      "symbol": 8
+    },
+    {
+      "range": {
+        "start": 988,
+        "end": 992
+      },
+      "symbol": 8
+    },
+    {
+      "range": {
+        "start": 1050,
+        "end": 1054
+      },
+      "symbol": 8
+    },
+    {
+      "range": {
+        "start": 1113,
+        "end": 1117
+      },
+      "symbol": 8
+    },
+    {
+      "range": {
+        "start": 1189,
+        "end": 1193
+      },
+      "symbol": 8
     }
   ],
   "typeOccurrences": [

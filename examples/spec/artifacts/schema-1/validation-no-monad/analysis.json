@@ -452,6 +452,27 @@
         "end": 199
       },
       "symbol": 9
+    },
+    {
+      "range": {
+        "start": 69,
+        "end": 79
+      },
+      "symbol": 1
+    },
+    {
+      "range": {
+        "start": 109,
+        "end": 119
+      },
+      "symbol": 1
+    },
+    {
+      "range": {
+        "start": 168,
+        "end": 178
+      },
+      "symbol": 1
     }
   ],
   "typeOccurrences": [

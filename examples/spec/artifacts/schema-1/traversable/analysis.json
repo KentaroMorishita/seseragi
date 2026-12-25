@@ -971,6 +971,20 @@
         "end": 639
       },
       "symbol": 29
+    },
+    {
+      "range": {
+        "start": 424,
+        "end": 432
+      },
+      "symbol": 2
+    },
+    {
+      "range": {
+        "start": 502,
+        "end": 510
+      },
+      "symbol": 2
     }
   ],
   "typeOccurrences": [

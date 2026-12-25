@@ -40,6 +40,9 @@ pub(crate) const SEMANTIC_TOKEN_TYPES: [&str; 22] = [
     "operator",
 ];
 
+const TYPE_TOKEN: usize = 1;
+const OPERATOR_TOKEN: usize = 21;
+
 #[derive(Clone)]
 pub(crate) struct DocumentState {
     pub(crate) version: Option<i64>,
@@ -396,8 +399,14 @@ pub(crate) fn hover(
         return Value::Null;
     };
     let symbol = document.analysis.symbol_at(position);
-    let callable = document.analysis.callable_named_at(position);
-    let inferred = document.analysis.type_at(position);
+    // `arrays` in `arrays.length` is a module, so the type of the member is not
+    // its type.
+    let is_module = symbol.is_some_and(|symbol| symbol.namespace == "module");
+    let callable = document
+        .analysis
+        .callable_named_at(position)
+        .filter(|_| !is_module);
+    let inferred = document.analysis.type_at(position).filter(|_| !is_module);
     if symbol.is_none() && callable.is_none() && inferred.is_none() {
         return Value::Null;
     }
@@ -843,10 +852,23 @@ pub(crate) fn semantic_tokens(document: &DocumentState, encoding: PositionEncodi
         if range.start.line != range.end.line || range.start.character == range.end.character {
             continue;
         }
+        // `<$>` names a trait method and the `+` of an `impl` names a trait, but
+        // a symbol always reads as an operator.
+        let symbolic = document.source[start..end].chars().all(|c| {
+            !c.is_whitespace() && c != '_' && !seseragi_syntax::unicode::is_xid_continue(c)
+        });
+        let token_type = if symbolic {
+            OPERATOR_TOKEN
+        } else {
+            semantic_token_type(symbol)
+        };
         let token = tokens
             .entry((range.start.line, range.start.character, range.end.character))
-            .or_insert((semantic_token_type(symbol), 0usize));
-        token.0 = semantic_token_type(symbol);
+            .or_insert((token_type, 0usize));
+        // The name in `newtype Id = Int` declares a type and its constructor.
+        if token.0 != TYPE_TOKEN {
+            token.0 = token_type;
+        }
         // A newtype's declaration name also declares its constructor. A
         // constructor occurrence elsewhere must not inherit this type notice.
         token.1 |= usize::from(symbol.deprecation.is_some());
@@ -1078,10 +1100,10 @@ fn semantic_token_type(symbol: &AnalysisSymbol) -> usize {
     match (symbol.namespace.as_str(), symbol.kind.as_str()) {
         ("module", _) => 0,
         ("type", "type-parameter") => 6,
-        ("type", _) => 1,
+        ("type", _) => TYPE_TOKEN,
         ("trait", _) => 4,
         ("field", _) => 9,
-        ("operator", _) => 21,
+        ("operator", _) => OPERATOR_TOKEN,
         (_, "parameter" | "pattern-binding") => 7,
         (_, "constructor") => 10,
         (_, "trait-method" | "inherent-method") => 13,

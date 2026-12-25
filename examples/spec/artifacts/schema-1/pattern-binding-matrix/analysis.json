@@ -3023,6 +3023,27 @@
         "end": 2798
       },
       "symbol": 21
+    },
+    {
+      "range": {
+        "start": 801,
+        "end": 807
+      },
+      "symbol": 23
+    },
+    {
+      "range": {
+        "start": 828,
+        "end": 833
+      },
+      "symbol": 24
+    },
+    {
+      "range": {
+        "start": 2776,
+        "end": 2782
+      },
+      "symbol": 23
     }
   ],
   "typeOccurrences": [
