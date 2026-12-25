@@ -27,7 +27,7 @@ import {
   type ProviderOperationContract,
 } from "./provider"
 import type { LoadedProviderEntry } from "./provider-package"
-import type { ServiceResult } from "./service"
+import { closeInOrder, type ServiceResult } from "./service"
 
 const named = (identity: string) =>
   Object.freeze({ kind: "named", identity } as const)
@@ -411,25 +411,20 @@ function closePoolState(
   state: PoolState
 ): Promise<ServiceResult<PostgresError, Unit>> {
   state.unregisterCleanup()
-  state.closeCompletion ??= (async () => {
-    let firstFailure: ServiceResult<PostgresError, never> | undefined
-    for (const transaction of [...state.transactions].reverse()) {
-      const result = await closeTransactionState(transaction, "rollback")
-      if (result.kind === "failure" && firstFailure === undefined) {
-        firstFailure = result
-      }
-    }
-    for (const cursor of [...state.cursors].reverse()) {
-      const result = await closeCursorState(cursor)
-      if (result.kind === "failure" && firstFailure === undefined) {
-        firstFailure = result
-      }
-    }
-    const poolResult = operationResult<Unit>(
-      await invoke(state.loaded, contracts.closePool, state.handle)
-    )
-    return firstFailure ?? poolResult
-  })()
+  state.closeCompletion ??= closeInOrder([
+    ...[...state.cursors]
+      .reverse()
+      .map((cursor) => () => closeCursorState(cursor)),
+    ...[...state.transactions]
+      .reverse()
+      .map(
+        (transaction) => () => closeTransactionState(transaction, "rollback")
+      ),
+    async () =>
+      operationResult<Unit>(
+        await invoke(state.loaded, contracts.closePool, state.handle)
+      ),
+  ])
   return state.closeCompletion
 }
 
