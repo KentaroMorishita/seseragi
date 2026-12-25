@@ -238,6 +238,7 @@ function runTransaction<Value>(
       const begun = await run(beginPostgres(pool), environment, active)
       if (begun.kind === "failure")
         return fail(begun.error)(environment, active)
+      let completed: ServiceResult<PostgresError, Value>
       try {
         const used = await run(program.value(begun.value), environment, active)
         if (used.kind === "failure") {
@@ -246,11 +247,10 @@ function runTransaction<Value>(
             environment,
             active
           )
-          return fail(
+          completed = postgresFailure(
             rolledBack.kind === "failure" ? rolledBack.error : used.error
-          )(environment, active)
-        }
-        if (refuses(used.value)) {
+          )
+        } else if (refuses(used.value)) {
           // A rollback that fails is the failure, as nothing shows then that
           // the changes are gone.
           const rolledBack = await run(
@@ -258,22 +258,36 @@ function runTransaction<Value>(
             environment,
             active
           )
-          return rolledBack.kind === "failure"
-            ? fail(rolledBack.error)(environment, active)
-            : used.value
+          completed =
+            rolledBack.kind === "failure"
+              ? postgresFailure(rolledBack.error)
+              : postgresSuccess(used.value)
+        } else {
+          const committed = await run(
+            commitPostgres(begun.value),
+            environment,
+            active
+          )
+          if (committed.kind === "failure") {
+            const rolledBack = await run(
+              rollbackPostgres(begun.value),
+              environment,
+              active
+            )
+            completed = postgresFailure(
+              rolledBack.kind === "failure" ? rolledBack.error : committed.error
+            )
+          } else {
+            completed = postgresSuccess(used.value)
+          }
         }
-        const committed = await run(
-          commitPostgres(begun.value),
-          environment,
-          active
-        )
-        return committed.kind === "failure"
-          ? fail(committed.error)(environment, active)
-          : used.value
       } catch (cause) {
         await rollbackAfterInterruption(begun.value, environment)
         throw cause
       }
+      return completed.kind === "failure"
+        ? fail(completed.error)(environment, active)
+        : completed.value
     } finally {
       await execution?.close()
     }
