@@ -52,22 +52,24 @@ test("a select in a region shows the option that the program writes", async () =
       .evaluateAll((selects) =>
         selects.map((select) => (select as HTMLSelectElement).value)
       )
-  expect(await shown()).toEqual(["b", "b"])
+  expect(await shown()).toEqual(["b", "b", "b", "b"])
 
   // A keyed region keeps the element, so what the user chose stays too.
   await page.locator("select.keyed").selectOption("a")
+  await page.locator("select.own").selectOption("a")
   await page.locator("#note").click()
   await page.locator(".keyed-note", { hasText: "noted" }).waitFor()
-  expect(await shown()).toEqual(["b", "a"])
+  expect(await shown()).toEqual(["b", "a", "a", "a"])
 
   await page.locator("#extra").click()
   await page.locator("select.keyed option").nth(2).waitFor({
     state: "attached",
   })
-  expect(await shown()).toEqual(["b", "b"])
+  // The new options keep the choice of the user and of `bindValue`.
+  expect(await shown()).toEqual(["b", "b", "a", "a"])
 
   await page.locator("#choose").click()
   await page.locator('select.keyed[value="c"]').waitFor()
-  expect(await shown()).toEqual(["c", "c"])
+  expect(await shown()).toEqual(["c", "c", "a", "a"])
   await page.close()
 }, 60_000)

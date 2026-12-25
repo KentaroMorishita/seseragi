@@ -1138,6 +1138,7 @@ export function createBrowserDom(
                 }
               }
               const selects = renderedSelects(root)
+              const showRegionSelection = regionSelection(root)
               const keyed = reconcileKeyedRegionChildren(
                 root,
                 expected,
@@ -1182,6 +1183,7 @@ export function createBrowserDom(
                 if (next === null || selects.get(select) === rendered) continue
                 selectValue(select, next)
               }
+              showRegionSelection()
               bindings.set(scope, snapshot)
             }
 
@@ -2420,6 +2422,22 @@ function selectValue(select: HTMLSelectElement, value: string): void {
     [...select.options].some((option) => option.value === value)
   ) {
     select.value = value
+  }
+}
+
+/**
+ * For a region that is itself a select and owns only its options. What it
+ * shows, from the user or `bindValue`, comes before the `value` it writes.
+ */
+function regionSelection(root: Element): () => void {
+  const written = root.getAttribute("value")
+  if (root.localName !== "select" || written === null) return () => {}
+  const select = root as HTMLSelectElement
+  const shown = select.selectedIndex === -1 ? undefined : select.value
+  if (shown !== undefined && select.multiple) return () => {}
+  return () => {
+    selectValue(select, written)
+    if (shown !== undefined) selectValue(select, shown)
   }
 }
 

@@ -34,6 +34,9 @@ fn plain form: Form -> dom.DomContent<Action> =
 fn keyed form: Form -> dom.DomContent<Action> =
   dom.content (html.fragment [picker form "keyed"]) []
 
+fn choices form: Form -> dom.DomContent<Action> =
+  dom.content (html.fragment (options form.extra |> map option)) []
+
 fn update form: signals.MutableSignal<Form> -> action: Action
   -> Effect<{}, Never, Unit> =
   do {
@@ -50,6 +53,13 @@ fn page form: signals.MutableSignal<Form> -> dom.DomContent<Action> = dom.conten
     children: [
       html.div { id: "plain", children: html.fragment [] },
       html.div { id: "keyed", children: html.fragment [] },
+      html.select { id: "own", class: "own", value: "b", children: html.fragment [] },
+      html.select {
+        id: "bound",
+        class: "bound",
+        value: "b",
+        children: html.fragment []
+      },
       html.button { id: "note", onClick: Note, children: "note" },
       html.button { id: "extra", onClick: Extra, children: "extra" },
       html.button { id: "choose", onClick: Choose "c", children: "choose" }
@@ -57,7 +67,14 @@ fn page form: signals.MutableSignal<Form> -> dom.DomContent<Action> = dom.conten
   }
 ) [
   dom.bindRegion "#plain" (signals.map plain form),
-  dom.bindRegion "#keyed" (signals.map keyed form)
+  dom.bindRegion "#keyed" (signals.map keyed form),
+  dom.bindRegion "#own" (signals.map choices form),
+  dom.bindRegion "#bound" (signals.map choices form),
+  dom.bindValue "#bound"
+    (signals.map (\form: Form -> if form.note == "" then
+      "b"
+    else
+      "a") form)
 ]
 
 pub effect fn main -> Unit with dom: dom.Dom fails String = do {
