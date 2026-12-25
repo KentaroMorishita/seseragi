@@ -1183,12 +1183,27 @@ fn native_stream_from_signal(start: &V, mode: i64, capacity: V, signal: V) -> V 
                             let offer = if matches!(c[1], V::Int(0)) {
                                 // A closed Queue refuses the value; the stream
                                 // has ended, so it is dropped.
-                                V::effect(
+                                let offer = V::effect(
                                     Instruction::Attempt,
                                     vec![native_operation(
                                         "std/queue::offer",
                                         vec![value, c[0].clone()],
                                     )],
+                                );
+                                // When it waits, the consumer that makes the
+                                // space goes on first, to its next checkpoint.
+                                V::bind(
+                                    V::effect(
+                                        Instruction::Concurrent(ConcurrentOperation::QueueFull),
+                                        vec![c[0].clone(), c[2].clone()],
+                                    ),
+                                    V::fun(vec![offer], |c, full| {
+                                        if full.boolean() {
+                                            branch_then(c[0].clone(), branch_settle())
+                                        } else {
+                                            c[0].clone()
+                                        }
+                                    }),
                                 )
                             } else {
                                 V::effect(

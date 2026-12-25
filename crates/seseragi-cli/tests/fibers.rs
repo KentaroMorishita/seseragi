@@ -94,14 +94,19 @@ fn compare(source: &str, stdout: &str, trace: Option<&str>, exit: i32, error: Op
     let input = scratch.0.join("main.ssrg");
     fs::write(&input, source).unwrap();
     let native = scratch.0.join("native");
-    successful(bounded(
-        cli()
-            .args(["experimental", "build-native"])
-            .arg(&input)
-            .args(["--entry", "main", "--out-dir"])
-            .arg(&native),
-        &scratch.0,
-    ));
+    let mut build = cli();
+    build
+        .args(["experimental", "build-native"])
+        .arg(&input)
+        .args(["--entry", "main", "--out-dir"])
+        .arg(&native);
+    if source.contains("std/clock") {
+        build.args([
+            "--provider",
+            "std/clock::Clock=seseragi/runtime-native#clock",
+        ]);
+    }
+    successful(bounded(&mut build, &scratch.0));
     let mut programs = vec![(
         native.join(if cfg!(windows) {
             "program.exe"
@@ -257,6 +262,44 @@ fn signal_streams_buffer_drop_or_set_signals_on_native_bun_and_node() {
     );
 }
 #[test]
+fn a_cancellation_after_a_wait_is_observed_at_the_next_checkpoint_on_native_bun_and_node() {
+    compare(
+        include_str!("../../../examples/spec/fixtures/rust-backend/cancel-after-wait.ssrg"),
+        include_str!("../../../examples/spec/fixtures/rust-backend/cancel-after-wait.stdout"),
+        None,
+        0,
+        None,
+    );
+}
+#[test]
+fn with_permit_and_fork_fit_a_wider_failure_and_environment_on_native_bun_and_node() {
+    compare(
+        include_str!(
+            "../../../examples/spec/fixtures/rust-backend/concurrent-widened-results.ssrg"
+        ),
+        include_str!(
+            "../../../examples/spec/fixtures/rust-backend/concurrent-widened-results.stdout"
+        ),
+        None,
+        0,
+        None,
+    );
+}
+#[test]
+fn a_buffered_signal_lets_the_reader_go_on_before_set_on_native_bun_and_node() {
+    compare(
+        include_str!(
+            "../../../examples/spec/fixtures/rust-backend/stream-signal-resume-order.ssrg"
+        ),
+        include_str!(
+            "../../../examples/spec/fixtures/rust-backend/stream-signal-resume-order.stdout"
+        ),
+        None,
+        0,
+        None,
+    );
+}
+#[test]
 fn stream_zip_merge_and_buffer_release_sources_on_native_bun_and_node() {
     compare(
         include_str!("../../../examples/spec/fixtures/rust-backend/stream-combinators.ssrg"),
@@ -363,7 +406,7 @@ fn fiber_generated_typescript_is_strict_in_both_profiles() {
 }
 
 #[test]
-fn root_outcome_is_committed_before_cleanup_while_scoped_evaluation_remains_cancellable() {
+fn a_cancellation_during_cleanup_is_observed_at_the_checkpoint_after_the_scope() {
     let source =
         include_str!("../../../examples/spec/fixtures/rust-backend/fiber-cleanup-outcome.ssrg");
     compare(source, "succeeded\n", None, 0, None);
@@ -371,5 +414,17 @@ fn root_outcome_is_committed_before_cleanup_while_scoped_evaluation_remains_canc
         "worker <- effects.fork $ do",
         "worker <- effects.fork $ effects.scoped $ do",
     );
-    compare(&scoped, "cancelled\n", None, 0, None);
+    // The end of a cleanup is not a checkpoint, so the Fiber still succeeds.
+    compare(&scoped, "succeeded\n", None, 0, None);
+    let nested = source
+        .replace(
+            "worker <- effects.fork $ do {",
+            "worker <- effects.fork $ do {\n    effects.scoped $ do {",
+        )
+        .replace(
+            "(finish ready gate)\n    effects.succeed unit\n",
+            "(finish ready gate)\n    effects.succeed unit\n    }\n    effects.yieldNow ()\n",
+        );
+    assert!(nested.contains("effects.yieldNow ()\n  }"));
+    compare(&nested, "cancelled\n", None, 0, None);
 }

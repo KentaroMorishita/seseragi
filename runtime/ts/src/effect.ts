@@ -184,6 +184,14 @@ type Turn = {
   /** How many cancellations, its own or a child's, await a quiet timer turn. */
   draining: number
   readonly parent: Turn | undefined
+  /** The signal of the execution whose cancellation this turn can put off. */
+  readonly owner: AbortSignal
+  /** The Fiber started or a wait completed, with no checkpoint since. */
+  resumed: boolean
+  /** How many releases, which a cancellation does not stop, are running. */
+  masked: number
+  /** Starts the cancellation that waits for the next checkpoint. */
+  postponed: (() => void) | undefined
 }
 
 let latestTurn = 0
@@ -198,6 +206,10 @@ function turnOf(context: EffectContext): Turn {
     interrupting: new Set(),
     draining: 0,
     parent: undefined,
+    owner: context.signal,
+    resumed: false,
+    masked: 0,
+    postponed: undefined,
   }
   turns.set(context.signal, turn)
   return turn
@@ -207,6 +219,72 @@ function turnOf(context: EffectContext): Turn {
 export function passCheckpoint(context: EffectContext): void {
   latestTurn += 1
   turnOf(context).id = latestTurn
+  completeWait(context)
+}
+
+/**
+ * Internal: notes that a wait of the Fiber completed. A cancellation requested
+ * from now on is observed at the next checkpoint, so what the wait delivered
+ * is not lost.
+ */
+export function completeWait(context: EffectContext): void {
+  const turn = turnOf(context)
+  if (turn.masked === 0) turn.resumed = true
+}
+
+/**
+ * Internal: the Fiber reached a checkpoint. Call it before the wait or the
+ * host operation starts: a cancellation that was put off is observed here.
+ */
+export function reachCheckpoint(context: EffectContext): void {
+  const turn = turnOf(context)
+  if (turn.masked === 0) startPostponed(turn)
+  throwIfCancelled(context)
+}
+
+function startPostponed(turn: Turn): void {
+  turn.resumed = false
+  const start = turn.postponed
+  turn.postponed = undefined
+  start?.()
+}
+
+// Every microtask of the Fiber runs before a timer. One that has not ended or
+// reached a checkpoint by then waits for the host in a way the runtime does
+// not know, which is a checkpoint too. A Fiber that never stops would hold
+// back the timer as well, so it is cancelled once it used up the budget.
+async function startPostponedWhenQuiet(turn: Turn): Promise<void> {
+  const postponed = turn.postponed
+  let spent = 0
+  await settleTurn(() => {
+    spent += 1
+    return turn.postponed !== postponed
+  })
+  if (turn.postponed !== postponed) return
+  if (spent >= turnBudget && turn.masked === 0) return startPostponed(turn)
+  const draining = turnAndParents(turn)
+  for (const each of draining) each.draining += 1
+  await nextTimerTurn()
+  for (const each of draining) each.draining -= 1
+  // A running release is waited for; see `runMasked`.
+  if (turn.postponed !== undefined && turn.masked === 0) startPostponed(turn)
+}
+
+// Runs a release, during which no cancellation is observed.
+async function runMasked(
+  owner: EffectContext,
+  release: () => Promise<Unit> | Unit
+): Promise<void> {
+  const turn = turnOf(owner)
+  turn.masked += 1
+  try {
+    await release()
+  } finally {
+    turn.masked -= 1
+    if (turn.masked === 0 && turn.postponed !== undefined) {
+      void startPostponedWhenQuiet(turn)
+    }
+  }
 }
 
 /**
@@ -287,16 +365,21 @@ export function shareTurn(parent: EffectContext, child: EffectContext): void {
 
 /** Internal: a branch of a Fiber's work keeps a turn of its own. */
 export function forkTurn(parent: EffectContext, child: EffectContext): void {
-  turns.set(child.signal, startedTurn(turnOf(parent)))
+  turns.set(child.signal, startedTurn(turnOf(parent), child))
 }
 
 // The turn of work that starts in `parent`.
-function startedTurn(parent: Turn): Turn {
+function startedTurn(parent: Turn, context: EffectContext): Turn {
   return {
     id: parent.id,
     interrupting: new Set(),
     draining: 0,
     parent,
+    owner: context.signal,
+    // Work that starts runs to its first checkpoint, as after a wait.
+    resumed: true,
+    masked: 0,
+    postponed: undefined,
   }
 }
 
@@ -433,6 +516,7 @@ export function createEffectExecution(
   const pending = new Set<Promise<void>>()
   const failures: unknown[] | undefined = reportCleanupFailures ? [] : undefined
   let cancellation: Promise<void> | undefined
+  let settlePostponed: ((closing: Promise<void>) => void) | undefined
   let cleanupEpoch = 0
   const startCleanup = (cleanup: EffectCancellationCleanup): void => {
     if (started.has(cleanup)) return
@@ -490,28 +574,51 @@ export function createEffectExecution(
     context,
     cancel() {
       if (cancellation !== undefined) return cancellation
-      detachParent()
+      const turn = turnOf(context)
+      // Another execution of the same Fiber, such as a pull that a stream
+      // stops, is cancelled at once.
+      const postpone = turn.resumed && turn.owner === controller.signal
       let resolveCancellation = (): void => undefined
       let rejectCancellation = (_error: unknown): void => undefined
       cancellation = new Promise<void>((resolve, reject) => {
         resolveCancellation = resolve
         rejectCancellation = reject
       })
-      controller.abort()
-      for (const cleanup of [...cleanups]) startCleanup(cleanup)
-      void (async () => {
-        await drainCleanups()
-        if (failures === undefined) return await rootScope.close()
-        await rootScope.close().catch((error: unknown) => {
-          failures.push(error)
-        })
-        if (failures.length > 0) throw defectWithSuppressed(failures)
-      })().then(resolveCancellation, rejectCancellation)
+      const start = (): void => {
+        settlePostponed = undefined
+        detachParent()
+        controller.abort()
+        for (const cleanup of [...cleanups]) startCleanup(cleanup)
+        void (async () => {
+          await drainCleanups()
+          if (failures === undefined) return await rootScope.close()
+          await rootScope.close().catch((error: unknown) => {
+            failures.push(error)
+          })
+          if (failures.length > 0) throw defectWithSuppressed(failures)
+        })().then(resolveCancellation, rejectCancellation)
+      }
+      if (postpone) {
+        // The work may also end first, and is then not cancelled at all.
+        settlePostponed = (closing) => {
+          closing.then(resolveCancellation, rejectCancellation)
+        }
+        turn.postponed = start
+        void startPostponedWhenQuiet(turn)
+      } else start()
       return cancellation
     },
     close() {
       detachParent()
-      return rootScope.close()
+      const closing = rootScope.close()
+      const turn = turnOf(context)
+      if (turn.owner === controller.signal) {
+        turn.resumed = false
+        turn.postponed = undefined
+      }
+      settlePostponed?.(closing)
+      settlePostponed = undefined
+      return closing
     },
   })
   if (parentContext !== undefined) {
@@ -964,7 +1071,9 @@ export function acquireRelease<Environment, Failure, Resource>(
       const scope = resourceScopeOf(activeContext)
       const finalizerContext = maskedContext(scope, activeContext)
       const registration = scope.register(() =>
-        release(resource)(environment, finalizerContext)
+        runMasked(activeContext, () =>
+          release(resource)(environment, finalizerContext)
+        )
       )
       await registration.ready
       throwIfCancelled(activeContext)
@@ -1036,9 +1145,11 @@ function guarded<Environment, Failure, Resource, Success>(
     let released: Promise<void> | undefined
     const releaseOnce = (resource: Resource): Promise<void> => {
       released ??= (async () => {
-        await release(resource, exit)(
-          environment,
-          maskedContext(scope, activeContext)
+        await runMasked(activeContext, () =>
+          release(resource, exit)(
+            environment,
+            maskedContext(scope, activeContext)
+          )
         )
       })()
       return released
@@ -1253,8 +1364,12 @@ async function awaitFiberState<Failure, Success>(
   state: FiberState<Failure, Success>,
   context: EffectContext
 ): Promise<FiberExit<Failure, Success>> {
+  const waits = !state.ended
+  if (waits) reachCheckpoint(context)
   try {
-    return await awaitWithCancellation(state.completion, context)
+    const exit = await awaitWithCancellation(state.completion, context)
+    if (waits) completeWait(context)
+    return exit
   } finally {
     if (state.ended) {
       enterTurn(context, state.turn.id)
@@ -1322,7 +1437,7 @@ function spawnFiber<Environment, Failure, Success>(
 ): Fiber<Failure, Success> {
   throwIfCancelled(context)
   const execution = createEffectExecution(context)
-  const turn = startedTurn(turnOf(context))
+  const turn = startedTurn(turnOf(context), execution.context)
   turns.set(execution.context.signal, turn)
   let resolveCompletion = (_exit: FiberExit<Failure, Success>): void =>
     undefined
@@ -1359,6 +1474,7 @@ function spawnFiber<Environment, Failure, Success>(
     } catch (error) {
       if (isEffectCancellation(error)) {
         try {
+          startPostponed(turn)
           await execution.cancel()
           state.exit = FiberCancelled
           resolveCompletion(state.exit)
@@ -1432,10 +1548,14 @@ export function interrupt<Failure, Success>(
 ): Effect<unknown, never, Unit> {
   return async (_environment, context) => {
     const activeContext = context ?? createEffectExecution().context
-    await awaitWithCancellation(
-      interruptFiberState(fiberState<Failure, Success>(fiber), activeContext),
-      activeContext
-    )
+    const state = fiberState<Failure, Success>(fiber)
+    const waits = !state.ended
+    const interrupted = interruptFiberState(state, activeContext)
+    // A checkpoint can end this Fiber before it observes a cleanup defect.
+    interrupted.catch(() => undefined)
+    if (waits) reachCheckpoint(activeContext)
+    await awaitWithCancellation(interrupted, activeContext)
+    if (waits) completeWait(activeContext)
     return undefined
   }
 }
@@ -1465,6 +1585,7 @@ function releaseTurnEndWaiters(): boolean {
 export function yieldNow(_unit?: Unit): Effect<unknown, never, Unit> {
   return async (_environment, context) => {
     const activeContext = context ?? createEffectExecution().context
+    reachCheckpoint(activeContext)
     const activity = activityOf(activeContext)
     activity.yielding += 1
     try {
@@ -1532,6 +1653,7 @@ async function raceFibers<Environment, Failure, Left, Right>(
   const isLeft = (): boolean => true
   const isRight = (): boolean => false
   try {
+    reachCheckpoint(context)
     const leftFirst = await awaitWithCancellation(
       Promise.race([
         leftState.completion.then(isLeft, isLeft),
@@ -1556,10 +1678,14 @@ async function raceFibers<Environment, Failure, Left, Right>(
         )
     if (leftWins) {
       await interruptFiberState(rightState, context)
-      return { side: "left", exit: await awaitFiberState(leftState, context) }
+      const exit = await awaitFiberState(leftState, context)
+      completeWait(context)
+      return { side: "left", exit }
     }
     await interruptFiberState(leftState, context)
-    return { side: "right", exit: await awaitFiberState(rightState, context) }
+    const exit = await awaitFiberState(rightState, context)
+    completeWait(context)
+    return { side: "right", exit }
   } catch (error) {
     await Promise.allSettled([
       interruptFiberState(leftState, context),
@@ -1691,6 +1817,7 @@ async function traverseParallelValues<Environment, Failure, Element, Success>(
   try {
     fill()
     while (active.size > 0) {
+      reachCheckpoint(context)
       await awaitWithCancellation(
         Promise.race([...active.values()].map((state) => state.completion)),
         context
@@ -1717,6 +1844,7 @@ async function traverseParallelValues<Environment, Failure, Element, Success>(
       if (cancelled) throw new EffectCancellation()
       fill()
     }
+    if (values.length > 0) completeWait(context)
     return results
   } catch (error) {
     await Promise.allSettled(
@@ -1966,6 +2094,7 @@ async function sleepWithClock(
   duration: Duration,
   context: EffectContext
 ): Promise<Unit> {
+  reachCheckpoint(context)
   const slept = await awaitWithCancellation(
     environment.clock.sleep(duration, context),
     context

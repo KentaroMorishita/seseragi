@@ -2306,6 +2306,8 @@ fn runIntoSignal<R, E, A>
 `EmitCurrent` はsubscription開始時のsnapshotを先頭値にし、`ChangesOnly` は開始後のtransactionだけを
 対象にします。snapshot取得とsubscription登録はatomicで、その間の更新を失いません。
 `fromSignalBuffered` は満杯ならSignal observerをsuspendするlossless変換です。
+consumerが値を取って空きができると、consumerが次のcheckpointに着くか終わってから、待っていた `set` などの
+transactionが再開します。
 `fromSignalDropping` は指定strategyで欠落させます。`fromSignalLatest` は未消費値を常に最新一件へ置き換える
 conflationで、transaction境界は保ちますが中間値の個数は保ちません。同じtransactionで同じSignalが複数回
 変更されても、glitch-free graphが公開する安定値だけを一件として扱います。
