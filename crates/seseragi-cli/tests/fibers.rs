@@ -94,14 +94,19 @@ fn compare(source: &str, stdout: &str, trace: Option<&str>, exit: i32, error: Op
     let input = scratch.0.join("main.ssrg");
     fs::write(&input, source).unwrap();
     let native = scratch.0.join("native");
-    successful(bounded(
-        cli()
-            .args(["experimental", "build-native"])
-            .arg(&input)
-            .args(["--entry", "main", "--out-dir"])
-            .arg(&native),
-        &scratch.0,
-    ));
+    let mut build = cli();
+    build
+        .args(["experimental", "build-native"])
+        .arg(&input)
+        .args(["--entry", "main", "--out-dir"])
+        .arg(&native);
+    if source.contains("std/clock") {
+        build.args([
+            "--provider",
+            "std/clock::Clock=seseragi/runtime-native#clock",
+        ]);
+    }
+    successful(bounded(&mut build, &scratch.0));
     let mut programs = vec![(
         native.join(if cfg!(windows) {
             "program.exe"
