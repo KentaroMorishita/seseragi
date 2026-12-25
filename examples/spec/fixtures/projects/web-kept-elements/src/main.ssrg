@@ -1,4 +1,5 @@
 import * as dom from "std/web/dom"
+import * as effects from "std/effect"
 import * as html from "std/web/html"
 import * as signals from "std/signal"
 
@@ -111,12 +112,21 @@ fn step action: Action -> page: Page -> Page = match action {
 
 pub effect fn main -> Unit with dom: dom.Dom fails String = do {
   root <- dom.query "#app" |> mapError (\_e: dom.DomError -> "missing #app")
+  // The page has `#server` where the server rendered the first HTML.
+  server <- effects.attempt $ dom.query "#server"
+  let options = match server {
+    Right _ -> dom.DomOptions {
+      ...dom.defaultOptions (),
+      hydration: dom.HydrateOrReplace
+    }
+    Left _ -> dom.defaultOptions ()
+  }
   page <- signals.make $
     Page { log: "", name: "", agreed: False, rows: ["a", "b"], step: 1 }
   let update = \action: Action -> do {
     current <- *page
     page := step action current
   }
-  dom.run (dom.defaultOptions ()) root update (signals.map view page)
+  dom.run options root update (signals.map view page)
     |> mapError (\_e: dom.DomRuntimeError<Never> -> "failed")
 }

@@ -1110,6 +1110,7 @@ export function createBrowserDom(
                 }
                 const focus = captureFocus(element, document)
                 attachHydratedChildren(element, next.fragment)
+                showSelections(element, next)
                 restoreFocus(element, focus)
               }
             } finally {

@@ -989,6 +989,9 @@ FreshMountはtargetの既存childを削除してinitial treeをrenderします�
 からlistenerと将来binding metadataを登録します。browserが隣接text nodeをmergeしている場合は同じ連結textなら境界を
 splitして再利用できます。この照合はinitial attachmentだけを対象とし、mount後の更新algorithmとは独立です。
 
+HTMLの`select`には`value`属性がないため、server側のHTMLでは書いた選択肢が選ばれません。照合の後に、`select`を
+13.10の規則で書いた値に合わせます。照合の前に利用者が別の選択肢を選んでいても、書いてあれば書いた値にします。
+
 mismatch時、HydrateStrictは最初のpathをHydrationMismatchとして返して既存DOMを変更しません。
 HydrateOrReplaceは一致したancestorを保ち、最小の不一致subtreeをinitial treeで置換します。replace modeの
 mismatchはtyped failureにせず、hostにhydration diagnostic channelがある場合は最初のpathを一件報告できます。

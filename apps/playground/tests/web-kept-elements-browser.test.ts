@@ -12,6 +12,8 @@ const fixture = resolve(
 const output = resolve(root, "target/web-kept-elements-browser")
 let browser: Browser | undefined
 let server: ReturnType<typeof Bun.serve> | undefined
+/** The HTML that the server puts in `#app`, for the page at `/hydrated`. */
+let serverHtml = ""
 
 // The first test file that needs the CLI waits for cargo to build it.
 beforeAll(async () => {
@@ -20,8 +22,18 @@ beforeAll(async () => {
   server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
-    fetch(request) {
+    async fetch(request) {
       const { pathname } = new URL(request.url)
+      if (pathname === "/hydrated") {
+        const index = await Bun.file(resolve(output, "index.html")).text()
+        return new Response(
+          index.replace(
+            '<div id="app"></div>',
+            () => `<div id="app">${serverHtml}</div><i id="server"></i>`
+          ),
+          { headers: { "content-type": "text/html" } }
+        )
+      }
       const path = resolve(
         output,
         `.${pathname === "/" ? "/index.html" : pathname}`
@@ -39,13 +51,16 @@ afterAll(async () => {
   await server?.stop(true)
 }, 30_000)
 
-async function withPage(run: (page: Page) => Promise<void>): Promise<void> {
+async function withPage(
+  run: (page: Page) => Promise<void>,
+  path = "/"
+): Promise<void> {
   if (browser === undefined || server === undefined) {
     throw new Error("kept elements browser harness did not start")
   }
   const page = await browser.newPage()
   try {
-    await page.goto(`http://127.0.0.1:${server.port}/`)
+    await page.goto(`http://127.0.0.1:${server.port}${path}`)
     await page.locator("#log").waitFor({ state: "attached" })
     await run(page)
   } finally {
@@ -153,6 +168,30 @@ test("a render shows what the program writes and leaves the rest", async () => {
     expect(await page.locator(".name").inputValue()).toBe("")
     expect(await page.content()).not.toContain("data-ssrg-written")
   })
+}, 60_000)
+
+test("hydration selects the written option before any render", async () => {
+  await withPage(async (page) => {
+    serverHtml = await page.locator("#app").evaluate((element) => {
+      const copy = element.cloneNode(true) as Element
+      for (const child of copy.querySelectorAll("*")) {
+        for (const { name } of [...child.attributes]) {
+          if (name.startsWith("data-ssrg-")) child.removeAttribute(name)
+        }
+      }
+      return copy.innerHTML
+    })
+  })
+  await withPage(async (page) => {
+    await page.waitForFunction(
+      () => document.querySelector("#click[data-ssrg-event-click]") !== null
+    )
+    expect(await page.locator(".written").inputValue()).toBe("b")
+    expect(await page.locator(".chosen").inputValue()).toBe("a")
+    await page.locator("#click").click()
+    await logged(page, "click;")
+    expect(await page.locator(".written").inputValue()).toBe("b")
+  }, "/hydrated")
 }, 60_000)
 
 test("a row follows its key, and another id is another element", async () => {
