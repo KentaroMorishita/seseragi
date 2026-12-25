@@ -31,7 +31,9 @@ mod runtime_modules;
 mod runtime_types;
 mod self_tail_sources;
 mod signal_ops;
+mod source_uri;
 mod span;
+pub use source_uri::source_uri;
 mod standard_ops;
 mod stream_ops;
 mod sum_ops;
@@ -137,6 +139,48 @@ mod tests {
             .typescript
             .contains("[\"opaque\"], \"js-unknown\""));
         assert!(!generated.typescript.contains("\"unknown\""));
+    }
+
+    #[test]
+    fn only_actions_that_fail_with_a_js_error_name_their_receiver() {
+        let source = concat!(
+            "effect fn host value: Int -> Int\nfails Js.Error = succeed value\n",
+            "effect fn other value: Int -> Int\nfails String = succeed value\n",
+            "effect fn both -> Int\nfails Js.Error = do {\n",
+            "  first <- host 1\n  host 2\n  host first\n}\n",
+            "effect fn neither -> Int\nfails String = do {\n",
+            "  first <- other 1\n  other first\n}\n",
+        );
+        let typed = type_module("artifact/receivers/main.ssrg", source);
+        let core = lower_typed_module(typed).expect("valid test lowering input");
+        let typescript = lower_core_module_to_typescript_ir_with_options(
+            core,
+            &TypeScriptOutputPlan::default(),
+            &TypeScriptLoweringOptions {
+                runtime_sources: true,
+                ..Default::default()
+            },
+        )
+        .expect("valid test lowering input");
+        let generated =
+            emit_typescript_module(typescript, source).expect("valid test lowering input");
+        // The bind and the discarded action, but not the result.
+        assert_eq!(
+            generated
+                .typescript
+                .matches("_ssrg_foreign_observeTask(")
+                .count(),
+            2,
+            "{}",
+            generated.typescript
+        );
+        assert_eq!(
+            generated
+                .typescript
+                .matches("import { observeForeignTask")
+                .count(),
+            1
+        );
     }
 
     #[test]

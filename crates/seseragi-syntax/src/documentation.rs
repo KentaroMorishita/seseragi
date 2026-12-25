@@ -1,55 +1,4 @@
-use crate::{lex, parse_surface_ast, ByteSpan, SurfaceDecl, TokenKind};
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum DocumentTestMode {
-    Check,
-    Run,
-    CompileFail { code: String },
-}
-
-impl DocumentTestMode {
-    pub fn label(&self) -> String {
-        match self {
-            Self::Check => "check".to_owned(),
-            Self::Run => "run".to_owned(),
-            Self::CompileFail { code } => format!("compile_fail {code}"),
-        }
-    }
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct DocumentTestBlock {
-    pub declaration: String,
-    pub ordinal: usize,
-    pub mode: DocumentTestMode,
-    pub source: String,
-    pub expected_stdout: Option<String>,
-    pub comment_range: ByteSpan,
-    line_origins: Vec<usize>,
-}
-
-impl DocumentTestBlock {
-    pub fn original_offset(&self, generated_offset: usize) -> usize {
-        let mut line = 0;
-        let mut column = 0;
-        for (index, byte) in self.source.bytes().enumerate() {
-            if index == generated_offset {
-                break;
-            }
-            if byte == b'\n' {
-                line += 1;
-                column = 0;
-            } else {
-                column += 1;
-            }
-        }
-        self.line_origins
-            .get(line)
-            .copied()
-            .unwrap_or(self.comment_range.start)
-            .saturating_add(column)
-    }
-}
+use crate::{lex, parse_surface_ast, ByteSpan, SurfaceDecl, TokenKind, TypeRef};
 
 #[derive(Clone, Debug)]
 struct DocLine {
@@ -60,8 +9,26 @@ struct DocLine {
     module: bool,
 }
 
+/// What a document comment is written on.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum DocumentSubject {
+    Module,
+    Declaration,
+    /// An `impl` block of the named type.
+    Impl {
+        target: String,
+    },
+    /// An operator of an `impl` block, which declares an instance.
+    ImplOperator,
+    Instance,
+    InstanceMember {
+        instance: ByteSpan,
+    },
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DocumentComment {
+    pub subject: DocumentSubject,
     /// None denotes a module comment. Other ranges are exact declaration
     /// regions, shared with interface/member metadata rather than name joins.
     pub declaration: Option<ByteSpan>,
@@ -69,7 +36,6 @@ pub struct DocumentComment {
     pub markdown: String,
     pub comment_range: ByteSpan,
     line_origins: Vec<usize>,
-    line_ranges: Vec<ByteSpan>,
 }
 
 impl DocumentComment {
@@ -114,52 +80,72 @@ pub fn extract_document_comments(source_name: impl Into<String>, source: &str) -
     let mut regions = surface
         .declarations
         .iter()
-        .map(|declaration| (declaration.span(), declaration_name(declaration)))
+        .map(|declaration| {
+            let subject = match declaration {
+                SurfaceDecl::Impl { target, .. } => DocumentSubject::Impl {
+                    target: match target {
+                        TypeRef::Named { name, .. } => name.clone(),
+                        _ => type_text(source, target),
+                    },
+                },
+                SurfaceDecl::Instance { .. } => DocumentSubject::Instance,
+                _ => DocumentSubject::Declaration,
+            };
+            (
+                declaration.span(),
+                declaration_name(source, declaration),
+                subject,
+            )
+        })
         .collect::<Vec<_>>();
     for declaration in &surface.declarations {
         match declaration {
-            SurfaceDecl::Trait { name, methods, .. } => regions.extend(
-                methods
-                    .iter()
-                    .map(|method| (method.span, format!("{name}.{}", method.name))),
-            ),
+            SurfaceDecl::Trait { name, methods, .. } => {
+                regions.extend(methods.iter().map(|method| {
+                    (
+                        method.span,
+                        format!("{name}.{}", method.name),
+                        DocumentSubject::Declaration,
+                    )
+                }))
+            }
             SurfaceDecl::Impl {
-                target,
-                members,
-                span,
-                ..
+                target, members, ..
             } => {
                 let owner = match target {
-                    crate::TypeRef::Named { name, .. } => name.clone(),
-                    _ => format!("<impl@{}>", span.start),
+                    TypeRef::Named { name, .. } => name.clone(),
+                    _ => declaration_name(source, declaration),
                 };
                 regions.extend(members.iter().map(|member| match member {
-                    crate::SurfaceImplMember::Method { method, .. } => {
-                        (method.span, format!("{owner}.{}", method.name))
-                    }
-                    crate::SurfaceImplMember::Operator { span, spelling, .. } => {
-                        (*span, format!("{owner}.({spelling})"))
-                    }
+                    crate::SurfaceImplMember::Method { method, .. } => (
+                        method.span,
+                        format!("{owner}.{}", method.name),
+                        DocumentSubject::Declaration,
+                    ),
+                    crate::SurfaceImplMember::Operator { span, spelling, .. } => (
+                        *span,
+                        format!("{owner}.({spelling})"),
+                        DocumentSubject::ImplOperator,
+                    ),
                 }));
             }
-            SurfaceDecl::Instance {
-                trait_name,
-                methods,
-                span,
-                ..
-            } => regions.extend(methods.iter().map(|method| {
-                (
-                    method.span,
-                    format!("<instance({trait_name})@{}>.{}", span.start, method.name),
-                )
-            })),
+            SurfaceDecl::Instance { methods, span, .. } => {
+                let owner = declaration_name(source, declaration);
+                regions.extend(methods.iter().map(|method| {
+                    (
+                        method.span,
+                        format!("{owner}.{}", method.name),
+                        DocumentSubject::InstanceMember { instance: *span },
+                    )
+                }));
+            }
             _ => {}
         }
     }
     fn foreign(
         members: &[crate::SurfaceForeignMember],
         owner: &str,
-        regions: &mut Vec<(ByteSpan, String)>,
+        regions: &mut Vec<(ByteSpan, String, DocumentSubject)>,
     ) {
         for member in members {
             let (span, name) = match member {
@@ -173,7 +159,7 @@ pub fn extract_document_comments(source_name: impl Into<String>, source: &str) -
             } else {
                 format!("{owner}.{name}")
             };
-            regions.push((span, name.clone()));
+            regions.push((span, name.clone(), DocumentSubject::Declaration));
             if let crate::SurfaceForeignMember::Namespace { members, .. } = member {
                 foreign(members, &name, regions);
             }
@@ -182,7 +168,7 @@ pub fn extract_document_comments(source_name: impl Into<String>, source: &str) -
     for module in &surface.foreign_modules {
         foreign(&module.members, "", &mut regions);
     }
-    regions.sort_by_key(|(span, _)| (span.start, span.end));
+    regions.sort_by_key(|(span, ..)| (span.start, span.end));
     let mut result = DocumentComments::default();
     for group in document_groups(source_name.clone(), source) {
         let first = &group[0];
@@ -191,27 +177,28 @@ pub fn extract_document_comments(source_name: impl Into<String>, source: &str) -
             start: first.line_start,
             end: last.line_end,
         };
-        let (declaration, declaration_name) = if first.module {
+        let (declaration, declaration_name, subject) = if first.module {
             if first.line_start > first_significant {
                 result.unattached.push(range);
                 continue;
             }
-            (None, "<module>".to_owned())
+            (None, "<module>".to_owned(), DocumentSubject::Module)
         } else {
-            let attached = regions.iter().find(|(span, _)| {
+            let attached = regions.iter().find(|(span, ..)| {
                 span.start >= last.line_end
                     && source[last.line_end..span.start]
                         .chars()
                         .all(crate::unicode::is_whitespace)
                     && source[last.line_end..span.start].matches('\n').count() <= 1
             });
-            let Some((span, name)) = attached else {
+            let Some((span, name, subject)) = attached else {
                 result.unattached.push(range);
                 continue;
             };
-            (Some(*span), name.clone())
+            (Some(*span), name.clone(), subject.clone())
         };
         result.comments.push(DocumentComment {
+            subject,
             declaration,
             declaration_name,
             markdown: group
@@ -221,41 +208,9 @@ pub fn extract_document_comments(source_name: impl Into<String>, source: &str) -
                 .join("\n"),
             comment_range: range,
             line_origins: group.iter().map(|line| line.content_start).collect(),
-            line_ranges: group
-                .iter()
-                .map(|line| ByteSpan {
-                    start: line.line_start,
-                    end: line.line_end,
-                })
-                .collect(),
         });
     }
     result
-}
-
-/// Extracts testable fenced blocks from lexical document comments while
-/// retaining a byte mapping back to the original source.
-pub fn extract_document_tests(
-    source_name: impl Into<String>,
-    source: &str,
-) -> Vec<DocumentTestBlock> {
-    let mut blocks = Vec::new();
-    for comment in extract_document_comments(source_name, source).comments {
-        let group = comment
-            .markdown
-            .split('\n')
-            .enumerate()
-            .map(|(index, text)| DocLine {
-                text: text.to_owned(),
-                content_start: comment.line_origins[index],
-                line_start: comment.line_ranges[index].start,
-                line_end: comment.line_ranges[index].end,
-                module: comment.declaration.is_none(),
-            })
-            .collect::<Vec<_>>();
-        parse_group(&group, comment.declaration_name, &mut blocks);
-    }
-    blocks
 }
 
 fn document_groups(source_name: String, source: &str) -> Vec<Vec<DocLine>> {
@@ -312,95 +267,7 @@ fn document_groups(source_name: String, source: &str) -> Vec<Vec<DocLine>> {
     groups
 }
 
-fn parse_group(group: &[DocLine], declaration: String, blocks: &mut Vec<DocumentTestBlock>) {
-    let mut index = 0;
-    let mut ordinal = 0;
-    while index < group.len() {
-        let Some(info) = group[index].text.strip_prefix("```") else {
-            index += 1;
-            continue;
-        };
-        let info = info.trim();
-        let mode = if info == "seseragi" {
-            Some(DocumentTestMode::Check)
-        } else if info == "seseragi run" {
-            Some(DocumentTestMode::Run)
-        } else if let Some(code) = info.strip_prefix("seseragi compile_fail ") {
-            (!code.trim().is_empty()).then(|| DocumentTestMode::CompileFail {
-                code: code.trim().to_owned(),
-            })
-        } else {
-            None
-        };
-        let testable = mode.is_some();
-        index += 1;
-        let content_start = index;
-        while index < group.len() && group[index].text.trim() != "```" {
-            index += 1;
-        }
-        let content_end = index;
-        if testable {
-            ordinal += 1;
-            let source = group[content_start..content_end]
-                .iter()
-                .map(|line| line.text.as_str())
-                .collect::<Vec<_>>()
-                .join("\n")
-                + "\n";
-            let line_origins = group[content_start..content_end]
-                .iter()
-                .map(|line| line.content_start)
-                .collect();
-            let expected_stdout = matches!(mode, Some(DocumentTestMode::Run))
-                .then(|| expected_stdout(&group[content_start..content_end]));
-            blocks.push(DocumentTestBlock {
-                declaration: declaration.clone(),
-                ordinal,
-                mode: mode.unwrap(),
-                source,
-                expected_stdout,
-                comment_range: ByteSpan {
-                    start: group[content_start.saturating_sub(1)].line_start,
-                    end: group
-                        .get(content_end)
-                        .map_or_else(|| group.last().unwrap().line_end, |line| line.line_end),
-                },
-                line_origins,
-            });
-        }
-        if index < group.len() {
-            index += 1;
-        }
-    }
-}
-
-fn expected_stdout(lines: &[DocLine]) -> String {
-    let Some(marker) = lines
-        .iter()
-        .position(|line| line.text.trim() == "// Expected stdout:")
-    else {
-        return String::new();
-    };
-    let values = lines[marker + 1..]
-        .iter()
-        .take_while(|line| line.text.trim_start().starts_with("//"))
-        .map(|line| {
-            line.text
-                .trim_start()
-                .strip_prefix("//")
-                .unwrap()
-                .strip_prefix(' ')
-                .unwrap_or_else(|| line.text.trim_start().strip_prefix("//").unwrap())
-        })
-        .collect::<Vec<_>>();
-    if values.is_empty() {
-        String::new()
-    } else {
-        values.join("\n") + "\n"
-    }
-}
-
-fn declaration_name(declaration: &SurfaceDecl) -> String {
+fn declaration_name(source: &str, declaration: &SurfaceDecl) -> String {
     match declaration {
         SurfaceDecl::Let { pattern, .. } => pattern
             .bindings()
@@ -415,9 +282,35 @@ fn declaration_name(declaration: &SurfaceDecl) -> String {
         | SurfaceDecl::Struct { name, .. }
         | SurfaceDecl::Trait { name, .. } => name.clone(),
         SurfaceDecl::Operator { spelling, .. } => spelling.clone(),
-        SurfaceDecl::Impl { .. } => "<impl>".to_owned(),
-        SurfaceDecl::Instance { trait_name, .. } => trait_name.clone(),
+        SurfaceDecl::Impl { target, .. } => format!("<impl {}>", type_text(source, target)),
+        SurfaceDecl::Instance {
+            trait_name,
+            arguments,
+            ..
+        } => {
+            let arguments = arguments
+                .iter()
+                .map(|argument| type_text(source, argument))
+                .collect::<Vec<_>>();
+            format!("<instance {trait_name}<{}>>", arguments.join(", "))
+        }
     }
+}
+
+/// The type as it is written, on one line.
+fn type_text(source: &str, type_ref: &TypeRef) -> String {
+    let span = match type_ref {
+        TypeRef::Named { span, .. }
+        | TypeRef::Hole { span }
+        | TypeRef::Record { span, .. }
+        | TypeRef::Tuple { span, .. }
+        | TypeRef::Function { span, .. }
+        | TypeRef::RequirementMerge { span, .. } => span,
+    };
+    source[span.start..span.end]
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 #[cfg(test)]
@@ -425,21 +318,39 @@ mod tests {
     use super::*;
 
     #[test]
-    fn extracts_attached_blocks_in_source_order_and_maps_offsets() {
-        let source = "//! module docs\n//! ```seseragi\n//! let module_value: Int = 1\n//! ```\n/// docs\n/// ```seseragi\n/// let value: Int = 1\n/// ```\n/// ```seseragi compile_fail SES-T0101\n/// let bad: Int = \"x\"\n/// ```\npub fn add left: Int -> Int = left\n";
-        let blocks = extract_document_tests("math.ssrg", source);
-        assert_eq!(blocks.len(), 3);
-        assert_eq!(blocks[0].declaration, "<module>");
-        assert_eq!(blocks[0].ordinal, 1);
-        assert_eq!(blocks[1].declaration, "add");
-        assert_eq!(blocks[1].ordinal, 1);
-        assert_eq!(&source[blocks[2].original_offset(4)..][..3], "bad");
-    }
-
-    #[test]
-    fn ignores_detached_and_no_test_fences() {
-        let source = "/// ```seseragi\n/// let skipped = 1\n/// ```\n\npub let value = 1\n/// ```seseragi no_test\n/// nope\n/// ```\npub let other = 2\n";
-        assert!(extract_document_tests("main.ssrg", source).is_empty());
+    fn names_impl_and_instance_comments_after_what_they_implement() {
+        let source = concat!(
+            "pub struct Box<A> { value: A }\n",
+            "/// Methods.\nimpl<A> Box<A> {\n",
+            "  /// Adds.\n  pub operator + self -> other: Box<A> -> Box<A> = other\n}\n",
+            "/// Shown.\ninstance<A> Show<Box<A>> where Show<A> {\n",
+            "  /// Member.\n  fn show self: Box<A> -> String = \"box\"\n}\n",
+        );
+        let comments = extract_document_comments("api.ssrg", source);
+        assert_eq!(comments.unattached, []);
+        let found = comments
+            .comments
+            .iter()
+            .map(|comment| (comment.declaration_name.as_str(), &comment.subject))
+            .collect::<Vec<_>>();
+        let instance = comments.comments[2].declaration.unwrap();
+        assert_eq!(
+            found,
+            [
+                (
+                    "<impl Box<A>>",
+                    &DocumentSubject::Impl {
+                        target: "Box".to_owned()
+                    }
+                ),
+                ("Box.(+)", &DocumentSubject::ImplOperator),
+                ("<instance Show<Box<A>>>", &DocumentSubject::Instance),
+                (
+                    "<instance Show<Box<A>>>.show",
+                    &DocumentSubject::InstanceMember { instance }
+                ),
+            ]
+        );
     }
 
     #[test]
@@ -480,28 +391,5 @@ mod tests {
                 ..function.original_offset(label + "[current]".len())],
             "[current]"
         );
-    }
-
-    #[test]
-    fn extracts_member_fences_with_qualified_ids_and_original_locations() {
-        let source = concat!(
-            "pub trait Render<A> {\n",
-            "  /// ```seseragi\n  /// let traitExample: Int = 1\n  /// ```\n",
-            "  fn old value: A -> String\n}\n",
-            "pub struct Box { value: Int }\nimpl Box {\n",
-            "  /// ```seseragi\n  /// let methodExample: Int = 2\n  /// ```\n",
-            "  pub fn read self: Box -> Int = self.value\n}\n",
-        );
-        let blocks = extract_document_tests("api.ssrg", source);
-        assert_eq!(blocks.len(), 2);
-        assert_eq!(blocks[0].declaration, "Render.old");
-        assert_eq!(blocks[1].declaration, "Box.read");
-        for (block, name) in blocks.iter().zip(["traitExample", "methodExample"]) {
-            let offset = block.source.find(name).unwrap();
-            assert_eq!(
-                &source[block.original_offset(offset)..block.original_offset(offset + name.len())],
-                name
-            );
-        }
     }
 }

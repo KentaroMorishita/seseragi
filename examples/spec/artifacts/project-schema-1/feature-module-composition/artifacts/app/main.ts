@@ -7,25 +7,25 @@ import { section as _ssrg_html_section, button as _ssrg_html_button, h1 as _ssrg
 import { stringShow as _ssrg_show_stringShow } from "@seseragi/runtime/show"
 import { flatMap as _ssrg_effect_flatMap, mapError as _ssrg_effect_mapError, type Effect as Effect } from "@seseragi/runtime/effect"
 import { query as _ssrg_dom_query, run as _ssrg_dom_run, defaultOptions as _ssrg_dom_defaultOptions, type DomTarget as DomTarget, type DomError as DomError, type Dom as Dom, type DomRuntimeError as DomRuntimeError, type DomOptions as DomOptions } from "@seseragi/runtime/dom"
-const $ssrg$source570 = { file: "project/feature-module-composition/src/app.ssrg", line: 27, column: 38, uri: "seseragi://fixture/feature-module-composition::app", start: 570, end: 588, function: "update" };
-const $ssrg$source695 = { file: "project/feature-module-composition/src/app.ssrg", line: 33, column: 3, uri: "seseragi://fixture/feature-module-composition::app", start: 695, end: 731, function: "dispatch" };
-const $ssrg$source711 = { file: "project/feature-module-composition/src/app.ssrg", line: 33, column: 19, uri: "seseragi://fixture/feature-module-composition::app", start: 711, end: 724, function: "dispatch" };
-const $ssrg$source941 = { file: "project/feature-module-composition/src/app.ssrg", line: 44, column: 3, uri: "seseragi://fixture/feature-module-composition::app", start: 941, end: 1163, function: "appView" };
-const $ssrg$source978 = { file: "project/feature-module-composition/src/app.ssrg", line: 46, column: 7, uri: "seseragi://fixture/feature-module-composition::app", start: 978, end: 1081, function: "appView" };
-const $ssrg$source1009 = { file: "project/feature-module-composition/src/app.ssrg", line: 47, column: 18, uri: "seseragi://fixture/feature-module-composition::app", start: 1009, end: 1035, function: "appView" };
-const $ssrg$source1089 = { file: "project/feature-module-composition/src/app.ssrg", line: 50, column: 7, uri: "seseragi://fixture/feature-module-composition::app", start: 1089, end: 1153, function: "appView" };
-const $ssrg$source1126 = { file: "project/feature-module-composition/src/app.ssrg", line: 50, column: 44, uri: "seseragi://fixture/feature-module-composition::app", start: 1126, end: 1149, function: "appView" };
-const $ssrg$source1398 = { file: "project/feature-module-composition/src/app.ssrg", line: 59, column: 3, uri: "seseragi://fixture/feature-module-composition::app", start: 1398, end: 1448, function: "page" };
-const $ssrg$source1614 = { file: "project/feature-module-composition/src/app.ssrg", line: 67, column: 17, uri: "seseragi://fixture/feature-module-composition::app", start: 1614, end: 1654, function: "start" };
-const $ssrg$source1668 = { file: "project/feature-module-composition/src/app.ssrg", line: 68, column: 14, uri: "seseragi://fixture/feature-module-composition::app", start: 1668, end: 1693, function: "start" };
-const $ssrg$source1708 = { file: "project/feature-module-composition/src/app.ssrg", line: 69, column: 15, uri: "seseragi://fixture/feature-module-composition::app", start: 1708, end: 1733, function: "start" };
-const $ssrg$source1746 = { file: "project/feature-module-composition/src/app.ssrg", line: 70, column: 13, uri: "seseragi://fixture/feature-module-composition::app", start: 1746, end: 1759, function: "start" };
-const $ssrg$source1775 = { file: "project/feature-module-composition/src/app.ssrg", line: 72, column: 15, uri: "seseragi://fixture/feature-module-composition::app", start: 1775, end: 1814, function: "start" };
-const $ssrg$source1788 = { file: "project/feature-module-composition/src/app.ssrg", line: 72, column: 28, uri: "seseragi://fixture/feature-module-composition::app", start: 1788, end: 1804, function: "start" };
-const $ssrg$source1833 = { file: "project/feature-module-composition/src/app.ssrg", line: 73, column: 19, uri: "seseragi://fixture/feature-module-composition::app", start: 1833, end: 1845, function: "start" };
-const $ssrg$source1897 = { file: "project/feature-module-composition/src/app.ssrg", line: 76, column: 7, uri: "seseragi://fixture/feature-module-composition::app", start: 1897, end: 1913, function: "start" };
-const $ssrg$source1990 = { file: "project/feature-module-composition/src/app.ssrg", line: 79, column: 5, uri: "seseragi://fixture/feature-module-composition::app", start: 1990, end: 2044, function: "start" };
-const $ssrg$source1999 = { file: "project/feature-module-composition/src/app.ssrg", line: 79, column: 14, uri: "seseragi://fixture/feature-module-composition::app", start: 1999, end: 2020, function: "start" };
+const $ssrg$source570 = { file: "project/feature-module-composition/src/app.ssrg", line: 27, column: 38, uri: "seseragi://fixture/feature-module-composition/app", start: 570, end: 588, function: "update" };
+const $ssrg$source695 = { file: "project/feature-module-composition/src/app.ssrg", line: 33, column: 3, uri: "seseragi://fixture/feature-module-composition/app", start: 695, end: 731, function: "dispatch" };
+const $ssrg$source711 = { file: "project/feature-module-composition/src/app.ssrg", line: 33, column: 19, uri: "seseragi://fixture/feature-module-composition/app", start: 711, end: 724, function: "dispatch" };
+const $ssrg$source941 = { file: "project/feature-module-composition/src/app.ssrg", line: 44, column: 3, uri: "seseragi://fixture/feature-module-composition/app", start: 941, end: 1163, function: "appView" };
+const $ssrg$source978 = { file: "project/feature-module-composition/src/app.ssrg", line: 46, column: 7, uri: "seseragi://fixture/feature-module-composition/app", start: 978, end: 1081, function: "appView" };
+const $ssrg$source1009 = { file: "project/feature-module-composition/src/app.ssrg", line: 47, column: 18, uri: "seseragi://fixture/feature-module-composition/app", start: 1009, end: 1035, function: "appView" };
+const $ssrg$source1089 = { file: "project/feature-module-composition/src/app.ssrg", line: 50, column: 7, uri: "seseragi://fixture/feature-module-composition/app", start: 1089, end: 1153, function: "appView" };
+const $ssrg$source1126 = { file: "project/feature-module-composition/src/app.ssrg", line: 50, column: 44, uri: "seseragi://fixture/feature-module-composition/app", start: 1126, end: 1149, function: "appView" };
+const $ssrg$source1398 = { file: "project/feature-module-composition/src/app.ssrg", line: 59, column: 3, uri: "seseragi://fixture/feature-module-composition/app", start: 1398, end: 1448, function: "page" };
+const $ssrg$source1614 = { file: "project/feature-module-composition/src/app.ssrg", line: 67, column: 17, uri: "seseragi://fixture/feature-module-composition/app", start: 1614, end: 1654, function: "start" };
+const $ssrg$source1668 = { file: "project/feature-module-composition/src/app.ssrg", line: 68, column: 14, uri: "seseragi://fixture/feature-module-composition/app", start: 1668, end: 1693, function: "start" };
+const $ssrg$source1708 = { file: "project/feature-module-composition/src/app.ssrg", line: 69, column: 15, uri: "seseragi://fixture/feature-module-composition/app", start: 1708, end: 1733, function: "start" };
+const $ssrg$source1746 = { file: "project/feature-module-composition/src/app.ssrg", line: 70, column: 13, uri: "seseragi://fixture/feature-module-composition/app", start: 1746, end: 1759, function: "start" };
+const $ssrg$source1775 = { file: "project/feature-module-composition/src/app.ssrg", line: 72, column: 15, uri: "seseragi://fixture/feature-module-composition/app", start: 1775, end: 1814, function: "start" };
+const $ssrg$source1788 = { file: "project/feature-module-composition/src/app.ssrg", line: 72, column: 28, uri: "seseragi://fixture/feature-module-composition/app", start: 1788, end: 1804, function: "start" };
+const $ssrg$source1833 = { file: "project/feature-module-composition/src/app.ssrg", line: 73, column: 19, uri: "seseragi://fixture/feature-module-composition/app", start: 1833, end: 1845, function: "start" };
+const $ssrg$source1897 = { file: "project/feature-module-composition/src/app.ssrg", line: 76, column: 7, uri: "seseragi://fixture/feature-module-composition/app", start: 1897, end: 1913, function: "start" };
+const $ssrg$source1990 = { file: "project/feature-module-composition/src/app.ssrg", line: 79, column: 5, uri: "seseragi://fixture/feature-module-composition/app", start: 1990, end: 2044, function: "start" };
+const $ssrg$source1999 = { file: "project/feature-module-composition/src/app.ssrg", line: 79, column: 14, uri: "seseragi://fixture/feature-module-composition/app", start: 1999, end: 2020, function: "start" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 type Theme =

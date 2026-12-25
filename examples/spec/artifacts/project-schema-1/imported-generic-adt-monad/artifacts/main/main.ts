@@ -5,27 +5,27 @@ import { add as _ssrg_int_add } from "@seseragi/runtime/int"
 import { stringShow as _ssrg_show_stringShow, intShow as _ssrg_show_intShow } from "@seseragi/runtime/show"
 import { flatMap as _ssrg_effect_flatMap, succeed as _ssrg_effect_succeed } from "@seseragi/runtime/effect"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source104 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 4, column: 3, uri: "seseragi://fixture/imported-generic-adt-monad::main", start: 104, end: 121, function: "incrementBox" };
-const $ssrg$source112 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 4, column: 11, uri: "seseragi://fixture/imported-generic-adt-monad::main", start: 112, end: 121, function: "incrementBox" };
-const $ssrg$source381 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 16, column: 5, uri: "seseragi://fixture/imported-generic-adt-monad::main", start: 381, end: 403, function: "addBox" };
-const $ssrg$source389 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 16, column: 13, uri: "seseragi://fixture/imported-generic-adt-monad::main", start: 389, end: 403, function: "addBox" };
-const $ssrg$source579 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 23, column: 7, uri: "seseragi://fixture/imported-generic-adt-monad::main", start: 579, end: 612, function: "incrementProfileBox" };
-const $ssrg$source617 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 24, column: 5, uri: "seseragi://fixture/imported-generic-adt-monad::main", start: 617, end: 658, function: "incrementProfileBox" };
-const $ssrg$source625 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 24, column: 13, uri: "seseragi://fixture/imported-generic-adt-monad::main", start: 625, end: 658, function: "incrementProfileBox" };
-const $ssrg$source645 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 24, column: 33, uri: "seseragi://fixture/imported-generic-adt-monad::main", start: 645, end: 657, function: "incrementProfileBox" };
-const $ssrg$source942 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 36, column: 7, uri: "seseragi://fixture/imported-generic-adt-monad::main", start: 942, end: 969, function: "main" };
-const $ssrg$source950 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 36, column: 15, uri: "seseragi://fixture/imported-generic-adt-monad::main", start: 950, end: 969, function: "main" };
-const $ssrg$source974 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 37, column: 5, uri: "seseragi://fixture/imported-generic-adt-monad::main", start: 974, end: 1029, function: "main" };
-const $ssrg$source1082 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 40, column: 7, uri: "seseragi://fixture/imported-generic-adt-monad::main", start: 1082, end: 1119, function: "main" };
-const $ssrg$source1092 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 40, column: 17, uri: "seseragi://fixture/imported-generic-adt-monad::main", start: 1092, end: 1119, function: "main" };
-const $ssrg$source1100 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 40, column: 25, uri: "seseragi://fixture/imported-generic-adt-monad::main", start: 1100, end: 1119, function: "main" };
-const $ssrg$source1124 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 41, column: 5, uri: "seseragi://fixture/imported-generic-adt-monad::main", start: 1124, end: 1180, function: "main" };
-const $ssrg$source1186 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 43, column: 5, uri: "seseragi://fixture/imported-generic-adt-monad::main", start: 1186, end: 1194, function: "main" };
-const $ssrg$source1254 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 48, column: 5, uri: "seseragi://fixture/imported-generic-adt-monad::main", start: 1254, end: 1282, function: "main" };
-const $ssrg$source1262 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 48, column: 13, uri: "seseragi://fixture/imported-generic-adt-monad::main", start: 1262, end: 1270, function: "main" };
-const $ssrg$source1273 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 48, column: 24, uri: "seseragi://fixture/imported-generic-adt-monad::main", start: 1273, end: 1281, function: "main" };
-const $ssrg$source1317 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 52, column: 5, uri: "seseragi://fixture/imported-generic-adt-monad::main", start: 1317, end: 1344, function: "main" };
-const $ssrg$source1324 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 52, column: 12, uri: "seseragi://fixture/imported-generic-adt-monad::main", start: 1324, end: 1343, function: "main" };
+const $ssrg$source104 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 4, column: 3, uri: "seseragi://fixture/imported-generic-adt-monad/main", start: 104, end: 121, function: "incrementBox" };
+const $ssrg$source112 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 4, column: 11, uri: "seseragi://fixture/imported-generic-adt-monad/main", start: 112, end: 121, function: "incrementBox" };
+const $ssrg$source381 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 16, column: 5, uri: "seseragi://fixture/imported-generic-adt-monad/main", start: 381, end: 403, function: "addBox" };
+const $ssrg$source389 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 16, column: 13, uri: "seseragi://fixture/imported-generic-adt-monad/main", start: 389, end: 403, function: "addBox" };
+const $ssrg$source579 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 23, column: 7, uri: "seseragi://fixture/imported-generic-adt-monad/main", start: 579, end: 612, function: "incrementProfileBox" };
+const $ssrg$source617 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 24, column: 5, uri: "seseragi://fixture/imported-generic-adt-monad/main", start: 617, end: 658, function: "incrementProfileBox" };
+const $ssrg$source625 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 24, column: 13, uri: "seseragi://fixture/imported-generic-adt-monad/main", start: 625, end: 658, function: "incrementProfileBox" };
+const $ssrg$source645 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 24, column: 33, uri: "seseragi://fixture/imported-generic-adt-monad/main", start: 645, end: 657, function: "incrementProfileBox" };
+const $ssrg$source942 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 36, column: 7, uri: "seseragi://fixture/imported-generic-adt-monad/main", start: 942, end: 969, function: "main" };
+const $ssrg$source950 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 36, column: 15, uri: "seseragi://fixture/imported-generic-adt-monad/main", start: 950, end: 969, function: "main" };
+const $ssrg$source974 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 37, column: 5, uri: "seseragi://fixture/imported-generic-adt-monad/main", start: 974, end: 1029, function: "main" };
+const $ssrg$source1082 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 40, column: 7, uri: "seseragi://fixture/imported-generic-adt-monad/main", start: 1082, end: 1119, function: "main" };
+const $ssrg$source1092 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 40, column: 17, uri: "seseragi://fixture/imported-generic-adt-monad/main", start: 1092, end: 1119, function: "main" };
+const $ssrg$source1100 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 40, column: 25, uri: "seseragi://fixture/imported-generic-adt-monad/main", start: 1100, end: 1119, function: "main" };
+const $ssrg$source1124 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 41, column: 5, uri: "seseragi://fixture/imported-generic-adt-monad/main", start: 1124, end: 1180, function: "main" };
+const $ssrg$source1186 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 43, column: 5, uri: "seseragi://fixture/imported-generic-adt-monad/main", start: 1186, end: 1194, function: "main" };
+const $ssrg$source1254 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 48, column: 5, uri: "seseragi://fixture/imported-generic-adt-monad/main", start: 1254, end: 1282, function: "main" };
+const $ssrg$source1262 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 48, column: 13, uri: "seseragi://fixture/imported-generic-adt-monad/main", start: 1262, end: 1270, function: "main" };
+const $ssrg$source1273 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 48, column: 24, uri: "seseragi://fixture/imported-generic-adt-monad/main", start: 1273, end: 1281, function: "main" };
+const $ssrg$source1317 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 52, column: 5, uri: "seseragi://fixture/imported-generic-adt-monad/main", start: 1317, end: 1344, function: "main" };
+const $ssrg$source1324 = { file: "project/imported-generic-adt-monad/src/main.ssrg", line: 52, column: 12, uri: "seseragi://fixture/imported-generic-adt-monad/main", start: 1324, end: 1343, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 const incrementBox = (value: number) => $ssrg$atSource($ssrg$source104, () => Boxed<number>(_ssrg_int_add(value, 1, $ssrg$source112)), false)

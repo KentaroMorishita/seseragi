@@ -72,7 +72,7 @@ fn check_generated_source_map(
         .pointer("/module")
         .and_then(|value| value.as_str())
         .ok_or_else(|| "generated module name must be a string".to_owned())?;
-    let expected_source_uri = format!("seseragi://{module}");
+    let expected_source_uri = seseragi_lowering::source_uri(module);
     let sources = source_map
         .pointer("/sources")
         .and_then(|value| value.as_array())

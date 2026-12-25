@@ -88,6 +88,13 @@ pub(crate) fn retain_referenced_runtime_sources(module: &mut TypeScriptModule) {
     if module.runtime_sources.is_empty() {
         return;
     }
+    let names = referenced_names(module);
+    module
+        .runtime_sources
+        .retain(|origin| names.contains(&format!("$ssrg$source{}", origin.start)));
+}
+
+pub(crate) fn referenced_names(module: &TypeScriptModule) -> std::collections::BTreeSet<String> {
     let mut names = std::collections::BTreeSet::new();
     for dictionary in &module.closed_display_dictionaries {
         names.extend(crate::reachability::expression(&dictionary.factory));
@@ -101,7 +108,5 @@ pub(crate) fn retain_referenced_runtime_sources(module: &mut TypeScriptModule) {
     for instance in &module.instances {
         names.extend(crate::reachability::instance_refs(instance));
     }
-    module
-        .runtime_sources
-        .retain(|origin| names.contains(&format!("$ssrg$source{}", origin.start)));
+    names
 }

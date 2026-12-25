@@ -1,10 +1,10 @@
 import { type Hand as domain$member$Hand, Rock as domain$member$Rock, Paper as domain$member$Paper, Scissors as domain$member$Scissors, identity as domain$member$identity } from "./domain.js"
 import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/runtime/unicode-version"
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
-const $ssrg$source431 = { file: "project/namespace-generic-call/src/main.ssrg", line: 20, column: 3, uri: "seseragi://fixture/namespace-call::main", start: 431, end: 488, function: "run" };
-const $ssrg$source448 = { file: "project/namespace-generic-call/src/main.ssrg", line: 20, column: 20, uri: "seseragi://fixture/namespace-call::main", start: 448, end: 487, function: "run" };
-const $ssrg$source456 = { file: "project/namespace-generic-call/src/main.ssrg", line: 20, column: 28, uri: "seseragi://fixture/namespace-call::main", start: 456, end: 486, function: "run" };
-const $ssrg$source473 = { file: "project/namespace-generic-call/src/main.ssrg", line: 20, column: 45, uri: "seseragi://fixture/namespace-call::main", start: 473, end: 485, function: "run" };
+const $ssrg$source431 = { file: "project/namespace-generic-call/src/main.ssrg", line: 20, column: 3, uri: "seseragi://fixture/namespace-call/main", start: 431, end: 488, function: "run" };
+const $ssrg$source448 = { file: "project/namespace-generic-call/src/main.ssrg", line: 20, column: 20, uri: "seseragi://fixture/namespace-call/main", start: 448, end: 487, function: "run" };
+const $ssrg$source456 = { file: "project/namespace-generic-call/src/main.ssrg", line: 20, column: 28, uri: "seseragi://fixture/namespace-call/main", start: 456, end: 486, function: "run" };
+const $ssrg$source473 = { file: "project/namespace-generic-call/src/main.ssrg", line: 20, column: 45, uri: "seseragi://fixture/namespace-call/main", start: 473, end: 485, function: "run" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 export const keep = (value: domain$member$Hand) => value

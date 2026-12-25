@@ -3,13 +3,13 @@ use crate::{source_span, CoreType};
 use seseragi_semantics::{
     TypedBlockStatement, TypedCallEvidence, TypedComprehensionClause, TypedDoStatement, TypedExpr,
     TypedModulePatternBinding, TypedMonadDoStatement, TypedParameter, TypedPattern,
-    TypedRecordValueItem, TypedTemplatePart,
+    TypedRecordValueItem, TypedTemplatePart, TypedType,
 };
 use seseragi_syntax::{ByteSpan, Visibility};
 
 use super::decision::{
-    lower_match, lower_pattern_binding_plan, projection_expression, CoreDecisionBinding,
-    CorePatternBindingPlan,
+    lower_match, lower_pattern_binding_plan, projection_expression, typed_expr_type,
+    CoreDecisionBinding, CorePatternBindingPlan,
 };
 use super::types::lower_typed_type;
 use super::{
@@ -938,8 +938,34 @@ fn lower_bind_pattern_statements(
     pattern: TypedPattern,
     value: CoreExpr,
     origin: ByteSpan,
+    fails_with_js_error: bool,
 ) -> Vec<CoreStatement> {
-    lower_core_pattern_statements(source, pattern, value, origin, true, &[])
+    let mut statements = lower_core_pattern_statements(source, pattern, value, origin, true, &[]);
+    if let Some(CoreStatement::Bind {
+        observes_js_error, ..
+    }) = statements.first_mut()
+    {
+        *observes_js_error = fails_with_js_error;
+    }
+    statements
+}
+
+fn fails_with_js_error(action: &TypedExpr) -> bool {
+    let (TypedType::Named { name, arguments }
+    | TypedType::ExternalNamed {
+        name, arguments, ..
+    }) = typed_expr_type(action)
+    else {
+        return false;
+    };
+    name == "Effect"
+        && match arguments.get(1) {
+            Some(TypedType::Named { name, .. }) => name == "Js.Error",
+            Some(TypedType::ExternalNamed { canonical, .. }) => {
+                canonical == "std/prelude::Js.Error"
+            }
+            _ => false,
+        }
 }
 
 fn lower_core_pattern_statements(
@@ -959,6 +985,7 @@ fn lower_core_pattern_statements(
                 type_ref: binding.type_ref.clone(),
                 value,
                 origin: lowered_origin,
+                observes_js_error: false,
             }
         } else {
             CoreStatement::PureLet {
@@ -978,6 +1005,7 @@ fn lower_core_pattern_statements(
             type_ref: plan.input_type.clone(),
             value,
             origin: lowered_origin.clone(),
+            observes_js_error: false,
         }
     } else {
         CoreStatement::PureLet {
@@ -1135,6 +1163,7 @@ fn lower_effect_statement(
 ) -> Lowered<Vec<CoreStatement>> {
     Ok(match statement {
         TypedDoStatement::Effect { value } => vec![CoreStatement::Effect {
+            observes_js_error: fails_with_js_error(&value),
             value: lower_effect_body(source, value)?,
         }],
         TypedDoStatement::PureLet {
@@ -1157,18 +1186,18 @@ fn lower_effect_statement(
             pattern,
             value,
             origin,
-        } => lower_bind_pattern_statements(
-            source,
-            pattern,
-            lower_effect_body(source, value)?,
-            origin,
-        ),
+        } => {
+            let fails = fails_with_js_error(&value);
+            let value = lower_effect_body(source, value)?;
+            lower_bind_pattern_statements(source, pattern, value, origin, fails)
+        }
     })
 }
 
 fn lower_expr_statement(source: &str, statement: TypedDoStatement) -> Lowered<Vec<CoreStatement>> {
     Ok(match statement {
         TypedDoStatement::Effect { value } => vec![CoreStatement::Effect {
+            observes_js_error: fails_with_js_error(&value),
             value: lower_expr(source, value)?,
         }],
         TypedDoStatement::PureLet {
@@ -1191,7 +1220,11 @@ fn lower_expr_statement(source: &str, statement: TypedDoStatement) -> Lowered<Ve
             pattern,
             value,
             origin,
-        } => lower_bind_pattern_statements(source, pattern, lower_expr(source, value)?, origin),
+        } => {
+            let fails = fails_with_js_error(&value);
+            let value = lower_expr(source, value)?;
+            lower_bind_pattern_statements(source, pattern, value, origin, fails)
+        }
     })
 }
 
