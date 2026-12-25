@@ -829,6 +829,9 @@ impl Diagnostic {
                 ("expected ", ", received "),
                 (" requires ", ", received "),
                 ("declared ", ", body produces "),
+                ("declared ", ", initializer produces "),
+                ("declares ", ", value produces "),
+                ("declares ", ", body produces "),
                 ("context expects ", ", annotation declares "),
                 ("context expects ", ", body produces "),
             ] {

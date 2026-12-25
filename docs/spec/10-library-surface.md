@@ -411,6 +411,13 @@ fn reduce1<A>
 先頭をinitialとして残りをsource順に処理します。initialなしのgeneric `reduce` overloadは作らず、
 非空性が型にある場合だけ別名で提供します。
 
+標準instanceは次です。10.6のcollection traitのinstanceも持ちます。
+
+- `Eq`、`Ord`、`Hash`、`Show`、`Debug`。要素に同じtraitを要求します。`Ord`は左から比べる辞書式順序で、
+  片方が先に終われば短い方が小さくなります。
+- `Semigroup`。`append left right` は、leftの後ろへrightをつなぎます。要素のtraitは要求しません。
+- `Functor`、`Applicative`、`Monad`。`pure` は一要素の列を作り、`flatMap` は各結果をsource順につなぎます。
+
 ### `std/map`
 
 `std/map` は `Map<K, V>` 型を公開します。`empty`を含む次の関数を提供します。
