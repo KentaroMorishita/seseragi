@@ -1,18 +1,10 @@
 // 同じメンバーのレコードから名札と配送先を作り、異動後の情報をスプレッド構文で不変更新します。
 
 // 関数が必要とするフィールドだけを宣言すれば、余分なフィールドを持つレコードも渡せます。
-fn badgeLabel member: {
-  first: String,
-  last: String,
-  department: String
-} -> String =
+fn badgeLabel member: { first: String, last: String, department: String } -> String =
   `名札: ${member.last} ${member.first}（${member.department}）`
 
-fn shippingLabel member: {
-  first: String,
-  last: String,
-  city: String
-} -> String =
+fn shippingLabel member: { first: String, last: String, city: String } -> String =
   `配送先: ${member.city} / ${member.last} ${member.first} 様`
 
 let originalMember = {

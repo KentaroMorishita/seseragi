@@ -4,7 +4,11 @@
 pub let tickMilliseconds: Int = 250
 
 // 残り時間と全体の時間はミリ秒で持ちます。
-pub struct Countdown deriving Eq, Show, Debug { label: String, total: Int, remaining: Int }
+pub struct Countdown deriving Eq, Show, Debug {
+  label: String,
+  total: Int,
+  remaining: Int
+}
 
 pub type TimerState deriving Eq, Show, Debug =
   | Idle

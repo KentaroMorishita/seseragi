@@ -35,7 +35,12 @@ pub struct Spot deriving Eq, Show {
   note: String,
 }
 
-pub struct SplitSummary deriving Eq, Show, Debug { totalYen: Int, travelers: Int, perPersonYen: Int, remainderYen: Int, }
+pub struct SplitSummary deriving Eq, Show, Debug {
+  totalYen: Int,
+  travelers: Int,
+  perPersonYen: Int,
+  remainderYen: Int,
+}
 
 pub struct TripState {
   activeTab: ActiveTab,
