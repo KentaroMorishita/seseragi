@@ -1137,6 +1137,8 @@ export function createBrowserDom(
                   pointerLifecycle.releaseWithin(node as Element)
                 }
               }
+              const selects = renderedSelects(root)
+              const showRegionSelection = regionSelection(root)
               const keyed = reconcileKeyedRegionChildren(
                 root,
                 expected,
@@ -1175,6 +1177,13 @@ export function createBrowserDom(
                   root.replaceChildren(expected.cloneNode(true))
                 }
               }
+              // What the user chose stays unless the select changes.
+              for (const [select, rendered] of renderedSelects(root)) {
+                const next = select.getAttribute("value")
+                if (next === null || selects.get(select) === rendered) continue
+                selectValue(select, next)
+              }
+              showRegionSelection()
               bindings.set(scope, snapshot)
             }
 
@@ -2380,12 +2389,7 @@ function showSelection(
   const options = [...actual.options]
   const value = after.getAttribute("value")
   if (value !== null) {
-    if (
-      actual.value !== value &&
-      options.some((option) => option.value === value)
-    ) {
-      actual.value = value
-    }
+    selectValue(actual, value)
     return
   }
   const rendered = [...after.querySelectorAll("option")]
@@ -2410,6 +2414,43 @@ function showSelection(
   if (shown === undefined || !writesState(tree, shown, "selected")) return
   actual.selectedIndex =
     actual.size > 1 ? -1 : options.findIndex((option) => !option.disabled)
+}
+
+function selectValue(select: HTMLSelectElement, value: string): void {
+  if (
+    select.value !== value &&
+    [...select.options].some((option) => option.value === value)
+  ) {
+    select.value = value
+  }
+}
+
+/**
+ * For a region that is itself a select and owns only its options. What it
+ * shows, from the user or `bindValue`, comes before the `value` it writes.
+ */
+function regionSelection(root: Element): () => void {
+  const written = root.getAttribute("value")
+  if (root.localName !== "select" || written === null) return () => {}
+  const select = root as HTMLSelectElement
+  const shown = select.selectedIndex === -1 ? undefined : select.value
+  if (shown !== undefined && select.multiple) return () => {}
+  return () => {
+    selectValue(select, written)
+    if (shown !== undefined) selectValue(select, shown)
+  }
+}
+
+/** The HTML that decides what each select under `root` shows. */
+function renderedSelects(
+  root: Element
+): ReadonlyMap<HTMLSelectElement, string> {
+  return new Map(
+    [...root.querySelectorAll("select")].map((select) => [
+      select,
+      JSON.stringify([select.getAttribute("value"), select.innerHTML]),
+    ])
+  )
 }
 
 /** A `value` on `select` is not HTML, so the browser does not read it. */
