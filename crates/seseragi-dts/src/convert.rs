@@ -1278,7 +1278,15 @@ fn render_class_members(
             let saved_bytes = context.uses_bytes;
             let mut rendered_params = Vec::new();
             let mut ok = true;
-            for parameter in &parameters {
+            let names = parameter_names(
+                &parameters,
+                &[],
+                ParameterStyle::Generated,
+                context,
+                &ctor_original_path,
+                &ctor_public_path,
+            );
+            for (parameter, param_name) in parameters.iter().zip(names) {
                 if let Some(rendered) = render_type(
                     parameter.type_ref,
                     &class_type_map,
@@ -1294,13 +1302,6 @@ fn render_class_members(
                         Some(rendered)
                     }
                 }) {
-                    let param_name = generated_name(
-                        &parameter.name,
-                        NameKind::Value,
-                        &context.entry.specifier,
-                        &format!("{ctor_original_path}.{}", parameter.name),
-                        &format!("{ctor_public_path}.{}", parameter.name),
-                    );
                     let rendered = if parameter.optional {
                         format!("Js.UndefinedOr<{rendered}>")
                     } else {
@@ -1414,7 +1415,15 @@ fn render_class_members(
                 .collect::<BTreeMap<_, _>>();
             let mut rendered_params = vec![format!("self: {receiver_type}")];
             let mut ok = true;
-            for parameter in &parameters {
+            let names = parameter_names(
+                &parameters,
+                &["self"],
+                ParameterStyle::Generated,
+                context,
+                &member_original_path,
+                &member_public_path,
+            );
+            for (parameter, param_name) in parameters.iter().zip(names) {
                 if let Some(rendered) = render_type(
                     parameter.type_ref,
                     &method_type_map,
@@ -1430,13 +1439,6 @@ fn render_class_members(
                         Some(rendered)
                     }
                 }) {
-                    let param_name = generated_name(
-                        &parameter.name,
-                        NameKind::Value,
-                        &context.entry.specifier,
-                        &format!("{member_original_path}.{}", parameter.name),
-                        &format!("{member_public_path}.{}", parameter.name),
-                    );
                     let rendered = if parameter.optional {
                         format!("Js.UndefinedOr<{rendered}>")
                     } else {
@@ -2312,7 +2314,15 @@ fn render_function(
         .collect::<BTreeMap<_, _>>();
     let returns_promise = is_promise(context.graph, function.result);
     let mut parameters = Vec::new();
-    for parameter in &function.parameters {
+    let names = parameter_names(
+        &function.parameters,
+        &[],
+        ParameterStyle::Declared,
+        context,
+        &public_path,
+        &public_path,
+    );
+    for (parameter, name) in function.parameters.iter().zip(names) {
         if let SemanticType::Callable { result, .. } = &context.graph.types[&parameter.type_ref] {
             if let Some(callback) = config.callbacks.get(&parameter.name) {
                 if callback.lifetime == CallbackLifetime::Retained && callback.release.is_none() {
@@ -2434,7 +2444,6 @@ fn render_function(
                 CallbackLifetime::UntilSettled => "until-settled ",
                 CallbackLifetime::Retained => "retained ",
             });
-        let name = parameter_name(&parameter.name, context, &public_path);
         parameters.push(format!("{rest}{name}: {lifetime}{rendered}"));
     }
     let result_ref = promise_inner(context.graph, function.result).unwrap_or(function.result);
@@ -3170,6 +3179,14 @@ fn render_type_node(
                     symbol_path,
                 );
             }
+            if parameters.iter().any(|parameter| parameter.rest) {
+                return unsupported_type(
+                    id,
+                    "a callback with a rest parameter has no Seseragi type, because the host passes its elements one by one",
+                    context,
+                    symbol_path,
+                );
+            }
             let callback = callback_parameter.and_then(|name| symbol.callbacks.get(name));
             let args = parameters
                 .into_iter()
@@ -3612,25 +3629,70 @@ fn rest_type(
     None
 }
 
-/// A parameter keeps every spelling that Seseragi accepts. The host does not
-/// see the name, so another one needs no warning.
-fn parameter_name(spelling: &str, context: &RenderContext<'_>, public_path: &str) -> String {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ParameterStyle {
+    /// Keeps every spelling that Seseragi accepts.
+    Declared,
+    /// Follows the naming rules of 8.17.
+    Generated,
+}
+
+/// The names of the parameters of one function, all different from each other
+/// and from `taken`. A parameter that keeps its spelling comes first. The host
+/// does not see the names, so another one needs no warning.
+fn parameter_names(
+    parameters: &[seseragi_interop::CallParameter],
+    taken: &[&str],
+    style: ParameterStyle,
+    context: &RenderContext<'_>,
+    original_path: &str,
+    public_path: &str,
+) -> Vec<String> {
+    let path = |owner: &str, spelling: &str| format!("{owner}.{spelling}");
+    let mut names = parameters
+        .iter()
+        .map(|parameter| {
+            let spelling = &parameter.name;
+            if style == ParameterStyle::Declared && is_parameter_name(spelling) {
+                return spelling.clone();
+            }
+            generated_name(
+                spelling,
+                NameKind::Value,
+                &context.entry.specifier,
+                &path(original_path, spelling),
+                &path(public_path, spelling),
+            )
+        })
+        .collect::<Vec<_>>();
+    let mut order = (0..names.len()).collect::<Vec<_>>();
+    order.sort_by_key(|&index| names[index] != parameters[index].name);
+    let mut used = taken
+        .iter()
+        .map(|&name| name.to_owned())
+        .collect::<BTreeSet<_>>();
+    for index in order {
+        if !used.insert(names[index].clone()) {
+            let spelling = &parameters[index].name;
+            names[index] = fallback_name(
+                &names[index],
+                spelling,
+                NameKind::Value,
+                &context.entry.specifier,
+                &path(original_path, spelling),
+                &path(public_path, spelling),
+            );
+            used.insert(names[index].clone());
+        }
+    }
+    names
+}
+
+fn is_parameter_name(spelling: &str) -> bool {
     let mut characters = spelling.chars();
-    let starts = characters.next().is_some_and(char::is_alphabetic);
-    if starts
+    characters.next().is_some_and(char::is_alphabetic)
         && characters.all(|character| character.is_alphanumeric() || character == '_')
         && !keyword(spelling)
-    {
-        return spelling.to_owned();
-    }
-    let path = format!("{public_path}.{spelling}");
-    generated_name(
-        spelling,
-        NameKind::Value,
-        &context.entry.specifier,
-        &path,
-        &path,
-    )
 }
 
 fn generated_name_simple(spelling: &str, kind: NameKind) -> String {
@@ -3700,11 +3762,14 @@ fn valid_identifier(value: &str, kind: NameKind) -> bool {
     first_valid && characters.all(|character| character.is_ascii_alphanumeric() || character == '_')
 }
 
-/// The words that the lexer keeps from every name.
+/// The words that the language keeps from every name.
 fn keyword(value: &str) -> bool {
     matches!(
         value,
-        "do" | "effect"
+        "True"
+            | "False"
+            | "do"
+            | "effect"
             | "else"
             | "fails"
             | "fn"

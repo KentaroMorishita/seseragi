@@ -137,14 +137,16 @@ rest parameterは、`readonly T[]` でも `T[]` でも `...name: Array<T>` に�
 `SES-F0101` Errorです。
 
 parameter名は、Seseragiの名前として使えるなら、そのまま使います。予約語、`_`、`$el` のように使えない名前だけを
-8.17の規則で変えます。parameter名はhostの呼び出しに影響しないので、変えてもWarningを出しません。binding設定では
+8.17の規則で変えます。変えた名前が同じfunctionのほかのparameterやmethodの `self` と重なる場合は、
+`<readableStem>__<hash8>` にします。parameter名はhostの呼び出しに影響しないので、変えてもWarningを出しません。binding設定では
 元の名前を使います。
 
 戻り型が `Promise<T>` または `PromiseLike<T>` なら必ずtask modeとし、success型を `T` に
 します。同期throwとrejectionはどちらも `Js.Error` です。
 
 function型のparameterは既定で `Js.Callback<Args, Result>` にします。callbackがPromiseLikeを返すなら `Result` を
-`Js.Promise<A>` に、callbackのparameterが省略可能ならその型を `Js.UndefinedOr<A>` にします。`.d.ts` だけではcallbackを
+`Js.Promise<A>` に、callbackのparameterが省略可能ならその型を `Js.UndefinedOr<A>` にします。rest parameterを持つcallbackは、hostが
+要素を1つずつ渡すため型を書けず、`SES-F0101` Errorです。`.d.ts` だけではcallbackを
 同期的に一度だけ呼ぶのか、保持・再入・非同期呼び出しするのか判別できないためです。
 userがcallback contractを承認したsymbolだけ、通常のSeseragi関数型へ変換できます。
 

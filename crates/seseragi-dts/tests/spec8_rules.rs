@@ -962,3 +962,40 @@ fn a_callback_keeps_its_promise_and_its_optional_parameters() {
         "{source}"
     );
 }
+
+#[test]
+fn the_parameters_of_one_function_have_different_names() {
+    let result = convert(
+        "export declare function f($el: string, el: string): void;\n\
+         export declare function g($rest: string, ...rest: string[]): void;\n\
+         export declare function h(True: string, self: string): void;\n\
+         export declare class C { constructor($a: string, a: string); m(self: string): void; }\n",
+        TASK,
+        None,
+    );
+    let source = source_of(&result);
+    for expected in [
+        "fn f el__",
+        "-> el: String -> Unit",
+        "fn g rest__",
+        "-> ...rest: Array<String> -> Unit",
+        "fn h true__",
+        "-> self: String -> Unit",
+        "fn newC a__",
+        "-> a: String -> C",
+        "fn m self: C -> self__",
+    ] {
+        assert!(source.contains(expected), "{expected}: {source}");
+    }
+}
+
+#[test]
+fn a_callback_with_a_rest_parameter_needs_an_adapter() {
+    let result = convert(
+        "export declare function f(cb: (...values: string[]) => void): void;\n",
+        TASK,
+        None,
+    );
+    assert!(result.generated.is_none());
+    assert_eq!(errors(&result)[0].code, "SES-F0101");
+}

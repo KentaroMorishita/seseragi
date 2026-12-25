@@ -835,6 +835,7 @@ fn a_binding_with_rest_parameters_and_replaced_names_compiles() {
     let declaration = "\
         export declare function log(message?: string, ...rest: string[]): void;\n\
         export declare function f(type: string, fn: string, $el: string, _: number): void;\n\
+        export declare function same($el: string, el: string, True: string): void;\n\
         export declare function dup_name(x: string): string;\n\
         export declare function dupName(x: string): string;\n\
         export interface foo_bar { x: number }\n\
@@ -842,7 +843,7 @@ fn a_binding_with_rest_parameters_and_replaced_names_compiles() {
         export declare function use(x: foo_bar, y: FooBar): void;\n\
         export declare function when(x: string): string;\n\
         export declare function each(cb: (x?: string) => Promise<string>): void;\n\
-        export declare class C { constructor(...x: string[]); m(type: string): void; }\n\
+        export declare class C { constructor(...x: string[]); m(type: string, self: string): void; }\n\
         export declare namespace M { namespace deep { function z(): void } }\n";
     fs::write(package.join("host/index.d.ts"), declaration).unwrap();
     let output = run(&["dts", "convert", package.to_str().unwrap()]);
