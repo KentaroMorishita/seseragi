@@ -57,3 +57,40 @@ fn a_block_is_no_record() {
     let source = "let r = {\n  let a: Int = 1\n  a\n}\n";
     assert_format(source, source);
 }
+
+#[test]
+fn no_line_breaks_inside_a_value_that_fits_a_line() {
+    let places = [
+        "let r = @\n",
+        "fn f v: Int -> R = @\n",
+        "let g = \\v -> @\n",
+        "let r = make @\n",
+        "let r = f (@)\n",
+        "let r = f (\\v -> @)\n",
+        "fn f v: T -> R =\n  match v {\n    A -> @\n    B -> 1\n  }\n",
+        "let r = { first: @ }\n",
+        "effect fn m a: Int -> Unit = do {\n  let r = @\n  pure @\n}\n",
+    ];
+    for place in places {
+        for words in 10..26 {
+            let field = format!("x: f{}", " ab".repeat(words));
+            let closed = place.replace('@', &format!("{{ {field} }}"));
+            let open = place.replace('@', &format!("{{\n{field}\n}}"));
+            let formatted = format_source(&closed).expect("source formats");
+            assert!(formatted.contains(&field), "{formatted}");
+            assert_format(&open, &formatted);
+        }
+    }
+}
+
+#[test]
+fn a_record_around_statements_or_arms_keeps_its_lines() {
+    for source in [
+        "let r = {\n  a: match v {\n      A -> 1\n      B -> 2\n    }\n}\n",
+        "let r = {\n  a: do {\n      x <- y\n      pure x\n    }\n}\n",
+        "let r = {\n  a: \\v -> {\n    let b = 1\n    b\n  }\n}\n",
+        "let r = do {\n  x: xs\n}\n",
+    ] {
+        assert_format(source, source);
+    }
+}

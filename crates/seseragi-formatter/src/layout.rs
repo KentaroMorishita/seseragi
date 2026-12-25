@@ -1374,36 +1374,23 @@ fn mark_expanded_groups(
         let Some(close) = local_close else {
             continue;
         };
-        // A record of one field opens only when it does not fit a line of its
-        // own, together with the names no line break can follow. Otherwise the
-        // line breaks around it.
-        let lone_field_is_long = starts_with_field(indices[position], tokens) && {
-            let names = indices[..position]
-                .iter()
-                .rev()
-                .take_while(|index| {
-                    matches!(
-                        tokens[**index].kind,
-                        TokenKind::IdentifierLower
-                            | TokenKind::IdentifierUpper
-                            | TokenKind::PunctuationDot
-                            | TokenKind::PunctuationColon
-                    )
-                })
-                .count();
-            display_width(&render_flat(
-                &indices[position - names..=close],
+        let opens_lone_field = delimiters.lone_field_open(indices[position])
+            && lone_field_opens(
+                position,
+                close,
+                indices,
                 tokens,
                 angles,
-            )) + (base_indent + local.depth(position).max(1)) * 2
-                > line_width
-        };
+                local,
+                base_indent,
+                line_width,
+            );
         if close <= position
             || !member_body && fitting_header.is_some_and(|equals| close < equals)
             || (!record_like
                 && !member_body
                 && !application_group
-                && !lone_field_is_long
+                && !opens_lone_field
                 && !local.has_direct_comma(position, close, indices, tokens, angles))
         {
             continue;
@@ -1429,6 +1416,59 @@ fn mark_expanded_groups(
             expanded.insert(position);
         }
     }
+}
+
+/// Whether a record of one field without a type name may open. It does when it
+/// does not fit a line of its own, together with the names no line break can
+/// follow, and when nothing before it can break. Otherwise the line breaks
+/// around it.
+#[allow(clippy::too_many_arguments)]
+fn lone_field_opens(
+    position: usize,
+    close: usize,
+    indices: &[usize],
+    tokens: &[Token],
+    angles: &HashSet<usize>,
+    local: &LocalDelimiters,
+    base_indent: usize,
+    line_width: usize,
+) -> bool {
+    let kind = |position: usize| tokens[indices[position]].kind;
+    let mut start = position;
+    while start > 0
+        && matches!(
+            kind(start - 1),
+            TokenKind::IdentifierLower
+                | TokenKind::IdentifierUpper
+                | TokenKind::PunctuationDot
+                | TokenKind::PunctuationColon
+        )
+    {
+        start -= 1;
+    }
+    // No line break follows the arrow of a lambda or a match arm.
+    if start > 0 && kind(start - 1) == TokenKind::OperatorArrow {
+        let depth = local.depth(position);
+        let lambda = (0..start).rev().find(|current| {
+            tokens[indices[*current]].raw == "\\" && local.depth(*current) == depth
+        });
+        let signature = indices[..start]
+            .iter()
+            .any(|index| tokens[*index].raw == "fn");
+        match lambda {
+            Some(lambda) => start = lambda,
+            None if !signature => start = 0,
+            None => {}
+        }
+    }
+    let own_line = display_width(&render_flat(&indices[start..=close], tokens, angles))
+        + (base_indent + local.depth(position).max(1)) * 2;
+    // A line break after `=` comes before a call, not before a record or a
+    // lambda.
+    let follows_equals = start > 0
+        && kind(start - 1) == TokenKind::OperatorEquals
+        && (start == position || tokens[indices[start]].raw == "\\");
+    follows_equals || own_line > line_width
 }
 
 fn group_line_width(
@@ -2249,6 +2289,8 @@ pub(super) struct Delimiters {
     joinable: HashSet<usize>,
     match_bodies: HashSet<usize>,
     branch_depth: Vec<usize>,
+    /// Braces of records with one field and no type name before them.
+    lone_fields: HashSet<usize>,
     /// The innermost delimiter open around each token.
     enclosing: Vec<Option<usize>>,
     /// Opening delimiters with a comment anywhere before their closer.
@@ -2294,6 +2336,7 @@ impl Delimiters {
             }
         }
 
+        let lone_fields = lone_field_braces(tokens, &matching, angles, match_body_braces);
         let mut joinable = HashSet::new();
         for (open, close) in matching.iter().enumerate().filter_map(|(open, close)| {
             close
@@ -2304,7 +2347,7 @@ impl Delimiters {
             if !match_body_braces.contains(&open)
                 && (!matches!(kind, TokenKind::PunctuationBraceLeft)
                     || has_direct_comma_in_range(open, close, tokens, &matching, angles)
-                    || starts_with_field(open, tokens)
+                    || lone_fields.contains(&open)
                     || is_record_like_brace(open, tokens, angles))
             {
                 joinable.insert(open);
@@ -2343,6 +2386,7 @@ impl Delimiters {
         Self {
             matching,
             joinable,
+            lone_fields,
             match_bodies: match_body_braces.clone(),
             branch_depth,
             enclosing,
@@ -2371,6 +2415,10 @@ impl Delimiters {
         self.joinable.contains(&index)
     }
 
+    fn lone_field_open(&self, index: usize) -> bool {
+        self.lone_fields.contains(&index)
+    }
+
     fn match_body_open(&self, index: usize) -> bool {
         self.match_bodies.contains(&index)
     }
@@ -2380,13 +2428,59 @@ impl Delimiters {
     }
 }
 
-/// Whether an opening brace is followed by `name:` or `name?:`. No block
-/// statement and no match arm starts that way, so a single field is enough to
-/// tell a record without a type name before it.
-fn starts_with_field(open: usize, tokens: &[Token]) -> bool {
-    if tokens[open].kind != TokenKind::PunctuationBraceLeft {
-        return false;
+/// The braces that hold one field and have no type name before them. A record
+/// around a block, a `match` or a `do` is left out: a newline inside those ends
+/// a statement or an arm, so its lines are not one logical line.
+fn lone_field_braces(
+    tokens: &[Token],
+    matching: &[Option<usize>],
+    angles: &HashSet<usize>,
+    match_body_braces: &HashSet<usize>,
+) -> HashSet<usize> {
+    let mut lone_fields = HashSet::new();
+    let mut ends_statements = Vec::new();
+    // From the inside out: whether a brace is a block decides for the braces
+    // around it.
+    for open in (0..tokens.len()).rev() {
+        if matches!(
+            tokens[open].kind,
+            TokenKind::KeywordMatch | TokenKind::KeywordDo
+        ) {
+            ends_statements.push(open);
+            continue;
+        }
+        if tokens[open].kind != TokenKind::PunctuationBraceLeft {
+            continue;
+        }
+        let Some(close) = matching[open] else {
+            continue;
+        };
+        let empty = tokens[open + 1..close]
+            .iter()
+            .all(|token| is_trivia(token.kind));
+        if empty
+            || has_direct_comma_in_range(open, close, tokens, matching, angles)
+            || is_record_like_brace(open, tokens, angles)
+        {
+            continue;
+        }
+        let after_do = tokens[..open]
+            .iter()
+            .rfind(|token| !is_trivia(token.kind))
+            .is_some_and(|token| token.kind == TokenKind::KeywordDo);
+        if !after_do && !match_body_braces.contains(&open) && starts_with_field(open, tokens) {
+            if !ends_statements.iter().any(|index| *index < close) {
+                lone_fields.insert(open);
+            }
+        } else {
+            ends_statements.push(open);
+        }
     }
+    lone_fields
+}
+
+/// Whether an opening brace is followed by `name:` or `name?:`.
+fn starts_with_field(open: usize, tokens: &[Token]) -> bool {
     let mut inside = tokens[open + 1..]
         .iter()
         .filter(|token| !is_trivia(token.kind));
