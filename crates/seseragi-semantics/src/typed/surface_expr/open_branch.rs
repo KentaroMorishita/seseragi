@@ -314,7 +314,7 @@ fn replace_open_positions(
     replacement: &SemanticValueType,
     context: &PureExpressionContext<'_>,
 ) -> SemanticValueType {
-    if is_open_position(value, context) {
+    if value.type_ref == TypedType::Hole || is_open_position(value, context) {
         return replacement.clone();
     }
     fill_children(value, value, &|value, _| {
@@ -474,7 +474,7 @@ pub(crate) fn missing_instance_of(
 ) -> PureCallIssue {
     let undecided = values
         .iter()
-        .find(|(_, value)| has_open_position(value, context))
+        .find(|(_, value)| leaves_type_open(value, context))
         .filter(|_| needs_only_open_types(&constraint, context));
     if let Some((call, _)) = undecided {
         return PureCallIssue::AmbiguousTypeArguments { call: *call };
@@ -485,6 +485,11 @@ pub(crate) fn missing_instance_of(
         constraint,
         unfixed_arguments: false,
     }
+}
+
+/// Also true for `y` after `y <- Nothing`, which has no type at all.
+fn leaves_type_open(value: &SemanticValueType, context: &PureExpressionContext<'_>) -> bool {
+    typed_type_contains_hole(&value.type_ref) || has_open_position(value, context)
 }
 
 /// Whether nothing but open types keeps `constraint` from an instance: it has
@@ -500,7 +505,7 @@ pub(super) fn needs_only_open_types(
         .collect::<Vec<_>>();
     if arguments
         .iter()
-        .all(|value| is_open_position(value, context))
+        .all(|value| value.type_ref == TypedType::Hole || is_open_position(value, context))
     {
         return true;
     }

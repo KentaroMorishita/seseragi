@@ -1642,11 +1642,17 @@ fn type_template(
                     || super::type_ref::typed_type_contains_hole(&type_ref);
                 let (trait_identity, evidence) = if invalid {
                     if let Some(constraint) = unfixed_show_constraint(value, &analysis, context) {
-                        unfixed_show_issue.get_or_insert(PureCallIssue::MissingInstance {
-                            scoped: context.scoped_evidence(),
-                            callee: value.span(),
-                            constraint,
-                            unfixed_arguments: false,
+                        let shown = SemanticValueType {
+                            type_ref: type_ref.clone(),
+                            key: analysis.semantic_type.clone(),
+                        };
+                        unfixed_show_issue.get_or_insert_with(|| {
+                            open_branch::missing_instance_of(
+                                &[(value.span(), &shown)],
+                                value.span(),
+                                constraint,
+                                context,
+                            )
                         });
                     }
                     ("std/prelude::Show".to_owned(), None)

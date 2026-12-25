@@ -37,7 +37,10 @@ pub effect fn main = println $ show (value ())
 "#;
     assert_eq!(diagnostics(local), diagnostics(inline));
     assert_eq!(diagnostics(local).len(), 1);
-    assert!(diagnostics(local)[0].starts_with("SES-T0201"));
+    assert_eq!(
+        diagnostics(local)[0],
+        "SES-T0101: call.type-arguments-unresolved"
+    );
 }
 
 #[test]

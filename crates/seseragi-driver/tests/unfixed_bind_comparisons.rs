@@ -28,12 +28,19 @@ fn errors(comparison: &str) -> Vec<(String, String)> {
 }
 
 #[test]
-fn a_comparison_that_fixes_no_type_has_no_instance() {
+fn a_comparison_that_fixes_no_type_points_at_the_open_operand() {
     for operator in [">", ">=", "<", "<=", "==", "!="] {
         for (left, right) in [("y", "y"), ("y", "Nothing"), ("Just y", "Nothing")] {
+            // No type gives `Maybe` an order.
+            let unordered = !matches!(operator, "==" | "!=") && right == "Nothing";
+            let expected = if unordered {
+                ("SES-T0201".to_owned(), operator.to_owned())
+            } else {
+                ("SES-T0101".to_owned(), left.to_owned())
+            };
             assert_eq!(
                 errors(&format!("{left} {operator} {right}")),
-                [("SES-T0201".to_owned(), operator.to_owned())],
+                [expected],
                 "{left} {operator} {right}"
             );
         }
