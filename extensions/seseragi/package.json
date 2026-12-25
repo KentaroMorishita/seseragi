@@ -267,6 +267,8 @@
   "devDependencies": {
     "@vscode/vsce": "4.1.2-5",
     "esbuild": "^0.25.0",
-    "fflate": "^0.8.2"
+    "fflate": "^0.8.2",
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.4.1"
   }
 }

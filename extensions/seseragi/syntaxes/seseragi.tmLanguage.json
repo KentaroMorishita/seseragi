@@ -4,43 +4,7 @@
   "scopeName": "source.seseragi",
   "patterns": [
     {
-      "include": "#comments"
-    },
-    {
-      "include": "#list-sugar"
-    },
-    {
-      "include": "#characters"
-    },
-    {
-      "include": "#strings"
-    },
-    {
-      "include": "#keywords"
-    },
-    {
-      "include": "#type-declarations"
-    },
-    {
-      "include": "#types"
-    },
-    {
-      "include": "#operators"
-    },
-    {
-      "include": "#functions"
-    },
-    {
-      "include": "#numbers"
-    },
-    {
-      "include": "#booleans"
-    },
-    {
-      "include": "#identifiers"
-    },
-    {
-      "include": "#punctuation"
+      "include": "#expressions"
     }
   ],
   "repository": {
@@ -57,80 +21,23 @@
       "patterns": [
         {
           "name": "keyword.control.seseragi",
-          "match": "\\b(as|alias|deprecated|deriving|do|effect|else|fails|fn|for|foreign|from|if|impl|import|infix|infixl|infixr|instance|let|match|newtype|opaque|operator|pub|rec|struct|then|trait|type|when|where|with)\\b"
+          "match": "(?<![\\p{XID_Continue}'])(?<!^\\.|[^.]\\.)(do|effect|else|fails|fn|for|if|let|match|pub|rec|then|when|with)(?![\\p{XID_Continue}'])"
+        },
+        {
+          "name": "keyword.control.seseragi",
+          "match": "(?<![\\p{XID_Continue}'])(?<!^\\.|[^.]\\.)(as|alias|deprecated|deriving|foreign|from|impl|import|infix|infixl|infixr|instance|newtype|opaque|operator|struct|trait|type|where)(?![\\p{XID_Continue}'])(?!\\s*\\??:(?!(?!//)[!$%&*+\\-./:<=>?@^|~]))"
         },
         {
           "name": "storage.modifier.foreign.seseragi",
-          "match": "\\b(pure|task)(?=\\s+(?:(?:constructor|method|property)\\s+)?fn\\b)|\\b(constructor|method|property)(?=\\s+fn\\b)|\\bvalue(?=\\s+[a-z][a-zA-Z0-9_]*\\s*:)|\\bnamespace(?=\\s+[a-z][a-zA-Z0-9_]*)"
+          "match": "(?<![\\p{XID_Continue}'])(pure|task)(?=\\s+(?:(?:constructor|method|property)\\s+)?fn(?![\\p{XID_Continue}']))|(?<![\\p{XID_Continue}'])(constructor|method|property)(?=\\s+fn(?![\\p{XID_Continue}']))|(?<![\\p{XID_Continue}'])value(?=\\s+[\\p{XID_Start}_][\\p{XID_Continue}']*\\s*:)|(?<![\\p{XID_Continue}'])namespace(?=\\s+[\\p{XID_Start}_][\\p{XID_Continue}']*)"
         },
         {
           "name": "storage.modifier.deprecated.seseragi",
-          "match": "\\bsince(?=\\s+\")"
+          "match": "(?<![\\p{XID_Continue}'])since(?=\\s+\\\")"
         },
         {
           "name": "variable.language.self.seseragi",
-          "match": "\\bself(?=\\s*(?::|->))"
-        }
-      ]
-    },
-    "type-declarations": {
-      "patterns": [
-        {
-          "name": "meta.type-declaration.seseragi",
-          "begin": "\\b(type|newtype|alias|trait)\\s+([A-Z][a-zA-Z0-9_]*)",
-          "beginCaptures": {
-            "1": {
-              "name": "keyword.control.type.seseragi"
-            },
-            "2": {
-              "name": "entity.name.type.declaration.seseragi"
-            }
-          },
-          "end": "(?=\\n|//|/\\*)",
-          "patterns": [
-            {
-              "name": "keyword.operator.assignment.seseragi",
-              "match": "="
-            },
-            {
-              "include": "#types"
-            },
-            {
-              "include": "#operators"
-            },
-            {
-              "include": "#punctuation"
-            }
-          ]
-        },
-        {
-          "name": "meta.struct-declaration.seseragi",
-          "begin": "\\b(struct)\\s+([A-Z][a-zA-Z0-9_]*)",
-          "beginCaptures": {
-            "1": {
-              "name": "keyword.control.struct.seseragi"
-            },
-            "2": {
-              "name": "entity.name.type.struct.seseragi"
-            }
-          },
-          "end": "}",
-          "patterns": [
-            {
-              "name": "punctuation.definition.struct.begin.seseragi",
-              "match": "{"
-            },
-            {
-              "name": "variable.other.field.seseragi",
-              "match": "\\b[a-z][a-zA-Z0-9_]*(?=\\s*\\??\\s*:)"
-            },
-            {
-              "include": "#types"
-            },
-            {
-              "include": "#punctuation"
-            }
-          ]
+          "match": "(?<![\\p{XID_Continue}'])self(?=\\s*(?::|->))"
         }
       ]
     },
@@ -138,107 +45,113 @@
       "patterns": [
         {
           "name": "entity.name.type.primitive.seseragi",
-          "match": "\\b(Int|Float|Bool|Char|String|Unit|Never)\\b"
+          "match": "(?<![\\p{XID_Continue}'])(Int|Float|Bool|Char|String|Unit|Never)(?![\\p{XID_Continue}'])"
         },
         {
           "name": "entity.name.type.generic.seseragi",
-          "match": "\\b(Maybe|Either|List|Array|Iterator|Effect|Task|Signal|MutableSignal|Stream|Fiber|Ref|Deferred|Queue|Semaphore|Html|Attribute|Style|WebUrl|DomTarget|DomMount)\\b"
+          "match": "(?<![\\p{XID_Continue}'])(Maybe|Either|List|Array|Iterator|Effect|Task|Signal|MutableSignal|Stream|Fiber|Ref|Deferred|Queue|Semaphore|Html|Attribute|Style|WebUrl|DomTarget|DomMount)(?![\\p{XID_Continue}'])"
         },
         {
           "name": "entity.name.type.user.seseragi",
-          "match": "\\b[A-Z][a-zA-Z0-9_]*\\b"
+          "match": "(?<![\\p{XID_Continue}'])\\p{Uppercase}[\\p{XID_Continue}']*"
         }
       ]
     },
     "operators": {
       "patterns": [
         {
-          "name": "keyword.operator.map.seseragi",
-          "match": "<\\$>"
-        },
-        {
-          "name": "keyword.operator.apply.seseragi",
-          "match": "<\\*>"
-        },
-        {
           "name": "keyword.operator.spread.seseragi",
           "match": "\\.\\.\\."
         },
         {
           "name": "keyword.operator.range.seseragi",
-          "match": "\\.\\.(=)?"
-        },
-        {
-          "name": "keyword.operator.generator.seseragi",
-          "match": "<-"
-        },
-        {
-          "name": "keyword.operator.arrow.seseragi",
-          "match": "->"
-        },
-        {
-          "name": "keyword.operator.logical.seseragi",
-          "match": "(&&|\\|\\|)"
-        },
-        {
-          "name": "keyword.operator.requirement-merge.seseragi",
-          "match": "(?<!&)&(?!&)"
-        },
-        {
-          "name": "keyword.operator.comparison.seseragi",
-          "match": "(==|!=|<=|>=|<|>)"
-        },
-        {
-          "name": "keyword.operator.bind.seseragi",
-          "match": ">>="
-        },
-        {
-          "name": "keyword.operator.pipeline.seseragi",
-          "match": "\\|>"
-        },
-        {
-          "name": "keyword.operator.application.seseragi",
-          "match": "\\$"
-        },
-        {
-          "name": "keyword.operator.signal.seseragi",
-          "match": ":="
-        },
-        {
-          "name": "keyword.operator.assignment.seseragi",
-          "match": "="
-        },
-        {
-          "name": "keyword.operator.arithmetic.seseragi",
-          "match": "(\\*\\*|\\+|-|\\*|/|%)"
-        },
-        {
-          "name": "keyword.operator.cons.seseragi",
-          "match": ":"
-        },
-        {
-          "name": "keyword.operator.nullish-coalescing.seseragi",
-          "match": "\\?\\?"
-        },
-        {
-          "name": "keyword.operator.lambda.seseragi",
-          "match": "\\\\"
-        },
-        {
-          "name": "punctuation.separator.variant.seseragi",
-          "match": "\\|"
+          "match": "\\.\\.=?"
         },
         {
           "name": "punctuation.accessor.seseragi",
           "match": "\\."
         },
         {
-          "name": "punctuation.definition.optional-field.seseragi",
-          "match": "\\?(?=\\s*[:,}])"
+          "name": "keyword.operator.lambda.seseragi",
+          "match": "\\\\"
         },
         {
+          "name": "keyword.operator.map.seseragi",
+          "match": "<\\$>(?!(?!//)[!$%&*+\\-./:<=>?@^|~])"
+        },
+        {
+          "name": "keyword.operator.apply.seseragi",
+          "match": "<\\*>(?!(?!//)[!$%&*+\\-./:<=>?@^|~])"
+        },
+        {
+          "name": "keyword.operator.generator.seseragi",
+          "match": "<-(?!(?!//)[!$%&*+\\-./:<=>?@^|~])"
+        },
+        {
+          "name": "keyword.operator.arrow.seseragi",
+          "match": "->(?!(?!//)[!$%&*+\\-./:<=>?@^|~])"
+        },
+        {
+          "name": "keyword.operator.logical.seseragi",
+          "match": "(&&|\\|\\||!)(?!(?!//)[!$%&*+\\-./:<=>?@^|~])"
+        },
+        {
+          "name": "keyword.operator.requirement-merge.seseragi",
+          "match": "&(?!(?!//)[!$%&*+\\-./:<=>?@^|~])"
+        },
+        {
+          "name": "keyword.operator.comparison.seseragi",
+          "match": "(==|!=|<=|>=|<)(?!(?!//)[!$%&*+\\-./:<=>?@^|~])"
+        },
+        {
+          "name": "keyword.operator.bind.seseragi",
+          "match": ">>=(?!(?!//)[!$%&*+\\-./:<=>?@^|~])"
+        },
+        {
+          "comment": "Each `>` that closes type arguments is a token of its own, also before the next operator, as in `Array<Maybe<Int>>->`.",
+          "name": "keyword.operator.comparison.seseragi",
+          "match": ">(?=>*(?:->|[&|=]|\\?:|:)?(?!(?!//)[!$%&*+\\-./:<=>?@^|~]))"
+        },
+        {
+          "name": "keyword.operator.pipeline.seseragi",
+          "match": "\\|>(?!(?!//)[!$%&*+\\-./:<=>?@^|~])"
+        },
+        {
+          "name": "keyword.operator.application.seseragi",
+          "match": "\\$(?!(?!//)[!$%&*+\\-./:<=>?@^|~])"
+        },
+        {
+          "name": "keyword.operator.signal.seseragi",
+          "match": ":=(?!(?!//)[!$%&*+\\-./:<=>?@^|~])"
+        },
+        {
+          "name": "keyword.operator.assignment.seseragi",
+          "match": "=(?!(?!//)[!$%&*+\\-./:<=>?@^|~])"
+        },
+        {
+          "name": "keyword.operator.arithmetic.seseragi",
+          "match": "(\\*\\*|[+\\-*/%])(?!(?!//)[!$%&*+\\-./:<=>?@^|~])"
+        },
+        {
+          "name": "keyword.operator.nullish-coalescing.seseragi",
+          "match": "\\?\\?(?!(?!//)[!$%&*+\\-./:<=>?@^|~])"
+        },
+        {
+          "name": "keyword.operator.cons.seseragi",
+          "match": ":(?!(?!//)[!$%&*+\\-./:<=>?@^|~])"
+        },
+        {
+          "name": "punctuation.separator.variant.seseragi",
+          "match": "\\|(?!(?!//)[!$%&*+\\-./:<=>?@^|~])"
+        },
+        {
+          "name": "punctuation.definition.optional-field.seseragi",
+          "match": "\\?:(?!(?!//)[!$%&*+\\-./:<=>?@^|~])|\\?(?=\\s*[:,}])"
+        },
+        {
+          "comment": "A run of symbols is one operator, as the lexer reads it.",
           "name": "keyword.operator.custom.seseragi",
-          "match": "[!$%&*+\\-./:<=>?@^|~]{2,}"
+          "match": "(?:(?!//)[!$%&*+\\-./:<=>?@^|~])+"
         }
       ]
     },
@@ -246,27 +159,19 @@
       "patterns": [
         {
           "name": "support.function.builtin.io.seseragi",
-          "match": "\\b(print|println|printValue|show)(?=\\s*\\()"
+          "match": "(?<![\\p{XID_Continue}'])(print|println|printValue|show)(?=\\s*\\()"
         },
         {
           "name": "support.function.builtin.io.functional.seseragi",
-          "match": "\\b(print|println|printValue|show)(?=\\s+[^\\(])"
+          "match": "(?<![\\p{XID_Continue}'])(print|println|printValue|show)(?=\\s+[^(])"
         },
         {
           "name": "support.function.builtin.io.standalone.seseragi",
-          "match": "\\b(print|println|printValue|show)(?=\\s*$)"
-        },
-        {
-          "name": "entity.name.function.definition.seseragi",
-          "match": "(?<=fn\\s+)[a-z][a-zA-Z0-9_]*'*"
+          "match": "(?<![\\p{XID_Continue}'])(print|println|printValue|show)(?=\\s*$)"
         },
         {
           "name": "entity.name.function.call.seseragi",
-          "match": "\\b[a-z][a-zA-Z0-9_]*'*(?=\\s*\\()"
-        },
-        {
-          "name": "support.function.builtin.seseragi",
-          "match": "\\b(Just|Nothing|Left|Right|Cons|Nil)\\b"
+          "match": "(?<![\\p{XID_Continue}'])(?!_(?![\\p{XID_Continue}']))[\\p{XID_Start}_][\\p{XID_Continue}']*(?=\\s*\\()"
         }
       ]
     },
@@ -274,8 +179,8 @@
       "patterns": [
         {
           "name": "string.quoted.single.seseragi",
-          "begin": "(?<![\\p{L}\\p{N}_'])'",
-          "end": "'",
+          "begin": "(?<![\\p{XID_Continue}'])'",
+          "end": "'|$",
           "patterns": [
             {
               "name": "constant.character.escape.seseragi",
@@ -294,7 +199,7 @@
         {
           "name": "string.quoted.double.seseragi",
           "begin": "\"",
-          "end": "\"",
+          "end": "\"|$",
           "patterns": [
             {
               "name": "constant.character.escape.seseragi",
@@ -327,6 +232,9 @@
               },
               "patterns": [
                 {
+                  "include": "#braces"
+                },
+                {
                   "include": "#expressions"
                 }
               ]
@@ -347,11 +255,16 @@
       "patterns": [
         {
           "name": "constant.numeric.float.seseragi",
-          "match": "(?<![A-Za-z0-9_])(?:0|[1-9][0-9]*(?:_[0-9]+)*)(?:\\.[0-9]+(?:_[0-9]+)*(?:[eE][+-]?[0-9]+(?:_[0-9]+)*)?|[eE][+-]?[0-9]+(?:_[0-9]+)*)(?![A-Za-z0-9_])"
+          "match": "(?<![\\p{XID_Continue}'])(?:0|[1-9][0-9]*(?:_[0-9]+)*)(?:\\.[0-9]+(?:_[0-9]+)*(?:[eE][+-]?[0-9]+(?:_[0-9]+)*)?|[eE][+-]?[0-9]+(?:_[0-9]+)*)(?!\\p{XID_Continue})"
         },
         {
           "name": "constant.numeric.integer.seseragi",
-          "match": "(?<![A-Za-z0-9_])(?:0[bB][01]+(?:_[01]+)*|0[oO][0-7]+(?:_[0-7]+)*|0[xX][0-9A-Fa-f]+(?:_[0-9A-Fa-f]+)*|0|[1-9][0-9]*(?:_[0-9]+)*)(?![A-Za-z0-9_])"
+          "match": "(?<![\\p{XID_Continue}'])(?:0[bB][01]+(?:_[01]+)*|0[oO][0-7]+(?:_[0-7]+)*|0[xX][0-9A-Fa-f]+(?:_[0-9A-Fa-f]+)*|(?:0|[1-9][0-9]*(?:_[0-9]+)*))(?!\\p{XID_Continue})(?!\\.(?:_*[0-9]|(?![.\\p{XID_Start}_])))"
+        },
+        {
+          "comment": "The lexer reads a misspelled number to its end and rejects it whole.",
+          "name": "invalid.illegal.numeric.seseragi",
+          "match": "(?<![\\p{XID_Continue}'])(?:[0-9]\\p{XID_Continue}*(?:\\.(?:_*[0-9]|(?![.\\p{XID_Start}_]))\\p{XID_Continue}*)?|\\.[0-9]\\p{XID_Continue}*)(?:(?<=[eE])[+-]\\p{XID_Continue}*)?"
         }
       ]
     },
@@ -359,7 +272,7 @@
       "patterns": [
         {
           "name": "constant.language.boolean.seseragi",
-          "match": "\\b(True|False)\\b"
+          "match": "(?<![\\p{XID_Continue}'])(True|False)(?![\\p{XID_Continue}'])"
         }
       ]
     },
@@ -367,11 +280,11 @@
       "patterns": [
         {
           "name": "constant.language.wildcard.seseragi",
-          "match": "\\b_\\b"
+          "match": "(?<![\\p{XID_Continue}'])_(?![\\p{XID_Continue}'])"
         },
         {
           "name": "variable.other.seseragi",
-          "match": "\\b[a-z][a-zA-Z0-9_]*'*\\b"
+          "match": "(?<![\\p{XID_Continue}'])[\\p{XID_Start}_][\\p{XID_Continue}']*"
         }
       ]
     },
@@ -406,10 +319,6 @@
           "match": ","
         },
         {
-          "name": "punctuation.separator.colon.seseragi",
-          "match": ":"
-        },
-        {
           "name": "punctuation.terminator.seseragi",
           "match": ";"
         },
@@ -422,43 +331,8 @@
     "list-sugar": {
       "patterns": [
         {
-          "name": "meta.list-sugar.seseragi",
-          "begin": "`\\[",
-          "end": "\\]",
-          "beginCaptures": {
-            "0": {
-              "name": "punctuation.definition.list.begin.seseragi"
-            }
-          },
-          "endCaptures": {
-            "0": {
-              "name": "punctuation.definition.list.end.seseragi"
-            }
-          },
-          "patterns": [
-            {
-              "include": "#comments"
-            },
-            {
-              "include": "#strings"
-            },
-            {
-              "include": "#numbers"
-            },
-            {
-              "include": "#booleans"
-            },
-            {
-              "include": "#identifiers"
-            },
-            {
-              "include": "#list-sugar"
-            },
-            {
-              "name": "punctuation.separator.comma.seseragi",
-              "match": ","
-            }
-          ]
+          "name": "punctuation.definition.list.begin.seseragi",
+          "match": "`\\["
         }
       ]
     },
@@ -468,7 +342,28 @@
           "include": "#comments"
         },
         {
+          "include": "#list-sugar"
+        },
+        {
+          "include": "#characters"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#declarations"
+        },
+        {
           "include": "#keywords"
+        },
+        {
+          "include": "#booleans"
+        },
+        {
+          "include": "#types"
+        },
+        {
+          "include": "#numbers"
         },
         {
           "include": "#operators"
@@ -477,19 +372,74 @@
           "include": "#functions"
         },
         {
-          "include": "#strings"
-        },
-        {
-          "include": "#numbers"
-        },
-        {
-          "include": "#booleans"
-        },
-        {
           "include": "#identifiers"
         },
         {
           "include": "#punctuation"
+        }
+      ]
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "(?<![\\p{XID_Continue}'])(?<!^\\.|[^.]\\.)(type|newtype|alias|trait)\\s+(\\p{Uppercase}[\\p{XID_Continue}']*)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.type.seseragi"
+            },
+            "2": {
+              "name": "entity.name.type.declaration.seseragi"
+            }
+          }
+        },
+        {
+          "match": "(?<![\\p{XID_Continue}'])(?<!^\\.|[^.]\\.)(struct)\\s+(\\p{Uppercase}[\\p{XID_Continue}']*)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.struct.seseragi"
+            },
+            "2": {
+              "name": "entity.name.type.struct.seseragi"
+            }
+          }
+        },
+        {
+          "match": "(?<![\\p{XID_Continue}'])(fn)\\s+(?!_(?![\\p{XID_Continue}']))([\\p{XID_Start}_][\\p{XID_Continue}']*)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.seseragi"
+            },
+            "2": {
+              "name": "entity.name.function.definition.seseragi"
+            }
+          }
+        }
+      ]
+    },
+    "braces": {
+      "patterns": [
+        {
+          "comment": "A nested record or block does not end the interpolation.",
+          "begin": "\\{",
+          "end": "\\}",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.brace.begin.seseragi"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.brace.end.seseragi"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#braces"
+            },
+            {
+              "include": "#expressions"
+            }
+          ]
         }
       ]
     }

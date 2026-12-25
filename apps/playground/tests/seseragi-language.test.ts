@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test"
+import { readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
 import { toggleBlockComment, toggleComment } from "@codemirror/commands"
 import { EditorState, type StateCommand } from "@codemirror/state"
 import {
@@ -140,21 +142,101 @@ describe("Seseragi syntax classification", () => {
     ).toBe(source)
   })
 
-  test("toggles block comments through the CodeMirror comment command", () => {
-    const source = "value + 1"
-    const commented = runCommand(source, toggleBlockComment, {
-      anchor: 0,
-      head: source.length,
+  test("the block comment command leaves the source alone", () => {
+    const state = EditorState.create({
+      doc: "value + 1",
+      selection: { anchor: 0, head: 9 },
+      extensions: [seseragiLanguage],
     })
-
-    expect(commented).toBe("/* value + 1 */")
-    expect(
-      runCommand(commented, toggleBlockComment, {
-        anchor: 0,
-        head: commented.length,
-      })
-    ).toBe(source)
+    expect(toggleBlockComment({ state, dispatch: () => {} })).toBe(false)
   })
+
+  test("does not read /* as a comment", () => {
+    expect(highlightedTokens("a /* b").at(-1)).toEqual({
+      text: "b",
+      classes: "tok-variableName",
+    })
+  })
+
+  test("classifies every declaration word", () => {
+    for (const word of [
+      "alias",
+      "struct",
+      "newtype",
+      "opaque",
+      "operator",
+      "infix",
+      "infixl",
+      "infixr",
+      "rec",
+      "deprecated",
+    ]) {
+      expect(classifyIdentifier(word)).toBe("keyword")
+    }
+    expect(highlightedTokens("task fn")[0]?.classes).toBe("tok-keyword")
+    expect(highlightedTokens("task + 1")[0]?.classes).toBe("tok-variableName")
+  })
+
+  test("a declaration word can name a field", () => {
+    for (const source of ["x.type", "{ type: 1 }", "{ type?: Int }"]) {
+      expect(highlightedTokens(source)).toContainEqual({
+        text: "type",
+        classes: "tok-variableName",
+      })
+    }
+    expect(highlightedTokens("1..if")).toContainEqual({
+      text: "if",
+      classes: "tok-keyword",
+    })
+  })
+
+  test("reads a number to its end", () => {
+    for (const number of ["0x1F", "1e1_0", "1.5e-3", "1._0", "01", "1e+"]) {
+      expect(highlightedTokens(number)).toEqual([
+        { text: number, classes: "tok-number" },
+      ])
+    }
+    expect(highlightedTokens("1..3").map(({ text }) => text)).toEqual([
+      "1",
+      "..",
+      "3",
+    ])
+  })
+})
+
+const ARTIFACTS = join(import.meta.dir, "../../../examples/spec/artifacts")
+
+test("no highlighted token splits a token of the lexer", () => {
+  const split: string[] = []
+  let compared = 0
+  for (const path of new Bun.Glob("**/tokens.json").scanSync(ARTIFACTS)) {
+    const { source, tokens } = JSON.parse(
+      readFileSync(join(ARTIFACTS, path), "utf8")
+    ) as {
+      source: string
+      tokens: { kind: string; start: number; end: number; raw: string }[]
+    }
+    const text = readFileSync(join(ARTIFACTS, dirname(path), source), "utf8")
+    // Token offsets count UTF-8 bytes.
+    const bytes = Buffer.from(text)
+    const boundaries = new Set<number>()
+    let offset = 0
+    for (const part of highlightSeseragi(text)) {
+      boundaries.add(offset)
+      offset += Buffer.byteLength(part.text)
+    }
+    expect(offset).toBe(bytes.length)
+    for (const token of tokens) {
+      if (token.kind.startsWith("trivia") || token.kind === "literal.template")
+        continue
+      compared += 1
+      for (let at = token.start + 1; at < token.end; at += 1) {
+        if (boundaries.has(at)) split.push(`${path}: ${token.raw}`)
+      }
+    }
+  }
+  expect(compared).toBeGreaterThan(1000)
+  expect(split).toEqual([])
 })
 
 test("highlights Char literals without consuming identifier apostrophes", () => {
