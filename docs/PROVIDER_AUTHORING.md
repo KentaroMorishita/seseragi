@@ -61,6 +61,70 @@ optionalでなければなりません。
 opaque handleはowner provider / serviceを検査し、application値や別providerへhost handleを渡しません。
 record、array、Bytesはbridgeで検証してcopyします。
 
+### 自分のpackageで配る
+
+applicationが直接依存するpackageは、`process`ターゲット用のTypeScript providerを配れます。次の3つを置きます。
+
+```text
+seseragi.toml
+provider.json
+provider/clock.js
+```
+
+`seseragi.toml`に、artifactの場所を書きます。
+
+```toml
+[provider]
+artifacts = ["provider.json"]
+```
+
+`provider.json`の`entry.module`には、package rootからの相対pathを書きます。`targets`には`bun-process`を入れます。
+
+```json
+{
+  "schema": 1,
+  "kind": "runtime-provider",
+  "identity": "acme/clock#clock",
+  "service": "std/clock::Clock",
+  "contractVersion": { "major": 1, "minor": 0 },
+  "backend": { "family": "typescript", "abiMajor": 1 },
+  "targets": ["bun-process"],
+  "entry": { "module": "./provider/clock.js", "export": "provider" },
+  "requires": { "runtimeFeatures": [], "hostPackages": [] }
+}
+```
+
+`provider/clock.js`は、`defineProviderPackage`で作った値をexportします。
+
+```js
+import { providerRuntimeAbi } from "@seseragi/runtime/provider"
+import { defineProviderPackage } from "@seseragi/runtime/provider-package"
+
+export const provider = defineProviderPackage({
+  abi: providerRuntimeAbi,
+  provider: "acme/clock#clock",
+  service: "std/clock::Clock",
+  targets: ["bun-process"],
+  operations: {
+    now: async () => ({ kind: "success", value: process.hrtime.bigint() }),
+    sleep: async (nanoseconds) => {
+      await new Promise((done) => setTimeout(done, Number(nanoseconds / 1000000n)))
+      return { kind: "success", value: undefined }
+    },
+  },
+})
+```
+
+- entryは`.js`か`.mjs`にします。TypeScriptで書く場合は、変換した結果を同梱します。
+- entryがimportするfileは、entryと同じ、package直下のdirectoryに置きます。使えるのは`.js`、`.mjs`、`.json`です。
+- buildした結果をNodeでも動かす場合は、`bun`と`bun:`で始まるmoduleを使わず、`node:`のmoduleを使います。
+- npm packageを使う場合は、名前と版の範囲を`requires.hostPackages`に書き、packageの`[foreign.typescript]`に
+  `package.json`とlockfileを指定します。
+- applicationは、`[providers]`に`"std/clock::Clock" = "acme/clock#clock"`と書いて選びます。書かなければ、
+  組み込みのproviderのままです。
+
+規則の全体は、仕様の15.10と15.11にあります。
+
 ## 4. 共通profileへ接続する
 
 providerごとのprobeは実operationを通し、観測結果を

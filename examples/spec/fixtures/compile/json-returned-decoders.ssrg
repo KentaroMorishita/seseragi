@@ -26,8 +26,7 @@ pub effect fn main -> Unit with Console fails ConsoleError = do {
   println $
     scalar (
       (
-        json.flatMap<Int,
-        Int> (\n: Int -> json.field<Int> "other" decodeJson<Int>)
+        json.flatMap<Int, Int> (\n: Int -> json.field<Int> "other" decodeJson<Int>)
           (json.field<Int> "count" decodeJson<Int>)
       ) (input "{\"count\":7,\"other\":8}")
     )

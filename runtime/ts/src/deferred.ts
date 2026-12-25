@@ -78,7 +78,7 @@ export function awaitDeferred<Failure, Success>(
           if (index >= 0) state.waiters.splice(index, 1)
           reject(new EffectCancellation())
         })
-        state.waiters.push(waiter)
+        if (waiter.active) state.waiters.push(waiter)
       }
     )
     passCheckpoint(activeContext)

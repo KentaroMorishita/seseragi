@@ -376,3 +376,89 @@ fn path_dependencies_use_their_own_package_relative_runtime_paths() {
         false,
     );
 }
+
+/// Runs `main` with `source` on both targets, which must print the same text.
+fn defect_output(name: &str, source: &str) -> String {
+    let scratch = Scratch::new();
+    let file = scratch.0.join(format!("{name}.ssrg"));
+    fs::write(&file, source).unwrap();
+    let outputs = ["process", "native"].map(|target| {
+        let output = bounded(
+            Command::new(env!("CARGO_BIN_EXE_seseragi"))
+                .args(["run", "--target", target])
+                .arg(&file),
+            &scratch.0,
+        );
+        assert_eq!(output.status.code(), Some(70), "{target}: {output:?}");
+        String::from_utf8(output.stderr).unwrap()
+    });
+    assert_eq!(outputs[0], outputs[1], "{name}");
+    outputs[0].clone()
+}
+
+#[test]
+fn a_defect_in_cleanup_follows_the_defect_that_ended_the_scope() {
+    let prelude = r#"import * as e from "std/effect"
+
+fn fail divide: Bool -> Effect<{}, Never, Unit> = e.defer (
+  \_u: Unit -> if (if divide then 1 / 0 else 1 % 0) == 0 then e.succeed () else e.succeed ()
+)
+
+effect fn acquired -> Int = e.succeed 1
+
+effect fn resource -> Int = e.acquireRelease (acquired ()) (\_n: Int -> fail True)
+
+effect fn both -> Unit = do {
+  _resource <- resource ()
+  fail False
+}
+
+effect fn typed -> Unit fails String = do {
+  _resource <- resource ()
+  e.fail "typed"
+}
+"#;
+    let cases = [
+        ("root", "pub effect fn main -> Unit = both ()", true),
+        (
+            "scoped",
+            "pub effect fn main -> Unit = e.scoped (both ())",
+            true,
+        ),
+        (
+            "fiber",
+            "pub effect fn main -> Unit = do {\n  fiber <- e.fork (both ())\n  e.join fiber\n}",
+            true,
+        ),
+        (
+            "typed",
+            "pub effect fn main -> Unit fails String = e.scoped (typed ())",
+            false,
+        ),
+    ];
+    let outputs = std::thread::scope(|scope| {
+        cases
+            .map(|(name, main, _)| {
+                scope.spawn(move || defect_output(name, &format!("{prelude}\n{main}\n")))
+            })
+            .map(|thread| thread.join().unwrap())
+    });
+    for ((name, _, both), output) in cases.iter().zip(outputs) {
+        let cleanup = "Defect: Seseragi Int division by zero";
+        let lines = output.lines().collect::<Vec<_>>();
+        if *both {
+            assert_eq!(lines.len(), 2, "{name}: {output}");
+            assert!(
+                lines[0].ends_with("Seseragi Defect: Seseragi Int remainder by zero"),
+                "{name}: {output}"
+            );
+            assert!(
+                lines[1].ends_with(&format!("Seseragi suppressed {cleanup}")),
+                "{name}: {output}"
+            );
+        } else {
+            assert_eq!(lines.len(), 1, "{name}: {output}");
+            assert!(lines[0].ends_with(cleanup), "{name}: {output}");
+        }
+    }
+}

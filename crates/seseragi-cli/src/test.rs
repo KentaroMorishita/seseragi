@@ -117,11 +117,16 @@ fn run_native_tests(
             (module.name.clone(), export.symbol.clone())
         })
         .collect::<Vec<_>>();
-    let artifact = seseragi_backend_rust::emit_rust_tests(&modules, &tests).map_err(|error| {
+    let artifact = seseragi_backend_rust::emit_rust_tests(
+        &modules,
+        &tests,
+        crate::experimental::runtime_sources(project.packages(), project.modules()),
+    )
+    .map_err(|error| {
         let module = error.module.as_deref().and_then(|id| {
             project
                 .modules()
-                .find(|(identity, _)| seseragi_project::logical_module_id(identity) == id)
+                .find(|(identity, _)| seseragi_driver::test_aware_module_id(identity) == id)
                 .map(|(_, module)| module)
         });
         let path = module.map(|module| module.source_path().to_string_lossy());

@@ -229,7 +229,7 @@ pub(crate) fn validate(graph: &SemanticGraph) -> Result<(), ValidationError> {
         if let Some(SemanticType::Namespace { members }) = graph.types.get(&symbol.type_ref) {
             for (name, target) in members {
                 if let Some(child) = graph.symbols.get(target) {
-                    if child.public_name != *name {
+                    if child.public_name != crate::symbol_path(name) {
                         issue(
                             key.clone(),
                             "namespace member name differs from exported symbol",

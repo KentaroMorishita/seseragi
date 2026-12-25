@@ -19,11 +19,7 @@ fn orEmpty m: Maybe<String> -> String = match m {
 
 let { first, second } = { first: Nothing, second: 2 }
 
-let {
-  inner:
-    { deep },
-  called
-} = {
+let { inner: { deep }, called } = {
   inner: { deep: Nothing, unread: 1 },
   called: wrap Nothing
 }

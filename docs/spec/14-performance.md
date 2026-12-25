@@ -267,6 +267,8 @@ caseを並列実行しません。
 各caseはwarmup回をreportせず実行した後、calibrationで決めた反復回数を一sampleとしてmanifestのsamples回
 測ります。sample値はbody一回あたりのnanosecondsで、monotonic clockの開始・終了とrunner loop overheadを含みます。
 既定reportはmedian、median absolute deviation、minimum、maximum、sample count、iterations、input sizeを出します。
+失敗したcaseは、失敗の種類と理由を出します。defectの理由には、起きたsourceの`file:line:column`を付けます。
+失敗したcaseのConsole / Loggerの内容は、空でなければstderrへ出します。
 case間でGCの実行を要求できず、runnerはGC availabilityをmetadataへ記録するだけで意味を補正しません。
 
 `--save-baseline PATH` はschema 1のJSONをatomic replaceで保存します。baselineは少なくともlanguage / compiler / runtime

@@ -50,6 +50,44 @@ describe("foreign TypeScript boundary", () => {
     expect(result.values).toEqual([1, 2, 99])
   })
 
+  test("checks the holes of a sparse host array as undefined", () => {
+    // biome-ignore lint/suspicious/noSparseArray: the hole is under test.
+    const namespace = { sparse: () => [1, , 2] }
+    const call = (result: Parameters<typeof invokeForeignPure>[5]) =>
+      invokeForeignPure(namespace, "sparse", "function", [], [], result)
+
+    expect(() => call({ array: "int" })).toThrow("sparse[1] must be")
+    expect(() => call({ mutableArray: "int" })).toThrow("sparse[1] must be")
+    expect(call({ array: { undefinedOr: "int" } })).toEqual([1, undefined, 2])
+  })
+
+  test("describes every value that a host task throws", async () => {
+    for (const [thrown, message] of [
+      [new TypeError("typed"), "typed"],
+      [{ message: "plain object" }, "plain object"],
+      ["text", "text"],
+      [Object.create(null), "the host threw a value that has no text"],
+    ] as const) {
+      const namespace = {
+        fail: () => {
+          throw thrown
+        },
+      }
+      const result = await run(
+        invokeForeignTask(
+          createForeignTaskModule(async () => namespace),
+          "fail",
+          "function",
+          [],
+          [],
+          "int"
+        ),
+        {}
+      )
+      expect(result).toMatchObject({ kind: "failure", error: { message } })
+    }
+  })
+
   test("adapts a curried synchronous callback to one host call", () => {
     const result = invokeForeignPure(
       {

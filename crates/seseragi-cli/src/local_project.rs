@@ -238,18 +238,21 @@ pub(crate) fn prepare_package_build(
     }))
 }
 
+/// Compiles without the lockfile on disk, with the packages of the one that
+/// `lock update` is making.
 pub(crate) fn compile_path_unlocked(
     path: &Path,
     command: ProjectCommand,
     invocation_target: Option<ProjectTarget>,
     diagnostic_format: DiagnosticFormat,
+    packages: &[seseragi_project::LockPackage],
 ) -> Result<LocalProjectCompilation, String> {
     compile_path_inner(
         path,
         command,
         invocation_target,
         diagnostic_format,
-        false,
+        Some(packages),
         None,
         &[],
     )
@@ -285,7 +288,7 @@ pub(crate) fn compile_path_with_programs(
         command,
         invocation_target,
         diagnostic_format,
-        true,
+        None,
         profile,
         programs,
     )
@@ -296,11 +299,11 @@ fn compile_path_inner(
     command: ProjectCommand,
     invocation_target: Option<ProjectTarget>,
     diagnostic_format: DiagnosticFormat,
-    validate_lock: bool,
+    unlocked: Option<&[seseragi_project::LockPackage]>,
     profile: Option<seseragi_project::BuildProfile>,
     programs: &[seseragi_project::GeneratedProgramRuntime],
 ) -> Result<LocalProjectCompilation, String> {
-    let lockfile = if !validate_lock {
+    let lockfile = if unlocked.is_some() {
         Ok(None)
     } else if command == ProjectCommand::Dev {
         seseragi_project::read_and_validate_development_lockfile(path).map(Some)
@@ -354,6 +357,7 @@ fn compile_path_inner(
     {
         preflight_foreign_runtime(&project, target, diagnostic_format, programs)?;
     }
+    let artifacts = crate::provider_artifacts::read(&project)?;
     let process_run_options = project_run_options(&project);
     let baseline = match render_compile_result(
         &project,
@@ -387,10 +391,19 @@ fn compile_path_inner(
     preflight_foreign_runtime(&project, selection.target, diagnostic_format, programs)?;
     let (result, provider_target) = match selection.target {
         ProjectTarget::Process => {
-            let configuration = with_root_selections(
+            let mut configuration = with_root_selections(
                 seseragi_runtime::bun_process_provider_configuration()?,
                 &project,
             );
+            crate::provider_artifacts::add_candidates(
+                &mut configuration,
+                &artifacts,
+                unlocked
+                    .or(lockfile
+                        .as_ref()
+                        .map(|lockfile| lockfile.packages.as_slice()))
+                    .unwrap_or_default(),
+            )?;
             let provider_target = configuration.context.target.clone();
             let resolved =
                 compile_local_project_with_providers_and_profile(&project, configuration, profile);
@@ -405,6 +418,10 @@ fn compile_path_inner(
                                     .reasons
                                     .iter()
                                     .any(|reason| reason == "standard-module-target")
+                                && !artifacts.iter().any(|artifact| {
+                                    diagnostic.details.provider.as_ref()
+                                        == Some(&artifact.manifest.identity)
+                                })
                     ) =>
                 {
                     compile_local_project_with_profile(&project, profile)
@@ -431,9 +448,16 @@ fn compile_path_inner(
             return Err("the wasm target builds a program WASM library, not a TS app".into())
         }
     };
+    let result = result.map_err(|mut error| {
+        if let ProjectCompileError::Provider { diagnostic } = error.error_mut() {
+            crate::provider_artifacts::explain(diagnostic, &artifacts);
+        }
+        error
+    });
     Ok(
         match render_compile_result(&project, result, diagnostic_format)? {
-            Some(compiled) => {
+            Some(mut compiled) => {
+                crate::provider_artifacts::stage_selected(&mut compiled, &artifacts)?;
                 if let Some(lockfile) = lockfile {
                     let expected = lockfile
                         .providers
@@ -549,7 +573,7 @@ pub(crate) fn validate_file_target(
 }
 
 /// Adds the providers that the root manifest selects (spec 15.13).
-fn with_root_selections(
+pub(crate) fn with_root_selections(
     mut configuration: seseragi_driver::ProjectProviderConfiguration,
     project: &seseragi_project::LoadedLocalProject,
 ) -> seseragi_driver::ProjectProviderConfiguration {

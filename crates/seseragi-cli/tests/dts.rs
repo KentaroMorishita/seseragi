@@ -826,3 +826,41 @@ pub effect fn main -> Unit with Console fails AppError = do {
         String::from_utf8_lossy(&output.stderr)
     );
 }
+
+#[test]
+fn a_binding_with_rest_parameters_and_replaced_names_compiles() {
+    let directory = tempfile::tempdir().unwrap();
+    let package = directory.path().join("package");
+    copy_directory(&fixture("dts-basic-conversion"), &package);
+    let declaration = "\
+        export declare function log(message?: string, ...rest: string[]): void;\n\
+        export declare function f(type: string, fn: string, $el: string, _: number): void;\n\
+        export declare function same($el: string, el: string, True: string): void;\n\
+        export declare function dup_name(x: string): string;\n\
+        export declare function dupName(x: string): string;\n\
+        export interface foo_bar { x: number }\n\
+        export interface FooBar { y: number }\n\
+        export declare function use(x: foo_bar, y: FooBar): void;\n\
+        export declare function when(x: string): string;\n\
+        export declare function each(cb: (x?: string) => Promise<string>): void;\n\
+        export declare class C { constructor(...x: string[]); m(type: string, self: string): void; }\n\
+        export declare namespace M { namespace deep { function z(): void } }\n\
+        export declare class K { m(): void }\n\
+        export declare namespace K { interface O { z: 1 } class In { m(): void } }\n\
+        export declare function k(x: K, o: K.O): void;\n\
+        export declare namespace k { function more(o: K.O): void }\n";
+    fs::write(package.join("host/index.d.ts"), declaration).unwrap();
+    let output = run(&["dts", "convert", package.to_str().unwrap()]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let source = fs::read_to_string(package.join(".seseragi/generated/fixture-api.ssrg")).unwrap();
+    let compiled = seseragi_driver::compile_module(seseragi_driver::CompileInput::new(
+        "generated.ssrg",
+        "generated/api",
+        &source,
+    ));
+    assert!(compiled.is_ok(), "{:?}\n{source}", compiled.err());
+}

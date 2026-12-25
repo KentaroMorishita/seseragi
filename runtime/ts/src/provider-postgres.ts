@@ -352,11 +352,15 @@ function invoke(
 function closeCursorState(
   state: CursorState
 ): Promise<ServiceResult<PostgresError, Unit>> {
-  state.unregisterCleanup()
-  state.closeCompletion ??= (async () =>
-    operationResult<Unit>(
+  state.closeCompletion ??= (async () => {
+    const result = operationResult<Unit>(
       await invoke(state.loaded, contracts.closeCursor, state.handle)
-    ))()
+    )
+    // Keep the scope's owner until close completes so overlapping
+    // cancellation waits and close defects remain observable.
+    state.unregisterCleanup()
+    return result
+  })()
   return state.closeCompletion
 }
 
@@ -410,21 +414,26 @@ async function runTransactionOperation(
 function closePoolState(
   state: PoolState
 ): Promise<ServiceResult<PostgresError, Unit>> {
-  state.unregisterCleanup()
-  state.closeCompletion ??= closeInOrder([
-    ...[...state.cursors]
-      .reverse()
-      .map((cursor) => () => closeCursorState(cursor)),
-    ...[...state.transactions]
-      .reverse()
-      .map(
-        (transaction) => () => closeTransactionState(transaction, "rollback")
-      ),
-    async () =>
-      operationResult<Unit>(
-        await invoke(state.loaded, contracts.closePool, state.handle)
-      ),
-  ])
+  state.closeCompletion ??= (async () => {
+    const result = await closeInOrder([
+      ...[...state.cursors]
+        .reverse()
+        .map((cursor) => () => closeCursorState(cursor)),
+      ...[...state.transactions]
+        .reverse()
+        .map(
+          (transaction) => () => closeTransactionState(transaction, "rollback")
+        ),
+      async () =>
+        operationResult<Unit>(
+          await invoke(state.loaded, contracts.closePool, state.handle)
+        ),
+    ])
+    // Keep the scope's owner until close completes so overlapping
+    // cancellation waits and close defects remain observable.
+    state.unregisterCleanup()
+    return result
+  })()
   return state.closeCompletion
 }
 

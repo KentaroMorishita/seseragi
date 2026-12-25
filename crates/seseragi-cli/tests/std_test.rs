@@ -242,7 +242,7 @@ fn native_test_runner_matches_results_output_timeout_skip_and_seed_in_discovery_
         "basic::suite::true-failure: expected true; expected true; actual false\n",
         "basic::suite::false-failure: expected false; expected false; actual true\n",
         "basic::suite::explicit: boom\nbasic::suite::mismatch: typed failure did not match: \"typed\"\n",
-        "basic::suite::success: expected a typed failure\nbasic::suite::defect: defect: kaboom\n",
+        "basic::suite::success: expected a typed failure\nbasic::suite::defect: defect: tests/basic.ssrg:18:28: kaboom\n",
         "basic::suite::timeout: timed out after 2 ms\n",
         "basic::suite::output stdout:\nout雪\nbasic::suite::output stderr:\nerr🙂\n",
         "{\"level\":\"info\",\"message\":\"message\",\"fields\":[]}\n",
@@ -305,13 +305,13 @@ fn native_discovery_rejects_invalid_names_duplicates_and_empty_trees_like_ts() {
     let package = package(directory);
     fs::remove_file(package.join("tests/second.ssrg")).unwrap();
     for (expression, detail) in [
-        ("t.test \" x\" (t.isTrue True)", "case name is not canonical: \" x\""),
-        ("t.suite \"雪　\" []", "suite name is not canonical: \"雪　\""),
-        ("t.skip \"a\\tb\" (t.test \"ok\" (t.isTrue True))", "skip reason name is not canonical: \"a\\tb\""),
-        ("t.test \"\" (t.isTrue True)", "case name is not canonical: \"\""),
-        ("t.suite \"a::b\" [t.test \"ok\" (t.isTrue True)]", "suite name is not canonical: \"a::b\""),
-        ("t.skip \"later\\nnow\" (t.test \"ok\" (t.isTrue True))", "skip reason name is not canonical: \"later\\nnow\""),
-        ("t.test \"bad\\rname\" (t.isTrue True)", "case name is not canonical: \"bad\\rname\""),
+        ("t.test \" x\" (t.isTrue True)", "basic: case name \" x\" is not allowed; it cannot be empty, start or end with a space, or contain \"::\" or a control character"),
+        ("t.suite \"雪　\" []", "basic: suite name \"雪　\" is not allowed; it cannot be empty, start or end with a space, or contain \"::\" or a control character"),
+        ("t.skip \"a\\tb\" (t.test \"ok\" (t.isTrue True))", "basic: skip reason \"a\\tb\" is not allowed; it cannot be empty, start or end with a space, or contain \"::\" or a control character"),
+        ("t.test \"\" (t.isTrue True)", "basic: case name \"\" is not allowed; it cannot be empty, start or end with a space, or contain \"::\" or a control character"),
+        ("t.suite \"a::b\" [t.test \"ok\" (t.isTrue True)]", "basic: suite name \"a::b\" is not allowed; it cannot be empty, start or end with a space, or contain \"::\" or a control character"),
+        ("t.skip \"later\\nnow\" (t.test \"ok\" (t.isTrue True))", "basic: skip reason \"later\\nnow\" is not allowed; it cannot be empty, start or end with a space, or contain \"::\" or a control character"),
+        ("t.test \"bad\\rname\" (t.isTrue True)", "basic: case name \"bad\\rname\" is not allowed; it cannot be empty, start or end with a space, or contain \"::\" or a control character"),
         ("t.suite \"s\" [t.test \"same\" (t.isTrue True),t.skip \"later\" (t.test \"same\" (t.isTrue True))]", "duplicate test name basic::s::same"),
         ("t.suite \"empty\" []", "test selection matched zero cases"),
     ] {
@@ -663,4 +663,70 @@ pub let tests:t.Test = t.suite "checks" [
     assert!(String::from_utf8(output.stdout)
         .unwrap()
         .contains("12 passed; 4 failed; 1 skipped"));
+}
+
+#[test]
+fn test_defects_name_the_source_position_in_a_body_and_in_module_initialization() {
+    let scratch = tempfile::tempdir().unwrap();
+    let directory = scratch.path();
+    let package = package(directory);
+    fs::remove_file(package.join("tests/second.ssrg")).unwrap();
+    let write = |tests: &str| {
+        fs::write(
+            package.join("tests/basic.ssrg"),
+            format!(
+                "import * as t from \"std/test\"\nimport * as e from \"std/effect\"\nfn divide n:Int -> Int = 1 / n\n{tests}\n"
+            ),
+        )
+        .unwrap();
+    };
+    write("pub let tests:t.Test = t.test \"divides\" (e.defer (\\u -> t.equal 0 (divide 0)))");
+    let output = compare(&package, directory, &[], 1);
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap(),
+        "basic::divides: defect: tests/basic.ssrg:3:26: Seseragi Int division by zero\n"
+    );
+    write("let zero:Int = divide 0\npub let tests:t.Test = t.test \"divides\" (t.equal 0 zero)");
+    let output = compare(&package, directory, &[], 2);
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap(),
+        "seseragi: tests/basic.ssrg:3:26: Seseragi Int division by zero\n"
+    );
+}
+
+#[test]
+fn a_defect_in_cleanup_fails_only_its_own_case() {
+    let scratch = tempfile::tempdir().unwrap();
+    let directory = scratch.path();
+    let package = package(directory);
+    fs::remove_file(package.join("tests/second.ssrg")).unwrap();
+    fs::write(
+        package.join("tests/basic.ssrg"),
+        r#"import * as t from "std/test"
+import * as e from "std/effect"
+fn divide n:Int -> Int = 1 / n
+fn release _resource:Int -> Effect<{},Never,Unit> = e.defer (\u -> if divide 0 == 0 then e.succeed () else e.succeed ())
+effect fn acquired -> Int = e.succeed 1
+effect fn withResource body:Effect<{},t.TestFailure,Unit> -> Unit fails t.TestFailure = do {
+  _resource <- e.acquireRelease (acquired ()) release
+  body
+}
+pub let tests:t.Test = t.suite "cleanup" [
+  t.test "passes" (withResource (t.isTrue True)),
+  t.test "fails" (withResource (t.fail "body")),
+  t.test "defect" (withResource (e.defer (\u -> t.equal 1 (1 % 0)))),
+  t.test "next" (t.isTrue True)
+]
+"#,
+    )
+    .unwrap();
+    let output = compare(&package, directory, &[], 1);
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "FAIL basic::cleanup::passes\nFAIL basic::cleanup::fails\nFAIL basic::cleanup::defect\nPASS basic::cleanup::next\n1 passed; 3 failed; 0 skipped\n"
+    );
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap(),
+        "basic::cleanup::passes: defect: tests/basic.ssrg:3:26: Seseragi Int division by zero\nbasic::cleanup::fails: defect: tests/basic.ssrg:3:26: Seseragi Int division by zero\nbasic::cleanup::defect: defect: tests/basic.ssrg:13:60: Seseragi Int remainder by zero\n"
+    );
 }

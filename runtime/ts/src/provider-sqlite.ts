@@ -390,18 +390,23 @@ async function runTransactionOperation(
 function closeDatabaseState(
   state: DatabaseState
 ): Promise<ServiceResult<SqliteError, Unit>> {
-  state.unregisterCleanup()
-  state.closeCompletion ??= closeInOrder([
-    ...[...state.transactions]
-      .reverse()
-      .map(
-        (transaction) => () => closeTransactionState(transaction, "rollback")
-      ),
-    async () =>
-      operationResult<Unit>(
-        await invoke(state.loaded, contracts.close, state.handle)
-      ),
-  ])
+  state.closeCompletion ??= (async () => {
+    const result = await closeInOrder([
+      ...[...state.transactions]
+        .reverse()
+        .map(
+          (transaction) => () => closeTransactionState(transaction, "rollback")
+        ),
+      async () =>
+        operationResult<Unit>(
+          await invoke(state.loaded, contracts.close, state.handle)
+        ),
+    ])
+    // Keep the scope's owner until close completes so overlapping
+    // cancellation waits and close defects remain observable.
+    state.unregisterCleanup()
+    return result
+  })()
   return state.closeCompletion
 }
 

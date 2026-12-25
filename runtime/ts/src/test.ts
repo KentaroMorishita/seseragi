@@ -22,6 +22,7 @@ import type { LogEvent, Logger } from "./logger-service"
 import { renderLogEvent } from "./logger-service"
 import type { Random } from "./random"
 import { EmptyRandomIntRange, InvalidProbability } from "./random"
+import { locatedDefectMessage } from "./runtime-diagnostic"
 import { serviceFailure, serviceSuccess } from "./service"
 import type { Debug } from "./show"
 import { renderDebug } from "./show"
@@ -347,7 +348,7 @@ export async function runTestModules(
     }
     cases = discover(modules)
   } catch (error) {
-    process.stderr.write(`seseragi: ${messageOf(error)}\n`)
+    process.stderr.write(`seseragi: ${locatedDefectMessage(error)}\n`)
     return 2
   }
   cases = cases.filter((entry) =>
@@ -428,7 +429,7 @@ export async function runTestModules(
 function discover(modules: ReadonlyArray<TestModule>): FlatCase[] {
   const cases: FlatCase[] = []
   for (const module of modules) {
-    validateName("module", module.name)
+    validateName([], "module", module.name)
     flatten(module.tests, [module.name], {}, cases)
   }
   const names = new Set<string>()
@@ -447,7 +448,7 @@ function flatten(
   cases: FlatCase[]
 ): void {
   if (tree.kind === "skip") {
-    validateName("skip reason", tree.reason)
+    validateName(parents, "skip reason", tree.reason)
     flatten(
       tree.child,
       parents,
@@ -461,7 +462,7 @@ function flatten(
     flatten(tree.child, parents, { ...inherited, timeoutMs }, cases)
     return
   }
-  validateName(tree.kind, tree.name)
+  validateName(parents, `${tree.kind} name`, tree.name)
   if (tree.kind === "suite") {
     for (const child of tree.children) {
       flatten(child, [...parents, tree.name], inherited, cases)
@@ -483,7 +484,12 @@ function hasAsciiControl(value: string): boolean {
   return false
 }
 
-export function validateName(kind: string, value: string): void {
+/** Spec 11.7. `parents` says where in the tree the name is. */
+export function validateName(
+  parents: ReadonlyArray<string>,
+  kind: string,
+  value: string
+): void {
   if (
     value.length === 0 ||
     value.includes("::") ||
@@ -491,7 +497,10 @@ export function validateName(kind: string, value: string): void {
     whitespace(value.charCodeAt(value.length - 1)) ||
     hasAsciiControl(value)
   ) {
-    throw new Error(`${kind} name is not canonical: ${JSON.stringify(value)}`)
+    const place = parents.length === 0 ? "" : `${parents.join("::")}: `
+    throw new Error(
+      `${place}${kind} ${JSON.stringify(value)} is not allowed; it cannot be empty, start or end with a space, or contain "::" or a control character`
+    )
   }
 }
 
@@ -529,11 +538,14 @@ async function runCase(
   if (timer !== undefined) clearTimeout(timer)
 
   if (outcome === "interrupted") {
-    const clean = await within(execution.cancel(), options.cleanupGraceMs)
+    const teardown = await within(execution.cancel(), options.cleanupGraceMs)
     return {
       status: "failed",
       name: entry.name,
-      detail: clean ? "interrupted" : "resource leak after interruption",
+      detail:
+        teardown === "leaked"
+          ? "resource leak after interruption"
+          : "interrupted",
       ...output,
     }
   }
@@ -541,31 +553,46 @@ async function runCase(
     const stopped =
       (testClockSleeping.get(environment)?.() ?? false) &&
       awaitsHost(execution.context)
-    const clean = await within(execution.cancel(), options.cleanupGraceMs)
+    const teardown = await within(execution.cancel(), options.cleanupGraceMs)
     return {
       status: "failed",
       name: entry.name,
-      detail: clean
-        ? `timed out after ${timeoutMs} ms${stopped ? stoppedClock : ""}`
-        : "resource leak after timeout",
+      detail:
+        teardown === "leaked"
+          ? "resource leak after timeout"
+          : `timed out after ${timeoutMs} ms${stopped ? stoppedClock : ""}`,
       ...output,
     }
   }
   if (outcome.kind === "defect") {
-    const clean = await within(execution.cancel(), options.cleanupGraceMs)
+    const teardown = await within(execution.cancel(), options.cleanupGraceMs)
+    // A Defect from a finalizer explains more than a cancelled body.
+    const error =
+      isEffectCancellation(outcome.error) && typeof teardown === "object"
+        ? teardown.defect
+        : outcome.error
     return {
       status: "failed",
       name: entry.name,
-      detail: !clean
-        ? "resource leak after defect"
-        : isEffectCancellation(outcome.error)
-          ? "cancelled"
-          : `defect: ${messageOf(outcome.error)}`,
+      detail:
+        teardown === "leaked"
+          ? "resource leak after defect"
+          : isEffectCancellation(error)
+            ? "cancelled"
+            : `defect: ${locatedDefectMessage(error)}`,
       ...output,
     }
   }
-  const clean = await within(execution.close(), options.cleanupGraceMs)
-  if (!clean) {
+  const teardown = await within(execution.close(), options.cleanupGraceMs)
+  if (typeof teardown === "object") {
+    return {
+      status: "failed",
+      name: entry.name,
+      detail: `defect: ${locatedDefectMessage(teardown.defect)}`,
+      ...output,
+    }
+  }
+  if (teardown === "leaked") {
     return {
       status: "failed",
       name: entry.name,
@@ -735,15 +762,24 @@ export function testEnvironment(
   return environment
 }
 
+/** How closing a case ended: a finalizer can raise a Defect of its own. */
+type Teardown = "released" | "leaked" | Readonly<{ defect: unknown }>
+
 async function within(
   source: Promise<void>,
   timeoutMs: number
-): Promise<boolean> {
+): Promise<Teardown> {
   let timer: ReturnType<typeof setTimeout> | undefined
-  const expired = new Promise<false>((resolve) => {
-    timer = setTimeout(() => resolve(false), timeoutMs)
+  const expired = new Promise<"leaked">((resolve) => {
+    timer = setTimeout(() => resolve("leaked"), timeoutMs)
   })
-  const result = await Promise.race([source.then(() => true), expired])
+  const result = await Promise.race([
+    source.then(
+      () => "released" as const,
+      (defect: unknown) => ({ defect })
+    ),
+    expired,
+  ])
   if (timer !== undefined) clearTimeout(timer)
   return result
 }
@@ -763,8 +799,4 @@ function renderFailure(failure: TestFailure): string {
       ? `; actual ${failure.value.actual.value}`
       : ""
   return `${failure.value.message}${expected}${actual}`
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

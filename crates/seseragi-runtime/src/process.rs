@@ -26,6 +26,7 @@ pub use build::{
     BuildError, BuildTarget, API_DOCUMENT_DIRECTORY, API_DOCUMENT_MARKER, API_DOCUMENT_OWNER,
 };
 use entry::entry_source;
+pub use entry::EXTERNAL_PROVIDER_DIRECTORY;
 pub(crate) use host_embedding::HOST_ENTRY;
 pub use host_embedding::{
     build_host_embedding, host_embedding_service, HostEmbedding, HostEmbeddingField,

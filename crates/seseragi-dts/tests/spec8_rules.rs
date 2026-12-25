@@ -826,3 +826,345 @@ fn a_release_function_belongs_to_the_namespace_of_its_registration() {
         );
     }
 }
+
+fn warnings(result: &ConversionResult) -> Vec<&str> {
+    result
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.code == "SES-F0104")
+        .inspect(|diagnostic| assert_eq!(diagnostic.severity, DiagnosticSeverity::Warning))
+        .map(|diagnostic| diagnostic.message.as_str())
+        .collect()
+}
+
+#[test]
+fn a_rest_parameter_takes_an_array_after_optional_parameters() {
+    let result = convert(
+        "export declare function log(message?: string, ...rest: string[]): void;\n\
+         export declare function all(...r: readonly number[]): void;\n\
+         export declare class C { constructor(...x: string[]); m(...y: string[]): void; }\n",
+        TASK,
+        None,
+    );
+    let source = source_of(&result);
+    for expected in [
+        "task fn log message: Js.UndefinedOr<String> -> ...rest: Array<String> -> Unit",
+        "task fn all ...r: Array<Float> -> Unit",
+        "task constructor fn newC ...x: Array<String> -> C",
+        "task method fn m self: C -> ...y: Array<String> -> Unit",
+    ] {
+        assert!(source.contains(expected), "{source}");
+    }
+
+    let tuple = convert(
+        "export declare function t(...r: readonly [string, number]): void;\n",
+        TASK,
+        None,
+    );
+    assert!(tuple.generated.is_none());
+    assert_eq!(errors(&tuple)[0].code, "SES-F0101");
+}
+
+#[test]
+fn a_parameter_name_that_seseragi_rejects_is_replaced_without_a_warning() {
+    let result = convert(
+        "export declare function f(type: string, fn: string, $el: string, _: string, Value: string): void;\n",
+        TASK,
+        None,
+    );
+    let source = source_of(&result);
+    assert!(
+        source.contains("task fn f type: String -> fn__"),
+        "{source}"
+    );
+    assert!(source.contains("-> el: String -> tsValue__"), "{source}");
+    assert!(source.contains("-> Value: String"), "{source}");
+    assert_eq!(result.diagnostics, []);
+}
+
+#[test]
+fn names_that_collide_or_cannot_be_written_get_a_reported_fallback() {
+    let result = convert(
+        "export declare function dup_name(x: string): string;\n\
+         export declare function dupName(x: string): string;\n\
+         export interface foo_bar { x: number }\n\
+         export interface FooBar { y: number }\n\
+         export declare function use(x: foo_bar, y: FooBar): void;\n\
+         export declare namespace user_data { interface T { a: number } }\n\
+         export declare namespace userData { function b(x: user_data.T): void }\n\
+         export declare function 日本(x: string): string;\n",
+        TASK,
+        None,
+    );
+    let source = source_of(&result);
+    let metadata: serde_json::Value =
+        serde_json::from_str(&result.generated.as_ref().unwrap().metadata).unwrap();
+    let local = |path: &str| {
+        metadata["symbols"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|symbol| symbol["publicPath"] == path)
+            .unwrap()["localName"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(local("dupName"), "dupName");
+    assert_eq!(local("FooBar"), "FooBar");
+    assert_eq!(local("userData"), "userData");
+    let (function, ty, namespace) = (local("dup_name"), local("foo_bar"), local("user_data"));
+    assert!(function.starts_with("dupName__"), "{function}");
+    assert!(ty.starts_with("FooBar__"), "{ty}");
+    assert!(namespace.starts_with("userData__"), "{namespace}");
+    assert!(local("日本").starts_with("tsValue__"));
+    assert!(
+        source.contains(&format!("task fn use x: {ty} -> y: FooBar -> Unit")),
+        "{source}"
+    );
+    assert!(
+        source.contains(&format!("task fn b x: {namespace}.T -> Unit")),
+        "{source}"
+    );
+    assert_eq!(warnings(&result).len(), 4, "{:?}", result.diagnostics);
+}
+
+#[test]
+fn a_nested_namespace_without_export_is_converted() {
+    let result = convert(
+        "export declare namespace M {\n\
+           function a(): void;\n\
+           namespace deep { function z(): void }\n\
+         }\n",
+        TASK,
+        None,
+    );
+    let source = source_of(&result);
+    assert!(source.contains("namespace deep {"), "{source}");
+    assert!(source.contains("task fn z -> Unit"), "{source}");
+}
+
+#[test]
+fn a_callback_keeps_its_promise_and_its_optional_parameters() {
+    let result = convert(
+        "export declare function each(cb: (x: string) => Promise<string>): void;\n\
+         export declare function some(cb: (x?: string) => void): void;\n",
+        TASK,
+        None,
+    );
+    let source = source_of(&result);
+    assert!(
+        source.contains("each cb: Js.Callback<String, Js.Promise<String>> -> Unit"),
+        "{source}"
+    );
+    assert!(
+        source.contains("some cb: Js.Callback<Js.UndefinedOr<String>, Unit> -> Unit"),
+        "{source}"
+    );
+}
+
+#[test]
+fn the_parameters_of_one_function_have_different_names() {
+    let result = convert(
+        "export declare function f($el: string, el: string): void;\n\
+         export declare function g($rest: string, ...rest: string[]): void;\n\
+         export declare function h(True: string, self: string): void;\n\
+         export declare class C { constructor($a: string, a: string); m(self: string): void; }\n",
+        TASK,
+        None,
+    );
+    let source = source_of(&result);
+    for expected in [
+        "fn f el__",
+        "-> el: String -> Unit",
+        "fn g rest__",
+        "-> ...rest: Array<String> -> Unit",
+        "fn h true__",
+        "-> self: String -> Unit",
+        "fn newC a__",
+        "-> a: String -> C",
+        "fn m self: C -> self__",
+    ] {
+        assert!(source.contains(expected), "{expected}: {source}");
+    }
+}
+
+#[test]
+fn a_callback_with_a_rest_parameter_needs_an_adapter() {
+    let result = convert(
+        "export declare function f(cb: (...values: string[]) => void): void;\n",
+        TASK,
+        None,
+    );
+    assert!(result.generated.is_none());
+    assert_eq!(errors(&result)[0].code, "SES-F0101");
+}
+
+#[test]
+fn declarations_of_different_kinds_with_one_name_are_all_converted() {
+    let result = convert(
+        "export declare namespace Foo { function bar(): void; interface T { a: 1 } }\n\
+         export declare class Foo { m(): void }\n\
+         export declare function q(x: Foo.T, y: Foo): void;\n\
+         export interface Make { a: string }\n\
+         export declare function Make(x: string): Make;\n\
+         export declare namespace Make { function again(x: Make): Make }\n",
+        TASK,
+        None,
+    );
+    let source = source_of(&result);
+    for expected in [
+        "  opaque type Foo\n",
+        "  task method fn m self: Foo -> Unit\n",
+        "  namespace foo = \"Foo\" {\n",
+        "    opaque type T\n",
+        "    task fn bar -> Unit\n",
+        "  task fn q x: foo.T -> y: Foo -> Unit\n",
+        "  opaque type Make\n",
+        "  task fn make x: String -> Make = \"Make\"\n",
+        "  namespace make = \"Make\" {\n",
+        "    task fn again x: Make -> Make\n",
+    ] {
+        assert!(source.contains(expected), "{expected}: {source}");
+    }
+    assert_eq!(result.diagnostics, []);
+}
+
+#[test]
+fn settings_name_a_merged_declaration_with_its_kind() {
+    let declaration = "export interface Make { a: string }\n\
+         export declare function Make(x: string): Make;\n\
+         export declare namespace Make { function again(): Make; interface T { b: 1 } }\n\
+         export declare function use(x: Make.T): void;\n";
+    let symbols = |settings: &str| format!("{TASK}{settings}");
+    let result = convert(
+        declaration,
+        &symbols(
+            "[entries.api.symbols.'Make']\nlocal = 'create'\n\
+             [entries.api.symbols.'Make#type']\nlocal = 'Made'\n\
+             [entries.api.symbols.'Make#namespace']\nlocal = 'makes'\n",
+        ),
+        None,
+    );
+    let source = source_of(&result);
+    for expected in [
+        "opaque type Made\n",
+        "task fn create x: String -> Made = \"Make\"\n",
+        "namespace makes = \"Make\" {\n",
+        "task fn use x: makes.T -> Unit\n",
+    ] {
+        assert!(source.contains(expected), "{expected}: {source}");
+    }
+
+    let only = convert(
+        declaration,
+        &TASK.replace("output = 'api'", "output = 'api'\ninclude = ['Make.T']"),
+        None,
+    );
+    let source = source_of(&only);
+    assert!(source.contains("opaque type T"), "{source}");
+    assert!(!source.contains("fn make"), "{source}");
+
+    let unknown = convert(
+        "export declare function f(): void;\n",
+        &symbols("[entries.api.symbols.'f#namespace']\nlocal = 'g'\n"),
+        None,
+    );
+    assert_eq!(errors(&unknown)[0].code, "SES-F0104");
+}
+
+#[test]
+fn a_class_keeps_its_members_next_to_an_interface_in_any_order() {
+    let class = "export declare class C { m(): void }\n";
+    for interface in [
+        "export interface C { extra(x: string): void }\n",
+        "export interface C { size: number }\n",
+    ] {
+        for declaration in [format!("{class}{interface}"), format!("{interface}{class}")] {
+            let result = convert(&declaration, TASK, None);
+            let source = source_of(&result);
+            assert!(
+                source.contains("task method fn m self: C -> Unit"),
+                "{declaration}{source}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_class_in_a_namespace_is_named_by_its_path() {
+    let result = convert(
+        "export declare namespace N { class K { constructor(a: string); m(): void } }\n\
+         declare function impl(x: string): impl.R;\n\
+         declare namespace impl { interface R { q: 1 } }\n\
+         export { impl as made };\n",
+        TASK,
+        None,
+    );
+    let source = source_of(&result);
+    for expected in [
+        "task constructor fn newK a: String -> n.K = \"K\"",
+        "task method fn m self: n.K -> Unit",
+        "task fn made x: String -> made.R",
+    ] {
+        assert!(source.contains(expected), "{expected}: {source}");
+    }
+}
+
+#[test]
+fn a_sync_callback_during_the_call_keeps_its_promise() {
+    let settings = format!(
+        "{TASK}[entries.api.symbols.each.callbacks.cb]\n\
+         lifetime = 'during-call'\ninvocation = 'sync'\nconcurrency = 'serialized'\n"
+    );
+    let result = convert(
+        "export declare function each(cb: (x: string) => Promise<string>): void;\n",
+        &settings,
+        None,
+    );
+    let source = source_of(&result);
+    assert!(
+        source.contains("each cb: (String -> Js.Promise<String>) -> Unit"),
+        "{source}"
+    );
+}
+
+#[test]
+fn an_approved_callback_without_parameters_needs_an_adapter() {
+    let settings = format!(
+        "{TASK}[entries.api.symbols.on.callbacks.cb]\n\
+         lifetime = 'retained'\ninvocation = 'sync'\nconcurrency = 'serialized'\n\
+         release = 'return-disposer'\n"
+    );
+    let declaration = "export declare function on(cb: () => void): () => void;\n";
+    let result = convert(declaration, &settings, None);
+    assert!(result.generated.is_none());
+    let error = errors(&result)[0];
+    assert_eq!(error.code, "SES-F0102");
+    assert!(
+        error.message.contains("callback(undefined)"),
+        "{}",
+        error.message
+    );
+}
+
+#[test]
+fn a_function_does_not_take_or_give_a_generated_adt() {
+    let settings = format!("{TASK}[entries.api.symbols.Ev.union]\ndiscriminator = 'type'\n");
+    let union = "export type Ev = { readonly type: 'created'; readonly id: string } | { readonly type: 'deleted' };\n";
+    for function in [
+        "export declare function mk(): Ev;\n",
+        "export declare function put(e: Ev): void;\n",
+        "export declare function many(): readonly Ev[];\n",
+    ] {
+        let result = convert(&format!("{union}{function}"), &settings, None);
+        assert!(result.generated.is_none(), "{function}");
+        assert_eq!(errors(&result)[0].code, "SES-F0101", "{function}");
+    }
+    let approved = convert(
+        &format!("{union}export declare function mk(): Ev;\n"),
+        &format!("{settings}[entries.api.symbols.mk.result]\ntype = 'Js.Unknown'\n"),
+        None,
+    );
+    assert!(source_of(&approved).contains("task fn mk -> Js.Unknown"));
+}
