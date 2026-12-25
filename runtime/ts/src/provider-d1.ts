@@ -16,7 +16,7 @@ import {
 } from "./provider"
 import type { LoadedProviderEntry } from "./provider-package"
 import type { ServiceResult } from "./service"
-import type { SqliteRow, SqliteStatement, SqliteValue } from "./sqlite"
+import type { SqliteColumnValue, SqliteRow, SqliteStatement } from "./sqlite"
 
 const service = "seseragi/d1::D1"
 const named = (name: string) =>
@@ -168,22 +168,18 @@ function decodeError(value: unknown): D1Error {
 
 function snapshotStatement(value: unknown): SqliteStatement {
   const statement = dataRecord(value, ["sql", "values"])
-  if (
-    typeof statement.sql !== "string" ||
-    statement.sql.length === 0 ||
-    !Array.isArray(statement.values)
-  ) {
+  if (typeof statement.sql !== "string" || !Array.isArray(statement.values)) {
     throw new TypeError("D1 statement is invalid")
   }
   return Object.freeze({
     sql: statement.sql,
-    values: Object.freeze(statement.values.map(snapshotValue)),
+    values: Object.freeze(statement.values.map(snapshotBoundValue)),
   })
 }
 
 function snapshotRow(value: unknown): SqliteRow {
   if (!isPlainRecord(value)) throw new TypeError("D1 row must be a record")
-  const row: Record<string, SqliteValue> = {}
+  const row: Record<string, SqliteColumnValue> = {}
   for (const key of Reflect.ownKeys(value)) {
     if (typeof key !== "string") throw new TypeError("D1 row key is invalid")
     const descriptor = Object.getOwnPropertyDescriptor(value, key)
@@ -204,11 +200,22 @@ function snapshotRow(value: unknown): SqliteRow {
   return Object.freeze(row)
 }
 
-function snapshotValue(value: unknown): SqliteValue {
+/** D1 binds every number as a real, so a `Float` needs no mark of its own. */
+function snapshotBoundValue(
+  value: unknown
+): string | number | null | Uint8Array {
+  if (!isPlainRecord(value)) return snapshotValue(value)
+  const real = dataRecord(value, ["tag", "value"])
+  if (real.tag !== "Float" || typeof real.value !== "number")
+    throw new TypeError("D1 value is outside the declared boundary")
+  return real.value
+}
+
+function snapshotValue(value: unknown): string | number | null | Uint8Array {
   if (
     value === null ||
     typeof value === "string" ||
-    (typeof value === "number" && Number.isFinite(value))
+    typeof value === "number"
   ) {
     return value
   }

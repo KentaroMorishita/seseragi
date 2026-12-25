@@ -108,6 +108,45 @@ describe("D1 on Workers", () => {
     })
   })
 
+  test("a Float without a fraction reaches the database as a number", async () => {
+    const environment = await open(database().binding)
+    const query = { sql: "select ? + 0.5 n", values: [d1.floatValue(2)] }
+    expect(await run(d1.query(query, d1.float("n")), environment)).toEqual({
+      kind: "success",
+      value: { rows: [2.5] },
+    })
+  })
+
+  test("a value or SQL that D1 cannot take fails without running", async () => {
+    const environment = await open(database().binding)
+    for (const value of [NaN, Infinity, -Infinity]) {
+      const bad = { ...insert("a"), values: [d1.floatValue(value)] }
+      expect(
+        await run(d1.batch([insert("a"), bad]), environment)
+      ).toMatchObject({
+        kind: "failure",
+        error: { tag: "DriverFailure", value: { operation: "batch" } },
+      })
+    }
+    expect(await run(d1.execute(sql("")), environment)).toMatchObject({
+      kind: "failure",
+      error: { tag: "DriverFailure", value: { operation: "execute" } },
+    })
+    expect(await run(count, environment)).toEqual({
+      kind: "success",
+      value: { rows: [0] },
+    })
+  })
+
+  test("a row id that a number cannot hold is 0", async () => {
+    const environment = await open(database().binding)
+    const statement = sql("insert into t values (9007199254740993, 'a')")
+    expect(await run(d1.execute(statement), environment)).toEqual({
+      kind: "success",
+      value: { changes: 1, lastInsertRowId: 0 },
+    })
+  })
+
   test("a batch returns one result for each statement", async () => {
     const environment = await open(database().binding)
     const result = await run(

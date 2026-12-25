@@ -33,6 +33,13 @@ const identity = {
 
 const entry = (binding: () => D1Binding) => {
   const prepare = ({ sql, values }: Statement) => {
+    // D1 would store NULL without an error.
+    if (
+      values.some(
+        (value) => typeof value === "number" && !Number.isFinite(value)
+      )
+    )
+      throw new Error("D1 cannot take NaN or an infinity")
     const statement = binding().prepare(sql)
     return values.length === 0 ? statement : statement.bind(...values)
   }
@@ -74,9 +81,15 @@ export const createProvider = defineProviderFactory<D1Binding>({
   create: (database) => entry(() => database),
 })
 
+/**
+ * D1 rounds a row id that a number cannot hold, and repeats the last one for
+ * statements that insert nothing. A failure here would hide their changes.
+ */
 const changes = ({ meta }: D1BindingResult) => ({
   changes: meta.changes,
-  lastInsertRowId: meta.last_row_id,
+  lastInsertRowId: Number.isSafeInteger(meta.last_row_id)
+    ? meta.last_row_id
+    : 0,
 })
 
 const rows = ({ results }: D1BindingResult) => results.map(row)
