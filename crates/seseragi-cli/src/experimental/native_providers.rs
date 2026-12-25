@@ -58,6 +58,25 @@ impl ExplicitSelections {
             .find(|external| external.candidate.manifest.identity == identity)
     }
 
+    /// Selects the provider that resolution chose for a Host Embedding's
+    /// environment. The emitter compiles every function, so it applies to the
+    /// functions that the host cannot call too.
+    pub(crate) fn select(&mut self, service: &str, provider: &str) {
+        self.providers
+            .entry(service.to_owned())
+            .or_insert_with(|| provider.to_owned());
+    }
+
+    /// The library name the program refers to a provider's crate by.
+    pub(crate) fn library(&self, crate_: &super::native_cargo::ProviderCrate) -> String {
+        self.externals
+            .iter()
+            .find(|external| external.linked.directory == crate_.directory)
+            .expect("a linked crate comes from an external provider")
+            .library
+            .clone()
+    }
+
     /// The provider crates a program with these target options links, each
     /// once even when it implements several services.
     pub(crate) fn linked(
@@ -287,9 +306,9 @@ fn unavailable(
 /// Chooses the Clock host the generated program uses. When resolution failed,
 /// the emitter still runs first so that its source diagnostics take
 /// precedence; the resolution diagnostic is reported after it.
-/// Whether a native Host Embedding serves `service` with a built-in host.
+/// Whether a native Host Embedding can serve `service`.
 /// The process, its signals and its standard input belong to the host
-/// program, and the HTTP client and providers of packages need other crates.
+/// program.
 pub(crate) fn embedded_service(service: &str) -> bool {
     [
         CLOCK,
@@ -302,7 +321,10 @@ pub(crate) fn embedded_service(service: &str) -> bool {
         seseragi_backend_rust::TIMEZONES_SERVICE,
         seseragi_backend_rust::HTTP_SERVER_SERVICE,
         seseragi_backend_rust::WEBSOCKET_SERVER_SERVICE,
+        seseragi_backend_rust::HTTP_CLIENT_SERVICE,
+        seseragi_backend_rust::WEBSOCKET_CLIENT_SERVICE,
         seseragi_backend_rust::SQLITE_SERVICE,
+        seseragi_backend_rust::POSTGRES_SERVICE,
     ]
     .contains(&service)
 }

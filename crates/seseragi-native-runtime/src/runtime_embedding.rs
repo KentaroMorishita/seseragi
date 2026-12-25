@@ -502,6 +502,31 @@ fn host_panic_defect(payload: Box<dyn std::any::Any + Send>) -> HostDefect {
     }
 }
 
+thread_local! {
+    static HOST_ENDS: RefCell<Vec<Box<dyn FnOnce()>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Runs `end` on this runtime's thread once its invocations have ended, or
+/// when it fails to start.
+pub fn native_host_on_end(end: impl FnOnce() + 'static) {
+    HOST_ENDS.with(|ends| ends.borrow_mut().push(Box::new(end)));
+}
+
+// The last one registered ends first. Every one runs, and the first failure is
+// the primary cause (spec 15.63).
+fn host_run_ends(mut result: Result<(), HostDefect>) -> Result<(), HostDefect> {
+    while let Some(end) = HOST_ENDS.with(|ends| ends.borrow_mut().pop()) {
+        let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(end));
+        if let Err(defect) = ended.map_err(host_panic_defect) {
+            match &mut result {
+                Ok(()) => result = Err(defect),
+                Err(first) => first.messages.extend(defect.messages),
+            }
+        }
+    }
+    result
+}
+
 // Closes the runtime even when its thread unwinds, so nobody waits forever.
 struct HostEnd<'a>(&'a HostShared, Option<Result<(), HostDefect>>);
 
@@ -514,11 +539,12 @@ impl Drop for HostEnd<'_> {
             std::mem::take(&mut state.messages)
         };
         drop(messages);
-        self.0.finish_close(
-            self.1
-                .take()
-                .unwrap_or_else(|| Err(HostDefect::new("the runtime's thread ended unexpectedly"))),
-        );
+        let result = self
+            .1
+            .take()
+            .unwrap_or_else(|| Err(HostDefect::new("the runtime's thread ended unexpectedly")));
+        // Nothing is left here unless the thread unwinds.
+        self.0.finish_close(host_run_ends(result));
     }
 }
 
@@ -534,8 +560,7 @@ fn native_host_run(
     }
     let initialized = std::panic::catch_unwind(std::panic::AssertUnwindSafe(initialize))
         .map_err(host_panic_defect);
-    let failed = initialized.is_err();
-    if !failed {
+    if initialized.is_ok() {
         started.put(Ok(()));
         native_host_serve(shared);
     }
@@ -547,10 +572,16 @@ fn native_host_run(
         collect_cycles().expect("native root released its Ref borrows");
     })
     .map_err(host_panic_defect);
-    end.1 = Some(released);
+    let released = host_run_ends(released);
+    end.1 = Some(released.clone());
     drop(end);
-    if failed {
-        started.put(initialized);
+    // Nobody can close a runtime that did not start, so the failures of its
+    // cleanup follow the one that stopped it.
+    if let Err(mut defect) = initialized {
+        defect
+            .messages
+            .extend(released.err().into_iter().flat_map(|error| error.messages));
+        started.put(Err(defect));
     }
 }
 
