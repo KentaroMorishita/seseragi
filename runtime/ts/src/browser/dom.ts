@@ -17,6 +17,7 @@ import {
 } from "../dom"
 import { type Unit, unit } from "../effect"
 import {
+  camelToKebab,
   DOM_WRITTEN_ATTRIBUTE,
   type DomEventHandler,
   type DomEventResolution,
@@ -497,6 +498,19 @@ export function createDomEventBindings<Action>(): DomEventBindings<Action> {
   })
 }
 
+const EVENT_PREFIXES = Symbol.for("seseragi.dom.eventPrefixes")
+
+/**
+ * A mount reads only its own event markers. Another mount inside it, which can
+ * belong to another program on the page, needs markers of its own.
+ */
+function nextEventPrefix(document: Document): string {
+  const counter = document as { [EVENT_PREFIXES]?: number }
+  const next = counter[EVENT_PREFIXES] ?? 0
+  counter[EVENT_PREFIXES] = next + 1
+  return `m${next}-`
+}
+
 export function createBrowserDom(
   document: Document,
   mounted: () => void,
@@ -714,6 +728,7 @@ export function createBrowserDom(
       }
       activeTargets.add(element)
       const mountId = `mount-${nextMount}`
+      const eventPrefix = nextEventPrefix(document)
       nextMount += 1
 
       return new Promise<ServiceResult<DomError, DomMount<Failure>>>(
@@ -740,6 +755,7 @@ export function createBrowserDom(
           // What a region renders into a control outlives the content that
           // rendered it: the next one writes only what it changes.
           const deferredControlWrites = new Map<Element, () => void>()
+          const boundValues = new Map<Element, string>()
           // A render moves focus on its own; no Action comes from that.
           let rendering = false
           let rendered: RenderedTree | undefined
@@ -867,7 +883,8 @@ export function createBrowserDom(
             capture = false,
             target: EventTarget = element
           ): void => {
-            target.addEventListener(kind, listener, capture)
+            // Browsers take a wheel listener on `body` as passive by default.
+            target.addEventListener(kind, listener, { capture, passive: false })
             listeners.push([target, kind, listener, capture])
             activeListeners += 1
           }
@@ -1071,7 +1088,7 @@ export function createBrowserDom(
               return
             }
             deferredTree = undefined
-            const snapshot = renderForDom(tree, "", true)
+            const snapshot = renderForDom(tree, eventPrefix, true)
             const next = renderedTree(document, snapshot, element)
             const previous = rendered
             rendered = next
@@ -1130,7 +1147,10 @@ export function createBrowserDom(
             const childCleanups = new Set<() => Promise<void>>()
             let disposed = false
             if (renderInitial) {
-              const snapshot = renderForDom(value.initial, `${scope}-`)
+              const snapshot = renderForDom(
+                value.initial,
+                `${eventPrefix}${scope}-`
+              )
               const expected = domFragment(document, snapshot, root)
               const beforeRemove = (node: Node): void => {
                 if (node.nodeType === 1) {
@@ -1138,7 +1158,7 @@ export function createBrowserDom(
                 }
               }
               const selects = renderedSelects(root)
-              const showRegionSelection = regionSelection(root)
+              const showRegionSelection = regionSelection(root, boundValues)
               const keyed = reconcileKeyedRegionChildren(
                 root,
                 expected,
@@ -1374,7 +1394,11 @@ export function createBrowserDom(
                     break
                   case "value": {
                     const control = valueControl(target, document)
+                    childCleanups.add(async () => {
+                      boundValues.delete(control)
+                    })
                     await watch(binding.source, (next) => {
+                      boundValues.set(control, next)
                       const write = () =>
                         updateControlValue(control, next, document)
                       if (ime.targets().includes(control)) {
@@ -1397,19 +1421,17 @@ export function createBrowserDom(
                     break
                   }
                   case "style": {
-                    validateStyleBindingName(binding.name)
+                    const property = stylePropertyName(binding.name)
                     const styled = styleTarget(target, document)
                     await watch(binding.source, (next) => {
                       const value = next.tag === "Nothing" ? "" : next.value
-                      if (
-                        styled.style.getPropertyValue(binding.name) === value
-                      ) {
+                      if (styled.style.getPropertyValue(property) === value) {
                         return "none"
                       }
                       if (next.tag === "Nothing") {
-                        styled.style.removeProperty(binding.name)
+                        styled.style.removeProperty(property)
                       } else {
-                        styled.style.setProperty(binding.name, next.value)
+                        styled.style.setProperty(property, next.value)
                       }
                       return "style"
                     })
@@ -1675,10 +1697,13 @@ function updateAttribute(
   return "attribute"
 }
 
-function validateStyleBindingName(name: string): void {
+/** Takes the names of `html.style` as well as those of CSS. */
+function stylePropertyName(name: string): string {
   if (!/^(?:--[A-Za-z0-9_-]+|[A-Za-z-][A-Za-z0-9-]*)$/.test(name)) {
     throw new Error(`invalid reactive DOM style property ${name}`)
   }
+  // CSS ignores case, so `COLOR` and `Background-Color` are its names already.
+  return /^[a-z]/.test(name) && !name.includes("-") ? camelToKebab(name) : name
 }
 
 type ValueControl = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
@@ -2426,17 +2451,22 @@ function selectValue(select: HTMLSelectElement, value: string): void {
 }
 
 /**
- * For a region that is itself a select and owns only its options. What it
- * shows, from the user or `bindValue`, comes before the `value` it writes.
+ * For a region that owns the options of a select. What the select shows stays
+ * while the new options have it; after that comes the value of its binding, or
+ * the `value` that the content writes.
  */
-function regionSelection(root: Element): () => void {
-  const written = root.getAttribute("value")
-  if (root.localName !== "select" || written === null) return () => {}
-  const select = root as HTMLSelectElement
+function regionSelection(
+  root: Element,
+  boundValues: ReadonlyMap<Element, string>
+): () => void {
+  const select = root.closest("select")
+  if (select === null) return () => {}
+  const wanted = boundValues.get(select) ?? select.getAttribute("value")
+  if (wanted === null) return () => {}
   const shown = select.selectedIndex === -1 ? undefined : select.value
   if (shown !== undefined && select.multiple) return () => {}
   return () => {
-    selectValue(select, written)
+    selectValue(select, wanted)
     if (shown !== undefined) selectValue(select, shown)
   }
 }

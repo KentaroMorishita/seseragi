@@ -641,6 +641,12 @@
       "runners": ["cli-build"],
       "evidence": ["apps/playground/tests/web-kept-elements-browser.test.ts"]
     },
+    "web-mount-edges": {
+      "availability": "current",
+      "phase": "compile",
+      "runners": ["cli-build"],
+      "evidence": ["apps/playground/tests/web-mount-edges-browser.test.ts"]
+    },
     "web-nested-handlers": {
       "availability": "current",
       "phase": "compile",

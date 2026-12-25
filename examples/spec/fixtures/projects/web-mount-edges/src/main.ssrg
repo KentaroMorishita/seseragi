@@ -1,0 +1,98 @@
+import * as dom from "std/web/dom"
+import * as html from "std/web/html"
+import * as signals from "std/signal"
+
+struct Page { log: String, options: Array<String> }
+
+type Outer =
+  | Save
+  | Pressed
+  | Zoomed
+  | Load
+
+type Inner =
+  | Close
+
+let choice: html.ElementRef = html.elementRef "choice"
+
+let early: html.ElementRef = html.elementRef "early"
+
+let box: html.ElementRef = html.elementRef "box"
+
+fn option name: String -> html.Html<Outer> = html.option { value: name, children: name }
+
+fn choices page: Page -> dom.DomContent<Outer> =
+  dom.content (html.fragment (page.options |> map option)) []
+
+fn page state: signals.MutableSignal<Page> -> dom.DomContent<Outer> = dom.content (
+  html.div {
+    children: [
+      html.p { id: "log", children: "" },
+      html.button { id: "save", onClick: Save, children: "save" },
+      html.button { id: "load", onClick: Load, children: "load" },
+      html.div {
+        id: "around",
+        onClick: Pressed,
+        children: html.div { id: "slot", children: "" }
+      },
+      html.select { id: "choice", elementRef: choice, children: html.fragment [] },
+      html.select { id: "early", elementRef: early, children: html.fragment [] },
+      html.div { id: "box", elementRef: box, children: "box" },
+      html.div {
+        id: "wheel",
+        style: html.style { height: "3000px" },
+        onWheel: \_e: html.WheelEvent -> html.DispatchPreventDefault Zoomed,
+        children: "wheel"
+      }
+    ]
+  }
+) [
+  dom.bindText "#log" (signals.map (\page: Page -> page.log) state),
+  dom.bind (dom.regionTarget choice) (signals.map choices state),
+  dom.bind (dom.valueTarget choice) (signals.constant "b"),
+  dom.bind (dom.valueTarget early) (signals.constant "b"),
+  dom.bind (dom.regionTarget early) (signals.map choices state),
+  dom.bind (dom.styleTarget box "backgroundColor") (signals.constant (Just "red")),
+  dom.bind (dom.styleTarget box "Border-Top-Width") (signals.constant (Just "2px"))
+]
+
+fn note state: signals.MutableSignal<Page> -> entry: String -> Effect<{}, Never, Unit> =
+  do {
+    current <- *state
+    state := Page { ...current, log: `${current.log}${entry};` }
+  }
+
+fn update state: signals.MutableSignal<Page> -> action: Outer
+  -> Effect<{}, Never, Unit> =
+  match action {
+    Save -> note state "save"
+    Pressed -> note state "pressed"
+    Zoomed -> note state "zoomed"
+    Load -> do {
+      current <- *state
+      state := Page { ...current, options: ["c", "b", "a"] }
+    }
+  }
+
+fn failed _error: dom.DomError -> String = "DOM failed"
+
+fn close state: signals.MutableSignal<Page> -> _action: Inner
+  -> Effect<{}, Never, Unit> =
+  note state "close"
+
+let closeButton: html.Html<Inner> = html.button {
+  id: "close",
+  onClick: Close,
+  children: "close"
+}
+
+pub effect fn main -> Unit with dom: dom.Dom fails String = do {
+  state <- signals.make $ Page { log: "", options: ["a", "b"] }
+  body <- dom.query "body" |> mapError failed
+  let options = dom.defaultOptions ()
+  outer <- dom.mountContent options body (update state) (page state) |> mapError failed
+  slot <- dom.query "#slot" |> mapError failed
+  _inner <- dom.mount options slot (close state) (signals.constant closeButton)
+    |> mapError failed
+  dom.awaitMount outer |> mapError (\_e: dom.DomRuntimeError<Never> -> "DOM failed")
+}
