@@ -115,6 +115,7 @@ export const provider = defineProviderPackage({
 })
 ```
 
+- providerだけを配るpackageには、`src/`も`[exports]`も要りません。
 - entryは`.js`か`.mjs`にします。TypeScriptで書く場合は、変換した結果を同梱します。
 - entryがimportするfileは、entryと同じ、package直下のdirectoryに置きます。使えるのは`.js`、`.mjs`、`.json`です。
 - buildした結果をNodeでも動かす場合は、`bun`と`bun:`で始まるmoduleを使わず、`node:`のmoduleを使います。

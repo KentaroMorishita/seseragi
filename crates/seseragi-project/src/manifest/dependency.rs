@@ -3,14 +3,42 @@ use super::model::{
 };
 use super::ManifestError;
 use crate::PackageName;
-use serde::Deserialize;
+use serde::de::{value::MapAccessDeserializer, MapAccess, Visitor};
+use serde::{Deserialize, Deserializer};
 use std::collections::BTreeMap;
 
-#[derive(Clone, Debug, Deserialize)]
-#[serde(untagged)]
+#[derive(Clone, Debug)]
 pub(super) enum RawDependency {
     Version(String),
     Detailed(RawDetailedDependency),
+}
+
+// An untagged enum would not say which key of the table is missing or unknown.
+impl<'de> Deserialize<'de> for RawDependency {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct DependencyVisitor;
+
+        impl<'de> Visitor<'de> for DependencyVisitor {
+            type Value = RawDependency;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str(
+                    "a version range, or a table with `package` and one of `version` and `path`",
+                )
+            }
+
+            fn visit_str<E>(self, version: &str) -> Result<Self::Value, E> {
+                Ok(RawDependency::Version(version.to_owned()))
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, table: A) -> Result<Self::Value, A::Error> {
+                RawDetailedDependency::deserialize(MapAccessDeserializer::new(table))
+                    .map(RawDependency::Detailed)
+            }
+        }
+
+        deserializer.deserialize_any(DependencyVisitor)
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]

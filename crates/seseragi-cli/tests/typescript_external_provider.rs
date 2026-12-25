@@ -139,6 +139,48 @@ fn a_selected_provider_runs_and_builds() {
     }
 }
 
+/// The package in `docs/PROVIDER_AUTHORING.md`: three files and no source root.
+#[test]
+fn the_package_of_the_authoring_guide_runs() {
+    let guide = include_str!("../../../docs/PROVIDER_AUTHORING.md");
+    let example = |language: &str, start: &str| {
+        let opening = format!("```{language}\n{start}");
+        let from = guide.find(&opening).unwrap() + language.len() + 4;
+        guide[from..].split("```").next().unwrap()
+    };
+    let scratch = tempfile::tempdir().unwrap();
+    let root = scratch.path();
+    application(root, true);
+    fs::remove_dir_all(root.join("vendor/clock")).unwrap();
+    let manifest = "[package]\nname = \"acme/clock\"\nversion = \"1.0.0\"\nlanguage = \"^0.1.0\"\n";
+    write(
+        root,
+        "vendor/clock/seseragi.toml",
+        &format!("{manifest}\n{}", example("toml", "[provider]")),
+    );
+    write(root, "vendor/clock/provider.json", example("json", "{"));
+    write(
+        root,
+        "vendor/clock/provider/clock.js",
+        example("js", "import { providerRuntimeAbi }"),
+    );
+    stdout(&seseragi(root, &["lock", "update", "."]));
+    stdout(&seseragi(root, &["run", "."]));
+
+    // A package that exports a module still needs its source root.
+    write(
+        root,
+        "vendor/clock/seseragi.toml",
+        &format!(
+            "{manifest}\n[exports]\n\".\" = \"clock\"\n\n{}",
+            example("toml", "[provider]")
+        ),
+    );
+    seseragi(root, &["lock", "update", "."]);
+    let error = refused(&seseragi(root, &["run", "."]));
+    assert!(error.contains("entry does not exist"), "{error}");
+}
+
 #[test]
 fn a_dependency_alone_does_not_change_the_provider() {
     let scratch = tempfile::tempdir().unwrap();

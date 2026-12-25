@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, expecting = "an object")]
 pub struct ProviderManifest {
     pub schema: u32,
     pub kind: ProviderManifestKind,
@@ -18,8 +18,14 @@ pub struct ProviderManifest {
 
 impl ProviderManifest {
     pub fn from_json(raw: &str) -> Result<Self, ProviderManifestError> {
-        let manifest: Self = serde_json::from_str(raw)
-            .map_err(|error| ProviderManifestError::new(format!("invalid JSON schema: {error}")))?;
+        let manifest: Self = serde_json::from_str(raw).map_err(|error| {
+            let error = error
+                .to_string()
+                .replace("expected u32", "expected a non-negative integer")
+                .replace("expected u64", "expected a non-negative integer")
+                .replace("expected a sequence", "expected an array");
+            ProviderManifestError::new(format!("invalid JSON schema: {error}"))
+        })?;
         manifest.validate()?;
         Ok(manifest)
     }
@@ -136,14 +142,14 @@ pub enum ProviderManifestKind {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, expecting = "an object")]
 pub struct ProviderBackend {
     pub family: String,
     pub abi_major: u64,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, expecting = "an object")]
 pub struct ProviderEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub module: Option<String>,
@@ -154,14 +160,14 @@ pub struct ProviderEntry {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, expecting = "an object")]
 pub struct ProviderRequirements {
     pub runtime_features: Vec<String>,
     pub host_packages: Vec<HostPackageRequirement>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, expecting = "an object")]
 pub struct HostPackageRequirement {
     pub name: String,
     pub version: String,
@@ -359,6 +365,28 @@ fn validate_host_packages(
 mod tests {
     use super::ProviderManifest;
     use std::path::PathBuf;
+
+    #[test]
+    fn a_value_of_the_wrong_kind_names_the_json_kind() {
+        let source = include_str!(
+            "../../../examples/spec/artifacts/provider-manifest-schema-1/bun-clock/provider.json"
+        );
+        let manifest: serde_json::Value = serde_json::from_str(source).unwrap();
+        for (field, value, expected) in [
+            ("entry", serde_json::json!("x"), "expected an object"),
+            ("targets", serde_json::json!("x"), "expected an array"),
+            (
+                "schema",
+                serde_json::json!("1"),
+                "expected a non-negative integer",
+            ),
+        ] {
+            let mut manifest = manifest.clone();
+            manifest[field] = value;
+            let error = ProviderManifest::from_json(&manifest.to_string()).unwrap_err();
+            assert!(error.to_string().contains(expected), "{field}: {error}");
+        }
+    }
 
     #[test]
     fn reads_committed_provider_manifests_in_the_production_model() {
