@@ -497,19 +497,6 @@ fn is_content(tokens: &[Token], index: usize) -> bool {
     )
 }
 
-fn follows_line_break(tokens: &[Token], index: usize) -> bool {
-    tokens[..index]
-        .iter()
-        .rev()
-        .take_while(|token| {
-            matches!(
-                token.kind,
-                TokenKind::TriviaSpace | TokenKind::TriviaNewline
-            )
-        })
-        .any(|token| token.kind == TokenKind::TriviaNewline)
-}
-
 /// Maps each match body's opening brace to its `match` keyword.
 fn collect_match_body_braces(node: &CstNode, tokens: &[Token], braces: &mut HashMap<usize, usize>) {
     if let Some(keyword) = (node.start_token..node.end_token)
