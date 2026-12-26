@@ -761,6 +761,40 @@ fn native_http_server_speaks_http1() {
             refused("400 Bad Request", "")
         );
     }
+    // The request line and the headers share a limit of 16 KiB.
+    let filled = |start: &str, length: usize, end: &str| {
+        let fill = "a".repeat(length - start.len() - end.len());
+        format!("{start}{fill}{end}").into_bytes()
+    };
+    let line_end = " HTTP/1.1\r\nHost: x\r\n\r\n";
+    let header = "GET /echo HTTP/1.1\r\nHost: x\r\nX-A: ";
+    assert_eq!(
+        exchange(port, &filled("GET /echo?", 16384, line_end), None),
+        echoed("GET", "")
+    );
+    for request in [filled("GET /echo?", 16385, ""), filled(header, 16385, "")] {
+        assert_eq!(
+            exchange(port, &request, None),
+            refused("431 Request Header Fields Too Large", "")
+        );
+    }
+    // A connection cut inside the request line is refused. One closed before
+    // it sends anything gets no answer.
+    for (request, expected) in [
+        (&b"GET /echo"[..], refused("400 Bad Request", "")),
+        (b"", String::new()),
+    ] {
+        use std::io::{Read, Write};
+        let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream
+            .set_read_timeout(Some(std::time::Duration::from_secs(30)))
+            .unwrap();
+        stream.write_all(request).unwrap();
+        stream.shutdown(std::net::Shutdown::Write).unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+        assert_eq!(response, expected);
+    }
     // Closing the server cuts the connection of the request that closes it,
     // as Bun's forced stop does.
     exchange(port, b"GET /stop HTTP/1.1\r\nHost: x\r\n\r\n", None);

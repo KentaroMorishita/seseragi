@@ -129,6 +129,7 @@ fn native_http_server_reason(status: u16) -> &'static str {
         415 => "Unsupported Media Type",
         422 => "Unprocessable Entity",
         429 => "Too Many Requests",
+        431 => "Request Header Fields Too Large",
         500 => "Internal Server Error",
         501 => "Not Implemented",
         502 => "Bad Gateway",
@@ -193,6 +194,7 @@ enum NativeHttpServerRead {
         body: Vec<u8>,
     },
     Invalid,
+    HeadTooLarge,
     TooLarge,
     Closed,
 }
@@ -255,6 +257,7 @@ fn native_http_server_read(
         Err(NativeHttpRead::Protocol(_)) if budget == NATIVE_HTTP_HEAD_BYTES => {
             return NativeHttpServerRead::Closed
         }
+        Err(NativeHttpRead::TooLarge) => return NativeHttpServerRead::HeadTooLarge,
         Err(_) => return NativeHttpServerRead::Invalid,
     };
     let Ok(line) = String::from_utf8(line) else {
@@ -275,6 +278,7 @@ fn native_http_server_read(
     loop {
         let line = match native_http_read_line(reader, &mut budget) {
             Ok(line) => line,
+            Err(NativeHttpRead::TooLarge) => return NativeHttpServerRead::HeadTooLarge,
             Err(_) => return NativeHttpServerRead::Invalid,
         };
         if line.is_empty() {
@@ -418,6 +422,12 @@ fn native_http_server_connection(
         } => (method, target, headers, body),
         NativeHttpServerRead::Invalid => {
             native_http_server_refuse(&mut stream, 400, "");
+            let _ = stream.shutdown(std::net::Shutdown::Both);
+            shared.forget_connection(connection);
+            return;
+        }
+        NativeHttpServerRead::HeadTooLarge => {
+            native_http_server_refuse(&mut stream, 431, "");
             let _ = stream.shutdown(std::net::Shutdown::Both);
             shared.forget_connection(connection);
             return;
