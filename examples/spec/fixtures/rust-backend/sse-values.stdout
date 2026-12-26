@@ -29,9 +29,11 @@ secondBom event "y" Nothing Nothing Nothing
 secondBom done
 partial event "complete" Nothing Nothing Nothing
 partial done
+finalCr event "a" Nothing Nothing Nothing
 finalCr done
 finalCrlf event "a" Nothing Nothing Nothing
 finalCrlf done
+crSplit event "a\nb" Nothing Nothing Nothing
 crSplit done
 crOnly event "x" Nothing Nothing Nothing
 crOnly event "y" Nothing Nothing Nothing

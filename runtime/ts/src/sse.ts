@@ -235,6 +235,7 @@ function eventSource<Environment, Failure>(
   const parser = new EventStreamParser(limit)
   let started = false
   let trailers = false
+  let finished = false
   return Object.freeze({
     async pull() {
       while (true) {
@@ -242,6 +243,7 @@ function eventSource<Environment, Failure>(
         if (queued !== undefined) {
           return { done: false as const, value: queued }
         }
+        if (finished) return { done: true as const, value: undefined }
         const next = await attempt((() => source.next()) as Effect<
           Environment,
           Failure,
@@ -260,7 +262,9 @@ function eventSource<Environment, Failure>(
               Right(SseMalformedHttpEvents("response did not start"))
             )(environment, context)
           }
-          return { done: true as const, value: undefined }
+          // EOF can resolve a pending CR as a blank line and queue an event.
+          finished = true
+          continue
         }
         const httpEvent = next.value.value
         let failure: SseParseError | undefined
