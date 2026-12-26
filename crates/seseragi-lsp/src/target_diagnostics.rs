@@ -3,10 +3,8 @@ use seseragi_backend_rust::{
     diagnose_rust_project, emit_program_wasm, RustBackendError, RustDiagnosticTarget,
     RustTargetOptions,
 };
-use seseragi_driver::{compile_core_project, ProjectModuleInput};
-use seseragi_project::{
-    logical_module_id, LoadedLocalProject, ModuleGraph, ModuleIdentity, ModuleRoot,
-};
+use seseragi_driver::{compile_core_project, test_aware_module_id, ProjectModuleInput};
+use seseragi_project::{LoadedLocalProject, ModuleGraph, ModuleIdentity, ModuleRoot};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone)]
@@ -31,7 +29,7 @@ pub(crate) fn append(
         .is_some_and(|target| target.as_str() == "native")
     {
         targets.push((
-            logical_module_id(project.entry()),
+            test_aware_module_id(project.entry()),
             RustDiagnosticTarget::Native,
             Vec::new(),
         ));
@@ -65,7 +63,7 @@ pub(crate) fn append(
                 .map(|export| export.name)
                 .collect();
             targets.push((
-                logical_module_id(&identity),
+                test_aware_module_id(&identity),
                 RustDiagnosticTarget::ProgramWasm,
                 exports,
             ));

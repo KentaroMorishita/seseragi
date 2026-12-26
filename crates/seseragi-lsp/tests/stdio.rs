@@ -4836,6 +4836,9 @@ fn open_package_files(manifest: &str, files: &[&str]) -> Vec<(Option<Vec<String>
         ("tests/unit.ssrg", "self/lib"),
         ("benchmarks/speed.ssrg", "self/lib"),
         ("scripts/tool.ssrg", "self/lib"),
+        // The same path as a source module.
+        ("tests/lib.ssrg", "self/lib"),
+        ("benchmarks/lib.ssrg", "self/lib"),
     ] {
         workspace.write(
             path,
@@ -4899,9 +4902,13 @@ fn every_open_file_of_a_package_is_analyzed_with_its_imports() {
             "src/other.ssrg",
             "tests/unit.ssrg",
             "benchmarks/speed.ssrg",
+            "tests/lib.ssrg",
+            "benchmarks/lib.ssrg",
         ];
         let expected = [
             (Some(Vec::new()), true),
+            (mismatch(), true),
+            (mismatch(), true),
             (mismatch(), true),
             (mismatch(), true),
             (mismatch(), true),
