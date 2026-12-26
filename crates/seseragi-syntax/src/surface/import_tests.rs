@@ -107,7 +107,7 @@ fn rejects_keyword_as_namespace_import_alias() {
 #[test]
 fn rejects_reserved_word_or_uppercase_as_namespace_import_alias() {
     for (source, expected_start, expected_end) in [
-        ("import * as type from \"std/text\"\n", 12, 16),
+        ("import * as where from \"std/text\"\n", 12, 17),
         ("import * as Effect from \"std/effect\"\n", 12, 18),
     ] {
         let artifact = crate::parse_diagnostics("main.ssrg", source);
@@ -127,8 +127,8 @@ fn rejects_reserved_word_or_uppercase_as_namespace_import_alias() {
 fn rejects_keyword_as_named_import_alias() {
     for (source, expected_start, expected_end) in [
         ("import { succeed as effect } from \"std/effect\"\n", 20, 26),
-        ("import { succeed as from } from \"std/effect\"\n", 20, 24),
-        ("import * as from from \"std/effect\"\n", 12, 16),
+        ("import { succeed as where } from \"std/effect\"\n", 20, 25),
+        ("import * as where from \"std/effect\"\n", 12, 17),
         (
             "import { succeed as bad-name } from \"std/effect\"\n",
             20,

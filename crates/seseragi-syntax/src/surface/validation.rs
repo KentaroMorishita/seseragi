@@ -810,6 +810,9 @@ impl SurfaceParser<'_> {
                     diagnostics.push(error("parser.invalid-foreign-member", span));
                 }
             }
+            if let Some(member) = &member {
+                self.validate_foreign_names(member, diagnostics);
+            }
             if matches!(member, Some(crate::SurfaceForeignMember::Namespace { .. })) {
                 if let Some(open) =
                     self.find_significant_token(prefix.keyword, member_end, |kind| {
@@ -822,6 +825,45 @@ impl SurfaceParser<'_> {
                 }
             }
         }
+    }
+
+    /// `opaque type` takes an `upper-name` of Appendix A, and every other name
+    /// is a `lower-name`.
+    fn validate_foreign_names(
+        &self,
+        member: &crate::SurfaceForeignMember,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        use crate::SurfaceForeignMember as Member;
+        let (name, parameters) = match member {
+            Member::OpaqueType { name_span, .. } => {
+                if self.kind_starting_at(*name_span) != Some(TokenKind::IdentifierUpper) {
+                    diagnostics.push(error("parser.invalid-declaration-name", *name_span));
+                }
+                return;
+            }
+            Member::Function {
+                name_span,
+                parameters,
+                ..
+            } => (name_span, parameters.as_slice()),
+            Member::Value { name_span, .. } | Member::Namespace { name_span, .. } => {
+                (name_span, [].as_slice())
+            }
+        };
+        for span in std::iter::once(name).chain(parameters.iter().map(|p| &p.name_span)) {
+            if self.kind_starting_at(*span) != Some(TokenKind::IdentifierLower) {
+                diagnostics.push(error("parser.invalid-declaration-name", *span));
+            }
+        }
+    }
+
+    fn kind_starting_at(&self, span: ByteSpan) -> Option<TokenKind> {
+        let index = self
+            .tokens
+            .binary_search_by_key(&span.start, |token| token.start)
+            .ok()?;
+        self.kind_at(index)
     }
 
     /// Checks everything between `import` and `from` against `import-items` of
@@ -865,21 +907,22 @@ impl SurfaceParser<'_> {
         };
         let mut cursor = clause + 1;
         while let Some(item) = self.next_significant_token(cursor, close) {
-            let after_name = if self.raw_at(item) == Some("operator") {
-                self.next_significant_token(item + 1, close)
-                    .and_then(|operator| self.operator_spelling(operator))
-                    .map(|(_, after)| after)
-            } else {
-                self.identifier_name_at(item).map(|_| item + 1)
-            };
+            // Without a symbol, `operator` is the name of a value.
+            let after_symbol = (self.raw_at(item) == Some("operator"))
+                .then(|| self.next_significant_token(item + 1, close))
+                .flatten()
+                .and_then(|symbol| self.operator_spelling(symbol))
+                .map(|(_, after)| after);
+            let after_name =
+                after_symbol.or_else(|| self.identifier_name_at(item).map(|_| item + 1));
             let Some(after_name) = after_name else {
                 diagnostics.push(invalid(item, item));
                 return;
             };
             let mut separator = self.next_significant_token(after_name, close);
-            if let Some(as_index) = separator.filter(|index| {
-                self.raw_at(*index) == Some("as") && self.raw_at(item) != Some("operator")
-            }) {
+            if let Some(as_index) = separator
+                .filter(|index| self.raw_at(*index) == Some("as") && after_symbol.is_none())
+            {
                 let after_alias = self.validate_import_alias(as_index, close, false, diagnostics);
                 separator = self.next_significant_token(after_alias, close);
             }
@@ -888,10 +931,7 @@ impl SurfaceParser<'_> {
                 Some(comma) if self.kind_at(comma) == Some(TokenKind::PunctuationComma) => {
                     cursor = comma + 1;
                 }
-                Some(as_index)
-                    if self.raw_at(item) == Some("operator")
-                        && self.raw_at(as_index) == Some("as") =>
-                {
+                Some(as_index) if after_symbol.is_some() && self.raw_at(as_index) == Some("as") => {
                     let last = self
                         .next_significant_token(as_index + 1, close)
                         .and_then(|operator| self.operator_spelling(operator))
@@ -1165,40 +1205,22 @@ fn validate_pattern(pattern: &SurfacePattern, diagnostics: &mut Vec<Diagnostic>)
     }
 }
 
-pub(super) fn is_reserved(name: &str) -> bool {
+pub(crate) fn is_reserved(name: &str) -> bool {
     matches!(
         name,
-        "as" | "alias"
-            | "deprecated"
-            | "deriving"
-            | "do"
-            | "effect"
+        "do" | "effect"
             | "else"
             | "fails"
             | "False"
             | "fn"
             | "for"
-            | "foreign"
-            | "from"
             | "if"
-            | "impl"
-            | "import"
-            | "infix"
-            | "infixl"
-            | "infixr"
-            | "instance"
             | "let"
             | "match"
-            | "newtype"
-            | "opaque"
-            | "operator"
             | "pub"
             | "rec"
-            | "struct"
             | "then"
-            | "trait"
             | "True"
-            | "type"
             | "when"
             | "where"
             | "with"

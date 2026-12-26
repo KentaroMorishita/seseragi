@@ -65,10 +65,12 @@ export function invokeRawCallback(callback) {
 }
 
 export const Operations = {
+  REVISION: 7,
   multiply(left, right) {
     return left * right;
   },
   Format: {
+    STYLE: "brackets",
     label(value) {
       return `[${value}]`;
     },
