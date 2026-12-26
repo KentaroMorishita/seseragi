@@ -238,11 +238,10 @@ struct DevOptions {
 impl DevOptions {
     fn parse(arguments: &[String]) -> Result<Self, String> {
         let mut path = None;
-        let mut host = DEFAULT_HOST.to_owned();
-        let mut port = DEFAULT_PORT;
+        let mut host = None;
+        let mut port = None;
         let mut open = false;
         let mut target = None;
-        let mut web_options = false;
         let mut index = 0;
         while index < arguments.len() {
             match arguments[index].as_str() {
@@ -261,24 +260,32 @@ impl DevOptions {
                     target = Some(selected);
                 }
                 "--host" => {
-                    web_options = true;
+                    if host.is_some() {
+                        return Err("--host may only be specified once".into());
+                    }
                     index += 1;
-                    host = arguments
-                        .get(index)
-                        .filter(|value| !value.is_empty())
-                        .ok_or_else(|| "--host requires an address".to_owned())?
-                        .clone();
+                    host = Some(
+                        arguments
+                            .get(index)
+                            .filter(|value| !value.is_empty())
+                            .ok_or_else(|| "--host requires an address".to_owned())?,
+                    );
                 }
                 "--port" => {
-                    web_options = true;
+                    if port.is_some() {
+                        return Err("--port may only be specified once".into());
+                    }
                     index += 1;
                     let value = arguments
                         .get(index)
                         .ok_or_else(|| "--port requires a number".to_owned())?;
-                    port = value
-                        .parse::<u16>()
-                        .map_err(|_| format!("invalid dev port `{value}`"))?;
+                    port = Some(
+                        value
+                            .parse::<u16>()
+                            .map_err(|_| format!("invalid dev port `{value}`"))?,
+                    );
                 }
+                "--open" if open => return Err("--open may only be specified once".into()),
                 "--open" => open = true,
                 argument if argument.starts_with('-') => {
                     return Err(format!("unknown dev option `{argument}`"));
@@ -288,7 +295,7 @@ impl DevOptions {
             }
             index += 1;
         }
-        let web_options = web_options || open;
+        let web_options = host.is_some() || port.is_some() || open;
         if matches!(
             target,
             Some(Target::Native | Target::Project(seseragi_project::ProjectTarget::Wasm))
@@ -299,8 +306,8 @@ impl DevOptions {
         Ok(Self {
             path: path.unwrap_or_else(|| PathBuf::from(".")),
             target,
-            host,
-            port,
+            host: host.cloned().unwrap_or_else(|| DEFAULT_HOST.to_owned()),
+            port: port.unwrap_or(DEFAULT_PORT),
             open,
             web_options,
         })
@@ -1644,6 +1651,21 @@ mod tests {
             );
             assert!(result.ends_with("\r\n\r\n"));
             assert!(result.contains("Content-Length: 0\r\n"));
+        }
+    }
+
+    #[test]
+    fn rejects_repeated_web_options() {
+        for args in [
+            &["--host", "127.0.0.1", "--host", "127.0.0.1"][..],
+            &["--port", "3000", "app", "--port", "3001"],
+            &["--open", "--open"],
+        ] {
+            let input = args.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+            assert_eq!(
+                DevOptions::parse(&input).err(),
+                Some(format!("{} may only be specified once", args[0]))
+            );
         }
     }
 
