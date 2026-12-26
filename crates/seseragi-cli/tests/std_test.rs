@@ -342,17 +342,20 @@ effect fn clean = do { e.acquireRelease (acquired ()) released; wait () }
 effect fn timeoutLeak = do { e.acquireRelease (e.succeed ()) release; wait () }
 effect fn defectLeak -> Unit = do { e.acquireRelease (e.succeed ()) release; e.die "defect" }
 effect fn successLeak -> Unit = do { e.acquireRelease (e.succeed ()) release; e.succeed () }
+effect fn childLeak -> Unit = do { _child <- e.fork (e.ensuring (wait ()) (wait ())); e.yieldNow () }
 let short = match time.nanoseconds 999999 { Left _ -> time.zeroDuration (); Right duration -> duration }
 pub let tests:t.Test = t.suite "cleanup" [
   t.timeout short (t.test "timeout" (clean ())),
   t.timeout short (t.test "timeout-leak" (timeoutLeak ())),
   t.test "defect-leak" (defectLeak ()),
-  t.test "success-leak" (successLeak ())
+  t.test "success-leak" (successLeak ()),
+  t.test "child-leak" (childLeak ()),
+  t.test "after" (t.isTrue True)
 ]
 "#).unwrap();
     let output = compare(&package, directory, &[], 1);
-    assert_eq!(output.stdout, b"FAIL basic::cleanup::timeout\nFAIL basic::cleanup::timeout-leak\nFAIL basic::cleanup::defect-leak\nFAIL basic::cleanup::success-leak\n0 passed; 4 failed; 0 skipped\n");
-    assert_eq!(output.stderr, b"basic::cleanup::timeout: timed out after 0 ms\nbasic::cleanup::timeout stdout:\nreleased\nbasic::cleanup::timeout-leak: resource leak after timeout\nbasic::cleanup::defect-leak: resource leak after defect\nbasic::cleanup::success-leak: resource leak during cleanup\n");
+    assert_eq!(output.stdout, b"FAIL basic::cleanup::timeout\nFAIL basic::cleanup::timeout-leak\nFAIL basic::cleanup::defect-leak\nFAIL basic::cleanup::success-leak\nFAIL basic::cleanup::child-leak\nPASS basic::cleanup::after\n1 passed; 5 failed; 0 skipped\n");
+    assert_eq!(output.stderr, b"basic::cleanup::timeout: timed out after 0 ms\nbasic::cleanup::timeout stdout:\nreleased\nbasic::cleanup::timeout-leak: resource leak after timeout\nbasic::cleanup::defect-leak: resource leak after defect\nbasic::cleanup::success-leak: resource leak during cleanup\nbasic::cleanup::child-leak: resource leak during cleanup\n");
     let manifest = package.join("seseragi.toml");
     fs::write(
         &manifest,

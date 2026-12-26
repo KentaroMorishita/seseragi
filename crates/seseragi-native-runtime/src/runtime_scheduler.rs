@@ -735,6 +735,12 @@ impl NativeScheduler {
             .collect::<std::collections::BTreeSet<_>>();
         self.hosted.retain(|id| !removed.contains(id));
         self.test_sleepers.retain(|id| !removed.contains(id));
+        self.deciding.retain(|id| !removed.contains(id));
+        // A parent of the case may wait for its child, and both go away here.
+        self.waiters.retain(|_, waiters| {
+            waiters.retain(|id| !removed.contains(id));
+            !waiters.is_empty()
+        });
         for id in &removed {
             let task = self.tasks.remove(id).unwrap();
             task.handle
@@ -746,10 +752,6 @@ impl NativeScheduler {
         self.ready.retain(|id| !removed.contains(id));
         self.yielded.retain(|id| !removed.contains(id));
         self.roots.retain(|id, _| !removed.contains(id));
-        self.waiters.retain(|_, waiters| {
-            waiters.retain(|id| !removed.contains(id));
-            !waiters.is_empty()
-        });
     }
     fn cancel(&mut self, id: usize) {
         let Some(task) = self.tasks.get_mut(&id) else {
