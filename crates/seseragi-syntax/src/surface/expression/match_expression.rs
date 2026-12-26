@@ -133,7 +133,11 @@ fn next_logical_line_has_arm_arrow(tokens: &[Token], start: usize, end: usize) -
             .then_some(index)
         })
         .unwrap_or(end);
-    find_top_level(tokens, line_start, line_end, TokenKind::OperatorArrow).is_some()
+    // The arrow after `\` belongs to a function literal, so the line continues
+    // the body, as in `if ok then f else \x -> x`.
+    find_top_level(tokens, line_start, line_end, TokenKind::OperatorArrow).is_some_and(|arrow| {
+        find_top_level(tokens, line_start, arrow, TokenKind::OperatorLambda).is_none()
+    })
 }
 
 fn find_top_level(

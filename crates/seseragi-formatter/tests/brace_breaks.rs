@@ -501,3 +501,13 @@ fn official_sources_keep_their_tree_and_settle_at_each_width() {
         problems[..problems.len().min(10)].join("\n\n"),
     );
 }
+
+#[test]
+fn a_match_arm_that_ends_in_a_function_literal_settles_at_every_width() {
+    let source = "fn choose ok: Bool -> value: Maybe<Int> -> (Int -> Int) = match value {\n  Just v -> \\x -> x + v\n  Nothing -> if ok then longFunctionName 1000000 else \\input -> longFunctionName input 2000000\n}\n";
+    for width in 20..=100 {
+        if let Some(problem) = problem(source, width) {
+            panic!("{problem}");
+        }
+    }
+}
