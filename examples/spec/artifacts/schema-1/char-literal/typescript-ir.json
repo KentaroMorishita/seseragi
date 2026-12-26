@@ -5,18 +5,6 @@
   "runtimeSources": [
     {
       "source": "main.ssrg",
-      "start": 248,
-      "end": 256,
-      "function": "nested"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 258,
-      "end": 270,
-      "function": "nested"
-    },
-    {
-      "source": "main.ssrg",
       "start": 299,
       "end": 316,
       "function": "tuple"
@@ -178,57 +166,21 @@
         "elements": [
           {
             "kind": "runtime-call",
-            "callee": "$ssrg$atSource",
+            "callee": "_ssrg_maybe_Just",
             "arguments": [
               {
-                "kind": "identifier",
-                "name": "$ssrg$source248"
-              },
-              {
-                "kind": "lambda",
-                "parameter": "",
-                "body": {
-                  "kind": "runtime-call",
-                  "callee": "_ssrg_maybe_Just",
-                  "arguments": [
-                    {
-                      "kind": "string",
-                      "value": "a"
-                    }
-                  ]
-                }
-              },
-              {
-                "kind": "boolean",
-                "value": false
+                "kind": "string",
+                "value": "a"
               }
             ]
           },
           {
             "kind": "runtime-call",
-            "callee": "$ssrg$atSource",
+            "callee": "_ssrg_maybe_Just",
             "arguments": [
               {
                 "kind": "identifier",
-                "name": "$ssrg$source258"
-              },
-              {
-                "kind": "lambda",
-                "parameter": "",
-                "body": {
-                  "kind": "runtime-call",
-                  "callee": "_ssrg_maybe_Just",
-                  "arguments": [
-                    {
-                      "kind": "identifier",
-                      "name": "escaped"
-                    }
-                  ]
-                }
-              },
-              {
-                "kind": "boolean",
-                "value": false
+                "name": "escaped"
               }
             ]
           }

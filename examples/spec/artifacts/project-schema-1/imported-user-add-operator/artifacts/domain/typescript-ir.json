@@ -5,12 +5,6 @@
   "runtimeSources": [
     {
       "source": "project/imported-user-add-operator/src/domain.ssrg",
-      "start": 152,
-      "end": 174,
-      "function": "add"
-    },
-    {
-      "source": "project/imported-user-add-operator/src/domain.ssrg",
       "start": 160,
       "end": 173,
       "function": "add"
@@ -130,44 +124,26 @@
                     }
                   ],
                   "value": {
-                    "kind": "runtime-call",
-                    "callee": "$ssrg$atSource",
+                    "kind": "call",
+                    "callee": "Points",
                     "arguments": [
                       {
-                        "kind": "identifier",
-                        "name": "$ssrg$source152"
-                      },
-                      {
-                        "kind": "lambda",
-                        "parameter": "",
-                        "body": {
-                          "kind": "call",
-                          "callee": "Points",
-                          "arguments": [
-                            {
-                              "kind": "runtime-call",
-                              "callee": "_ssrg_int_add",
-                              "arguments": [
-                                {
-                                  "kind": "identifier",
-                                  "name": "value"
-                                },
-                                {
-                                  "kind": "identifier",
-                                  "name": "right"
-                                },
-                                {
-                                  "kind": "identifier",
-                                  "name": "$ssrg$source160"
-                                }
-                              ]
-                            }
-                          ]
-                        }
-                      },
-                      {
-                        "kind": "boolean",
-                        "value": false
+                        "kind": "runtime-call",
+                        "callee": "_ssrg_int_add",
+                        "arguments": [
+                          {
+                            "kind": "identifier",
+                            "name": "value"
+                          },
+                          {
+                            "kind": "identifier",
+                            "name": "right"
+                          },
+                          {
+                            "kind": "identifier",
+                            "name": "$ssrg$source160"
+                          }
+                        ]
                       }
                     ]
                   }

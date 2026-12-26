@@ -2,14 +2,6 @@
   "schema": 1,
   "stage": "typescript-ir",
   "module": "artifact/adt-constructors",
-  "runtimeSources": [
-    {
-      "source": "main.ssrg",
-      "start": 167,
-      "end": 180,
-      "function": "wrap"
-    }
-  ],
   "runtimeRequirements": [
     "core.adt",
     "core.string"
@@ -127,30 +119,12 @@
         }
       ],
       "body": {
-        "kind": "runtime-call",
-        "callee": "$ssrg$atSource",
+        "kind": "call",
+        "callee": "Present",
         "arguments": [
           {
             "kind": "identifier",
-            "name": "$ssrg$source167"
-          },
-          {
-            "kind": "lambda",
-            "parameter": "",
-            "body": {
-              "kind": "call",
-              "callee": "Present",
-              "arguments": [
-                {
-                  "kind": "identifier",
-                  "name": "value"
-                }
-              ]
-            }
-          },
-          {
-            "kind": "boolean",
-            "value": false
+            "name": "value"
           }
         ]
       },

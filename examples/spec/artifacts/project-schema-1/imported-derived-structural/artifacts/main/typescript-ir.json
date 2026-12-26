@@ -299,30 +299,6 @@
     },
     {
       "source": "project/imported-derived-structural/src/main.ssrg",
-      "start": 930,
-      "end": 944,
-      "function": "main"
-    },
-    {
-      "source": "project/imported-derived-structural/src/main.ssrg",
-      "start": 936,
-      "end": 943,
-      "function": "main"
-    },
-    {
-      "source": "project/imported-derived-structural/src/main.ssrg",
-      "start": 1002,
-      "end": 1016,
-      "function": "main"
-    },
-    {
-      "source": "project/imported-derived-structural/src/main.ssrg",
-      "start": 1008,
-      "end": 1015,
-      "function": "main"
-    },
-    {
-      "source": "project/imported-derived-structural/src/main.ssrg",
       "start": 1023,
       "end": 1061,
       "function": "main"
@@ -3547,65 +3523,29 @@
                             "kind": "array",
                             "elements": [
                               {
-                                "kind": "runtime-call",
-                                "callee": "$ssrg$atSource",
+                                "kind": "type-application-call",
+                                "callee": "_ssrg_maybe_Just",
+                                "typeArguments": [
+                                  {
+                                    "kind": "either",
+                                    "error": {
+                                      "kind": "string"
+                                    },
+                                    "value": {
+                                      "kind": "number"
+                                    }
+                                  }
+                                ],
                                 "arguments": [
                                   {
-                                    "kind": "identifier",
-                                    "name": "$ssrg$source930"
-                                  },
-                                  {
-                                    "kind": "lambda",
-                                    "parameter": "",
-                                    "body": {
-                                      "kind": "type-application-call",
-                                      "callee": "_ssrg_maybe_Just",
-                                      "typeArguments": [
-                                        {
-                                          "kind": "either",
-                                          "error": {
-                                            "kind": "string"
-                                          },
-                                          "value": {
-                                            "kind": "number"
-                                          }
-                                        }
-                                      ],
-                                      "arguments": [
-                                        {
-                                          "kind": "runtime-call",
-                                          "callee": "$ssrg$atSource",
-                                          "arguments": [
-                                            {
-                                              "kind": "identifier",
-                                              "name": "$ssrg$source936"
-                                            },
-                                            {
-                                              "kind": "lambda",
-                                              "parameter": "",
-                                              "body": {
-                                                "kind": "runtime-call",
-                                                "callee": "_ssrg_either_Right",
-                                                "arguments": [
-                                                  {
-                                                    "kind": "number",
-                                                    "value": "1"
-                                                  }
-                                                ]
-                                              }
-                                            },
-                                            {
-                                              "kind": "boolean",
-                                              "value": false
-                                            }
-                                          ]
-                                        }
-                                      ]
-                                    }
-                                  },
-                                  {
-                                    "kind": "boolean",
-                                    "value": false
+                                    "kind": "runtime-call",
+                                    "callee": "_ssrg_either_Right",
+                                    "arguments": [
+                                      {
+                                        "kind": "number",
+                                        "value": "1"
+                                      }
+                                    ]
                                   }
                                 ]
                               }
@@ -3690,65 +3630,29 @@
                             "kind": "array",
                             "elements": [
                               {
-                                "kind": "runtime-call",
-                                "callee": "$ssrg$atSource",
+                                "kind": "type-application-call",
+                                "callee": "_ssrg_maybe_Just",
+                                "typeArguments": [
+                                  {
+                                    "kind": "either",
+                                    "error": {
+                                      "kind": "string"
+                                    },
+                                    "value": {
+                                      "kind": "number"
+                                    }
+                                  }
+                                ],
                                 "arguments": [
                                   {
-                                    "kind": "identifier",
-                                    "name": "$ssrg$source1002"
-                                  },
-                                  {
-                                    "kind": "lambda",
-                                    "parameter": "",
-                                    "body": {
-                                      "kind": "type-application-call",
-                                      "callee": "_ssrg_maybe_Just",
-                                      "typeArguments": [
-                                        {
-                                          "kind": "either",
-                                          "error": {
-                                            "kind": "string"
-                                          },
-                                          "value": {
-                                            "kind": "number"
-                                          }
-                                        }
-                                      ],
-                                      "arguments": [
-                                        {
-                                          "kind": "runtime-call",
-                                          "callee": "$ssrg$atSource",
-                                          "arguments": [
-                                            {
-                                              "kind": "identifier",
-                                              "name": "$ssrg$source1008"
-                                            },
-                                            {
-                                              "kind": "lambda",
-                                              "parameter": "",
-                                              "body": {
-                                                "kind": "runtime-call",
-                                                "callee": "_ssrg_either_Right",
-                                                "arguments": [
-                                                  {
-                                                    "kind": "number",
-                                                    "value": "1"
-                                                  }
-                                                ]
-                                              }
-                                            },
-                                            {
-                                              "kind": "boolean",
-                                              "value": false
-                                            }
-                                          ]
-                                        }
-                                      ]
-                                    }
-                                  },
-                                  {
-                                    "kind": "boolean",
-                                    "value": false
+                                    "kind": "runtime-call",
+                                    "callee": "_ssrg_either_Right",
+                                    "arguments": [
+                                      {
+                                        "kind": "number",
+                                        "value": "1"
+                                      }
+                                    ]
                                   }
                                 ]
                               }

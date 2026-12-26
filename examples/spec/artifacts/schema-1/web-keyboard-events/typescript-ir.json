@@ -11,12 +11,6 @@
     },
     {
       "source": "main.ssrg",
-      "start": 245,
-      "end": 265,
-      "function": "keyAction"
-    },
-    {
-      "source": "main.ssrg",
       "start": 363,
       "end": 383,
       "function": "taskKey"
@@ -184,34 +178,16 @@
                     "name": "ControlKey"
                   },
                   "elseBranch": {
-                    "kind": "runtime-call",
-                    "callee": "$ssrg$atSource",
+                    "kind": "call",
+                    "callee": "KeyPressed",
                     "arguments": [
                       {
-                        "kind": "identifier",
-                        "name": "$ssrg$source245"
-                      },
-                      {
-                        "kind": "lambda",
-                        "parameter": "",
-                        "body": {
-                          "kind": "call",
-                          "callee": "KeyPressed",
-                          "arguments": [
-                            {
-                              "kind": "field-access",
-                              "receiver": {
-                                "kind": "identifier",
-                                "name": "event"
-                              },
-                              "field": "key"
-                            }
-                          ]
-                        }
-                      },
-                      {
-                        "kind": "boolean",
-                        "value": false
+                        "kind": "field-access",
+                        "receiver": {
+                          "kind": "identifier",
+                          "name": "event"
+                        },
+                        "field": "key"
                       }
                     ]
                   }
