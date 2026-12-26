@@ -13,6 +13,9 @@ export type EntropyHost = Readonly<{
   fill: (values: Uint8Array) => void
 }>
 
+// The Web Crypto standard refuses to fill more than this in one call.
+const maxFillBytes = 65_536
+
 export function createEntropyProvider(
   identity: string,
   targets: readonly ProviderRuntimeTarget[],
@@ -33,7 +36,9 @@ export function createEntropyProvider(
         }
         const bytes = new Uint8Array(value)
         try {
-          host.fill(bytes)
+          for (let start = 0; start < bytes.length; start += maxFillBytes) {
+            host.fill(bytes.subarray(start, start + maxFillBytes))
+          }
           return success(bytes)
         } catch {
           return failure({ tag: "EntropyReadFailure" })
