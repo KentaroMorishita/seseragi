@@ -390,10 +390,7 @@
       "availability": "current",
       "phase": "run",
       "runners": ["project-loader"],
-      "evidence": [
-        "crates/seseragi-project/src/local_project/tests.rs",
-        "crates/seseragi-driver/src/local_project.rs"
-      ]
+      "evidence": ["crates/seseragi-project/src/local_project/tests.rs"]
     },
     "package-path-dependency-basic": {
       "availability": "current",
