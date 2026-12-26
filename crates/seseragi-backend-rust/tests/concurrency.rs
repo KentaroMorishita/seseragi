@@ -77,12 +77,24 @@ fn concurrent_calls_reject_counterfeit_owners_payloads_rows_kinds_and_stages() {
                 call_value["success"] =
                     serde_json::to_value(ty("counterfeit::Fiber", vec![never(), int()])).unwrap()
             }
-            7 => call_value["failure"] = serde_json::to_value(int()).unwrap(),
+            7 => {
+                call_value["requirements"] = serde_json::to_value(CoreType::Record {
+                    closed: false,
+                    fields: vec![],
+                })
+                .unwrap()
+            }
             8 => {
                 let arg = call_value["arguments"][0].clone();
                 call_value["arguments"].as_array_mut().unwrap().push(arg);
             }
-            9 => call_value["failure"] = serde_json::to_value(int()).unwrap(),
+            9 => {
+                call_value["requirements"] = serde_json::to_value(CoreType::Record {
+                    closed: false,
+                    fields: vec![],
+                })
+                .unwrap()
+            }
             _ => call_value["success"] = serde_json::to_value(CoreType::Hole).unwrap(),
         }
         *call = serde_json::from_value(value).unwrap();
@@ -90,6 +102,32 @@ fn concurrent_calls_reject_counterfeit_owners_payloads_rows_kinds_and_stages() {
         assert!(error.message.contains("concurrent"), "{case}: {error}");
         assert!(error.origin.is_some(), "{case}: {error}");
     }
+}
+#[test]
+fn fork_result_widens_to_enclosing_effect_environment_and_failure() {
+    let source = r#"
+import * as t from "std/test"
+import * as eff from "std/effect"
+import * as deferred from "std/deferred"
+
+pub let tests: t.Test = t.test "fork-in-test" (do {
+  d <- deferred.make<Never, Unit> ()
+  f <- eff.fork (do {
+    eff.yieldNow ()
+    _ <- deferred.succeed () d
+    eff.succeed ()
+  })
+  _ <- deferred.await d
+  _ <- eff.join f
+  t.isTrue True
+})
+
+pub effect fn main -> Unit = eff.succeed ()
+"#;
+    let core = compile_core_module(CompileInput::new("fork-widen.ssrg", "native/main", source))
+        .unwrap()
+        .core_ir;
+    emit_rust_module(&core, "main").unwrap();
 }
 #[test]
 fn saved_operators_keep_canonical_payload_identity_and_scoped_value_kinds() {
