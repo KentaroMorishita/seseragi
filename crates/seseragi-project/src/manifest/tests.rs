@@ -558,3 +558,23 @@ fn a_value_of_the_wrong_kind_names_the_forms_that_the_manifest_takes() {
         );
     }
 }
+
+#[test]
+fn duplicate_nfc_export_points_to_the_later_key_even_for_the_same_target() {
+    for target in ["lib", "other"] {
+        let source = format!("[package]\nname='fixture/app'\nversion='1.0.0'\nlanguage='^0.1.0'\n[exports]\n'café'='lib'\n\"cafe\\u0301\"='{target}'\n");
+        let error = parse_manifest(&source).unwrap_err();
+        assert_eq!(error.code(), "SES-K0101");
+        assert!(error.to_string().contains("duplicate export key"));
+        assert_eq!(&source[error.range().unwrap()], "\"cafe\\u0301\"");
+    }
+}
+
+#[test]
+fn normalized_export_keeps_the_original_target_location() {
+    let source = "[exports]\n'cafe\u{301}'='missing'\n";
+    assert_eq!(
+        &source[super::export_target_range(source, "café").unwrap()],
+        "'missing'"
+    );
+}
