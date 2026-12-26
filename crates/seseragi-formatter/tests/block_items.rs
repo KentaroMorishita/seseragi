@@ -75,3 +75,35 @@ fn a_block_on_one_line_keeps_its_group_on_the_line() {
         "let xs = [do { a }, g 2]\n",
     );
 }
+
+#[test]
+fn closers_after_an_opened_group_settle_at_once() {
+    let text = "\"a long text that fills the line up to the width limit of eighty-eight\"";
+    assert_format(
+        &[&format!(
+            "let value = f ([\\v -> do {{ a <- b; {text} }}, 3])\n"
+        )],
+        &format!("let value = f ([\n    \\v -> do {{ a <- b;\n      {text} }},\n    3\n  ]\n)\n"),
+    );
+    assert_format(
+        &[&format!(
+            "let value = f (([1, 2], do {{ a <- b; {text} }}, 3))\n"
+        )],
+        &format!(
+            "let value = f ((\n    [1, 2],\n    do {{ a <- b;\n      {text} }},\n    3\n  )\n)\n"
+        ),
+    );
+}
+
+#[test]
+fn opening_the_outer_group_may_keep_the_inner_block_on_its_line() {
+    let apply = "apply (\\v -> longFunctionName firstArgument secondArgument)";
+    assert_format(
+        &[&format!(
+            "let r = {{ gamma: {apply} (apply (f x) (g (h y))), alpha: (1, do {{ a <- b; x }}) }}\n"
+        )],
+        &format!(
+            "let r = {{\n  gamma: {apply}\n    (apply (f x) (g (h y))),\n  alpha: (1, do {{ a <- b; x }})\n}}\n"
+        ),
+    );
+}
