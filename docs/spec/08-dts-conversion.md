@@ -323,7 +323,6 @@ evaluation = "task"
 [entries.watcher.symbols."watch".callbacks."listener"]
 lifetime = "retained"
 invocation = "sync"
-concurrency = "serialized"
 release = "return-disposer"
 
 [entries.watcher.symbols."Event".union]
@@ -369,9 +368,12 @@ callback parameterは設定なしではJs.Callbackのraw bindingだけを生成�
 - `retained`: settle後も保持でき、明示release contractが必須。
 
 invocationは `sync` または `promise` で、sync callbackはpure result、promise callbackはTask resultをhost Promiseへ
-変換します。concurrencyは `serialized` または `parallel` です。serializedは前回callback Taskの完了まで次callを
-queueし、parallelは同じresource scopeのchild Fiberとして並行実行します。`reentrant = false` がdefaultで、callback
-実行中の同一registrationへの再入はhost側へCallbackReentrancyErrorを返します。
+変換します。
+
+callbackに渡せるのは通常の関数で、Taskではありません。呼び出しの途中で待つことがないため、呼び出しどうしの順番を
+決める設定はありません。callbackの実行中にhostが同じcallbackを呼ぶと、通常の関数と同じように実行して値を返します。
+以前の設定ファイルのために `concurrency`（`serialized` または `parallel`）と `reentrant` も読みますが、省略でき、
+書いても効果はありません。
 
 retained callbackのreleaseは `return-disposer`、`method:<name>`、`function:<export>` のいずれかです。converterは
 symbol名に基づくopaque registration型、登録Task、idempotentなrelease Taskを生成し、手書きadapterが

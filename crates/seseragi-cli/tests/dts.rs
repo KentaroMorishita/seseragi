@@ -758,7 +758,7 @@ fn a_converted_retained_callback_registers_and_releases() {
             "specifier = \"callback-api\"\noutput = \"callback-api\"\n\n",
             "[entries.api.symbols.\"subscribe\".callbacks.\"listener\"]\n",
             "lifetime = \"retained\"\ninvocation = \"sync\"\n",
-            "concurrency = \"serialized\"\nrelease = \"method:unsubscribe\"\n",
+            "release = \"method:unsubscribe\"\n",
         ),
     )
     .unwrap();
@@ -782,21 +782,34 @@ fn a_converted_retained_callback_registers_and_releases() {
             "let kept;\n",
             "export function subscribe(listener) { kept = listener; return { unsubscribe() { console.log(\"unsubscribed\"); } }; }\n",
             "export function emit(event) { try { return kept(event); } catch (error) { return error.name; } }\n",
+            "globalThis.emitAgain = emit;\n",
         ),
     )
     .unwrap();
     fs::create_dir_all(package.join("src")).unwrap();
+    // Calls the callback again while it is still running.
+    fs::write(
+        package.join("src/again.mjs"),
+        "export const again = (event) => globalThis.emitAgain(event);\n",
+    )
+    .unwrap();
     fs::write(
         package.join("src/main.ssrg"),
         r#"import * as effects from "std/effect"
 import { emit, releaseSubscribe, subscribe } from "gen/callback-api"
+
+foreign "typescript" from "./again.mjs" {
+  pure fn again event: String -> String
+}
 
 pub type AppError deriving Show =
   | ConsoleFailure ConsoleError
   | HostFailure Js.Error
 
 pub effect fn main -> Unit with Console fails AppError = do {
-  registration <- subscribe (\event -> `heard ${event}`) |> effects.mapError HostFailure
+  registration <- subscribe (\event ->
+    if event == "nested" then "inner" else `heard ${event} ${again "nested"}`
+  ) |> effects.mapError HostFailure
   before <- emit "a" |> effects.mapError HostFailure
   println before |> effects.mapError ConsoleFailure
   releaseSubscribe registration |> effects.mapError HostFailure
@@ -821,7 +834,7 @@ pub effect fn main -> Unit with Console fails AppError = do {
     let output = run(&["run", path]);
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        "heard a\nunsubscribed\nCallbackReleasedError\n",
+        "heard a inner\nunsubscribed\nCallbackReleasedError\n",
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
