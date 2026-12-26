@@ -46,7 +46,8 @@ literalには少なくとも一つdigitが必要です。suffixとhexadecimal Fl
 Floatはdecimalだけです。`1.25`、`6.022e23`、`1.0e-9`を受理し、小数点を持つ場合は
 両側にdigitを要求します。exponentは`e` / `E`、optionalな`+` / `-`、一つ以上のdecimal
 digitからなります。各digit列の`_`規則はIntと同じです。したがって`1.`、`.5`、`1e`は
-拒否します。`NaN`とinfinityはliteralではなく`std/number`の名前付き値です。
+拒否します。NaN と無限大に数値リテラルはありません。
+`std/float` の `nan ()` で NaN、`positiveInfinity ()` で正の無限大、`negativeInfinity ()` で負の無限大を取得します。
 
 Int literalの値は0から`Number.MAX_SAFE_INTEGER`と同じ`9007199254740991`までです。負号は
 別のunary operatorなので、Int全体の値域は`-9007199254740991..9007199254740991`です。
