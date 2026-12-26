@@ -354,7 +354,11 @@ export function createByteStdin(
           )
         }
         return serviceSuccess(
-          Just(new TextDecoder("utf-8", { fatal: true }).decode(bytes))
+          Just(
+            new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+              bytes
+            )
+          )
         )
       })
     },
