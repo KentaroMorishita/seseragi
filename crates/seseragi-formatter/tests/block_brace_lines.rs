@@ -71,3 +71,48 @@ fn a_comment_after_the_opening_brace_stays_there() {
         "fn a x: Int -> Int = { // first\n  let r = x\n  r\n}\n",
     );
 }
+
+#[test]
+fn a_block_with_only_a_result_follows_the_same_rule() {
+    assert_formats(
+        &[
+            "fn h x: Int -> Int = {\n  x }\n",
+            "fn h x: Int -> Int = { x\n}\n",
+        ],
+        "fn h x: Int -> Int = {\n  x\n}\n",
+    );
+    assert_formats(
+        &["effect fn main = do { println \"a\"\n}\n"],
+        "effect fn main = do {\n  println \"a\"\n}\n",
+    );
+    assert_formats(
+        &["fn k xs: Array<Int> -> Array<Int> = for x <- xs { x\n}\n"],
+        "fn k xs: Array<Int> -> Array<Int> = for x <- xs {\n  x\n}\n",
+    );
+    for source in [
+        "fn h x: Int -> Int = { x }\n",
+        "effect fn main = do { println \"a\" }\n",
+        "let a = { x: 1 }\n",
+        "effect fn f xs: Array<Int> = for x <- xs { g { x, } }\n",
+        "let a = { 1 } + 2\n",
+    ] {
+        assert_eq!(format(source), source);
+    }
+}
+
+#[test]
+fn a_result_on_several_lines_does_not_share_them_with_the_braces() {
+    assert_formats(
+        &[
+            "effect fn f x: Int -> Unit = do { match x {\n  1 -> println \"a\"\n  _ -> println \"b\"\n} }\n",
+            "effect fn f x: Int -> Unit = do { match x {\n  1 -> println \"a\"\n  _ -> println \"b\"\n}\n}\n",
+        ],
+        "effect fn f x: Int -> Unit = do {\n  match x {\n    1 -> println \"a\"\n    _ -> println \"b\"\n  }\n}\n",
+    );
+}
+
+#[test]
+fn a_loop_that_fits_after_the_equals_sign_stays_on_one_line() {
+    let source = "pub effect fn main -> Unit with Console fails ConsoleError =\n  for line <- exercise () { println line }\n";
+    assert_formats(&[], source);
+}

@@ -412,6 +412,13 @@ fn collect_statement_blocks(node: &CstNode, tokens: &[Token], blocks: &mut HashS
     }
 }
 
+/// The opening brace of the block that `node` is or, for a `for`, has.
+fn block_open(node: &CstNode, tokens: &[Token]) -> Option<usize> {
+    statement_block_open(node, tokens)
+        .or_else(|| for_body_open(node, tokens))
+        .or_else(|| result_block_open(node, tokens))
+}
+
 /// The opening brace of a block or `do` expression with items. A record, and an
 /// operator whose left side is a block, start with a brace too.
 fn statement_block_open(node: &CstNode, tokens: &[Token]) -> Option<usize> {
@@ -429,21 +436,50 @@ fn statement_block_open(node: &CstNode, tokens: &[Token]) -> Option<usize> {
     (tokens[open].kind == TokenKind::PunctuationBraceLeft).then_some(open)
 }
 
-/// A statement block with a line break next to a brace or before an item is
-/// on several lines. Its first item and its closing brace then start a line,
-/// wherever the source broke the line.
+/// The opening brace of a block or `do` expression that holds only its result.
+/// The result starts after the brace, unlike the left side of an operator.
+fn result_block_open(node: &CstNode, tokens: &[Token]) -> Option<usize> {
+    let [result] = node.children.as_slice() else {
+        return None;
+    };
+    if node.kind != "complete-expression" || result.kind != "complete-expression" {
+        return None;
+    }
+    let mut content =
+        (node.start_token..result.start_token).filter(|index| !is_trivia(tokens[*index].kind));
+    let first = content.next()?;
+    let open = match tokens[first].kind {
+        TokenKind::KeywordDo => content.next()?,
+        _ => first,
+    };
+    (tokens[open].kind == TokenKind::PunctuationBraceLeft).then_some(open)
+}
+
+/// The opening brace of a `for` body, which follows the source of the values.
+fn for_body_open(node: &CstNode, tokens: &[Token]) -> Option<usize> {
+    let mut content =
+        (node.start_token..node.end_token).filter(|index| !is_trivia(tokens[*index].kind));
+    let is_for =
+        node.kind == "complete-expression" && tokens[content.next()?].kind == TokenKind::KeywordFor;
+    let [source, _] = node.children.as_slice() else {
+        return None;
+    };
+    (source.end_token..node.end_token)
+        .find(|index| is_for && tokens[*index].kind == TokenKind::PunctuationBraceLeft)
+}
+
+/// A block with a line break anywhere between its braces is on several lines.
+/// Its first item and its closing brace then start a line, wherever the source
+/// broke the line.
 fn collect_block_line_starts(node: &CstNode, tokens: &[Token], delimiters: &mut Delimiters) {
-    let open = statement_block_open(node, tokens);
+    let open = block_open(node, tokens);
     if let Some((open, close)) = open.and_then(|open| Some((open, delimiters.matching(open)?))) {
-        let first_from = |start: usize| (start..close).find(|index| is_content(tokens, *index));
-        let mut starts = node
-            .children
+        let broken = tokens[open..close]
             .iter()
-            .filter_map(|child| first_from(child.start_token))
-            .chain(first_from(open + 1))
-            .chain([close]);
-        if starts.any(|index| follows_line_break(tokens, index)) {
-            let first = first_from(open + 1)
+            .any(|token| token.kind == TokenKind::TriviaNewline);
+        if broken {
+            let first = (open + 1..close)
+                .find(|index| is_content(tokens, *index))
                 .filter(|first| tokens[*first].kind != TokenKind::TriviaComment);
             delimiters.block_line_starts.extend(first);
             delimiters.block_line_starts.insert(close);
@@ -1268,7 +1304,7 @@ fn format_logical_line(
 /// as separate logical lines, so laying them out together would not last.
 #[derive(Default)]
 struct Splits {
-    /// Block braces a line break fell directly inside.
+    /// Block braces a line break fell inside.
     blocks: Vec<usize>,
     /// Tokens that start a written line and a logical line of their own.
     starts: Vec<usize>,
@@ -2005,7 +2041,7 @@ struct LineWriter<'a> {
     open_delimiters: Vec<(usize, bool)>,
     /// Where a later run reads the written lines as separate logical lines.
     splits: &'a mut Splits,
-    /// The block brace the last line break fell directly inside, recorded
+    /// The innermost block brace the last line break fell inside, recorded
     /// once a token follows the break.
     pending_block: Option<usize>,
 }
@@ -2058,12 +2094,16 @@ impl<'a> LineWriter<'a> {
         }
         // A later run joins the lines of a group back into one line, and a
         // `;` ends a statement anyway. Directly inside a block, though, the
-        // break would end a statement that goes on.
-        if let Some((open, true)) = self.open_delimiters.last().copied() {
-            if self.previous.is_none_or(|previous| {
-                self.tokens[previous].kind != TokenKind::PunctuationSemicolon
-            }) {
-                self.pending_block = Some(open);
+        // break would end a statement that goes on. Deeper inside, it puts the
+        // block on several lines, so its braces need lines of their own.
+        let block = self.open_delimiters.iter().rposition(|(_, block)| *block);
+        if let Some(position) = block {
+            let directly_inside = position + 1 == self.open_delimiters.len();
+            let after_semicolon = self.previous.is_some_and(|previous| {
+                self.tokens[previous].kind == TokenKind::PunctuationSemicolon
+            });
+            if !(directly_inside && after_semicolon) {
+                self.pending_block = Some(self.open_delimiters[position].0);
             }
         }
         let line = std::mem::replace(&mut self.current, "  ".repeat(indent));
