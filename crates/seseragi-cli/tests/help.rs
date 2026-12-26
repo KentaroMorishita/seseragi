@@ -111,3 +111,36 @@ fn help_rejects_unknown_options_after_the_topic() {
     }
     assert!(seseragi(&["help", "lock", "update"]).status.success());
 }
+
+#[test]
+fn test_and_benchmark_list_both_timeout_spellings() {
+    for command in ["test", "benchmark"] {
+        let output = seseragi(&[command, "--help"]);
+        assert!(output.status.success());
+        let page = String::from_utf8(output.stdout).unwrap();
+        assert!(
+            page.lines()
+                .any(|line| line.contains("--timeout ms") && line.contains("--timeout-ms ms")),
+            "{page}"
+        );
+    }
+}
+
+#[test]
+fn experimental_usage_shows_profile_only_for_builds() {
+    let output = seseragi(&["experimental", "build-native", "--help"]);
+    assert!(output.status.success());
+    let page = String::from_utf8(output.stdout).unwrap();
+    for command in ["build-native", "build-wasm", "emit-rust"] {
+        let prefix = format!("seseragi experimental {command} ");
+        let usage = page
+            .lines()
+            .find(|line| line.trim_start().starts_with(&prefix))
+            .unwrap();
+        assert_eq!(
+            usage.contains("[--profile development|release]"),
+            command != "emit-rust",
+            "{usage}"
+        );
+    }
+}
