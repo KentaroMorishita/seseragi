@@ -255,3 +255,32 @@ fn locked_exits_with_status_1_and_never_updates_the_lockfile() {
     assert_eq!(single.status.code(), Some(2));
     assert!(stderr(&single).contains("--locked requires a package"));
 }
+
+#[test]
+fn tool_targets_are_checked_before_loading_the_package() {
+    let schema = answer(&["options", "--json"]);
+    for command in ["doc", "test", "benchmark"] {
+        let values = &option(&schema, command, "target")["enumValues"];
+        for target in ["node", "process", "test-js", "native", "invalid"] {
+            let valid = target != "invalid" && !(command == "doc" && target == "native");
+            assert_eq!(
+                values.as_array().unwrap().iter().any(|item| item == target),
+                valid
+            );
+            let output = seseragi(
+                Path::new("."),
+                &[command, "missing-package", "--target", target],
+            );
+            assert_eq!(output.status.code(), Some(2));
+            let message = stderr(&output);
+            if valid {
+                assert!(message.contains("expects a package"), "{message}");
+            } else {
+                assert!(
+                    message.contains(&format!("{command} target `{target}` is unsupported")),
+                    "{message}"
+                );
+            }
+        }
+    }
+}

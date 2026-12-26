@@ -126,7 +126,7 @@ const EXACT: O = O::new("exact", &["--exact"], Value::String);
 const SEED: O = O::new("seed", &["--seed"], Value::Integer).default(Default::Integer(0));
 const JSON: O = O::new("json", &["--json"], Value::Boolean);
 
-const TEST_TARGETS: Value = Value::Enum(&["node", "native"]);
+const TEST_TARGETS: Value = Value::Enum(crate::target::TEST_TARGETS);
 const TIMEOUT_FLAGS: &[&str] = &["--timeout", "--timeout-ms"];
 
 const EXPERIMENTAL_ENTRY: O = O::new("experimental-entry", &["--entry"], Value::String);
@@ -235,8 +235,12 @@ const COMMANDS: &[Command] = &[
             HELP,
             O::new("include-private", &["--include-private"], Value::Boolean),
             O::new("output", &["--output"], Value::Path).default(Default::String("dist/doc")),
-            O::new("target", &["--target"], Value::Enum(&["node"]))
-                .default(Default::String("node")),
+            O::new(
+                "target",
+                &["--target"],
+                Value::Enum(crate::target::DOC_TARGETS),
+            )
+            .default(Default::String("node")),
             O::new("test", &["--test"], Value::Boolean),
         ],
     },

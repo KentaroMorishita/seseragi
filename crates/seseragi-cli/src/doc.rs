@@ -21,6 +21,15 @@ use blocks::{Block, Mode};
 
 const SYNTHETIC_SPECIFIER: &str = "__documented";
 
+fn validate_target(selected: &str) -> Result<(), String> {
+    if !crate::target::DOC_TARGETS.contains(&selected) {
+        return Err(format!(
+            "doc target `{selected}` is unsupported; expected `node`"
+        ));
+    }
+    Ok(())
+}
+
 pub(crate) fn doc(arguments: &[String]) -> Result<i32, String> {
     let invocation = Invocation::parse(arguments)?;
     let root = crate::local_project::containing_package(&invocation.path)
@@ -78,11 +87,7 @@ pub(crate) fn doc(arguments: &[String]) -> Result<i32, String> {
                 "doc run target is required; pass `--target node` or set test.target/run.target"
                     .to_owned()
             })?;
-            if !matches!(selected, "node" | "process" | "test-js") {
-                return Err(format!(
-                    "doc target `{selected}` is unsupported; expected `node`"
-                ));
-            }
+            validate_target(selected)?;
         }
 
         let mut passed = 0;
@@ -555,6 +560,9 @@ impl Invocation {
                 }
                 value => return Err(format!("unexpected doc argument `{value}`")),
             }
+        }
+        if let Some(target) = result.target.as_deref() {
+            validate_target(target)?;
         }
         Ok(result)
     }

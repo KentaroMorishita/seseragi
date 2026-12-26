@@ -5,6 +5,15 @@ use seseragi_driver::{
 use seseragi_runtime::{run_local_tests_in_directory, TestRunOptions};
 use std::path::{Path, PathBuf};
 
+fn validate_target(target: &str) -> Result<(), String> {
+    if !crate::target::TEST_TARGETS.contains(&target) {
+        return Err(format!(
+            "test target `{target}` is unsupported; expected `node` or `native`"
+        ));
+    }
+    Ok(())
+}
+
 pub(crate) fn test(arguments: &[String]) -> Result<i32, String> {
     let invocation = Invocation::parse(arguments)?;
     let root = crate::local_project::containing_package(&invocation.path)
@@ -53,11 +62,7 @@ pub(crate) fn test(arguments: &[String]) -> Result<i32, String> {
         .ok_or_else(|| {
             "test target is required; pass `--target node` or set test.target/run.target".to_owned()
         })?;
-    if !matches!(target, "node" | "process" | "test-js" | "native") {
-        return Err(format!(
-            "test target `{target}` is unsupported; expected `node` or `native`"
-        ));
-    }
+    validate_target(target)?;
     let compiled = match compile_local_tests(&project) {
         Ok(compiled) => compiled,
         Err(error) => return render_compile_error(&project, error),
@@ -293,6 +298,9 @@ impl Invocation {
         }
         if invocation.filter.is_some() && invocation.exact.is_some() {
             return Err("--filter and --exact are mutually exclusive".to_owned());
+        }
+        if let Some(target) = invocation.target.as_deref() {
+            validate_target(target)?;
         }
         Ok(invocation)
     }
