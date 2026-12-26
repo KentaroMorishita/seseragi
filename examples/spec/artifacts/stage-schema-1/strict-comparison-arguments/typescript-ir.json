@@ -53,12 +53,6 @@
     },
     {
       "source": "main.ssrg",
-      "start": 592,
-      "end": 598,
-      "function": "probe"
-    },
-    {
-      "source": "main.ssrg",
       "start": 616,
       "end": 623,
       "function": "probe"
@@ -121,12 +115,6 @@
       "source": "main.ssrg",
       "start": 846,
       "end": 861,
-      "function": "probe"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 854,
-      "end": 860,
       "function": "probe"
     },
     {
@@ -1155,30 +1143,12 @@
                           "method": "compare",
                           "arguments": [
                             {
-                              "kind": "runtime-call",
-                              "callee": "$ssrg$atSource",
+                              "kind": "call",
+                              "callee": "Mark",
                               "arguments": [
                                 {
-                                  "kind": "identifier",
-                                  "name": "$ssrg$source592"
-                                },
-                                {
-                                  "kind": "lambda",
-                                  "parameter": "",
-                                  "body": {
-                                    "kind": "call",
-                                    "callee": "Mark",
-                                    "arguments": [
-                                      {
-                                        "kind": "number",
-                                        "value": "1"
-                                      }
-                                    ]
-                                  }
-                                },
-                                {
-                                  "kind": "boolean",
-                                  "value": false
+                                  "kind": "number",
+                                  "value": "1"
                                 }
                               ]
                             }
@@ -1765,30 +1735,12 @@
                     "callee": "chosen",
                     "arguments": [
                       {
-                        "kind": "runtime-call",
-                        "callee": "$ssrg$atSource",
+                        "kind": "call",
+                        "callee": "Mark",
                         "arguments": [
                           {
-                            "kind": "identifier",
-                            "name": "$ssrg$source854"
-                          },
-                          {
-                            "kind": "lambda",
-                            "parameter": "",
-                            "body": {
-                              "kind": "call",
-                              "callee": "Mark",
-                              "arguments": [
-                                {
-                                  "kind": "number",
-                                  "value": "2"
-                                }
-                              ]
-                            }
-                          },
-                          {
-                            "kind": "boolean",
-                            "value": false
+                            "kind": "number",
+                            "value": "2"
                           }
                         ]
                       }

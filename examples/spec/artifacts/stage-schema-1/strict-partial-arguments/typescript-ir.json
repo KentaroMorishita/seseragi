@@ -77,12 +77,6 @@
     },
     {
       "source": "main.ssrg",
-      "start": 1060,
-      "end": 1068,
-      "function": "probe"
-    },
-    {
-      "source": "main.ssrg",
       "start": 1090,
       "end": 1116,
       "function": "probe"
@@ -91,12 +85,6 @@
       "source": "main.ssrg",
       "start": 1139,
       "end": 1161,
-      "function": "probe"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 1155,
-      "end": 1160,
       "function": "probe"
     },
     {
@@ -157,12 +145,6 @@
       "source": "main.ssrg",
       "start": 1369,
       "end": 1384,
-      "function": "probe"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 1377,
-      "end": 1383,
       "function": "probe"
     },
     {
@@ -1578,35 +1560,17 @@
                               "callee": "local",
                               "arguments": [
                                 {
-                                  "kind": "runtime-call",
-                                  "callee": "$ssrg$atSource",
+                                  "kind": "call",
+                                  "callee": "Box",
                                   "arguments": [
                                     {
-                                      "kind": "identifier",
-                                      "name": "$ssrg$source1060"
-                                    },
+                                      "kind": "string",
+                                      "value": "λ"
+                                    }
+                                  ],
+                                  "typeArguments": [
                                     {
-                                      "kind": "lambda",
-                                      "parameter": "",
-                                      "body": {
-                                        "kind": "call",
-                                        "callee": "Box",
-                                        "arguments": [
-                                          {
-                                            "kind": "string",
-                                            "value": "λ"
-                                          }
-                                        ],
-                                        "typeArguments": [
-                                          {
-                                            "kind": "string"
-                                          }
-                                        ]
-                                      }
-                                    },
-                                    {
-                                      "kind": "boolean",
-                                      "value": false
+                                      "kind": "string"
                                     }
                                   ]
                                 }
@@ -1973,35 +1937,17 @@
                           "name": "Token"
                         },
                         {
-                          "kind": "runtime-call",
-                          "callee": "$ssrg$atSource",
+                          "kind": "call",
+                          "callee": "Box",
                           "arguments": [
                             {
-                              "kind": "identifier",
-                              "name": "$ssrg$source1155"
-                            },
+                              "kind": "number",
+                              "value": "2"
+                            }
+                          ],
+                          "typeArguments": [
                             {
-                              "kind": "lambda",
-                              "parameter": "",
-                              "body": {
-                                "kind": "call",
-                                "callee": "Box",
-                                "arguments": [
-                                  {
-                                    "kind": "number",
-                                    "value": "2"
-                                  }
-                                ],
-                                "typeArguments": [
-                                  {
-                                    "kind": "number"
-                                  }
-                                ]
-                              }
-                            },
-                            {
-                              "kind": "boolean",
-                              "value": false
+                              "kind": "number"
                             }
                           ]
                         },
@@ -2362,35 +2308,17 @@
                       "callee": "higher",
                       "arguments": [
                         {
-                          "kind": "runtime-call",
-                          "callee": "$ssrg$atSource",
+                          "kind": "call",
+                          "callee": "Box",
                           "arguments": [
                             {
-                              "kind": "identifier",
-                              "name": "$ssrg$source1377"
-                            },
+                              "kind": "number",
+                              "value": "42"
+                            }
+                          ],
+                          "typeArguments": [
                             {
-                              "kind": "lambda",
-                              "parameter": "",
-                              "body": {
-                                "kind": "call",
-                                "callee": "Box",
-                                "arguments": [
-                                  {
-                                    "kind": "number",
-                                    "value": "42"
-                                  }
-                                ],
-                                "typeArguments": [
-                                  {
-                                    "kind": "number"
-                                  }
-                                ]
-                              }
-                            },
-                            {
-                              "kind": "boolean",
-                              "value": false
+                              "kind": "number"
                             }
                           ]
                         },
