@@ -49,6 +49,18 @@ pub struct ResolvedModule {
     /// are not part of the artifact.
     #[serde(skip)]
     pub scoped_names: ScopedNames,
+    /// What each `import * as` alias gives access to. Completion uses them; they
+    /// are not part of the artifact.
+    #[serde(skip)]
+    pub namespace_exports: Vec<NamespaceExports>,
+}
+
+/// The names a module alias can be followed by, whether or not the source uses
+/// them.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NamespaceExports {
+    pub alias: String,
+    pub exports: Vec<InterfaceExport>,
 }
 
 /// What each name is bound to, and where names are looked up.

@@ -1334,6 +1334,106 @@ fn foreign_namespace_notices_reach_positioned_editor_features() {
     }
 }
 
+const COMPLETION_LIBRARY: &str = r#"pub fn twice x: Int -> Int = x * 2
+fn secret x: Int -> Int = x
+pub type Shape =
+  | Circle Int
+  | Dot
+pub opaque newtype Token = Int
+pub trait Speak<A> {
+  fn speak self: A -> String
+}
+pub deprecated "Use twice" since "0.2.0"
+fn double x: Int -> Int = twice x
+"#;
+
+/// Completes at `|` in `src/main.ssrg`, with the library both beside it and in
+/// a package that it depends on.
+fn complete_beside_library(source: &str) -> Vec<Value> {
+    let workspace = TempWorkspace::new();
+    workspace.write("seseragi.toml", "[package]\nname=\"fixture/alias-completion\"\nversion=\"0.0.0\"\nlanguage=\">=0.1.0 <0.2.0\"\n[run]\nentry=\"main\"\ntarget=\"process\"\n[dependencies]\nshapes={package=\"fixture/shapes\",path=\"vendor/shapes\"}\n");
+    workspace.write("vendor/shapes/seseragi.toml", "[package]\nname=\"fixture/shapes\"\nversion=\"1.0.0\"\nlanguage=\">=0.1.0 <0.2.0\"\n[exports]\n\".\"=\"lib\"\n");
+    workspace.write("vendor/shapes/src/lib.ssrg", COMPLETION_LIBRARY);
+    workspace.write("src/lib.ssrg", COMPLETION_LIBRARY);
+    let offset = source.find('|').unwrap();
+    let source = source.replacen('|', "", 1);
+    // The lockfile is made from a program that parses.
+    workspace.write(
+        "src/main.ssrg",
+        "import * as shapes from \"shapes\"\npub fn answer -> Int = shapes.twice 1\n",
+    );
+    let lock = seseragi_project::generate_lockfile(workspace.path()).unwrap();
+    workspace.write("seseragi.lock", &seseragi_project::write_lockfile(&lock));
+    let uri = file_uri(&workspace.path().join("src/main.ssrg"));
+    let position = LineIndex::new(&source)
+        .try_locate_encoded(offset, PositionEncoding::Utf16)
+        .unwrap();
+    let messages = run_server(&[
+        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{},"workspaceFolders":[{"uri":file_uri(workspace.path()),"name":"alias-completion"}]}}),
+        json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"languageId":"seseragi","version":1,"text":source}}}),
+        json!({"jsonrpc":"2.0","id":2,"method":"textDocument/completion","params":{"textDocument":{"uri":uri},"position":{"line":position.line,"character":position.character}}}),
+        json!({"jsonrpc":"2.0","id":3,"method":"shutdown"}),
+        json!({"jsonrpc":"2.0","method":"exit"}),
+    ]);
+    response(&messages, 2)["result"].as_array().unwrap().clone()
+}
+
+fn labels(items: &[Value]) -> Vec<&str> {
+    items
+        .iter()
+        .map(|item| item["label"].as_str().unwrap())
+        .collect()
+}
+
+#[test]
+fn an_alias_completes_the_public_names_of_a_project_module() {
+    for specifier in ["./lib", "shapes"] {
+        for member in ["lib.|", "lib.t|", "lib.|twice 1", "1 + lib.|"] {
+            let items = complete_beside_library(&format!(
+                "import * as lib from \"{specifier}\"\nlet value: Int = {member}\n"
+            ));
+            let mut names = labels(&items);
+            names.sort_unstable();
+            assert_eq!(
+                names,
+                ["Circle", "Dot", "Shape", "Speak", "Token", "double", "twice"],
+                "{specifier} {member}"
+            );
+            let item = |name: &str| items.iter().find(|item| item["label"] == name).unwrap();
+            assert_eq!(item("twice")["detail"], "twice arg1: Int -> Int");
+            assert_eq!(item("twice")["kind"], 3);
+            assert_eq!(item("Shape")["kind"], 7);
+            assert_eq!(item("double")["tags"], json!([1]));
+            assert!(item("double")["documentation"]
+                .to_string()
+                .contains("Use twice"));
+            assert!(item("twice").get("tags").is_none());
+        }
+    }
+}
+
+#[test]
+fn a_bare_name_completes_only_what_the_imports_bring_into_scope() {
+    let has = |source: &str, name: &str| labels(&complete_beside_library(source)).contains(&name);
+
+    // The right side is empty, as it is right after `=` is typed.
+    let alias = "import * as lib from \"./lib\"\nlet value = |\n";
+    assert!(has(alias, "lib"));
+    for name in ["twice", "Shape", "Circle", "Dot", "Token", "lib.twice"] {
+        assert!(!has(alias, name), "{name}");
+    }
+    let used = "import * as lib from \"./lib\"\nlet one = lib.twice 1\nlet value = 1 + |\n";
+    assert!(!has(used, "twice"));
+    assert!(!has(used, "lib.twice"));
+
+    let named = "import { twice as double, Shape, Circle } from \"./lib\"\nlet value = |\n";
+    for name in ["double", "Shape", "Circle"] {
+        assert!(has(named, name), "{name}");
+    }
+    assert!(!has(named, "twice"));
+    assert!(!has(named, "Dot"));
+}
+
 #[test]
 fn path_package_member_completion_keeps_an_aliased_provider_owner_during_recovery() {
     let workspace = TempWorkspace::new();

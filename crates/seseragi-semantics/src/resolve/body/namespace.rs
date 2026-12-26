@@ -184,6 +184,16 @@ impl NamespaceImports {
     pub(super) fn take_selected(&mut self) -> Vec<ResolvedImport> {
         std::mem::take(&mut self.selected)
     }
+
+    pub(super) fn exports(&self) -> Vec<crate::NamespaceExports> {
+        self.bindings
+            .iter()
+            .map(|(alias, import)| crate::NamespaceExports {
+                alias: alias.clone(),
+                exports: import.exports.values().cloned().collect(),
+            })
+            .collect()
+    }
 }
 
 impl Resolver {

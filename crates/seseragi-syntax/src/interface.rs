@@ -94,15 +94,16 @@ fn parse_unlinked_module_interface_inner(
 ) -> UnlinkedModuleInterface {
     let source_file = source_file_from_source_name(&source_name);
     let cst = parse_cst(source_file.clone(), source);
+    let mut surface_module = parse_surface_ast(source_file.clone(), source);
     if !cst.errors.is_empty() {
+        // The module exports nothing until it parses. An editor still needs the
+        // names that it imports.
         return UnlinkedModuleInterface {
             header: empty_module_header(module_name.clone(), cst.source.clone()),
             interface: empty_interface(module_name, cst.source),
-            imports: Vec::new(),
+            imports: surface_module.imports,
         };
     }
-
-    let mut surface_module = parse_surface_ast(source_file.clone(), source);
     // Interface/source labels retain their stable short form. A related
     // declaration location must nevertheless identify its original document.
     for entry in &mut surface_module.deprecations {
