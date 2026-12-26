@@ -5,6 +5,7 @@ import {
   parseQuery,
   parseUrl,
   pathSegments,
+  renderQuery,
   renderUrl,
   resolveUrl,
   urlFragment,
@@ -76,4 +77,23 @@ describe("navigation percent-encoding UTF-8 validation", () => {
     const query = parseQuery("k=%E3%81%84")
     expect(query.tag).toBe("Right")
   })
+})
+
+test("parseQuery consumes at most one leading question mark", () => {
+  for (const input of ["key=v&key=w", "?key=v&key=w", "??key=v&?key=w"]) {
+    const parsed = parseQuery(input)
+    if (parsed.tag !== "Right") throw new Error("parseQuery")
+    expect(renderQuery(parsed.value)).toBe(
+      input.startsWith("??") ? "%3Fkey=v&%3Fkey=w" : "key=v&key=w"
+    )
+  }
+})
+
+test("parseQuery counts the optional prefix in percent error offsets", () => {
+  for (const input of ["?a=%FF", "?a=%", "?a=%ZZ"]) {
+    expect(parseQuery(input)).toEqual({
+      tag: "Left",
+      value: { tag: "InvalidPercentEncoding", value: { offset: 3 } },
+    })
+  }
 })
