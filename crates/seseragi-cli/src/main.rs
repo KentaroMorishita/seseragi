@@ -41,6 +41,15 @@ fn main() {
 fn run(arguments: impl IntoIterator<Item = String>) -> Result<i32, String> {
     let arguments = arguments.into_iter().collect::<Vec<_>>();
     if let [command, rest @ ..] = arguments.as_slice() {
+        // These commands have only positional arguments besides help.
+        if matches!(command.as_str(), "new" | "lock" | "help") {
+            if let Some(flag) = rest
+                .iter()
+                .find(|arg| arg.starts_with('-') && !matches!(arg.as_str(), "--help" | "-h"))
+            {
+                return Err(format!("unknown option `{flag}` for `{command}`"));
+            }
+        }
         if help::is_command(command) && command != "help" && wants_help(rest) {
             print!(
                 "{}",
