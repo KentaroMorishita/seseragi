@@ -128,6 +128,20 @@ pub(crate) fn analyze(
                     );
                 }
             }
+            // An open file of the package is never left without an answer, even
+            // when it is outside the directories of the manifest.
+            for (uri, document) in open_documents {
+                let in_package = document
+                    .path
+                    .as_deref()
+                    .is_some_and(|path| manifest_root(path, root).as_deref() == Some(root));
+                if in_package && !snapshot.documents.contains_key(uri) {
+                    snapshot.documents.insert(
+                        uri.clone(),
+                        DocumentState::analyze(uri, document.version, document.source.clone()),
+                    );
+                }
+            }
             Ok(snapshot)
         }
         ProjectKey::WorkspaceSource { root, entry } => {

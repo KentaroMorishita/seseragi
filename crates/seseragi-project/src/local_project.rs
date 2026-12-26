@@ -69,7 +69,7 @@ fn load_tool_roots(
         Vec::new()
     };
     let (graph, modules) = {
-        let mut state = SourceDiscovery::new_inner(&packages, BTreeMap::new(), Some(tool_root))?;
+        let mut state = SourceDiscovery::new_inner(&packages, BTreeMap::new(), &[tool_root])?;
         state.discover_all(roots.iter().cloned())?;
         let graph = state.finish()?;
         (graph, state.modules)
@@ -250,14 +250,87 @@ pub fn load_local_project_module_with_overlays(
     load_project_entry(root.as_ref(), overlays, Some(module))
 }
 
-/// Load the ordinary run entry and configured Web program roots for an editor.
-/// This does not widen the production build entry's import closure. Failed
-/// program discovery is isolated and retained without discarding other roots.
+/// Load what an editor needs of a package: the run entry, the exported modules,
+/// the Web programs and every overlay, which stands for an open file. A test or
+/// a benchmark is loaded only when it is open. This does not widen what a build
+/// reads. A root that fails keeps its error and leaves the other roots alone.
 pub fn load_local_project_for_analysis(
     root: impl AsRef<Path>,
     overlays: impl IntoIterator<Item = SourceOverlay>,
 ) -> Result<LoadedLocalAnalysis, LocalProjectLoadError> {
-    load_project_roots(root.as_ref(), overlays, None, true)
+    let packages =
+        discover_local_package_graph(root.as_ref()).map_err(LocalProjectLoadError::Packages)?;
+    let overlays = normalize_overlays(overlays)?;
+    let tools = [ModuleRoot::Test, ModuleRoot::Benchmark];
+    // A fault in a test directory does not take the sources away.
+    let mut state = SourceDiscovery::new_inner(&packages, overlays.clone(), &tools)
+        .or_else(|_| SourceDiscovery::new(&packages, overlays))?;
+    state.skips_unresolved_imports = true;
+
+    let root = packages.root().clone();
+    let manifest = packages
+        .package(&root)
+        .expect("discovered package graph contains its root")
+        .manifest();
+    let configured = manifest
+        .run
+        .iter()
+        .map(|run| &run.entry)
+        .chain(manifest.exports.values())
+        .chain(
+            manifest
+                .web
+                .iter()
+                .flat_map(|web| web.programs.values().map(|program| &program.module)),
+        )
+        .map(|module| ModuleIdentity::new(root.clone(), ModuleRoot::Source, module.clone()));
+    let mut roots = Vec::new();
+    for identity in configured.chain(state.overlay_modules()) {
+        if !roots.contains(&identity) {
+            roots.push(identity);
+        }
+    }
+    let entry = roots
+        .first()
+        .cloned()
+        .ok_or_else(|| LocalProjectLoadError::MissingRunEntry {
+            package: Box::new(root),
+        })?;
+
+    let mut root_errors = BTreeMap::new();
+    let mut failed_root_sources = BTreeMap::new();
+    for identity in roots {
+        // Discovery can fail after adding dependencies. Commit an entire
+        // root or retain its error; never publish a partial graph.
+        let mut candidate = state.clone();
+        let discovered = candidate
+            .discover(identity.clone())
+            .and_then(|()| candidate.finish().map(|_| ()));
+        match discovered {
+            Ok(()) => state = candidate,
+            Err(error) => {
+                // Retain only a source read through the same canonical
+                // filesystem checks and overlays as normal discovery.
+                // This is diagnostic input, never a linked graph node.
+                let source = candidate.modules.get(&identity).cloned().or_else(|| {
+                    let path = candidate.resolve_module_path(&identity).ok()?;
+                    let source = candidate.read_source(&identity, &path).ok()?;
+                    Some(LoadedModule::new(identity.clone(), path, source))
+                });
+                if let Some(source) = source {
+                    failed_root_sources.insert(identity.clone(), source);
+                }
+                root_errors.insert(identity, error);
+            }
+        }
+    }
+    let graph = state.finish()?;
+    let modules = state.modules;
+    Ok(LoadedLocalAnalysis::new(
+        LoadedLocalProject::new(packages, entry, graph, modules),
+        root_errors,
+        failed_root_sources,
+    ))
 }
 
 fn load_project_entry(
@@ -265,24 +338,14 @@ fn load_project_entry(
     overlays: impl IntoIterator<Item = SourceOverlay>,
     module: Option<&crate::ModulePath>,
 ) -> Result<LoadedLocalProject, LocalProjectLoadError> {
-    load_project_roots(root, overlays, module, false).map(LoadedLocalAnalysis::into_project)
-}
-
-fn load_project_roots(
-    root: &Path,
-    overlays: impl IntoIterator<Item = SourceOverlay>,
-    module: Option<&crate::ModulePath>,
-    include_programs: bool,
-) -> Result<LoadedLocalAnalysis, LocalProjectLoadError> {
     let packages = discover_local_package_graph(root).map_err(LocalProjectLoadError::Packages)?;
     let overlays = normalize_overlays(overlays)?;
     let root = packages.root().clone();
-    let root_manifest = packages
-        .package(&root)
-        .expect("discovered package graph contains its root");
     let entry_path = match module {
         Some(module) => module.clone(),
-        None => root_manifest
+        None => packages
+            .package(&root)
+            .expect("discovered package graph contains its root")
             .manifest()
             .run
             .as_ref()
@@ -292,55 +355,14 @@ fn load_project_roots(
             .entry
             .clone(),
     };
-    let entry = ModuleIdentity::new(root.clone(), ModuleRoot::Source, entry_path);
-    let mut program_errors = BTreeMap::new();
-    let mut failed_program_sources = BTreeMap::new();
+    let entry = ModuleIdentity::new(root, ModuleRoot::Source, entry_path);
     let (graph, modules) = {
         let mut state = SourceDiscovery::new(&packages, overlays)?;
-        state.skips_unresolved_imports = include_programs;
         state.discover(entry.clone())?;
-        if include_programs {
-            for program in root_manifest
-                .manifest()
-                .web
-                .iter()
-                .flat_map(|web| web.programs.values())
-            {
-                let identity =
-                    ModuleIdentity::new(root.clone(), ModuleRoot::Source, program.module.clone());
-                // Discovery can fail after adding dependencies. Commit an entire
-                // root or retain its error; never publish a partial graph.
-                let mut candidate = state.clone();
-                let discovered = candidate
-                    .discover(identity.clone())
-                    .and_then(|()| candidate.finish().map(|_| ()));
-                match discovered {
-                    Ok(()) => state = candidate,
-                    Err(error) => {
-                        // Retain only a source read through the same canonical
-                        // filesystem checks and overlays as normal discovery.
-                        // This is diagnostic input, never a linked graph node.
-                        let source = candidate.modules.get(&identity).cloned().or_else(|| {
-                            let path = candidate.resolve_module_path(&identity).ok()?;
-                            let source = candidate.read_source(&identity, &path).ok()?;
-                            Some(LoadedModule::new(identity.clone(), path, source))
-                        });
-                        if let Some(source) = source {
-                            failed_program_sources.insert(identity.clone(), source);
-                        }
-                        program_errors.insert(identity, error);
-                    }
-                }
-            }
-        }
         let graph = state.finish()?;
         (graph, state.modules)
     };
-    Ok(LoadedLocalAnalysis::new(
-        LoadedLocalProject::new(packages, entry, graph, modules),
-        program_errors,
-        failed_program_sources,
-    ))
+    Ok(LoadedLocalProject::new(packages, entry, graph, modules))
 }
 
 fn normalize_overlays(
@@ -378,13 +400,13 @@ impl<'a> SourceDiscovery<'a> {
         packages: &'a LocalPackageGraph,
         overlays: BTreeMap<PathBuf, String>,
     ) -> Result<Self, LocalProjectLoadError> {
-        Self::new_inner(packages, overlays, None)
+        Self::new_inner(packages, overlays, &[])
     }
 
     fn new_inner(
         packages: &'a LocalPackageGraph,
         overlays: BTreeMap<PathBuf, String>,
-        tool_root: Option<ModuleRoot>,
+        tool_roots: &[ModuleRoot],
     ) -> Result<Self, LocalProjectLoadError> {
         let mut source_roots = BTreeMap::new();
         for (identity, package) in packages.packages() {
@@ -433,7 +455,8 @@ impl<'a> SourceDiscovery<'a> {
                 })?;
                 source_roots.insert((identity.clone(), ModuleRoot::Generated), generated_root);
             }
-            if let Some(tool_root) = tool_root.filter(|_| identity == packages.root()) {
+            let is_root = identity == packages.root();
+            for &tool_root in tool_roots.iter().filter(|_| is_root) {
                 let layout = if tool_root == ModuleRoot::Benchmark {
                     &package.manifest().layout.benchmarks
                 } else {
@@ -467,6 +490,26 @@ impl<'a> SourceDiscovery<'a> {
             overlays,
             skips_unresolved_imports: false,
         })
+    }
+
+    /// The modules of the root package that an overlay replaces.
+    fn overlay_modules(&self) -> Vec<ModuleIdentity> {
+        let root = self.packages.root();
+        self.overlays
+            .keys()
+            .filter_map(|path| {
+                self.source_roots
+                    .iter()
+                    .filter(|((package, _), _)| package == root)
+                    .find_map(|((package, kind), directory)| {
+                        let relative = path.strip_prefix(directory).ok()?.to_str()?;
+                        let module = relative.replace('\\', "/");
+                        let module =
+                            crate::ModulePath::parse(module.strip_suffix(".ssrg")?).ok()?;
+                        Some(ModuleIdentity::new(package.clone(), *kind, module))
+                    })
+            })
+            .collect()
     }
 
     fn discover(&mut self, entry: ModuleIdentity) -> Result<(), LocalProjectLoadError> {
