@@ -3147,7 +3147,10 @@ applicationのtyped failure EはHttpServerErrorへ変換せず、暗黙の500 re
 recoverHandlerまたは通常のEffect recoveryでEをHttpServerResponseへ明示変換してからserver境界へ渡します。
 失敗しないEffect handlerはE = Neverのまま、pure callbackはpureHandlerで自然に持ち上げられます。
 
-listenのHttpServerErrorはlistenerのbind / acquire / start失敗だけです。requestのlogical valueをProvider ABIへ
+listen / serveOnceの`port`は`0`から`65535`までの整数、`hostname`は省略するか、空でなく、先頭・末尾の空白および
+`0x20`以下・`0x7f`の文字（空白や制御文字）を含まない文字列でなければなりません。これに反する設定は
+`HTTP server options are invalid`のdefectです。形が正しい`hostname`で名前を引けない場合や、使用中の`port`など、
+listenerのbind / acquire / startに失敗した場合だけが`HttpServerError`です。requestのlogical valueをProvider ABIへ
 変換できない場合はboundary defect、response writeのhost failureとhandler defectもrequest executionのdefectです。
 これらはruntime diagnosticへ記録し、server起動Effectのtyped failureや捏造したresponseへ変換しません。
 client disconnect、server close、root cancellationはcancellationであり、Eのconstructorではありません。
