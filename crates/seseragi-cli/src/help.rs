@@ -49,7 +49,7 @@ const LOCKED: OptionHelp = option(
 );
 const PATH_OR_PACKAGE: (&str, &str) = (
     "path",
-    "A .ssrg source file, or a package directory (one with seseragi.toml).",
+    "A .ssrg source file, or a package directory (one with seseragi.toml). A file inside a package stands for the package, and must be one it starts from.",
 );
 const PACKAGE: (&str, &str) = (
     "path/to/package",

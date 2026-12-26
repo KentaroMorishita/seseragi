@@ -42,6 +42,59 @@ pub(crate) fn containing_package(path: &Path) -> Option<PathBuf> {
     }
 }
 
+/// `run`, `build` and `dev` take a file of a package for the package. A file
+/// that the package does not start from would be left out without a word, so it
+/// is an error (12.19).
+pub(crate) fn reject_other_file(path: &Path, command: ProjectCommand) -> Result<(), String> {
+    let is_source = path
+        .extension()
+        .is_some_and(|extension| extension == "ssrg");
+    let Some(package) = containing_package(path).filter(|_| is_source && path.is_file()) else {
+        return Ok(());
+    };
+    // The command reports a manifest that is not valid or names no entry.
+    let Some(manifest) = std::fs::read_to_string(package.join("seseragi.toml"))
+        .ok()
+        .and_then(|source| seseragi_project::parse_manifest(&source).ok())
+    else {
+        return Ok(());
+    };
+    let mut modules = manifest
+        .run
+        .iter()
+        .map(|run| &run.entry)
+        .collect::<Vec<_>>();
+    if command != ProjectCommand::Run {
+        modules.extend(manifest.exports.values());
+        modules.extend(
+            manifest
+                .web
+                .iter()
+                .flat_map(|web| web.programs.values().map(|program| &program.module)),
+        );
+    }
+    let Some(first) = modules.first() else {
+        return Ok(());
+    };
+    let source = package.join(manifest.layout.source.as_str());
+    let file =
+        |module: &seseragi_project::ModulePath| source.join(format!("{}.ssrg", module.as_str()));
+    let named = path.canonicalize().ok();
+    if modules
+        .iter()
+        .any(|module| file(module).canonicalize().ok() == named)
+    {
+        return Ok(());
+    }
+    Err(format!(
+        "{} is not where the package starts; `seseragi {} {}` starts from {}",
+        path.display(),
+        command.as_str(),
+        package.display(),
+        file(first).display()
+    ))
+}
+
 /// `Path::parent`, with the current directory spelled `.` instead of empty.
 fn named_parent(path: &Path) -> Option<PathBuf> {
     let parent = path.parent()?;

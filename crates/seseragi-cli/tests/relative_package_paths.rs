@@ -170,3 +170,70 @@ fn a_missing_file_is_an_error_inside_a_package() {
         );
     }
 }
+
+#[test]
+fn a_file_that_the_package_does_not_start_from_is_an_error() {
+    let fixture = Fixture::new();
+    let output = fixture.output.join("dist");
+    let output = output.to_str().unwrap();
+    fs::create_dir_all(fixture.package.join("scripts")).unwrap();
+    for file in ["src/other.ssrg", "scripts/tool.ssrg"] {
+        // Its own error would have been left out as well.
+        fs::write(
+            fixture.package.join(file),
+            "pub effect fn main = println missing\n",
+        )
+        .unwrap();
+    }
+    fixture.succeeds(".", &["lock", "update", "."]);
+    for (directory, path) in [
+        (".", "src/other.ssrg"),
+        (".", "scripts/tool.ssrg"),
+        ("scripts", "tool.ssrg"),
+    ] {
+        for arguments in [
+            &["run", path][..],
+            &["run", "--target", "native", path],
+            &["build", path, "--out-dir", output],
+            &["build", path, "--target", "native", "--out-dir", output],
+            &["build", path, "--emit", "none"],
+            &["dev", path, "--target", "native"],
+        ] {
+            let mut command = Command::new(env!("CARGO_BIN_EXE_seseragi"));
+            command
+                .args(arguments)
+                .current_dir(fixture.package.join(directory));
+            let result = bounded(&mut command, &fixture.output);
+            let stderr = String::from_utf8(result.stderr).unwrap();
+            assert_eq!(result.status.code(), Some(2), "{arguments:?}: {stderr}");
+            assert!(result.stdout.is_empty(), "{arguments:?}");
+            assert!(
+                stderr.contains(&format!("{path} is not where the package starts"))
+                    && stderr.contains("src/main.ssrg"),
+                "{arguments:?}: {stderr}"
+            );
+            assert!(!Path::new(output).exists(), "{arguments:?}");
+        }
+    }
+}
+
+#[test]
+fn build_takes_an_exported_file_and_run_does_not() {
+    let fixture = Fixture::new();
+    let manifest = fixture.package.join("seseragi.toml");
+    let source = fs::read_to_string(&manifest).unwrap();
+    fs::write(&manifest, format!("{source}\n[exports]\n\".\" = \"api\"\n")).unwrap();
+    fs::write(
+        fixture.package.join("src/api.ssrg"),
+        "pub let answer: Int = 42\n",
+    )
+    .unwrap();
+    fixture.succeeds(".", &["lock", "update", "."]);
+    fixture.succeeds(".", &["build", "src/api.ssrg", "--emit", "none"]);
+    let mut command = Command::new(env!("CARGO_BIN_EXE_seseragi"));
+    command
+        .args(["run", "src/api.ssrg"])
+        .current_dir(&fixture.package);
+    let result = bounded(&mut command, &fixture.output);
+    assert_eq!(result.status.code(), Some(2));
+}

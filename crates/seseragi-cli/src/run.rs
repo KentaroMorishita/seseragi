@@ -11,6 +11,7 @@ mod package;
 
 pub(crate) fn run(arguments: &[String]) -> Result<i32, String> {
     let invocation = Invocation::parse(arguments)?;
+    crate::local_project::reject_other_file(&invocation.path, ProjectCommand::Run)?;
     if invocation.target == Some(Target::Native) {
         return crate::lock::stale_status(invocation.locked, run_native(&invocation));
     }
