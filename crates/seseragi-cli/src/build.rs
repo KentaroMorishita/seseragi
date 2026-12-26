@@ -48,7 +48,7 @@ impl Emit {
 
 pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
     let mut path = None;
-    let mut output_directory = "dist".to_owned();
+    let mut output_directory = None;
     let mut target = None;
     let mut profile = None;
     let mut source_map = None;
@@ -61,12 +61,17 @@ pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
     while index < arguments.len() {
         match arguments[index].as_str() {
             "--out-dir" => {
+                if output_directory.is_some() {
+                    return Err("--out-dir may only be specified once".to_owned());
+                }
                 index += 1;
-                output_directory = arguments
-                    .get(index)
-                    .filter(|value| !value.is_empty())
-                    .ok_or_else(|| "--out-dir requires a directory".to_owned())?
-                    .clone();
+                output_directory = Some(
+                    arguments
+                        .get(index)
+                        .filter(|value| !value.is_empty())
+                        .ok_or_else(|| "--out-dir requires a directory".to_owned())?
+                        .clone(),
+                );
             }
             "--profile" => {
                 if profile.is_some() {
@@ -132,6 +137,9 @@ pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
                 locked = true;
             }
             "--target" => {
+                if target.is_some() {
+                    return Err("--target may only be specified once".to_owned());
+                }
                 index += 1;
                 target = Some(match arguments.get(index).map(String::as_str) {
                     Some(value) => Target::parse(value)?,
@@ -150,6 +158,7 @@ pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
         }
         index += 1;
     }
+    let output_directory = output_directory.unwrap_or_else(|| "dist".to_owned());
     let path = path.ok_or_else(|| "build requires a source file or package path".to_owned())?;
     if let Some(host_target) = host_target {
         let Some(Emit::Host(HostOutput::Embedding(selected))) = &mut emit else {
