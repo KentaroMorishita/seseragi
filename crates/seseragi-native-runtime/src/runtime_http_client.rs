@@ -72,6 +72,7 @@ impl NativeHttpShutdown for std::net::TcpStream {
 enum NativeHttpRead {
     Io(std::io::Error),
     Protocol(String),
+    TooLarge,
 }
 impl From<std::io::Error> for NativeHttpRead {
     fn from(error: std::io::Error) -> Self {
@@ -95,7 +96,7 @@ fn native_http_read_line(
         return native_http_protocol("connection closed before the response head ended");
     }
     if read > *budget {
-        return native_http_protocol("HTTP response head is too large");
+        return Err(NativeHttpRead::TooLarge);
     }
     *budget -= read;
     if line.last() != Some(&b'\n') {
