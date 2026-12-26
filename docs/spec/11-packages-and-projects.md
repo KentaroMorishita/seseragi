@@ -196,7 +196,11 @@ import { Client } from "acme/http/client"
 import { User } from "acme/http/model/user"
 ```
 
-export key `.` はpackage root、それ以外はmodule pathと同じ正規化規則を使います。export targetは
+公開キー `.` はパッケージのルートを表します。それ以外の公開キーと import 時の公開名は、
+モジュールパスと同じ規則で NFC に正規化して照合します。正規化後に同じになる公開キーを
+複数宣言すると、公開先が同じでもマニフェストのエラー（`SES-K0101`）になります。
+
+export targetは
 source root内のmoduleだけに限ります。directory、test module、generated bindingを直接export
 できません。generated bindingを公開APIに使う場合は、source rootに手書きadapterを置きます。
 targetのmoduleがない場合や、fileとcaseが違う場合はmanifest errorです。

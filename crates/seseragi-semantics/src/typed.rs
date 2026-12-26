@@ -333,7 +333,7 @@ fn typed_foreign_member(
             span,
         } => crate::TypedForeignMember::Value {
             symbol: resolution
-                .declaration_symbol(*name_span, crate::SymbolKind::PatternBinding)
+                .declaration_symbol(*name_span, crate::SymbolKind::Let)
                 .and_then(|symbol| symbol.canonical.clone())
                 .unwrap_or_else(|| name.clone()),
             name: name.clone(),

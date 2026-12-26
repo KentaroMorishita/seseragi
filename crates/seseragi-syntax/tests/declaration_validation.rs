@@ -60,9 +60,9 @@ fn rejects_unused_invalid_declarations_at_the_header() {
         ),
         ("fn = 1", "parser.invalid-declaration-name", "fn"),
         (
-            "fn alias -> Int = 1",
+            "fn where -> Int = 1",
             "parser.invalid-declaration-name",
-            "alias",
+            "where",
         ),
         (
             "fn value Upper: Int -> Int = 1",

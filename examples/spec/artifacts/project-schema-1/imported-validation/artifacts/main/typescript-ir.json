@@ -11,20 +11,8 @@
     },
     {
       "source": "project/imported-validation/src/main.ssrg",
-      "start": 418,
-      "end": 433,
-      "function": "main"
-    },
-    {
-      "source": "project/imported-validation/src/main.ssrg",
       "start": 486,
       "end": 523,
-      "function": "main"
-    },
-    {
-      "source": "project/imported-validation/src/main.ssrg",
-      "start": 506,
-      "end": 522,
       "function": "main"
     },
     {
@@ -623,30 +611,12 @@
                     "callee": "_ssrg_validation_invalid",
                     "arguments": [
                       {
-                        "kind": "runtime-call",
-                        "callee": "$ssrg$atSource",
+                        "kind": "call",
+                        "callee": "Problem",
                         "arguments": [
                           {
-                            "kind": "identifier",
-                            "name": "$ssrg$source418"
-                          },
-                          {
-                            "kind": "lambda",
-                            "parameter": "",
-                            "body": {
-                              "kind": "call",
-                              "callee": "Problem",
-                              "arguments": [
-                                {
-                                  "kind": "string",
-                                  "value": "first"
-                                }
-                              ]
-                            }
-                          },
-                          {
-                            "kind": "boolean",
-                            "value": false
+                            "kind": "string",
+                            "value": "first"
                           }
                         ]
                       }
@@ -698,30 +668,12 @@
                     "callee": "_ssrg_validation_invalid",
                     "arguments": [
                       {
-                        "kind": "runtime-call",
-                        "callee": "$ssrg$atSource",
+                        "kind": "call",
+                        "callee": "Problem",
                         "arguments": [
                           {
-                            "kind": "identifier",
-                            "name": "$ssrg$source506"
-                          },
-                          {
-                            "kind": "lambda",
-                            "parameter": "",
-                            "body": {
-                              "kind": "call",
-                              "callee": "Problem",
-                              "arguments": [
-                                {
-                                  "kind": "string",
-                                  "value": "second"
-                                }
-                              ]
-                            }
-                          },
-                          {
-                            "kind": "boolean",
-                            "value": false
+                            "kind": "string",
+                            "value": "second"
                           }
                         ]
                       }

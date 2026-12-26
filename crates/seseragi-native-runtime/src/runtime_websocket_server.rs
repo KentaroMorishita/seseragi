@@ -284,9 +284,8 @@ fn native_ws_server_options_valid(
     capacity: i64,
 ) -> bool {
     let unique: std::collections::BTreeSet<_> = protocols.iter().collect();
-    hostname.is_none_or(|h| {
-        !h.is_empty() && h.trim() == h && !h.bytes().any(|b| b <= 0x20 || b == 0x7f)
-    }) && (0..=65535).contains(&port)
+    hostname.is_none_or(native_http_server_hostname_valid)
+        && (0..=65535).contains(&port)
         && path.starts_with('/')
         && !path.contains('?')
         && !path.contains('#')
@@ -875,6 +874,20 @@ mod ws_server_tests {
 
     #[test]
     fn accepts_valid_options() {
+        assert!(!native_ws_server_options_valid(
+            Some("localhost\u{feff}"),
+            0,
+            "/ws",
+            &[],
+            4
+        ));
+        assert!(native_ws_server_options_valid(
+            Some("localhost\u{85}"),
+            0,
+            "/ws",
+            &[],
+            4
+        ));
         assert!(native_ws_server_options_valid(None, 0, "/ws", &[], 4));
         assert!(native_ws_server_options_valid(
             Some("127.0.0.1"),

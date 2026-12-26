@@ -2,6 +2,7 @@ use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::ops::Range;
 use toml::Spanned;
+use unicode_normalization::UnicodeNormalization;
 
 #[derive(Deserialize)]
 struct ExportValues {
@@ -25,7 +26,7 @@ pub(crate) fn export_target_range(source: &str, key: &str) -> Option<Range<usize
         .ok()?
         .exports
         .into_iter()
-        .find(|(name, _)| name.get_ref() == key)
+        .find(|(name, _)| name.get_ref().nfc().eq(key.chars()))
         .map(|(_, target)| target.span())
 }
 

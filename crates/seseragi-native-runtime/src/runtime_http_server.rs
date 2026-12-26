@@ -595,12 +595,23 @@ fn native_http_server_unavailable(message: String) -> NativeExit {
     ))
 }
 
+/// Checks whether an explicit `hostname` for `std/http/server` or
+/// `std/websocket/server` matches the JavaScript `trim()` and control-char
+/// rules (spec 10): non-empty, no leading/trailing JS whitespace, and no byte
+/// `<= 0x20` or `0x7f`.
+pub fn native_http_server_hostname_valid(hostname: &str) -> bool {
+    !hostname.is_empty()
+        && hostname.trim_matches(native_sse_js_whitespace) == hostname
+        && !hostname.bytes().any(|b| b <= 0x20 || b == 0x7f)
+}
+
+fn native_http_server_invalid() -> NativeExit {
+    NativeExit::defects(vec!["HTTP server options are invalid".into()])
+}
+
 fn native_http_server_validate_hostname(hostname: &str) -> Result<(), NativeExit> {
-    if hostname.is_empty()
-        || hostname.trim() != hostname
-        || hostname.bytes().any(|b| b <= 0x20 || b == 0x7f)
-    {
-        return Err(native_http_server_unavailable("invalid hostname".into()));
+    if !native_http_server_hostname_valid(hostname) {
+        return Err(native_http_server_invalid());
     }
     Ok(())
 }
@@ -610,11 +621,7 @@ fn native_http_server_validate_hostname(hostname: &str) -> Result<(), NativeExit
 fn native_http_server_listen(c: &[V], _: &mut NativeContext) -> NativeOutcome {
     let port = match c[1] {
         V::Int(port) if (0..=65535).contains(&port) => port as u16,
-        V::Int(port) => {
-            return Err(native_http_server_unavailable(format!(
-                "invalid port {port}"
-            )))
-        }
+        V::Int(_) => return Err(native_http_server_invalid()),
         _ => panic!("Rust ABI: expected an Int port"),
     };
     let hostname = if c[0].tagged("std/prelude::Just") {
@@ -1741,15 +1748,26 @@ mod http_server_tests {
 
     #[test]
     fn validates_explicit_hostname_and_normalizes_empty_request_path() {
-        assert!(native_http_server_validate_hostname("").is_err());
-        assert!(native_http_server_validate_hostname(" 127.0.0.1").is_err());
-        assert!(native_http_server_validate_hostname("localhost ").is_err());
-        assert!(native_http_server_validate_hostname("local host").is_err());
-        assert!(native_http_server_validate_hostname("127.0.0.1\0bad").is_err());
-        assert!(native_http_server_validate_hostname("local\r\nhost").is_err());
-        assert!(native_http_server_validate_hostname("127.0.0.1\thost").is_err());
-        assert!(native_http_server_validate_hostname("host\x7fname").is_err());
+        for bad in [
+            "",
+            " 127.0.0.1",
+            "localhost ",
+            "localhost\u{feff}",
+            "\u{feff}localhost",
+            "local host",
+            "127.0.0.1\0bad",
+            "local\r\nhost",
+            "127.0.0.1\thost",
+            "host\x7fname",
+        ] {
+            let Err(NativeExit::Defect(defects)) = native_http_server_validate_hostname(bad) else {
+                panic!("expected Defect for invalid hostname {bad:?}");
+            };
+            assert_eq!(defects[0].value, "HTTP server options are invalid");
+        }
         assert!(native_http_server_validate_hostname("127.0.0.1").is_ok());
+        // JS `String.prototype.trim()` does not treat U+0085 as whitespace.
+        assert!(native_http_server_validate_hostname("127.0.0.1\u{85}").is_ok());
 
         assert_eq!(native_http_server_request_path("http://example.com"), "/");
         assert_eq!(

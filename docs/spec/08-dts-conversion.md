@@ -136,7 +136,7 @@ rest parameterは、`readonly T[]` でも `T[]` でも `...name: Array<T>` に�
 受け取り、配列そのものは受け取らないためです。tupleのrest parameterのように配列でないものは
 `SES-F0101` Errorです。
 
-parameter名は、Seseragiの名前として使えるなら、そのまま使います。予約語、`_`、`$el` のように使えない名前だけを
+parameter名は、Seseragiの名前として使えるなら、そのまま使います。1.9に挙げた語、`_`、`$el`、大文字で始まる名前だけを
 8.17の規則で変えます。変えた名前が同じfunctionのほかのparameterやmethodの `self` と重なる場合は、
 `<readableStem>__<hash8>` にします。parameter名はhostの呼び出しに影響しないので、変えてもWarningを出しません。binding設定では
 元の名前を使います。
@@ -367,6 +367,9 @@ violationです。runtimeは同じreleased errorとして遮断し、diagnostic�
 registrationをreleaseしてからforeign Taskを終了し、release failureは5.11のresource規則に従います。
 
 ## 8.17 generated naming
+
+この節の「予約語」には、1.9の予約語に加えて、決まった位置でだけ意味を持つ語（`type`、`from` など）も含みます。
+生成した名前を、版が変わっても保つためです。
 
 TypeScript export / property / discriminator valueが、生成先namespaceで要求されるcaseの有効なSeseragi identifierで
 予約語でもなければ、そのspellingを保ちます。それ以外はtype / class / ADT / variantをUpperCamelCase、value /

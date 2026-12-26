@@ -26,12 +26,6 @@
       "start": 557,
       "end": 576,
       "function": "main"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 564,
-      "end": 575,
-      "function": "main"
     }
   ],
   "runtimeRequirements": [
@@ -382,29 +376,11 @@
                         "arguments": [
                           {
                             "kind": "runtime-call",
-                            "callee": "$ssrg$atSource",
+                            "callee": "_ssrg_maybe_Just",
                             "arguments": [
                               {
                                 "kind": "identifier",
-                                "name": "$ssrg$source564"
-                              },
-                              {
-                                "kind": "lambda",
-                                "parameter": "",
-                                "body": {
-                                  "kind": "runtime-call",
-                                  "callee": "_ssrg_maybe_Just",
-                                  "arguments": [
-                                    {
-                                      "kind": "identifier",
-                                      "name": "Active"
-                                    }
-                                  ]
-                                }
-                              },
-                              {
-                                "kind": "boolean",
-                                "value": false
+                                "name": "Active"
                               }
                             ]
                           }

@@ -5,24 +5,6 @@
   "runtimeSources": [
     {
       "source": "main.ssrg",
-      "start": 488,
-      "end": 515,
-      "function": "packet"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 496,
-      "end": 504,
-      "function": "packet"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 506,
-      "end": 514,
-      "function": "packet"
-    },
-    {
-      "source": "main.ssrg",
       "start": 655,
       "end": 660,
       "function": "envelope"
@@ -79,12 +61,6 @@
       "source": "main.ssrg",
       "start": 920,
       "end": 936,
-      "function": "main"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 926,
-      "end": 935,
       "function": "main"
     },
     {
@@ -1178,99 +1154,45 @@
         ]
       },
       "initializer": {
-        "kind": "runtime-call",
-        "callee": "$ssrg$atSource",
+        "kind": "call",
+        "callee": "Packet",
         "arguments": [
           {
-            "kind": "identifier",
-            "name": "$ssrg$source488"
-          },
-          {
-            "kind": "lambda",
-            "parameter": "",
-            "body": {
-              "kind": "call",
-              "callee": "Packet",
-              "arguments": [
-                {
-                  "kind": "array",
-                  "elements": [
-                    {
-                      "kind": "runtime-call",
-                      "callee": "$ssrg$atSource",
-                      "arguments": [
-                        {
-                          "kind": "identifier",
-                          "name": "$ssrg$source496"
-                        },
-                        {
-                          "kind": "lambda",
-                          "parameter": "",
-                          "body": {
-                            "kind": "call",
-                            "callee": "UserId",
-                            "arguments": [
-                              {
-                                "kind": "number",
-                                "value": "7"
-                              }
-                            ]
-                          }
-                        },
-                        {
-                          "kind": "boolean",
-                          "value": false
-                        }
-                      ]
-                    },
-                    {
-                      "kind": "runtime-call",
-                      "callee": "$ssrg$atSource",
-                      "arguments": [
-                        {
-                          "kind": "identifier",
-                          "name": "$ssrg$source506"
-                        },
-                        {
-                          "kind": "lambda",
-                          "parameter": "",
-                          "body": {
-                            "kind": "call",
-                            "callee": "UserId",
-                            "arguments": [
-                              {
-                                "kind": "number",
-                                "value": "9"
-                              }
-                            ]
-                          }
-                        },
-                        {
-                          "kind": "boolean",
-                          "value": false
-                        }
-                      ]
-                    }
-                  ],
-                  "elementType": {
-                    "kind": "reference",
-                    "name": "UserId",
-                    "arguments": []
+            "kind": "array",
+            "elements": [
+              {
+                "kind": "call",
+                "callee": "UserId",
+                "arguments": [
+                  {
+                    "kind": "number",
+                    "value": "7"
                   }
-                }
-              ],
-              "typeArguments": [
-                {
-                  "kind": "reference",
-                  "name": "UserId",
-                  "arguments": []
-                }
-              ]
+                ]
+              },
+              {
+                "kind": "call",
+                "callee": "UserId",
+                "arguments": [
+                  {
+                    "kind": "number",
+                    "value": "9"
+                  }
+                ]
+              }
+            ],
+            "elementType": {
+              "kind": "reference",
+              "name": "UserId",
+              "arguments": []
             }
-          },
+          }
+        ],
+        "typeArguments": [
           {
-            "kind": "boolean",
-            "value": false
+            "kind": "reference",
+            "name": "UserId",
+            "arguments": []
           }
         ]
       },
@@ -1788,30 +1710,12 @@
                                 "method": "show",
                                 "arguments": [
                                   {
-                                    "kind": "runtime-call",
-                                    "callee": "$ssrg$atSource",
+                                    "kind": "call",
+                                    "callee": "UserId",
                                     "arguments": [
                                       {
-                                        "kind": "identifier",
-                                        "name": "$ssrg$source926"
-                                      },
-                                      {
-                                        "kind": "lambda",
-                                        "parameter": "",
-                                        "body": {
-                                          "kind": "call",
-                                          "callee": "UserId",
-                                          "arguments": [
-                                            {
-                                              "kind": "number",
-                                              "value": "42"
-                                            }
-                                          ]
-                                        }
-                                      },
-                                      {
-                                        "kind": "boolean",
-                                        "value": false
+                                        "kind": "number",
+                                        "value": "42"
                                       }
                                     ]
                                   }

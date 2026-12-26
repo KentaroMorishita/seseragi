@@ -144,15 +144,11 @@
     "Alpha",
     "nested",
     "fromArray",
-    "$ssrg$atSource",
     "Just",
-    "$ssrg$atSource",
     "Right",
     "nestedAgain",
     "fromArray",
-    "$ssrg$atSource",
     "Just",
-    "$ssrg$atSource",
     "Right",
     "$ssrg$atSource",
     "println",
@@ -257,5 +253,5 @@
     "$ssrg$atSource",
     "Alpha"
   ],
-  "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAeAA;;;;AAAAC;AAAAC;AAAAC;AAEAC"
+  "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAeAA;;;;AAAAC;AAAAC;AAAAC;AAEAC"
 }

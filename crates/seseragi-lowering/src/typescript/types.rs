@@ -37,6 +37,8 @@ pub(super) struct TypeScriptTypeContext {
     private_struct_names: BTreeSet<String>,
     private_representation: bool,
     erased_newtypes: BTreeSet<String>,
+    /// The constructors of the ADTs and newtypes that this module declares.
+    local_constructors: BTreeSet<String>,
     foreign_scalar_results: BTreeMap<String, (usize, usize, usize)>,
     /// The type of a call, and of a `let` bound to one, can keep the name
     /// of a type parameter that the call leaves unfixed, such as the `A` of
@@ -71,6 +73,7 @@ impl From<BTreeMap<String, String>> for TypeScriptTypeContext {
             private_struct_names: BTreeSet::new(),
             private_representation: false,
             erased_newtypes: BTreeSet::new(),
+            local_constructors: BTreeSet::new(),
             foreign_scalar_results: BTreeMap::new(),
             erases_unbound_names: false,
             declared_type_names: BTreeSet::new(),
@@ -365,6 +368,23 @@ impl TypeScriptTypeContext {
     pub(super) fn with_runtime_type_name(mut self, canonical: String, name: String) -> Self {
         Arc::make_mut(&mut self.imported_names).insert(canonical, name);
         self
+    }
+
+    pub(super) fn with_local_constructors(mut self, adts: &[crate::CoreAdt]) -> Self {
+        self.local_constructors = adts
+            .iter()
+            .flat_map(|adt| &adt.variants)
+            .map(|variant| variant.symbol.clone())
+            .collect();
+        self
+    }
+
+    /// Whether a call of `callee` only builds a value. It cannot fail, so
+    /// nothing needs its source position.
+    pub(super) fn only_builds_a_value(&self, callee: &str) -> bool {
+        self.is_erased_newtype(callee)
+            || self.local_constructors.contains(callee)
+            || crate::sum_ops::runtime_sum_constructor(callee).is_some()
     }
 
     pub(super) fn with_erased_newtypes(mut self, constructors: BTreeSet<String>) -> Self {
