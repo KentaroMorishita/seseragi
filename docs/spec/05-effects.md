@@ -352,6 +352,12 @@ Effectはcooperative cancellationを持ちます。hostがcancellationを要求�
 resourceは `Effect.bracket acquire use release` またはscopeへ登録する `acquireRelease` で扱います。
 `release` はsuccess、failure、cancellationのすべてで実行します。acquireが成功してからfinalizer登録が
 完了するまでのhandoffはcancellationに対してatomicで、その隙間でresourceを失いません。
+
+`bracket`、`ensuring`、`onCancel` のfinalizerは、scopeには登録しません。そのEffectを抜けるときに、内側から順に
+実行します。success、typed failure、defect、cancellationのどれで抜けても同じ順です。scopeに登録したresourceと
+child Fiberは、本体のfinalizerがすべて終わってから閉じます。このため、`bracket` の `use` の中で `acquireRelease` した
+resourceや `fork` したFiberは、`release` の後に閉じます。それらが `bracket` の値を使うときは、`use` の本体を
+`scoped` で囲みます。
 hostが作るroot scopeと `scoped` が作るlexical scopeは同じresource規則を使います。Provider Contractの
 `kind: resource` operationも成功handleを現在scopeへ登録し、root cancellationだけの別registryへ
 所有権を逃がしません。明示closeとscope finalizerが重なるresourceはidempotentに一度だけcloseします。
@@ -445,8 +451,9 @@ hostからprocess shutdownが要求された場合も、root `main` scopeへのc
 開始します。通常のscope終了と同じくchildとfinalizerを待ちます。grace period超過または二回目の
 termination signalによるforced terminationだけはこの保証外で、10.14の規則に従います。
 
-scope終了時は未完了childすべてへcancellationを要求し、各childのfinalizer完了を待ってからscopeを
-閉じます。parentのsuccess、failure、cancellationのどの場合も同じです。childのtyped failureは
+scope終了時は未完了childすべてへcancellationを要求し、各childのfinalizer完了を待ってから、登録したresourceを
+解放してscopeを閉じます。すべてのchildへ要求してから待つので、childのfinalizerはほかのchildの終了を待てます。
+parentのsuccess、failure、cancellationのどの場合も同じです。childのtyped failureは
 Fiberに保存され、`join` しない限りparentのerror channelへ暗黙伝播しません。test runtimeは
 未観測failureをdiagnosticにできますが、programのtyped resultを変更しません。
 

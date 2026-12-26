@@ -52,9 +52,17 @@ type ResourceFinalizerEntry = {
 
 let finalizerOrder = 0
 
-// `handOverExecution` reads the finalizers, acquisitions and state too.
+// `handOverExecution` reads the entries, acquisitions and state too.
+//
+// A scope closes in the same order however its body ended: what the body was
+// still inside of, from the inside out; the Fibers it started; its resources.
 class ResourceScope {
   readonly finalizers: ResourceFinalizerEntry[] = []
+  readonly children = new Set<ResourceFinalizerEntry>()
+  // The body leaves these by itself unless a cancellation stops it, and then
+  // the scope runs them: the end of `ensuring`, `bracket`, an inner `scoped`
+  // and the branches of `race` or `parallel`.
+  private readonly bodyExits: ResourceFinalizerEntry[] = []
   readonly acquisitions = new Set<Promise<void>>()
   state: "open" | "closing" | "closed" = "open"
   // The scope that took over what this one held; see `handOverExecution`.
@@ -63,6 +71,27 @@ class ResourceScope {
 
   register(finalizer: EffectResourceFinalizer): EffectResourceRegistration {
     if (this.owner !== undefined) return this.owner.register(finalizer)
+    return this.add(finalizer, (entry) => this.finalizers.push(entry))
+  }
+
+  /** Registers the cancellation of a Fiber that the body started. */
+  registerChild(
+    interrupt: EffectResourceFinalizer
+  ): EffectResourceRegistration {
+    if (this.owner !== undefined) return this.owner.registerChild(interrupt)
+    return this.add(interrupt, (entry) => this.children.add(entry))
+  }
+
+  /** Registers what the body does when it leaves an Effect it is inside of. */
+  registerBodyExit(exit: EffectResourceFinalizer): EffectResourceRegistration {
+    if (this.owner !== undefined) return this.owner.registerBodyExit(exit)
+    return this.add(exit, (entry) => this.bodyExits.push(entry))
+  }
+
+  private add(
+    finalizer: EffectResourceFinalizer,
+    insert: (entry: ResourceFinalizerEntry) => void
+  ): EffectResourceRegistration {
     if (this.state === "closed") {
       return Object.freeze({
         ready: runResourceFinalizer(finalizer),
@@ -74,11 +103,14 @@ class ResourceScope {
       finalizer,
       order: finalizerOrder++,
     }
-    this.finalizers.push(entry)
+    insert(entry)
     return Object.freeze({
       ready: Promise.resolve(),
       unregister: () => {
         entry.active = false
+        // A long-lived scope must not keep every Fiber it ever started.
+        ;(this.owner ?? this).children.delete(entry)
+        while (this.bodyExits.at(-1)?.active === false) this.bodyExits.pop()
       },
     })
   }
@@ -112,14 +144,35 @@ class ResourceScope {
 
   private async drain(): Promise<void> {
     const defects: unknown[] = []
-    while (this.finalizers.length > 0 || this.acquisitions.size > 0) {
+    while (
+      this.bodyExits.length > 0 ||
+      this.children.size > 0 ||
+      this.finalizers.length > 0 ||
+      this.acquisitions.size > 0
+    ) {
       // A late acquisition must install its finalizer before this scope
       // releases older resources or announces completion.
       if (this.acquisitions.size > 0) {
         await Promise.all([...this.acquisitions])
         continue
       }
-      const entry = this.finalizers.pop()
+      if (this.bodyExits.length === 0 && this.children.size > 0) {
+        // Every Fiber is asked before any is waited for, because the cleanup
+        // of one may wait for the end of another.
+        const children = [...this.children].filter((child) => child.active)
+        this.children.clear()
+        const interrupted = children.map(async (child) => {
+          child.active = false
+          await child.finalizer()
+        })
+        for (const result of await Promise.allSettled(interrupted)) {
+          if (result.status === "rejected") {
+            defects.push(normalizeFinalizerDefect(result.reason))
+          }
+        }
+        continue
+      }
+      const entry = this.bodyExits.pop() ?? this.finalizers.pop()
       if (entry === undefined || !entry.active) continue
       entry.active = false
       try {
@@ -504,7 +557,9 @@ export function throwIfCancelled(context: EffectContext): void {
  */
 export function createEffectExecution(
   parentContext?: EffectContext,
-  reportCleanupFailures = false
+  reportCleanupFailures = false,
+  // A Fiber that `fork` started ends with the scope that owns it instead.
+  cancelWithParent = true
 ): EffectExecution {
   const controller = new AbortController()
   if (parentContext !== undefined) {
@@ -621,7 +676,7 @@ export function createEffectExecution(
       return closing
     },
   })
-  if (parentContext !== undefined) {
+  if (parentContext !== undefined && cancelWithParent) {
     detachParent = parentContext.onCancel(() => execution.cancel())
   }
   return execution
@@ -655,7 +710,8 @@ export function handOverExecution(
   const busy =
     scope.acquisitions.size > 0 ||
     (executionCleanups.get(execution.context)?.size ?? 0) > 0
-  if (!busy && finalizers.length === 0) return false
+  const children = scope.children
+  if (!busy && finalizers.length === 0 && children.size === 0) return false
   const ownerScope = resourceScopeOf(owner)
   if (busy || ownerScope.state !== "open") {
     // Kept whole, it is released where its oldest resource would be.
@@ -675,6 +731,8 @@ export function handOverExecution(
   for (const entry of finalizers.splice(0)) {
     if (entry.active) insertInOrder(ownerScope.finalizers, entry)
   }
+  for (const child of children) ownerScope.children.add(child)
+  children.clear()
   scope.owner = ownerScope
   void execution.close()
   return true
@@ -1158,7 +1216,7 @@ function guarded<Environment, Failure, Resource, Success>(
       activeContext,
       async () => {
         const resource = await acquire(environment, activeContext)
-        const registration = scope.register(() => releaseOnce(resource))
+        const registration = scope.registerBodyExit(() => releaseOnce(resource))
         await registration.ready
         return { resource, registration }
       }
@@ -1250,7 +1308,7 @@ export function scoped<Environment, Failure, Success>(
     const outerScope = resourceScopeOf(activeContext)
     const innerScope = new ResourceScope()
     const innerContext = contextWithResourceScope(activeContext, innerScope)
-    const registration = outerScope.register(() => innerScope.close())
+    const registration = outerScope.registerBodyExit(() => innerScope.close())
     await registration.ready
     // A parent cancellation must observe this same lexical close, including
     // its failure. Unregister only after success; otherwise an early abort
@@ -1433,10 +1491,12 @@ export async function settleTurn(settled: () => boolean): Promise<void> {
 function spawnFiber<Environment, Failure, Success>(
   effect: Effect<Environment, Failure, Success>,
   environment: Environment,
-  context: EffectContext
+  context: EffectContext,
+  // The body waits for a branch, but not for a Fiber that `fork` starts.
+  kind: "branch" | "child"
 ): Fiber<Failure, Success> {
   throwIfCancelled(context)
-  const execution = createEffectExecution(context)
+  const execution = createEffectExecution(context, false, kind === "branch")
   const turn = startedTurn(turnOf(context), execution.context)
   turns.set(execution.context.signal, turn)
   let resolveCompletion = (_exit: FiberExit<Failure, Success>): void =>
@@ -1458,9 +1518,12 @@ function spawnFiber<Environment, Failure, Success>(
   }
   const fiber = Object.freeze({}) as Fiber<Failure, Success>
   fibers.set(fiber, state as FiberState<unknown, unknown>)
-  const registration = resourceScopeOf(context).register(() =>
-    interruptFiberState(state, context)
-  )
+  const scope = resourceScopeOf(context)
+  const interrupt = (): Promise<void> => interruptFiberState(state, context)
+  const registration =
+    kind === "branch"
+      ? scope.registerBodyExit(interrupt)
+      : scope.registerChild(interrupt)
 
   void registration.ready.then(async () => {
     try {
@@ -1510,7 +1573,7 @@ export function fork<Environment, Failure, Success>(
 ): Effect<Environment, never, Fiber<Failure, Success>> {
   return (environment, context) => {
     const activeContext = context ?? createEffectExecution().context
-    return spawnFiber(effect, environment, activeContext)
+    return spawnFiber(effect, environment, activeContext, "child")
   }
 }
 
@@ -1644,10 +1707,10 @@ async function raceFibers<Environment, Failure, Left, Right>(
   | Readonly<{ side: "right"; exit: FiberExit<Failure, Right> }>
 > {
   const leftState = fiberState<Failure, Left>(
-    spawnFiber(left, environment, context)
+    spawnFiber(left, environment, context, "branch")
   )
   const rightState = fiberState<Failure, Right>(
-    spawnFiber(right, environment, context)
+    spawnFiber(right, environment, context, "branch")
   )
   // Either side may also end with a defect, which its completion reports.
   const isLeft = (): boolean => true
@@ -1798,7 +1861,8 @@ async function traverseParallelValues<Environment, Failure, Element, Success>(
     const fiber = spawnFiber(
       action(values[index] as Element),
       environment,
-      context
+      context,
+      "branch"
     )
     const state = fiberState<Failure, Success>(fiber)
     active.set(index, state)
