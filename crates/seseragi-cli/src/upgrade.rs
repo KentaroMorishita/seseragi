@@ -60,12 +60,15 @@ pub(crate) fn upgrade(arguments: &[String]) -> Result<i32, String> {
             Ok(0)
         }
         (Installation::Script(root), false) => install(root, &target),
-        (Installation::Cargo | Installation::Other, true) => {
-            println!("{}", installation.manual_advice(&executable, &target));
+        (Installation::Cargo { .. } | Installation::Other, true) => {
+            println!(
+                "{}",
+                installation.manual_advice(&executable, &target, requested.is_some())
+            );
             Ok(0)
         }
-        (Installation::Cargo | Installation::Other, false) => {
-            Err(installation.manual_advice(&executable, &target))
+        (Installation::Cargo { .. } | Installation::Other, false) => {
+            Err(installation.manual_advice(&executable, &target, requested.is_some()))
         }
     }
 }
@@ -77,7 +80,9 @@ enum Installation {
     Script(PathBuf),
     Homebrew,
     /// `cargo install`, which keeps a record of its binaries.
-    Cargo,
+    Cargo {
+        lsp: bool,
+    },
     Other,
 }
 
@@ -85,28 +90,50 @@ impl Installation {
     fn of(executable: &Path) -> Self {
         if installed_by_homebrew(executable) {
             Self::Homebrew
-        } else if installed_by_cargo(executable) {
-            Self::Cargo
+        } else if cargo_installed(executable, "seseragi-cli") {
+            Self::Cargo {
+                lsp: cargo_installed(executable, "seseragi-lsp"),
+            }
         } else {
             install_root(executable).map_or(Self::Other, Self::Script)
         }
     }
 
-    fn manual_advice(&self, executable: &Path, version: &str) -> String {
+    /// `selected` says that SESERAGI_VERSION chose the version, so the command
+    /// has to name it instead of taking the latest release.
+    fn manual_advice(&self, executable: &Path, version: &str, selected: bool) -> String {
         let executable = executable.display();
-        if *self == Self::Cargo {
+        if let Self::Cargo { lsp } = self {
+            let packages = if *lsp {
+                "seseragi-cli seseragi-lsp"
+            } else {
+                "seseragi-cli"
+            };
             return format!(
-                "this seseragi ({executable}) was installed with Cargo, so `seseragi upgrade` cannot replace it; install the release with:\n  cargo install --git {REPOSITORY} --tag v{version} --locked seseragi-cli"
+                "this seseragi ({executable}) was installed with Cargo, so `seseragi upgrade` cannot replace it; install the release with:\n  cargo install --git {REPOSITORY} --tag v{version} --locked {packages}"
             );
         }
-        let command = if cfg!(windows) {
-            format!("powershell -ExecutionPolicy Bypass -c \"irm {REPOSITORY}/releases/latest/download/install.ps1 | iex\"")
-        } else {
-            format!("curl -fsSL {REPOSITORY}/releases/latest/download/install.sh | sh")
-        };
         format!(
-            "this seseragi ({executable}) was not installed by the install script, so `seseragi upgrade` cannot replace it; install the release with:\n  {command}"
+            "this seseragi ({executable}) was not installed by the install script, so `seseragi upgrade` cannot replace it; install the release with:\n{}",
+            install_command(selected.then_some(version), cfg!(windows))
         )
+    }
+}
+
+/// The command of a first install, for `version` or for the latest release.
+fn install_command(version: Option<&str>, windows: bool) -> String {
+    let latest = format!("{REPOSITORY}/releases/latest/download");
+    match (version, windows) {
+        (None, false) => format!("  curl -fsSL {latest}/install.sh | sh"),
+        (Some(version), false) => {
+            format!("  curl -fsSL {latest}/install.sh | SESERAGI_VERSION={version} sh")
+        }
+        (None, true) => {
+            format!("  powershell -ExecutionPolicy Bypass -c \"irm {latest}/install.ps1 | iex\"")
+        }
+        (Some(version), true) => {
+            format!("  $env:SESERAGI_VERSION = '{version}'\n  irm {latest}/install.ps1 | iex")
+        }
     }
 }
 
@@ -179,9 +206,9 @@ fn installed_by_homebrew(executable: &Path) -> bool {
         .any(|pair| pair[0] == "Cellar" && pair[1] == "seseragi")
 }
 
-/// Whether Cargo's record in `<root>/.crates.toml` has the CLI. With the LSP
-/// installed too, `<root>/bin` looks like the install script's layout.
-fn installed_by_cargo(executable: &Path) -> bool {
+/// Whether Cargo's record in `<root>/.crates.toml` has `package`. With both the
+/// CLI and the LSP, `<root>/bin` looks like the install script's layout.
+fn cargo_installed(executable: &Path, package: &str) -> bool {
     executable
         .parent()
         .and_then(Path::parent)
@@ -189,7 +216,7 @@ fn installed_by_cargo(executable: &Path) -> bool {
         .is_some_and(|record| {
             record
                 .lines()
-                .any(|line| line.starts_with("\"seseragi-cli "))
+                .any(|line| line.starts_with(&format!("\"{package} ")))
         })
 }
 
@@ -291,6 +318,17 @@ mod tests {
     }
 
     #[test]
+    fn the_install_command_names_a_selected_release() {
+        for windows in [false, true] {
+            let latest = install_command(None, windows);
+            assert!(!latest.contains("SESERAGI_VERSION"), "{latest}");
+        }
+        assert!(install_command(Some("0.90.0"), false).ends_with("| SESERAGI_VERSION=0.90.0 sh"));
+        assert!(install_command(Some("0.90.0"), true)
+            .starts_with("  $env:SESERAGI_VERSION = '0.90.0'\n  irm "));
+    }
+
+    #[test]
     fn recognizes_a_homebrew_keg_only() {
         for path in [
             "/opt/homebrew/Cellar/seseragi/0.61.178/bin/seseragi",
@@ -341,6 +379,6 @@ mod tests {
             "[v1]\n\"seseragi-cli 0.0.0 (path)\" = [\"seseragi\"]\n",
         )
         .unwrap();
-        assert_eq!(Installation::of(&cli), Installation::Cargo);
+        assert_eq!(Installation::of(&cli), Installation::Cargo { lsp: false });
     }
 }

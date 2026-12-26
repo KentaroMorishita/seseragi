@@ -69,20 +69,28 @@ fn check_gives_the_advice_of_the_command_itself() {
     let stdout = String::from_utf8_lossy(&check.stdout);
     assert!(stdout.contains("cannot replace it"), "{stdout}");
     assert!(!stdout.contains("Run `seseragi upgrade`"), "{stdout}");
+    assert!(stdout.contains("SESERAGI_VERSION"), "{stdout}");
+    assert!(stdout.contains("999.0.0"), "{stdout}");
 }
 
 #[test]
 fn an_installation_of_cargo_is_left_alone() {
-    let root = tempfile::tempdir().unwrap();
-    fs::write(
-        root.path().join(".crates.toml"),
-        "[v1]\n\"seseragi-cli 0.0.0 (path)\" = [\"seseragi\"]\n",
-    )
-    .unwrap();
-    let output = upgrade_from(root.path(), "bin", "999.0.0", &[]);
-    assert_eq!(output.status.code(), Some(2), "{output:?}");
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("--tag v999.0.0 --locked"), "{stderr}");
+    let cli = "\"seseragi-cli 0.0.0 (path)\" = [\"seseragi\"]\n";
+    let lsp = "\"seseragi-lsp 0.0.0 (path)\" = [\"seseragi-lsp\"]\n";
+    for (record, packages) in [
+        (format!("[v1]\n{cli}"), "seseragi-cli"),
+        (format!("[v1]\n{cli}{lsp}"), "seseragi-cli seseragi-lsp"),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(root.path().join(".crates.toml"), record).unwrap();
+        let output = upgrade_from(root.path(), "bin", "999.0.0", &[]);
+        assert_eq!(output.status.code(), Some(2), "{output:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains(&format!("--tag v999.0.0 --locked {packages}\n")),
+            "{stderr}"
+        );
+    }
 }
 
 #[test]
