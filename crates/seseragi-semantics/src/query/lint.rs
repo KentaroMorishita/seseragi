@@ -65,8 +65,13 @@ pub(super) fn collect(
                 .push(reference.origin);
         }
     }
+    let selected_modules = selected_instance_modules(typed);
     let mut warned_imports = BTreeSet::new();
     for import in &resolved.imports {
+        // An import whose module provides a selected instance is used (spec 6.5).
+        if selected_modules.contains(import.module.as_str()) {
+            continue;
+        }
         let Some(symbol) = resolved.symbols.get(import.symbol.0 as usize) else {
             continue;
         };
@@ -94,10 +99,11 @@ pub(super) fn collect(
                 import.local_name.as_str(),
             ))
         {
-            facts.push(warning("SES-L0302", "lint.unused-import", import.origin,
-                format!("`{}` has no resolved references; removing its module load is not automatically safe", import.local_name)));
+            facts.push(unused_import(import.origin, &import.local_name));
         }
     }
+    unused_namespace_imports(resolved, &selected_modules, &mut facts);
+    unused_private_traits(resolved, &references_by_symbol, &mut facts);
     for declaration in &typed.declarations {
         readonly_signal_parameters(declaration, resolved, &references_by_symbol, &mut facts);
         let (identities, visibility, origin, body) = match declaration {
@@ -183,8 +189,7 @@ pub(super) fn collect(
             })
         {
             let symbol = symbols[0];
-            facts.push(warning("SES-L0303", "lint.unused-private-declaration", symbol.origin,
-                format!("`{}` is private and has no resolved references outside its own declaration; initialization may still be observable", symbol.spelling)));
+            facts.push(unused_declaration(symbol));
         }
         if let Some(body) = body {
             super::walk_expression(body, &mut |expr| {
@@ -205,6 +210,200 @@ pub(super) fn collect(
         }
     }
     facts
+}
+
+fn unused_import(origin: ByteSpan, name: &str) -> Diagnostic {
+    warning(
+        "SES-L0302",
+        "lint.unused-import",
+        origin,
+        format!("`{name}` has no resolved references; removing its module load is not automatically safe"),
+    )
+}
+
+fn unused_declaration(symbol: &crate::ResolvedSymbol) -> Diagnostic {
+    warning(
+        "SES-L0303",
+        "lint.unused-private-declaration",
+        symbol.origin,
+        format!("`{}` is private and has no resolved references outside its own declaration; initialization may still be observable", symbol.spelling),
+    )
+}
+
+/// `resolved.imports` holds only the members used through a namespace import.
+/// Each has the origin of that import, so an import without one is unused.
+fn unused_namespace_imports(
+    resolved: &ResolvedModule,
+    selected_modules: &BTreeSet<String>,
+    facts: &mut Vec<Diagnostic>,
+) {
+    let used = resolved
+        .imports
+        .iter()
+        .map(|import| (import.origin.start, import.origin.end))
+        .collect::<BTreeSet<_>>();
+    for symbol in &resolved.symbols {
+        // A foreign `namespace` has the same kind and no `::*` identity.
+        let Some(module) = symbol
+            .canonical
+            .as_deref()
+            .filter(|_| symbol.kind == crate::SymbolKind::ModuleImport)
+            .and_then(|canonical| canonical.strip_suffix("::*"))
+        else {
+            continue;
+        };
+        if !symbol.spelling.starts_with('_')
+            && !selected_modules.contains(module)
+            && !used.contains(&(symbol.origin.start, symbol.origin.end))
+        {
+            facts.push(unused_import(symbol.origin, &symbol.spelling));
+        }
+    }
+}
+
+fn unused_private_traits(
+    resolved: &ResolvedModule,
+    references: &BTreeMap<SymbolId, Vec<ByteSpan>>,
+    facts: &mut Vec<Diagnostic>,
+) {
+    for declaration in &resolved.declarations {
+        if let seseragi_syntax::SurfaceDecl::Trait {
+            visibility: Visibility::Private,
+            name_span,
+            methods,
+            span,
+            ..
+        } = declaration
+        {
+            let names = std::iter::once(*name_span)
+                .chain(methods.iter().map(|method| method.name_span))
+                .collect::<Vec<_>>();
+            unused_private_names(resolved, references, &names, *span, facts);
+        }
+    }
+}
+
+/// Warns at the first name when no name has a reference outside `declaration`.
+fn unused_private_names(
+    resolved: &ResolvedModule,
+    references: &BTreeMap<SymbolId, Vec<ByteSpan>>,
+    names: &[ByteSpan],
+    declaration: ByteSpan,
+    facts: &mut Vec<Diagnostic>,
+) {
+    let symbols = names
+        .iter()
+        .flat_map(|name| {
+            resolved
+                .symbols
+                .iter()
+                .filter(move |symbol| symbol.origin == *name)
+        })
+        .collect::<Vec<_>>();
+    let Some(symbol) = symbols.first() else {
+        return;
+    };
+    let used = symbols
+        .iter()
+        .filter_map(|symbol| references.get(&symbol.id))
+        .flatten()
+        .any(|range| !(declaration.start <= range.start && range.end <= declaration.end));
+    if !used && !symbol.spelling.starts_with('_') {
+        facts.push(unused_declaration(symbol));
+    }
+}
+
+/// The modules whose instances type checking selected in this module.
+fn selected_instance_modules(typed: &TypedModule) -> BTreeSet<String> {
+    let mut modules = BTreeSet::new();
+    for declaration in &typed.declarations {
+        match declaration {
+            TypedDecl::Fn { body, .. } | TypedDecl::EffectFn { body, .. } => {
+                expression_instance_modules(body, &mut modules)
+            }
+            TypedDecl::Let { value, .. } => expression_instance_modules(value, &mut modules),
+            _ => {}
+        }
+    }
+    for instance in &typed.instances {
+        use crate::TypedInstanceImplementation as Implementation;
+        match &instance.implementation {
+            Implementation::UserDefined { methods } => {
+                for method in methods {
+                    expression_instance_modules(&method.body, &mut modules);
+                }
+            }
+            Implementation::DerivedShow {
+                payload_evidence, ..
+            }
+            | Implementation::DerivedJson {
+                payload_evidence, ..
+            }
+            | Implementation::DerivedStructural {
+                payload_evidence, ..
+            } => {
+                for payload in payload_evidence {
+                    evidence_modules(&payload.evidence, &mut modules);
+                }
+            }
+        }
+    }
+    modules
+}
+
+fn expression_instance_modules(expression: &TypedExpr, modules: &mut BTreeSet<String>) {
+    super::walk_expression(expression, &mut |expression| {
+        let evidence: Vec<&crate::TypedCallEvidence> = match expression {
+            TypedExpr::Variable { evidence, .. }
+            | TypedExpr::Call { evidence, .. }
+            | TypedExpr::Binary { evidence, .. }
+            | TypedExpr::EffectInvoke { evidence, .. } => evidence.iter().collect(),
+            TypedExpr::MonadDo { evidence, .. } => vec![evidence],
+            TypedExpr::Template { parts, .. } => parts
+                .iter()
+                .filter_map(|part| match part {
+                    crate::TypedTemplatePart::Interpolation { evidence, .. } => evidence.as_ref(),
+                    _ => None,
+                })
+                .collect(),
+            TypedExpr::ArrayComprehension { clauses, .. }
+            | TypedExpr::ListComprehension { clauses, .. } => clauses
+                .iter()
+                .filter_map(|clause| match clause {
+                    TypedComprehensionClause::Generator { evidence, .. } => Some(evidence),
+                    TypedComprehensionClause::Guard { .. } => None,
+                })
+                .collect(),
+            _ => return,
+        };
+        for evidence in evidence {
+            evidence_modules(&evidence.evidence, modules);
+        }
+    });
+}
+
+fn evidence_modules(evidence: &crate::TypedInstanceEvidence, modules: &mut BTreeSet<String>) {
+    use crate::TypedInstanceEvidence as Evidence;
+    let arguments = match evidence {
+        Evidence::Imported {
+            provider_module,
+            evidence_arguments,
+            ..
+        } => {
+            modules.insert(provider_module.clone());
+            evidence_arguments
+        }
+        Evidence::Local {
+            evidence_arguments, ..
+        }
+        | Evidence::Standard {
+            evidence_arguments, ..
+        } => evidence_arguments,
+        Evidence::Parameter { .. } => return,
+    };
+    for argument in arguments {
+        evidence_modules(&argument.evidence, modules);
+    }
 }
 
 fn complete_type(value: &TypedType) -> bool {

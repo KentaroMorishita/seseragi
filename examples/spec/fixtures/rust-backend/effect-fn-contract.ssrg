@@ -47,8 +47,8 @@ effect fn service -> Int with Console fails ConsoleError = do {
 
 // The value on the left of `>>=` is the action, also when it is a block.
 effect fn block -> Int with Console fails ConsoleError = (do {
-    println "block"
-    succeed 4
+  println "block"
+  succeed 4
 }) >>= \n -> succeed (n * 2)
 
 // An action keeps the type it has by itself when that type fits. These need

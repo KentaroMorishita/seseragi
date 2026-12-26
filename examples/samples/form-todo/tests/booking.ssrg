@@ -42,21 +42,24 @@ let invalidSubmitted =
   |> update ProceedToCheckout
   |> update SubmitBooking
 
-pub let tests: test.Test =
-  test.suite "ticket booking" [test.test
-      "adjacent picker never splits a pair across the center aisle"
-      (test.equal (Just [
-        "B-5",
-        "B-6"
-      ]) pickedTwo), test.test
-      "validation collects all four missing buyer fields at once" (test.equal 4 (match validateBooking invalidSubmitted {
-        Invalid problems -> arrays.length (arrays.fromIterable problems)
-        Valid _ -> 0
-  })), test.test
-  "box office delivery adds 330 yen per selected seat"
-  (test.equal 24660 (calculateTotals validSubmitted).total), test.test
-  "valid submission issues an electronic ticket code"
-  (test.equal (TicketIssued "SRG-2611-B528") validSubmitted.step), test.test
-  "auto pick for 3 seats finds a contiguous block without crossing aisle"
-  (test.equal ["B-5", "B-6", "B-7"] pickedThree.selectedIds),
+pub let tests: test.Test = test.suite "ticket booking" [
+  test.test "adjacent picker never splits a pair across the center aisle"
+    (test.equal (Just [
+      "B-5",
+      "B-6"
+    ]) pickedTwo),
+  test.test "validation collects all four missing buyer fields at once" (test.equal 4 (match validateBooking invalidSubmitted {
+    Invalid problems -> arrays.length (arrays.fromIterable problems)
+    Valid _ -> 0
+  })),
+  test.test "box office delivery adds 330 yen per selected seat"
+    (test.equal 24660 (calculateTotals validSubmitted).total),
+  test.test "valid submission issues an electronic ticket code"
+    (test.equal (TicketIssued "SRG-2611-B528") validSubmitted.step),
+  test.test "auto pick for 3 seats finds a contiguous block without crossing aisle"
+    (test.equal [
+      "B-5",
+      "B-6",
+      "B-7"
+    ] pickedThree.selectedIds),
 ]

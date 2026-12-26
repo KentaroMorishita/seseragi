@@ -36,9 +36,9 @@ effect fn acquire -> Unit with Console, Clock = effects.succeed ()
 // The finalizer waits before it reports, so a result returned before it
 // finishes would print first.
 effect fn slowRelease label: String -> _unit: Unit -> Unit with Console, Clock = (do {
-    say ("release " + label + " started")
-    clock.sleep (millis 20)
-    say ("release " + label + " finished")
+  say ("release " + label + " started")
+  clock.sleep (millis 20)
+  say ("release " + label + " finished")
 }) |> effects.recover ignore
 
 effect fn guarded label: String -> delay: Int -> Int with Console, Clock fails String =
@@ -47,8 +47,7 @@ effect fn guarded label: String -> delay: Int -> Int with Console, Clock fails S
     clock.sleep (millis delay)
     say ("done " + label)
     effects.succeed delay
-  }
-)
+  })
 
 effect fn failing label: String -> delay: Int -> Int with Console, Clock fails String =
   do {

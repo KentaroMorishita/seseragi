@@ -22,9 +22,9 @@ pub effect fn main = do {
   r4 <- effects.attempt (effects.recover (\error -> succeed (error, 1)) (effects.fail "f"))
   println (show r4)
   r5 <- effects.attempt (effects.recover (\error -> do {
-        let message = `${error}!`
-        succeed message
-    }) (effects.fail "f"))
+    let message = `${error}!`
+    succeed message
+  }) (effects.fail "f"))
   println (show r5)
   r6 <- effects.attempt (
     effects.recover (\_ -> effects.recover (\_ -> succeed 1) (effects.fail "g"))
@@ -52,25 +52,22 @@ pub effect fn main = do {
   println (show r14)
   // A callback that fails again for some errors only.
   r15 <- effects.attempt (effects.recover (\error -> match error {
-        "f" -> succeed 1
-        _ -> effects.fail 2
-    }) (effects.fail "f")
-  )
+    "f" -> succeed 1
+    _ -> effects.fail 2
+  }) (effects.fail "f"))
   println (show r15)
   r16 <- effects.attempt (effects.recover (\error -> {
-        let found = 1
-        match error {
-          "g" -> succeed found
-          _ -> effects.fail 2
-        }
-    }) (effects.fail "f")
-  )
+    let found = 1
+    match error {
+      "g" -> succeed found
+      _ -> effects.fail 2
+    }
+  }) (effects.fail "f"))
   println (show r16)
   r17 <- effects.attempt (flatMap (\value: Int -> match value {
-        0 -> succeed "zero"
-        _ -> effects.fail "g"
-    }) (effects.fail "f")
-  )
+    0 -> succeed "zero"
+    _ -> effects.fail "g"
+  }) (effects.fail "f"))
   println (show r17)
   // A callback that reads a field of the error.
   r18 <- effects.attempt (

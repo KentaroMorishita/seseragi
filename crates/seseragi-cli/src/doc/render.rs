@@ -71,10 +71,16 @@ pub(super) fn generate(
         .modules()
         .map(|(identity, module)| {
             let id = logical_module_id(identity);
+            let package = project
+                .packages()
+                .package(identity.package())
+                .expect("a loaded module belongs to a loaded package");
             (
                 id,
                 Source {
-                    path: module.source_path().to_string_lossy().into_owned(),
+                    // The documents are published, and are the same wherever
+                    // the package is.
+                    path: module.runtime_source_path(package.root()),
                     text: module.source(),
                     comments: extract_document_comments(
                         module.source_path().to_string_lossy(),

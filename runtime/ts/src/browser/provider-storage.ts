@@ -1,3 +1,4 @@
+import { compareStringScalars } from "../equality"
 import { providerRuntimeAbi } from "../provider"
 import {
   defineProviderPackage,
@@ -38,7 +39,7 @@ export function createWindowStorageHost(
         const key = storage.key(index)
         if (key !== null) keys.push(key)
       }
-      return Object.freeze(keys.sort())
+      return Object.freeze(keys.sort(compareStringScalars))
     },
   })
 }
@@ -66,7 +67,7 @@ export function createNamespacedStorageHost(
           .keys(area)
           .filter((key) => key.startsWith(namespace))
           .map((key) => key.slice(namespace.length))
-          .sort()
+          .sort(compareStringScalars)
       ),
   })
 }
@@ -206,7 +207,8 @@ function readClosedInputRecord(
 ): Record<string, unknown> | TypeError {
   if (typeof value !== "object" || value === null) return new TypeError(message)
   const proto = Object.getPrototypeOf(value)
-  if (proto !== Object.prototype && proto !== null) return new TypeError(message)
+  if (proto !== Object.prototype && proto !== null)
+    return new TypeError(message)
   const ownKeys = Reflect.ownKeys(value)
   if (ownKeys.length !== keys.length) return new TypeError(message)
   const expected = new Set(keys)

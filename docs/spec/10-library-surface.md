@@ -1313,8 +1313,9 @@ fn decode text: String -> Either<HexDecodeError, Bytes>
 ```
 
 `std/bytes/hex.encode` は各byteをlowercaseのASCII 2桁で出し、prefixやseparatorを付けません。decodeは
-ASCII `[0-9A-Fa-f]*` を受理し、大小どちらも同じBytesへ変換します。奇数長ならUTF-8 byte lengthを
-OddHexLengthへ、非ASCIIを含む不正digitなら最初のbyte offsetをInvalidHexDigitへ入れます。空Stringと
+ASCII `[0-9A-Fa-f]*` を受理し、大小どちらも同じBytesへ変換します。まず入力のUTF-8のバイト数を調べ、
+奇数なら文字の種類にかかわらずそのバイト数を `OddHexLength` に入れます。偶数なら左から調べ、
+最初の不正な文字のバイト位置を `InvalidHexDigit` に入れます。空Stringと
 empty Bytesは相互に変換されます。したがってencode結果は一意ですが、decode入力はuppercaseも許します。
 
 ```seseragi
@@ -1338,7 +1339,20 @@ fn decodeUrl text: String -> Either<Base64DecodeError, Bytes>
 encodeUrl / decodeUrlはRFC 4648 URL and Filename Safe alphabetの `-` と `_` を使い、paddingを一切
 出力・受理しません。長さの4余りが1ならInvalidBase64Lengthです。standard alphabetは受理しません。
 すべてのoffsetは0-based UTF-8 byteで、length errorは入力のbyte length、padding / trailing bit errorは
-その原因となる最初のASCII byteを指します。decoderは最初のerrorで停止し、部分的なBytesを返しません。
+その原因となる最初のASCII byteを指します。復号に失敗した場合は部分的な `Bytes` を返しません。
+
+複数の誤りがある場合は、次の順で最初に見つかった誤りを返します。
+
+1. UTF-8のバイト数を調べます。標準形式では4の倍数でない場合、URL用の形式では4で割った余りが1の場合に
+   `InvalidBase64Length` を返します。
+2. 左から1文字ずつ調べます。URL用の形式では `=` があればその位置で `InvalidBase64Padding` を返します。
+   標準形式では最初の `=` の位置を覚えます。その後に有効な文字が来たら、覚えた位置で
+   `InvalidBase64Padding` を返します。どちらの形式でも、`=` 以外の不正な文字が来たら、その位置で
+   `InvalidBase64Digit` を返します。例えば標準形式の `AA=?` は位置3の `InvalidBase64Digit`、
+   `=AA?` は位置0の `InvalidBase64Padding` です。
+3. 標準形式では末尾の `=` の数を調べます。数が合わなければ最初の `=` の位置で `InvalidBase64Padding` を返します。
+4. 最後の有効な文字の未使用ビットが0でなければ、その文字の位置で `NonCanonicalBase64Bits` を返します。
+
 両variantとも `decode (encode bytes)` が元のBytesと等しく、encode outputは同じBytesに対して一意です。
 hexとbase64のencode / decodeは入力と出力のbyte数に対してO(n + k)で、結果sizeに比例するstorageを持ちます。
 
@@ -1481,7 +1495,16 @@ DecodeErrorKindを保持します。
 
 parseはRFC 8259のUTF-8 JSONを受理し、numberをexact Decimalとして読みます。NaN、infinity、comment、trailing
 commaを受理しません。arrayとobjectの入れ子は1024段までで、超えたときは、超えた `[` または `{` の位置の
-InvalidJsonSyntaxです。objectの重複fieldは後勝ちにせずDuplicateJsonFieldです。offsetは0-based UTF-8 byteです。
+InvalidJsonSyntaxです。`offset` は入力の先頭を 0 とする UTF-8 のバイト位置です。
+
+同じオブジェクト内で、エスケープを解いた項目名が重複すると、`parse` は二度目の名前を読み終えた時点で
+`DuplicateJsonField` を返します。`path` はルートからそのオブジェクトまでの経路で、ルートなら `[]` です。
+重複した名前は `field` に入ります。
+
+たとえば `{"root":[{"雪":1,"\u96EA":}]}` では、`\u96EA` は「雪」を表します。二つ目の値が欠けていますが、
+値を読む前に重複が分かるため、`DuplicateJsonField { path: [JsonField "root", JsonIndex 0], field: "雪" }` を返します。
+
+
 stringifyは空白なし、objectのMap挿入順、array順、canonical Decimal表記、必要最小限のJSON escapeで出力します。
 同じJson valueから同じbytesを生成しますが、MapのEqが順序を無視するためEqなobject同士のcanonical hashを
 保証するものではありません。
@@ -3471,9 +3494,13 @@ effect fn locationSignal -> Signal<Location>
 `Url`はuserinfoを持たないabsoluteなHTTP(S) URLです。authorityに `@` があれば、その前が空でもuserinfoとみなして`UrlContainsUserInfo`にします。WHATWG URLと同じ基準でscheme / host / default port、
 dot segment、percent encodingを正規化します。`parseUrl`、`resolveUrl`、`parseQuery`は、16進数2桁を伴わない `%` と、
 decodeした結果がUTF-8にならないpercent escapeを`InvalidPercentEncoding`にします。`offset`は該当する `%` の位置です。
-ブラウザーの現在地を表す`Location`は、UTF-8にならないpercent escapeを含むURLも受け入れます。
-現在地のURLから `pathSegments` と `urlFragment` で文字列を取り出すときは、`std/text.decodeUtf8Lossy` と同じ規則で
-不正なバイト列を U+FFFD に置き換えます。`renderUrl` は元の表記を保ちますが、取り出した文字列からURLを組み立て直すと元のバイト列には戻りません。
+ブラウザーの現在地を表す `Location` は、16進数2桁を伴わない `%` や、UTF-8にならないバイト列を含むURLも受け入れます。
+`pathSegments` は先にパスを `/` で分けます。`pathSegments`、`urlQuery`、`urlFragment` は、16進数2桁を伴う
+`%` 表記だけをバイトに戻し、それ以外の `%` は文字として残します。不正なバイト列は `std/text.decodeUtf8Lossy`
+と同じ規則で U+FFFD に置き換えます。
+たとえば `%zz` と `%25zz` はどちらも `"%zz"` と読めます。`renderUrl` は元の表記を保ちますが、
+読み取ったパスを `withPathSegments` で設定し直すと、どちらも `%25zz` になります。
+`%zz` を含む現在地を `renderUrl` で文字列にして `parseUrl` に渡すと `InvalidPercentEncoding` になります。
 `resolveUrl`だけがrelative referenceを受け、baseを明示します。
 `pathSegments`はdecoded segmentを返し、root pathは空Arrayです。`withPathSegments`は各segmentの`/`や`%`をescapeしますが、
 `.`と`..`はURLの規則でdot segmentとして解決するため、結果のpathには残りません。`Query`はimmutableなordered multi-mapで、

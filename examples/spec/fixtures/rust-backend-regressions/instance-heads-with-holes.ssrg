@@ -197,15 +197,13 @@ pub effect fn main = do {
   println (show (map render (positive (Failed "kept"))))
   println (show (positive [1, 0]))
   println (match boxes () {
-      Box n -> show n
-    }
-  )
+    Box n -> show n
+  })
   let result = logged ()
   println (show (result.notes, result.counts, result.value))
   println (match tagged () {
-      Tagged (tag, n) -> `${tag} ${n}`
-    }
-  )
+    Tagged (tag, n) -> `${tag} ${n}`
+  })
   println (summary (done 1))
   println (summary (failed "no"))
   println (summary (Box 2))

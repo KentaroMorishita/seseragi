@@ -154,6 +154,9 @@ parse、name resolution、型、評価、ABIを変更しません。project mani
 - `{}` は空block / recordだけに使う。一行へ収まるstruct declaration、record、Array、List、tupleは一行、
   宣言全体を含めて指定widthを超えるgroupはitemごとに改行する。親groupがmultilineでも、width内の子groupは
   一行へ保つ。formatterはcommaを合成・削除せず、`{ value, }` のcommaはrecord / block判別に必要なので保持する。
+- itemが一つの `()` / `[]` が複数行のblockまたはgroupを含み、改行がその中だけにあるときは、括弧を中身に付けて
+  `f (do {` と `})` のように置き、括弧の分のindentは加えない。その外でも改行が必要なら、括弧の内側の両端で改行し、
+  中身を一段下げる。commentを含むgroupには適用しない。
 - function signature、constraint、effectのwith / failsは指定widthを超える場合、parameterとclauseの
   意味境界で改行する。
 - `= do {`、`= match ... {`、`= {`は収まる限り同じ行へ置く。長いsignatureを意味境界で折ってもRHS openerが
@@ -483,7 +486,7 @@ lintがフォーマッターの処理として暗黙に動くことはありま�
 | 規則 | 出す条件（根拠を示せるもの） | 根拠 |
 | --- | --- | --- |
 | SES-L0301 | ブロックや`do`の中で、パターンで名前を付けた値が使われていない。名前が `_` で始まるものを除く | 解決した名前の同一性と、参照がないこと |
-| SES-L0302 | 明示的に書いた値・型・モジュールのimportに、解決した参照がない | importの同一性。再公開と、残している型固有のメンバーは除く |
+| SES-L0302 | 明示的に書いた値・型・モジュールのimportに、解決した参照がない | importの同一性。再公開、残している型固有のメンバー、型検査で選ばれたinstanceを持つモジュールのimport（6.5）は除く |
 | SES-L0303 | 非公開の宣言が、自分の宣言の外から参照されていない | 公開範囲、同一性、ソースの範囲。自分自身の再帰呼び出しは外からの使用に数えない |
 | SES-L0304 | 実行するまで動かないEffectを持つ名前が、使われていないか `_` のパターンである | 型をつけたEffectの結果と、解決した名前の使用 |
 | SES-L0305 | 実行したEffectが、標準の `std/signal::Subscription` を捨てている | 表示名ではなく、名前で区別される標準の資源の同一性 |

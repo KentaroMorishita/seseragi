@@ -18,10 +18,9 @@ effect fn broken counter: refs.Ref<Int> -> Int with Clock, Console fails String 
 }
 
 pub effect fn main -> Unit with Clock, Console fails String = effects.scoped (do {
-    effects.acquireRelease (say "acquired") (\_: Unit -> say "released")
-    counter <- refs.make 0
-    policy <- effects.recurs<String> 3 |> effects.fromEither |> effects.mapError show
-    effects.retry policy (broken counter)
-    say "unreachable"
-  }
-)
+  effects.acquireRelease (say "acquired") (\_: Unit -> say "released")
+  counter <- refs.make 0
+  policy <- effects.recurs<String> 3 |> effects.fromEither |> effects.mapError show
+  effects.retry policy (broken counter)
+  say "unreachable"
+})

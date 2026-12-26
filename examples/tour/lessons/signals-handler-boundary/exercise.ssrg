@@ -19,8 +19,8 @@ pub effect fn main = do {
   trace <- signals.make ""
   let total: Signal<Int> = add <$> left <*> right
   subscription <- signals.subscribe (\value: Int -> do {
-      signals.set value mirror
-      signals.update (\prev: String -> appendTrace prev value) trace
+    signals.set value mirror
+    signals.update (\prev: String -> appendTrace prev value) trace
   }) total
   applyBatch left right
   signals.unsubscribe subscription

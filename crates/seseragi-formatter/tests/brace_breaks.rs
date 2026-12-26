@@ -501,3 +501,30 @@ fn official_sources_keep_their_tree_and_settle_at_each_width() {
         problems[..problems.len().min(10)].join("\n\n"),
     );
 }
+
+#[test]
+fn a_group_around_a_block_settles_at_every_width() {
+    for source in [
+        "let xs = suite \"name\" [case \"one\" (match y {\n  A -> 1\n  B -> 2\n}), case \"two\" (f 2)]\n",
+        "let xs = [Point { x: 1, act: \\a -> do {\n  b <- c\n  d (e, f)\n} }, `[1, 2], (3, 4)]\n",
+        "let xs = [do { first; second value }, { head: 1, tail: do { third; fourth } }]\n",
+        "fn f a: Int -> Int = {\n  let r = [g a, match a {\n    0 -> [1, do { b; c }]\n    _ -> [2]\n  }]\n  r\n}\n",
+    ] {
+        assert!(tree(source).is_some(), "invalid source:\n{source}");
+        for width in 20..=100 {
+            if let Some(problem) = problem(source, width) {
+                panic!("{problem}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_match_arm_that_ends_in_a_function_literal_settles_at_every_width() {
+    let source = "fn choose ok: Bool -> value: Maybe<Int> -> (Int -> Int) = match value {\n  Just v -> \\x -> x + v\n  Nothing -> if ok then longFunctionName 1000000 else \\input -> longFunctionName input 2000000\n}\n";
+    for width in 20..=100 {
+        if let Some(problem) = problem(source, width) {
+            panic!("{problem}");
+        }
+    }
+}

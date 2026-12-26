@@ -21,13 +21,13 @@ fn same<R, E, A> first: Effect<R, E, A> -> second: Effect<R, E, A> -> Effect<R, 
 // The failure that mapError receives is the one its source fails with.
 effect fn mappedDo -> Int fails String =
   effects.mapError (\error -> `${error}!`) (flatMap (\value -> do {
-      succeed (value + 1)
+    succeed (value + 1)
   }) (broken ()))
 
 effect fn mappedMatch -> Int fails String =
   effects.mapError (\error -> `${error}!`) (flatMap (\value -> match half value {
-      Right large -> succeed large
-      Left _ -> succeed 0
+    Right large -> succeed large
+    Left _ -> succeed 0
   }) (broken ()))
 
 effect fn mappedCall -> Int fails String =
@@ -89,10 +89,9 @@ pub effect fn main = do {
   eighth <- effects.attempt (same (effects.fail "first") (broken ()))
   println (show eighth)
   ninth <- effects.attempt (do {
-      value <- loud () |> effects.mapError show
-      other <- broken ()
-      succeed (value + other)
-    }
-  )
+    value <- loud () |> effects.mapError show
+    other <- broken ()
+    succeed (value + other)
+  })
   println (show ninth)
 }

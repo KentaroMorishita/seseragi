@@ -288,3 +288,93 @@ fn signal_parameter_proof_does_not_confuse_shadowed_symbol_or_error_recovery() {
     assert!(!analyzed.diagnostics.diagnostics.is_empty());
     assert!(analyzed.lint_diagnostics().diagnostics.is_empty());
 }
+
+#[test]
+fn unused_namespace_import_warns_and_a_used_one_does_not() {
+    let unused = "import * as arrays from \"std/array\"\npub let x: Int = 1\n";
+    let facts = diagnostics(unused);
+    assert_eq!(facts.len(), 1, "{facts:?}");
+    assert_eq!(facts[0].code, "SES-L0302");
+    assert_eq!(
+        &unused[facts[0].primary.start..facts[0].primary.end],
+        "arrays"
+    );
+    for used in [
+        "import * as arrays from \"std/array\"\npub let x: Maybe<Int> = arrays.get 0 [1]\n",
+        "import * as signals from \"std/signal\"\npub fn keep value: signals.Signal<Int> -> signals.Signal<Int> = value\n",
+        "import { get } from \"std/array\"\nimport * as arrays from \"std/array\"\npub let x: Maybe<Int> = get 0 [1]\npub let y: Maybe<Int> = arrays.get 0 [1]\n",
+        "import * as _arrays from \"std/array\"\npub let x: Int = 1\n",
+    ] {
+        assert!(diagnostics(used).is_empty(), "{used}");
+    }
+}
+
+#[test]
+fn unused_private_trait_warns_once() {
+    let method = "fn mark value: A -> Int";
+    for (source, names) in [
+        (format!("trait Mark<A> {{\n  {method}\n}}\n"), vec!["Mark"]),
+        (format!("pub trait Mark<A> {{\n  {method}\n}}\n"), vec![]),
+        (format!("trait Mark<A> {{\n  {method}\n}}\ninstance Mark<Int> {{\n  fn mark value: Int -> Int = value\n}}\n"), vec![]),
+    ] {
+        let facts = diagnostics(&source);
+        assert!(facts.iter().all(|fact| fact.code == "SES-L0303"), "{facts:?}");
+        let found = facts
+            .iter()
+            .map(|fact| &source[fact.primary.start..fact.primary.end])
+            .collect::<Vec<_>>();
+        assert_eq!(found, names, "{source}");
+    }
+}
+
+#[test]
+fn an_import_that_provides_a_selected_instance_is_used() {
+    use seseragi_driver::{analyze_project, ProjectModuleInput};
+    use seseragi_project::ModuleGraph;
+    const TYPES: &str = "pub trait Loud<A> {\n  fn loud value: A -> String\n}\npub fn shout<A> value: A -> String where Loud<A> = Loud.loud value\n";
+    const INST: &str = "import { Loud } from \"./types\"\npub struct Q { x: Int }\npub let extra: Int = 1\ninstance Loud<Q> {\n  fn loud value: Q -> String = \"q\"\n}\n";
+    const MAKE: &str = "import { Q } from \"./inst\"\npub fn make x: Int -> Q = Q { x }\n";
+    let imports = "import { shout } from \"./types\"\nimport { extra } from \"./inst\"\nimport * as inst from \"./inst\"\nimport { make } from \"./make\"\n";
+    for (body, expected) in [
+        ("pub let x: String = shout (make 1)\n", vec![]),
+        (
+            "pub let x: String = \"${shout (make 1)}\"\n",
+            vec!["shout", "extra", "inst", "make"],
+        ),
+        (
+            "pub let x: Array<String> = [shout (make n) | n <- [1]]\n",
+            vec![],
+        ),
+    ] {
+        let main = format!("{imports}{body}");
+        let sources = [
+            ("types", TYPES),
+            ("inst", INST),
+            ("make", MAKE),
+            ("main", &main),
+        ];
+        let mut graph = ModuleGraph::new();
+        for (name, source) in sources {
+            let dependencies = sources
+                .iter()
+                .map(|(dependency, _)| (format!("./{dependency}"), dependency.to_string()))
+                .filter(|(specifier, _)| source.contains(&format!("\"{specifier}\"")))
+                .collect::<Vec<_>>();
+            graph.add_module(name.to_owned(), dependencies).unwrap();
+        }
+        let project = analyze_project(
+            graph,
+            sources.map(|(name, source)| {
+                ProjectModuleInput::new(format!("{name}.ssrg"), name, source, format!("{name}.js"))
+            }),
+        )
+        .unwrap();
+        let facts = project.documents["main"].authoring_diagnostics();
+        let found = facts
+            .diagnostics
+            .iter()
+            .map(|fact| &main[fact.primary.start..fact.primary.end])
+            .collect::<Vec<_>>();
+        assert_eq!(found, expected, "{body}: {facts:?}");
+    }
+}

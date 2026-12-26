@@ -39,12 +39,11 @@ fn described result: Either<http.HttpError, http.Response> -> String = match res
 }
 
 fn step state: String -> event: http.HttpEvent -> String = state + (match event {
-    http.InformationalResponse head -> "[informational " + show (http.statusCode head.status) + "]"
-    http.ResponseStarted head -> "[started " + show (http.headerValues "x-request" head.headers) + "]"
-    http.ResponseBodyChunk chunk -> "[" + text.decodeUtf8Lossy chunk + "]"
-    http.ResponseTrailers headers -> "[trailers " + headerText headers + "]"
-  }
-)
+  http.InformationalResponse head -> "[informational " + show (http.statusCode head.status) + "]"
+  http.ResponseStarted head -> "[started " + show (http.headerValues "x-request" head.headers) + "]"
+  http.ResponseBodyChunk chunk -> "[" + text.decodeUtf8Lossy chunk + "]"
+  http.ResponseTrailers headers -> "[trailers " + headerText headers + "]"
+})
 
 fn exchanged result: Either<Either<String, http.HttpError>, String> -> String =
   match result {
