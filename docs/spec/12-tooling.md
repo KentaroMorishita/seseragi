@@ -992,8 +992,14 @@ scrollを停止します。切替ではOutput surfaceやiframeを再作成・移
 scroll位置を保持します。sandbox、CSP、referrer policyは通常表示と同じです。
 
 Preview iframeのsandboxは`allow-scripts allow-forms`だけを持ちます。same-origin、popup、top navigationは許可せず、
-`form-action 'none'`、`base-uri 'none'`を維持します。完了したHTML出力は`script-src 'none'`の別documentで表示し、
-Text表示中はHTMLを読み込みません。実行用documentだけはlocal bundleの評価を許可します。
+`form-action 'none'`、`base-uri 'none'`を維持します。
+Text表示中はHTMLを読み込みません。実行用の文書だけがローカルのバンドルを評価できます。
+
+実行後のHTML出力は別の文書で表示します。プログラムの出力に含まれるスクリプトは実行しません。
+通知用のトークンがない場合は、`script-src 'none'`ですべてのスクリプトを禁止します。
+PlaygroundとTourは描画のたびに新しいトークンを発行し、これをCSPのnonceとして使います。
+実行を許可するのは、外部リンク（HTTP、HTTPS）の選択と未処理のEscapeキー入力を
+親画面に伝えるためにPlaygroundとTourが挿入するスクリプトだけです。
 
 HTTP / WebSocketと外部HTTPS画像は初期状態では拒否し、Runのときの確認、またはPreviewの上の知らせで、
 利用者がAllowを選んだ場合だけ許可します。答えはCancelも含めて、例・workspace・Tour lessonごとにこのブラウザへ
