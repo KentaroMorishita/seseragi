@@ -185,8 +185,8 @@ fn native_time_at_zone(instant: &V, zone: &V) -> V {
         rules.initial_offset()
     } else {
         let mapped = native_time_zone_with_year(&utc, native_time_zone_mapped_year(year));
-        // The TS runtime truncates epoch nanoseconds toward zero before lookup.
-        let seconds = native_time_epoch_nanoseconds(&mapped) / NATIVE_TIME_NANOS_PER_SECOND;
+        let seconds =
+            native_time_epoch_nanoseconds(&mapped).div_euclid(NATIVE_TIME_NANOS_PER_SECOND);
         rules.offset_at((seconds * 1000) as i64)
     };
     let local = native_time_local_from_nanoseconds(
@@ -479,6 +479,45 @@ mod timezone_tests {
                 offset_text(native_time_offset_seconds(&payload.field("offsetBefore"))),
                 offset_text(native_time_offset_seconds(&payload.field("offsetAfter")))
             )
+        }
+    }
+
+    #[test]
+    fn pre_epoch_transitions_keep_the_old_offset_until_the_exact_second() {
+        for (name, utc, expected) in [
+            (
+                "Pacific/Kwajalein",
+                "1969-09-30T12:59:59.999999999",
+                "1969-09-30T23:59:59.999999999",
+            ),
+            (
+                "Pacific/Kwajalein",
+                "1969-09-30T13:00:00",
+                "1969-09-30T01:00:00",
+            ),
+            (
+                "America/New_York",
+                "1969-04-27T06:59:59.5",
+                "1969-04-27T01:59:59.5",
+            ),
+            (
+                "America/New_York",
+                "1969-04-27T07:00:00",
+                "1969-04-27T03:00:00",
+            ),
+        ] {
+            let nanos = native_time_epoch_nanoseconds(&native_time_parse_local(utc).payload());
+            let instant = V::adt(
+                "std/time::Instant",
+                V::BigInt(Shared::new(NativeBigInt::from_i128(nanos))),
+            );
+            let zoned = native_time_at_zone(&instant, &loaded(name));
+            let [_, local, _, _] = native_time_parts::<4>(&zoned, "std/time::ZonedDateTime");
+            assert_eq!(
+                native_time_format_local(local),
+                expected,
+                "{name} at {utc}Z"
+            );
         }
     }
 
