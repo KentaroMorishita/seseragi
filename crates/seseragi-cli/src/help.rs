@@ -276,7 +276,7 @@ const COMMANDS: &[CommandHelp] = &[
         usage: &["seseragi lint path/to/app.ssrg|path/to/package [--diagnostic-format text|json] [--deny-warnings] [--explain <diagnostic-id>]"],
         arguments: &[(
             "path",
-            "A .ssrg source file, or a package directory (one with seseragi.toml). A package means its source modules. To check tests or benchmarks, pass their file or directory.",
+            "A .ssrg source file, or a package directory (one with seseragi.toml). A package means its source modules. To check tests or benchmarks, pass their file or directory. A file outside the package's modules is checked alone.",
         )],
         options: &[
             option_default("--diagnostic-format text|json", "How diagnostics are printed.", "text"),
