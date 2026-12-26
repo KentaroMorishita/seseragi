@@ -679,3 +679,17 @@ fn reports_comments_and_failures_at_their_line_and_column() {
         "{failure}"
     );
 }
+
+#[test]
+fn invalid_target_does_not_publish_documents() {
+    let project = LockedProject::doc_tests();
+    let output = Command::new(env!("CARGO_BIN_EXE_seseragi"))
+        .arg("doc")
+        .arg(&project.path)
+        .args(["--target", "invalid", "--output", "unpublished"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("doc target `invalid` is unsupported"));
+    assert!(!project.path.join("unpublished").exists());
+}

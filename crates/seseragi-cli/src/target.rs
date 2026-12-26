@@ -1,3 +1,6 @@
+pub(crate) const DOC_TARGETS: &[&str] = &["node", "process", "test-js"];
+pub(crate) const TEST_TARGETS: &[&str] = &["node", "native", "process", "test-js"];
+
 use seseragi_project::ProjectTarget;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

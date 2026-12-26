@@ -5,6 +5,15 @@ use std::path::{Path, PathBuf};
 mod baseline;
 mod native;
 
+fn validate_target(target: &str) -> Result<(), String> {
+    if !crate::target::TEST_TARGETS.contains(&target) {
+        return Err(format!(
+            "benchmark target `{target}` is unsupported; expected node or native"
+        ));
+    }
+    Ok(())
+}
+
 pub(crate) fn benchmark(arguments: &[String]) -> Result<i32, String> {
     let invocation = Invocation::parse(arguments)?;
     let root = crate::local_project::containing_package(&invocation.path)
@@ -50,11 +59,7 @@ pub(crate) fn benchmark(arguments: &[String]) -> Result<i32, String> {
         .ok_or(
             "benchmark target is required; pass --target node or --target native, or set benchmark.target/run.target",
         )?;
-    if !matches!(target, "node" | "process" | "test-js" | "native") {
-        return Err(format!(
-            "benchmark target `{target}` is unsupported; expected node or native"
-        ));
-    }
+    validate_target(target)?;
     let compiled = match seseragi_driver::compile_local_benchmarks(
         &project,
         seseragi_project::BuildProfile::Release,
@@ -213,6 +218,9 @@ impl Invocation {
         }
         if value.filter.is_some() && value.exact.is_some() {
             return Err("--filter and --exact are mutually exclusive".to_owned());
+        }
+        if let Some(target) = value.target.as_deref() {
+            validate_target(target)?;
         }
         Ok(value)
     }
