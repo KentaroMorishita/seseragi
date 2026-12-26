@@ -11,6 +11,7 @@ use seseragi_syntax::{
     is_custom_operator_candidate, lex, parse_surface_ast, ByteSpan, InferenceExplanation, TokenKind,
 };
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 /// Returns the explanation of a type mismatch; it changes nothing.
 pub(crate) const EXPLAIN_DIAGNOSTIC: &str = "seseragi.explainDiagnostic";
@@ -47,7 +48,7 @@ const OPERATOR_TOKEN: usize = 21;
 pub(crate) struct DocumentState {
     pub(crate) version: Option<i64>,
     pub(crate) source: String,
-    pub(crate) analysis: AnalysisDocument,
+    pub(crate) analysis: Arc<AnalysisDocument>,
     pub(crate) lint_enabled: bool,
     pub(crate) target_diagnostics: Vec<crate::target_diagnostics::TargetDiagnostic>,
 }
@@ -64,7 +65,7 @@ impl DocumentState {
     }
 
     pub(crate) fn analyze_with_version(uri: &str, version: Option<i64>, source: String) -> Self {
-        let analysis = analyze_module(CompileInput::new(uri, uri, &source));
+        let analysis = Arc::new(analyze_module(CompileInput::new(uri, uri, &source)));
         Self {
             version,
             source,
@@ -77,7 +78,7 @@ impl DocumentState {
     pub(crate) fn from_analysis(
         version: Option<i64>,
         source: String,
-        analysis: AnalysisDocument,
+        analysis: Arc<AnalysisDocument>,
         lint_enabled: bool,
     ) -> Self {
         Self {

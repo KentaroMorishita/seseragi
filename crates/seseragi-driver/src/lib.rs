@@ -50,8 +50,8 @@ pub use output_plan::{
 };
 pub use project_compile::{
     analyze_project, analyze_project_recovering, analyze_project_recovering_with_providers,
-    analyze_project_with_providers, compile_core_project, compile_project,
-    compile_project_with_providers, AnalyzedProject, CompiledProject, CoreProject,
+    analyze_project_reusing, analyze_project_with_providers, compile_core_project, compile_project,
+    compile_project_with_providers, AnalysisCache, AnalyzedProject, CompiledProject, CoreProject,
     ProjectCompileError, ProjectModuleDiagnostics, ProjectModuleInput,
 };
 pub use provider_plan::{
