@@ -1,9 +1,11 @@
 use crate::features::DocumentState;
-use seseragi_driver::{analyze_project_recovering as analyze_project, ProjectModuleInput};
+use seseragi_driver::{
+    analyze_project_recovering as analyze_project, test_aware_module_id, ProjectModuleInput,
+};
 use seseragi_project::{
-    load_local_project_for_analysis, load_workspace_project, logical_module_id,
-    logical_package_scope, LoadedLocalProject, LoadedWorkspaceProject, ModuleGraph, ModuleIdentity,
-    ModulePath, SourceOverlay,
+    load_local_project_for_analysis, load_workspace_project, logical_package_scope,
+    LoadedLocalProject, LoadedWorkspaceProject, ModuleGraph, ModuleIdentity, ModulePath,
+    ModuleRoot, SourceOverlay,
 };
 use std::collections::BTreeMap;
 use std::fs;
@@ -128,6 +130,20 @@ pub(crate) fn analyze(
                     );
                 }
             }
+            // An open file of the package is never left without an answer, even
+            // when it is outside the directories of the manifest.
+            for (uri, document) in open_documents {
+                let in_package = document
+                    .path
+                    .as_deref()
+                    .is_some_and(|path| manifest_root(path, root).as_deref() == Some(root));
+                if in_package && !snapshot.documents.contains_key(uri) {
+                    snapshot.documents.insert(
+                        uri.clone(),
+                        DocumentState::analyze(uri, document.version, document.source.clone()),
+                    );
+                }
+            }
             Ok(snapshot)
         }
         ProjectKey::WorkspaceSource { root, entry } => {
@@ -213,9 +229,9 @@ fn analyze_local_package(
             .dependencies_for(identity)
             .expect("loaded package graph contains every source module")
             .into_iter()
-            .map(|(specifier, dependency)| (specifier, logical_module_id(&dependency)));
+            .map(|(specifier, dependency)| (specifier, test_aware_module_id(&dependency)));
         graph
-            .add_module(logical_module_id(identity), dependencies)
+            .add_module(test_aware_module_id(identity), dependencies)
             .map_err(|error| format!("invalid local package graph: {error:?}"))?;
     }
     let inputs = project
@@ -223,7 +239,7 @@ fn analyze_local_package(
         .map(|(identity, module)| {
             ProjectModuleInput::new(
                 module.source_path().to_string_lossy(),
-                logical_module_id(identity),
+                test_aware_module_id(identity),
                 module.source(),
                 local_output_path(identity),
             )
@@ -236,7 +252,7 @@ fn analyze_local_package(
     for (identity, module) in project.modules() {
         let analysis = analyzed
             .documents
-            .remove(&logical_module_id(identity))
+            .remove(&test_aware_module_id(identity))
             .expect("project analysis contains every local source module");
         let (uri, version) = uri_and_version(module.source_path(), open_documents)?;
         documents.insert(
@@ -279,8 +295,14 @@ fn workspace_module_id(path: &ModulePath) -> String {
 }
 
 fn local_output_path(identity: &ModuleIdentity) -> String {
+    let root = match identity.root() {
+        ModuleRoot::Source => "src",
+        ModuleRoot::Generated => "generated",
+        ModuleRoot::Test => "tests",
+        ModuleRoot::Benchmark => "benchmarks",
+    };
     format!(
-        "lsp/packages/{}/{}/{}.js",
+        "lsp/packages/{}/{}/{root}/{}.js",
         identity.package().name().as_str(),
         identity.package().version(),
         identity.path().as_str()
