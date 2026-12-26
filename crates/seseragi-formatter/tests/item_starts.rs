@@ -54,7 +54,8 @@ c }
         "fn twice a: Int -> Int = {
   let b = {
     let c = a + 1
-    c }
+    c
+  }
   b * 2
 }
 ",
