@@ -1313,8 +1313,9 @@ fn decode text: String -> Either<HexDecodeError, Bytes>
 ```
 
 `std/bytes/hex.encode` は各byteをlowercaseのASCII 2桁で出し、prefixやseparatorを付けません。decodeは
-ASCII `[0-9A-Fa-f]*` を受理し、大小どちらも同じBytesへ変換します。奇数長ならUTF-8 byte lengthを
-OddHexLengthへ、非ASCIIを含む不正digitなら最初のbyte offsetをInvalidHexDigitへ入れます。空Stringと
+ASCII `[0-9A-Fa-f]*` を受理し、大小どちらも同じBytesへ変換します。まず入力のUTF-8のバイト数を調べ、
+奇数なら文字の種類にかかわらずそのバイト数を `OddHexLength` に入れます。偶数なら左から調べ、
+最初の不正な文字のバイト位置を `InvalidHexDigit` に入れます。空Stringと
 empty Bytesは相互に変換されます。したがってencode結果は一意ですが、decode入力はuppercaseも許します。
 
 ```seseragi
@@ -1338,7 +1339,20 @@ fn decodeUrl text: String -> Either<Base64DecodeError, Bytes>
 encodeUrl / decodeUrlはRFC 4648 URL and Filename Safe alphabetの `-` と `_` を使い、paddingを一切
 出力・受理しません。長さの4余りが1ならInvalidBase64Lengthです。standard alphabetは受理しません。
 すべてのoffsetは0-based UTF-8 byteで、length errorは入力のbyte length、padding / trailing bit errorは
-その原因となる最初のASCII byteを指します。decoderは最初のerrorで停止し、部分的なBytesを返しません。
+その原因となる最初のASCII byteを指します。復号に失敗した場合は部分的な `Bytes` を返しません。
+
+複数の誤りがある場合は、次の順で最初に見つかった誤りを返します。
+
+1. UTF-8のバイト数を調べます。標準形式では4の倍数でない場合、URL用の形式では4で割った余りが1の場合に
+   `InvalidBase64Length` を返します。
+2. 左から1文字ずつ調べます。URL用の形式では `=` があればその位置で `InvalidBase64Padding` を返します。
+   標準形式では最初の `=` の位置を覚えます。その後に有効な文字が来たら、覚えた位置で
+   `InvalidBase64Padding` を返します。どちらの形式でも、`=` 以外の不正な文字が来たら、その位置で
+   `InvalidBase64Digit` を返します。例えば標準形式の `AA=?` は位置3の `InvalidBase64Digit`、
+   `=AA?` は位置0の `InvalidBase64Padding` です。
+3. 標準形式では末尾の `=` の数を調べます。数が合わなければ最初の `=` の位置で `InvalidBase64Padding` を返します。
+4. 最後の有効な文字の未使用ビットが0でなければ、その文字の位置で `NonCanonicalBase64Bits` を返します。
+
 両variantとも `decode (encode bytes)` が元のBytesと等しく、encode outputは同じBytesに対して一意です。
 hexとbase64のencode / decodeは入力と出力のbyte数に対してO(n + k)で、結果sizeに比例するstorageを持ちます。
 

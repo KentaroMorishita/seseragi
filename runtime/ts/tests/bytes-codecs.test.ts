@@ -131,6 +131,19 @@ describe("base64 codec", () => {
     expect(decodeBase64("ABé=")).toEqual(Left(InvalidBase64Length(5)))
   })
 
+  test("checks byte length before digits and distinguishes misplaced padding", () => {
+    expect(decodeBase64("éAA=")).toEqual(Left(InvalidBase64Length(5)))
+    expect(decodeBase64("AA=?")).toEqual(
+      Left(InvalidBase64Digit({ offset: 3 }))
+    )
+    expect(decodeBase64("=AA?")).toEqual(
+      Left(InvalidBase64Padding({ offset: 0 }))
+    )
+    expect(decodeUrl("AA===")).toEqual(Left(InvalidBase64Length(5)))
+    expect(decodeUrl("?=")).toEqual(Left(InvalidBase64Digit({ offset: 0 })))
+    expect(decodeUrl("=é")).toEqual(Left(InvalidBase64Padding({ offset: 0 })))
+  })
+
   test("rejects URL padding, the standard alphabet, and invalid length", () => {
     expect(decodeUrl("A")).toEqual(Left(InvalidBase64Length(1)))
     expect(decodeUrl("AA=")).toEqual(Left(InvalidBase64Padding({ offset: 2 })))
