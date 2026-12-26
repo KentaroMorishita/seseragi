@@ -909,3 +909,84 @@ pub effect fn main -> Unit with Console, { childProcesses: child.ChildProcesses 
     fs::write(&input, source).unwrap();
     a_division_by_zero_ends_the_program(&input);
 }
+
+#[test]
+fn http_server_listen_and_serve_once_validate_options_like_ts() {
+    let scratch = tempfile::tempdir().unwrap();
+    let occupied = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let occupied_port = occupied.local_addr().unwrap().port();
+    let run_case = |target: &str, name: &str, source: &str| {
+        let path = scratch.path().join(name);
+        fs::write(&path, source).unwrap();
+        let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_seseragi"));
+        cmd.args(["run", "--target", target]).arg(&path);
+        cmd.output().unwrap()
+    };
+    for (op, label, host, port) in [
+        ("listen", "listen-port-neg", "\"127.0.0.1\"", -1i64),
+        ("listen", "listen-port-big", "\"127.0.0.1\"", 65536),
+        ("listen", "listen-host-empty", "\"\"", 0),
+        ("listen", "listen-host-space", "\" 127.0.0.1 \"", 0),
+        ("listen", "listen-host-crlf", "\"local\\r\\nhost\"", 0),
+        ("listen", "listen-host-nul", "\"127.0.0.1\\0bad\"", 0),
+        ("serveOnce", "serve-port-neg", "\"127.0.0.1\"", -1),
+        ("serveOnce", "serve-host-crlf", "\"local\\r\\nhost\"", 0),
+    ] {
+        let body = if op == "listen" {
+            format!(
+                "res <- e.attempt (hs.listen {{ hostname: {host}, port: {port}, handler: \\_ -> e.succeed (hs.textResponse 200 empty \"ok\") }})\n  match res {{ Left err -> println (hs.errorMessage err); Right h -> hs.close h }}"
+            )
+        } else {
+            format!(
+                "res <- e.attempt (hs.serveOnce {{ hostname: {host}, port: {port}, handler: \\_ -> e.succeed (hs.textResponse 200 empty \"ok\") }})\n  match res {{ Left err -> println (hs.errorMessage err); Right _ -> println \"OK\" }}"
+            )
+        };
+        let source = format!(
+            "import * as hs from \"std/http/server\"\nimport * as e from \"std/effect\"\npub effect fn main -> Unit with Console, httpServer: hs.HttpServer fails ConsoleError = do {{\n  let empty: Array<hs.HttpHeader> = []\n  {body}\n}}\n"
+        );
+        for target in ["process", "native"] {
+            let output = run_case(target, &format!("{label}.ssrg"), &source);
+            assert_eq!(
+                output.status.code(),
+                Some(70),
+                "{label} ({target}): {output:?}"
+            );
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(
+                stderr.contains("Seseragi Defect: HTTP server options are invalid"),
+                "{label} ({target}): {stderr}"
+            );
+            // Native call-site source location for AcquireRelease defects is fixed in #2416.
+            if target == "process" {
+                assert!(
+                    stderr.contains(&format!("{label}.ssrg:")),
+                    "{label} ({target}): missing source location in {stderr}"
+                );
+            }
+        }
+    }
+
+    // Well-formed but unresolvable hostname and already-in-use port stay HttpServerError.
+    for (label, host, port) in [
+        ("unresolvable", "\"nonexistent.invalid\"", 0i64),
+        ("occupied", "\"127.0.0.1\"", i64::from(occupied_port)),
+    ] {
+        let source = format!(
+            "import * as hs from \"std/http/server\"\nimport * as e from \"std/effect\"\npub effect fn main -> Unit with Console, httpServer: hs.HttpServer fails ConsoleError = do {{\n  let empty: Array<hs.HttpHeader> = []\n  res <- e.attempt (hs.listen {{ hostname: {host}, port: {port}, handler: \\_ -> e.succeed (hs.textResponse 200 empty \"ok\") }})\n  match res {{ Left _ -> println \"typed-error\"; Right h -> do {{ hs.close h; println \"unexpected\" }} }}\n}}\n"
+        );
+        for target in ["process", "native"] {
+            let output = run_case(target, &format!("{label}.ssrg"), &source);
+            assert_eq!(
+                output.status.code(),
+                Some(0),
+                "{label} ({target}): {output:?}"
+            );
+            assert_eq!(
+                String::from_utf8_lossy(&output.stdout),
+                "typed-error\n",
+                "{label} ({target}): {output:?}"
+            );
+        }
+    }
+    drop(occupied);
+}

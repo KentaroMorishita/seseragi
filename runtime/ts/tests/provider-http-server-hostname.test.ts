@@ -70,23 +70,17 @@ async function runListen(hostname?: string) {
 }
 
 describe("provider-http-server hostname validation", () => {
-  test("returns the adapter failure for hostnames that cannot be resolved", async () => {
+  test("rejects empty, untrimmed, whitespace, and control-character hostnames", async () => {
     for (const bad of [
+      "",
+      " 127.0.0.1",
+      "localhost ",
       "127.0.0.1\u0000bad",
       "local\r\nhost",
       "local host",
       "127.0.0.1\thost",
       "host\u007fname",
     ]) {
-      expect(await runListen(bad)).toMatchObject({
-        kind: "failure",
-        error: { tag: "HttpServerUnavailable" },
-      })
-    }
-  })
-
-  test("rejects empty and untrimmed hostnames", async () => {
-    for (const bad of ["", " 127.0.0.1", "localhost "]) {
       await expect(runListen(bad)).rejects.toThrow(
         /HTTP server options are invalid/
       )
