@@ -27,6 +27,9 @@ augmentationをTypeScriptの名前解決後のsymbolとして読みます。
 生成対象はentry moduleがexportするsymbolだけです。transitive dependencyの内部symbolは、
 公開signatureから参照される場合だけopaque foreign typeとして取り込みます。
 
+読むのはentryのfile 1つです。`export * from` や `export { v } from` のようにほかのfileから公開するもの、
+`export =`、`declare module "m"` の中身は変換せず、Warningを出してreportに残します。
+
 ambient global declarationは既定で無視します。global bindingを生成するには対象symbolを
 明示選択しなければなりません。
 
@@ -105,6 +108,8 @@ Uint8Arrayはgenerated wrapperが呼び出しの両方向でcopyするBytes bind
 ArrayBuffer、DataView、ほかのtyped arrayを名前の類似だけでBytesへ変換しません。設定で明示選択した
 adapterがない場合は未解決の外部型として `SES-F0110` Error で変換を止めます。
 
+要素が1つ以下のtupleは `SES-F0101` Errorです。Seseragiのtupleは要素を2つ以上持つためです。
+
 mutable tuple `[A, B]` は不変の `(A, B)` へ自動変換しません（`readonly [A, B]` だけを対象にします）。
 明示 adapter または `Js.Unknown` への承認済み fallback が必要です。
 
@@ -136,13 +141,15 @@ rest parameterは、`readonly T[]` でも `T[]` でも `...name: Array<T>` に�
 受け取り、配列そのものは受け取らないためです。tupleのrest parameterのように配列でないものは
 `SES-F0101` Errorです。
 
-parameter名は、Seseragiの名前として使えるなら、そのまま使います。予約語、`_`、`$el` のように使えない名前だけを
+parameter名は、Seseragiの名前として使えるなら、そのまま使います。1.9に挙げた語、`_`、`$el`、大文字で始まる名前だけを
 8.17の規則で変えます。変えた名前が同じfunctionのほかのparameterやmethodの `self` と重なる場合は、
 `<readableStem>__<hash8>` にします。parameter名はhostの呼び出しに影響しないので、変えてもWarningを出しません。binding設定では
 元の名前を使います。
 
 戻り型が `Promise<T>` または `PromiseLike<T>` なら必ずtask modeとし、success型を `T` に
-します。同期throwとrejectionはどちらも `Js.Error` です。
+します。同期throwとrejectionはどちらも `Js.Error` です。`Promise<T> | undefined` のようなnullish unionも、
+同じようにawaitした後の型にします。戻り型以外のPromise（parameter、配列やtupleの要素、callbackのparameter）は、
+誰もawaitしないので `Js.Promise<T>` です。
 
 function型のparameterは既定で `Js.Callback<Args, Result>` にします。callbackがPromiseLikeを返すなら `Result` を
 `Js.Promise<A>` に、callbackのparameterが省略可能ならその型を `Js.UndefinedOr<A>` にします。rest parameterを持つcallbackは、hostが
@@ -176,6 +183,8 @@ export declare function first<T>(values: readonly T[]): T | undefined;
 ```seseragi
 task fn first<A> values: Array<A> -> Js.UndefinedOr<A>
 ```
+
+型parameterの名前は `A` から順に付けます。生成する型と同じ名前は、その型を隠すので飛ばします。
 
 parameter順、arity、出現位置を保ちます。default type argumentは自動適用せず、defaultを
 展開したbindingか全引数を持つbindingのどちらを生成したかmetadataへ記録します。
@@ -368,6 +377,9 @@ registrationをreleaseしてからforeign Taskを終了し、release failureは5
 
 ## 8.17 generated naming
 
+この節の「予約語」には、1.9の予約語に加えて、決まった位置でだけ意味を持つ語（`type`、`from` など）も含みます。
+生成した名前を、版が変わっても保つためです。
+
 TypeScript export / property / discriminator valueが、生成先namespaceで要求されるcaseの有効なSeseragi identifierで
 予約語でもなければ、そのspellingを保ちます。それ以外はtype / class / ADT / variantをUpperCamelCase、value /
 function / field / namespace aliasをlowerCamelCaseへ変換します。ASCII以外を削除して別名へ潰さず、word boundaryはASCII `-`、`_`、
@@ -375,6 +387,9 @@ spaceとlowercase-to-uppercase transitionだけを使います。
 
 変換結果が空、先頭規則違反、予約語、または同じSeseragi namespaceでcollisionする場合、generatorは
 `<readableStem>__<hash8>` を候補にします。stemが空ならtype系は `TsType`、value系は `tsValue` です。
+stemが数字で始まるときは、その前に同じ語を付けます（例: `TsType1__<hash8>`）。生成する型の名前が、converterの書く
+標準の型（`Array`、`BigInt`、`Bool`、`Bytes`、`Either`、`Float`、`Int`、`Maybe`、`Never`、`String`、`Unit`）と
+同じときも、この候補を使います。
 canonical symbol identityは
 `<resolved-host-module-identity>::<TypeScript-checker-qualified-original-name>::<type|value|namespace>` です。
 hash8は `utf8(symbol-identity) || 0x00 || utf8(public-export-path) || 0x00 || utf8(original-spelling)` を
@@ -390,13 +405,18 @@ discriminated unionのvariant名はdiscriminator literalをUpperCamelCase化し�
 literalはfallback hash名または `[symbols.<path>.union.variants]` の明示名を使います。field名も同じ規則で、encoderは
 metadataに保存した元property keyへ戻します。renameしてもwire keyを変更しません。
 
+variantは1つのmoduleのconstructorなので、ほかのunionのvariantと同じ名前にもできません。decoderとencoderが使う
+標準のconstructor（`True`、`False`、`Left`、`Right`、省略可能なfieldがあれば `Just` と `Nothing`）と同じ名前も
+使えません。どちらもfallback名にします。設定で指定した名前ならErrorです。`decode<型名>` か `encode<型名>` が
+ほかの生成名、`decodeJson`、`encodeJson` と重なるときもErrorです。
+
 ## 8.18 declaration mergeとnamespace export
 
 converterは個々のdeclaration nodeではなくTypeScript checkerのmerged symbolを単位にします。interface mergeは
 merge後のproperty / signature、function mergeは公開overload set、namespace augmentationは最終export tableを入力に
 します。merge元file順をgenerated identityに使いません。
 
-TypeScript namespaceは7.2のnested foreign `namespace` blockへ変換します。host keyは元export spellingをexact stringで
+TypeScript namespaceは7.2のnested foreign `namespace` blockへ変換します。`namespace A.B` は、`A` の中の `B` です。host keyは元export spellingをexact stringで
 残し、local aliasは8.17のlowerCamelCase規則を使います。namespaceの最終export tableを再帰的に変換し、type-only memberと
 runtime memberを同じblock内へ置けます。source file配置やdirectory名からSeseragi module pathを捏造しません。
 

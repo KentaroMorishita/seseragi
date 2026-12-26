@@ -39,7 +39,7 @@ mod type_refs;
 mod types;
 mod validation;
 
-pub(crate) use validation::declaration_diagnostics;
+pub(crate) use validation::{declaration_diagnostics, is_reserved};
 
 pub fn parse_surface_ast(source_name: impl Into<String>, source: &str) -> SurfaceModule {
     let _scope = crate::resource::ParseScope::new();

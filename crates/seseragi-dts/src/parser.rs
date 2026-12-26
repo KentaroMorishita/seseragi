@@ -221,6 +221,11 @@ fn collect_export_aliases(
     source: &str,
     output: &mut Vec<(String, String, Span)>,
 ) {
+    // `export { v } from "./m"` names a declaration of another file; the
+    // converter reports it (`unbound`).
+    if export.child_by_field_name("source").is_some() {
+        return;
+    }
     let Some(clause) = export.named_child(0) else {
         return;
     };
@@ -270,6 +275,15 @@ fn parse_declaration(node: Node<'_>, source: &str) -> Result<Vec<Declaration>, P
         "function_signature" => Some(Declaration::Function(parse_function(node, source)?)),
         "interface_declaration" => Some(Declaration::Interface(parse_interface(node, source)?)),
         "internal_module" => Some(Declaration::Namespace(parse_namespace(node, source)?)),
+        // `declare module N {}` is the older spelling of `declare namespace N {}`.
+        // A quoted name declares another module instead (`unbound`).
+        "module"
+            if node
+                .child_by_field_name("name")
+                .is_some_and(|name| name.kind() != "string") =>
+        {
+            Some(Declaration::Namespace(parse_namespace(node, source)?))
+        }
         "class_declaration" | "abstract_class_declaration" => {
             Some(Declaration::Class(parse_opaque(node, source)?))
         }
@@ -493,15 +507,33 @@ fn parse_type_alias(node: Node<'_>, source: &str) -> Result<TypeAlias, ParseErro
 
 fn parse_namespace(node: Node<'_>, source: &str) -> Result<Namespace, ParseError> {
     let name = required_field(node, "name")?;
+    let name_node = name;
     let body = required_field(node, "body")?;
+    // `namespace A.B {}` is a namespace `B` that `A` exports.
     let name_text = unquote(node_text(name, source));
-    Ok(Namespace {
-        original_name: name_text.clone(),
-        public_name: name_text,
-        name_span: Span::from_node(name),
+    let mut segments = name_text.split('.').map(str::trim).rev();
+    let namespace = |name: &str, scope| Namespace {
+        original_name: name.to_owned(),
+        public_name: name.to_owned(),
+        name_span: Span::from_node(name_node),
         span: Span::from_node(node),
-        scope: parse_scope(body, source)?,
-    })
+        scope,
+    };
+    let mut result = namespace(
+        segments.next().unwrap_or_default(),
+        parse_scope(body, source)?,
+    );
+    for segment in segments {
+        result = namespace(
+            segment,
+            Scope {
+                deprecations: Vec::new(),
+                private_declarations: Vec::new(),
+                declarations: vec![Declaration::Namespace(result)],
+            },
+        );
+    }
+    Ok(result)
 }
 
 fn parse_type_parameters(node: Node<'_>, source: &str) -> Vec<String> {

@@ -878,7 +878,7 @@ fn a_parameter_name_that_seseragi_rejects_is_replaced_without_a_warning() {
         "{source}"
     );
     assert!(source.contains("-> el: String -> tsValue__"), "{source}");
-    assert!(source.contains("-> Value: String"), "{source}");
+    assert!(source.contains("-> value: String"), "{source}");
     assert_eq!(result.diagnostics, []);
 }
 
@@ -969,7 +969,9 @@ fn the_parameters_of_one_function_have_different_names() {
         "export declare function f($el: string, el: string): void;\n\
          export declare function g($rest: string, ...rest: string[]): void;\n\
          export declare function h(True: string, self: string): void;\n\
-         export declare class C { constructor($a: string, a: string); m(self: string): void; }\n",
+         export declare class C { constructor($a: string, a: string); m(self: string): void; }\n\
+         export declare function k(X: string, x: string): void;\n\
+         export declare function l(URL: string, 名前: string, Ω: string): void;\n",
         TASK,
         None,
     );
@@ -984,6 +986,9 @@ fn the_parameters_of_one_function_have_different_names() {
         "fn newC a__",
         "-> a: String -> C",
         "fn m self: C -> self__",
+        "fn k x__",
+        "-> x: String -> Unit",
+        "fn l url: String -> 名前: String -> tsValue__",
     ] {
         assert!(source.contains(expected), "{expected}: {source}");
     }
@@ -1201,5 +1206,227 @@ fn a_union_field_without_a_json_codec_stops_the_conversion() {
     }
     for field in ["string", "readonly string[]", "readonly [string, boolean]"] {
         source_of(&convert(&source(field), &settings, None));
+    }
+}
+
+#[test]
+fn only_a_promise_that_a_task_returns_is_awaited() {
+    let result = convert(
+        "export declare function take(p: Promise<string>, q?: Promise<void>): void;\n\
+         export declare function each(cb: (p: Promise<string>) => void): void;\n\
+         export declare function both(): readonly [Promise<string>, string];\n\
+         export declare function all(): Promise<string>[];\n\
+         export declare function maybe(): Promise<string> | undefined;\n\
+         export declare function nested(): Promise<Promise<string>>;\n\
+         export declare class C { readonly ready: Promise<string>; send(p: Promise<string>): Promise<string> }\n",
+        TASK,
+        None,
+    );
+    let source = source_of(&result);
+    for binding in [
+        "fn take p: Js.Promise<String> -> q: Js.UndefinedOr<Js.Promise<Unit>> -> Unit",
+        "fn each cb: Js.Callback<Js.Promise<String>, Unit> -> Unit",
+        "fn both -> (Js.Promise<String>, String)",
+        "fn all -> Js.MutableArray<Js.Promise<String>>",
+        "fn maybe -> Js.UndefinedOr<String>",
+        "fn nested -> String",
+        "property fn ready self: C -> String",
+        "method fn send self: C -> p: Js.Promise<String> -> String",
+    ] {
+        assert!(source.contains(binding), "{binding}\n{source}");
+    }
+}
+
+#[test]
+fn a_tuple_without_two_elements_is_an_error() {
+    for tuple in ["readonly []", "readonly [string]"] {
+        let result = convert(
+            &format!("export declare function f(a: {tuple}): void;\n"),
+            TASK,
+            None,
+        );
+        assert!(result.generated.is_none());
+        let errors = errors(&result);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert_eq!(errors[0].code, "SES-F0101");
+        assert!(errors[0].message.contains("at least two elements"));
+    }
+}
+
+#[test]
+fn a_type_parameter_never_hides_a_generated_type() {
+    let result = convert(
+        "export interface A { readonly x: string }\n\
+         export declare function f<T, U>(a: A, b: T, c: U): T;\n\
+         export declare class Box<T> { put(a: A, b: T): void }\n",
+        TASK,
+        None,
+    );
+    let source = source_of(&result);
+    assert!(
+        source.contains("fn f<B, C> a: A -> b: B -> c: C -> B"),
+        "{source}"
+    );
+    assert!(source.contains("opaque type Box<B>"), "{source}");
+    assert!(
+        source.contains("fn put<B> self: Box<B> -> a: A -> b: B -> Unit"),
+        "{source}"
+    );
+}
+
+#[test]
+fn a_declared_type_is_kept_apart_from_the_standard_type_of_its_name() {
+    let result = convert(
+        "export interface String { readonly x: string }\n\
+         export interface Array<T> { readonly x: T }\n\
+         export interface Promise<T> { readonly x: T }\n\
+         export interface Uint8Array { readonly x: string }\n\
+         export declare function f(a: string, b: String, c: Array<string>, d: Uint8Array): Promise<string>;\n",
+        TASK,
+        None,
+    );
+    let source = source_of(&result);
+    let line = source
+        .split("task fn f ")
+        .nth(1)
+        .unwrap()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(line.starts_with("a: String -> b: String__"), "{source}");
+    assert!(line.contains("-> c: Array__"), "{source}");
+    assert!(
+        line.contains("-> d: Uint8Array -> Promise<String>"),
+        "{source}"
+    );
+    assert!(source.contains("opaque type String__"), "{source}");
+
+    let settings = format!("{TASK}[entries.api.symbols.\"S\"]\nlocal = \"String\"\n");
+    let result = convert(
+        "export interface S { readonly x: string }\n",
+        &settings,
+        None,
+    );
+    assert_eq!(errors(&result).len(), 1, "{:?}", result.diagnostics);
+}
+
+#[test]
+fn a_dotted_namespace_is_nested() {
+    let result = convert(
+        "export declare namespace A.B { function f(): void }\n\
+         export declare module M { function g(): void }\n",
+        TASK,
+        None,
+    );
+    let source = source_of(&result)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(
+        source.contains("namespace a = \"A\" { namespace b = \"B\" { task fn f -> Unit } }"),
+        "{source}"
+    );
+    assert!(
+        source.contains("namespace m = \"M\" { task fn g -> Unit }"),
+        "{source}"
+    );
+}
+
+#[test]
+fn exports_from_outside_the_file_are_reported() {
+    for (declaration, path) in [
+        ("export * from \"./other\";", "export * from \"./other\""),
+        (
+            "export { g } from './other';",
+            "export { g } from './other'",
+        ),
+        ("declare function f(): void;\nexport = f;", "export = f"),
+        ("declare const x: string;\nexport default x;", "default"),
+        (
+            "declare module \"x\" { export function f(): void }",
+            "module \"x\"",
+        ),
+    ] {
+        let result = convert(declaration, TASK, None);
+        assert!(errors(&result).is_empty(), "{:?}", result.diagnostics);
+        let warnings = result
+            .diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.symbol.as_deref())
+            .collect::<Vec<_>>();
+        assert_eq!(warnings, [Some(path)], "{declaration}");
+        let unsupported = report_of(&result)["unsupported"].to_string();
+        assert!(!unsupported.eq("[]"), "{declaration}: {unsupported}");
+    }
+}
+
+fn union_settings(name: &str) -> String {
+    format!("[entries.api.symbols.\"{name}\".union]\ndiscriminator = \"type\"\n")
+}
+
+#[test]
+fn a_union_never_hides_what_its_decoder_uses() {
+    let result = convert(
+        "export type E = { readonly type: \"left\"; readonly v: string } | { readonly type: \"right\" } | { readonly type: \"just\" };\n",
+        &format!("{TASK}{}", union_settings("E")),
+        None,
+    );
+    let source = source_of(&result);
+    assert!(source.contains("| Left__"), "{source}");
+    assert!(source.contains("| Right__"), "{source}");
+    assert!(source.contains("| Just\n"), "{source}");
+
+    let result = convert(
+        "export type E = { readonly type: \"just\"; readonly v?: string } | { readonly type: \"b\" };\n",
+        &format!("{TASK}{}", union_settings("E")),
+        None,
+    );
+    assert!(source_of(&result).contains("| Just__"));
+
+    let result = convert(
+        "export type E = { readonly type: 1 } | { readonly type: 2 };\n",
+        &format!("{TASK}{}", union_settings("E")),
+        None,
+    );
+    assert!(source_of(&result).contains("| TsType1__"));
+}
+
+#[test]
+fn two_unions_do_not_share_a_variant_name() {
+    let result = convert(
+        "export type E = { readonly type: \"a\" } | { readonly type: \"b\" };\n\
+         export type F = { readonly type: \"a\" } | { readonly type: \"c\" };\n",
+        &format!("{TASK}{}{}", union_settings("E"), union_settings("F")),
+        None,
+    );
+    let source = source_of(&result);
+    assert_eq!(source.matches("| A\n").count(), 1, "{source}");
+    assert_eq!(source.matches("| A__").count(), 1, "{source}");
+}
+
+#[test]
+fn a_codec_name_that_is_taken_is_an_error() {
+    for (declaration, union) in [
+        (
+            "export type Json = { readonly type: \"a\" } | { readonly type: \"b\" };\n",
+            "Json",
+        ),
+        (
+            "export type E = { readonly type: \"a\" } | { readonly type: \"b\" };\n\
+             export declare function decodeE(a: string): void;\n",
+            "E",
+        ),
+    ] {
+        let result = convert(
+            declaration,
+            &format!("{TASK}{}", union_settings(union)),
+            None,
+        );
+        let errors = errors(&result);
+        assert!(!errors.is_empty(), "{declaration}");
+        assert!(
+            errors.iter().all(|error| error.code == "SES-F0104"),
+            "{errors:?}"
+        );
     }
 }

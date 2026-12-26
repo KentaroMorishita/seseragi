@@ -461,6 +461,9 @@ fn render_entry(
         included: projection_subset(graph, entry),
         generated_class_members: BTreeSet::new(),
         fallback_names: BTreeMap::new(),
+        type_names: BTreeSet::new(),
+        awaited: BTreeSet::new(),
+        variant_names: BTreeMap::new(),
     };
     validate_symbol_settings(graph, &mut context);
     let owned = graph
@@ -479,7 +482,19 @@ fn render_entry(
         .map(|(key, _)| (key.clone(), key.clone()))
         .collect();
     assign_fallback_names(&roots, &mut context, &[]);
+    context.type_names = graph
+        .symbols
+        .iter()
+        .filter(|(key, symbol)| {
+            symbol.kind == SymbolKind::Type && !graph.private_symbols.contains(*key)
+        })
+        .filter_map(|(key, _)| {
+            let name = binding_type_name(&context, key);
+            name.rsplit('.').next().map(str::to_owned)
+        })
+        .collect();
     let body = render_scope(&roots, &mut context, &[], 1);
+    check_codec_names(&mut context);
     let mut source = String::new();
     if context.uses_big_int {
         source.push_str("import { BigInt } from \"std/big-int\"\n\n");
@@ -532,9 +547,76 @@ struct RenderContext<'a> {
     /// Names of 8.17 for symbols whose own spelling cannot be used, by the
     /// Seseragi namespace and the public path.
     fallback_names: BTreeMap<(NameKind, String), String>,
+    /// The local names of the generated types. A type parameter never takes
+    /// one, because it would hide the type.
+    type_names: BTreeSet<String>,
+    /// Promises that a Task awaits before Seseragi sees the value. Any other
+    /// Promise crosses the boundary as it is.
+    awaited: BTreeSet<TypeId>,
+    /// The variants of every generated ADT, with the union and the literal
+    /// that own them and whether the settings chose the name. All of them are
+    /// constructors of one module.
+    variant_names: BTreeMap<String, (String, String, bool)>,
 }
 
-/// Whether the binding settings choose the Seseragi names of a symbol.
+/// Reports a decoder or encoder of 8.13 that shares its name with another
+/// generated value, or with the standard method that its own body calls.
+fn check_codec_names(context: &mut RenderContext<'_>) {
+    let mut problems = Vec::new();
+    for codec in &context.symbols {
+        if !matches!(codec.kind.as_str(), "union-decoder" | "union-encoder") {
+            continue;
+        }
+        let name = &codec.local_name;
+        let other = if matches!(name.as_str(), "decodeJson" | "encodeJson") {
+            Some(format!("the standard `{name}`"))
+        } else {
+            context
+                .symbols
+                .iter()
+                .find(|other| {
+                    other.local_name == *name
+                        && other.identity != codec.identity
+                        && !in_namespace(context.graph, &other.public_path)
+                })
+                .map(|other| format!("the binding of `{}`", other.public_path))
+        };
+        if let Some(other) = other {
+            problems.push((codec.clone(), other));
+        }
+    }
+    for (codec, other) in problems {
+        context.diagnostics.push(diagnostic(
+            "SES-F0104",
+            DiagnosticSeverity::Error,
+            format!(
+                "`{}`, generated for the union `{}`, collides with {other}; set `local` to choose another name",
+                codec.local_name, codec.public_path
+            ),
+            context.file,
+            Span {
+                start: codec.source.start,
+                end: codec.source.end,
+            },
+            Some(codec.public_path.clone()),
+        ));
+    }
+}
+
+fn in_namespace(graph: &SemanticGraph, public_path: &str) -> bool {
+    public_path.split_once('.').is_some_and(|(owner, _)| {
+        [owner.to_owned(), format!("{owner}#namespace")]
+            .iter()
+            .any(|key| {
+                graph
+                    .symbols
+                    .get(key)
+                    .is_some_and(|symbol| symbol.kind == SymbolKind::Namespace)
+            })
+    })
+}
+
+/// Whether the settings choose the Seseragi names of a symbol.
 fn configures_names(context: &RenderContext<'_>, key: &str) -> bool {
     context
         .entry
@@ -575,7 +657,8 @@ fn assign_fallback_names(
     }
     for ((kind, name), mut symbols) in names {
         symbols.sort_by_key(|(_, symbol)| symbol.public_name != name);
-        let usable = valid_identifier(&name, kind) && !reserved(&name);
+        let standard = kind == NameKind::Type && standard_type(&name);
+        let usable = valid_identifier(&name, kind) && !reserved(&name) && !standard;
         let kept = usable.then(|| symbols[0].1.public_name.clone());
         for (key, symbol) in symbols {
             // A function and a namespace with one name do not collide (8.18).
@@ -593,6 +676,7 @@ fn assign_fallback_names(
             );
             let reason = match &kept {
                 Some(other) => format!("its name collides with `{other}`"),
+                None if standard => "it hides the standard type".to_owned(),
                 None => "it has no spelling that Seseragi accepts".to_owned(),
             };
             context.diagnostics.push(diagnostic(
@@ -702,7 +786,9 @@ fn check_configured_local(
     symbol: &SemanticSymbol,
 ) -> bool {
     if configured_local(context, key).is_none()
-        || (valid_identifier(local, kind) && !reserved(local))
+        || (valid_identifier(local, kind)
+            && !reserved(local)
+            && !(kind == NameKind::Type && standard_type(local)))
     {
         return true;
     }
@@ -1006,7 +1092,7 @@ fn render_scope(
                         .collect::<Vec<_>>(),
                     _ => Vec::new(),
                 };
-                let generic = render_type_parameter_names(&parameters);
+                let generic = render_type_parameter_names(&parameters, context);
                 types.push(format!(
                     "{pad}{}opaque type {local}{generic}",
                     deprecation_clause(&symbol.deprecations)
@@ -1278,8 +1364,8 @@ fn render_class_members(
     let constructors = constructors.clone();
     let constructible = *constructible;
     let pad = "  ".repeat(indent);
-    let class_type_names = canonical_type_parameters(class_type_parameters);
-    let class_generic = render_type_parameter_names(&class_type_names);
+    let class_type_names = canonical_type_parameters(class_type_parameters, context);
+    let class_generic = render_type_parameter_names(&class_type_names, context);
     let receiver_type = format!("{}{class_generic}", binding_type_name(context, public_path));
     let class_type_map = class_type_parameters
         .iter()
@@ -1432,8 +1518,8 @@ fn render_class_members(
                     all_type_params.push(name.clone());
                 }
             }
-            let all_type_names = canonical_type_parameters(&all_type_params);
-            let method_generic = render_type_parameter_names(&all_type_names);
+            let all_type_names = canonical_type_parameters(&all_type_params, context);
+            let method_generic = render_type_parameter_names(&all_type_names, context);
             let method_type_map = all_type_params
                 .iter()
                 .cloned()
@@ -1478,6 +1564,7 @@ fn render_class_members(
                 }
             }
             let result_ref = promise_inner(context.graph, result).unwrap_or(result);
+            await_result(context, result_ref);
             let rendered_result = if ok {
                 render_result(
                     result_ref,
@@ -1538,6 +1625,7 @@ fn render_class_members(
                 context.uses_bytes = saved_bytes;
             }
         } else {
+            await_result(context, field.type_ref);
             let rendered_type = render_type(
                 field.type_ref,
                 &class_type_map,
@@ -1673,7 +1761,16 @@ fn render_discriminated_union(
     let mut disc_kind: Option<DiscKind> = None;
     let mut seen_disc_values = BTreeSet::new();
     let mut used_variant_overrides = BTreeSet::new();
-    let mut used_variant_names: BTreeMap<String, (String, bool)> = BTreeMap::new();
+    // The decoder and the encoder use these constructors of the prelude.
+    let has_optional = members.iter().any(|member| {
+        matches!(&context.graph.types[member], SemanticType::Shape { fields, .. }
+            if fields.values().any(|field| field.optional))
+    });
+    let hides_constructor = |name: &str| match name {
+        "True" | "False" | "Left" | "Right" => true,
+        "Just" | "Nothing" => has_optional,
+        _ => false,
+    };
     let mut variants = Vec::new();
     let mut ok = true;
 
@@ -1767,7 +1864,10 @@ fn render_discriminated_union(
             union_config.variants.get(&literal_key)
         {
             used_variant_overrides.insert(literal_key.clone());
-            if !valid_identifier(explicit, NameKind::Type) || reserved(explicit) {
+            if !valid_identifier(explicit, NameKind::Type)
+                || reserved(explicit)
+                || hides_constructor(explicit)
+            {
                 context.diagnostics.push(diagnostic(
                         "SES-F0104",
                         DiagnosticSeverity::Error,
@@ -1790,7 +1890,7 @@ fn render_discriminated_union(
                 &variant_original_path,
                 &variant_public_path,
             );
-            let safe = if matches!(candidate.as_str(), "True" | "False") {
+            let safe = if hides_constructor(&candidate) {
                 let identity =
                     symbol_identity(&context.entry.specifier, &variant_original_path, "type");
                 let mut hasher = Sha256::new();
@@ -1807,7 +1907,14 @@ fn render_discriminated_union(
             (safe, false)
         };
 
-        if let Some((other, other_configured)) = used_variant_names.get(&variant_name).cloned() {
+        if let Some((owner, other, other_configured)) =
+            context.variant_names.get(&variant_name).cloned()
+        {
+            let other = if owner == public_path {
+                other
+            } else {
+                format!("{owner}.{other}")
+            };
             if configured || other_configured {
                 context.diagnostics.push(diagnostic(
                     "SES-F0104",
@@ -1845,7 +1952,10 @@ fn render_discriminated_union(
             ));
             variant_name = fallback;
         }
-        used_variant_names.insert(variant_name.clone(), (literal_key.clone(), configured));
+        context.variant_names.insert(
+            variant_name.clone(),
+            (public_path.to_owned(), literal_key.clone(), configured),
+        );
 
         let mut payload_fields = Vec::new();
         let mut seen_field_names = BTreeSet::new();
@@ -2347,7 +2457,7 @@ fn render_function(
     let type_names = if specialized {
         vec![]
     } else {
-        canonical_type_parameters(&function.type_parameters)
+        canonical_type_parameters(&function.type_parameters, context)
     };
     let type_map = function
         .type_parameters
@@ -2490,6 +2600,7 @@ fn render_function(
         parameters.push(format!("{rest}{name}: {lifetime}{rendered}"));
     }
     let result_ref = promise_inner(context.graph, function.result).unwrap_or(function.result);
+    await_result(context, result_ref);
     let result = if let Some(override_type) = &config.result {
         if override_type.required {
             context.diagnostics.push(diagnostic(
@@ -3131,14 +3242,25 @@ fn render_type_node(
                 .collect::<Option<Vec<_>>>()?;
             Some(format!("{name}<{}>", args.join(", ")))
         }
-        SemanticType::Async { value } => render_type(
-            value,
-            type_parameters,
-            symbol,
-            callback_parameter,
-            context,
-            symbol_path,
-        ),
+        SemanticType::Async { value } => {
+            let awaited = context.awaited.contains(&id);
+            let value = promise_inner(context.graph, value).unwrap_or(value);
+            render_result(
+                value,
+                type_parameters,
+                symbol,
+                callback_parameter,
+                context,
+                symbol_path,
+            )
+            .map(|value| {
+                if awaited {
+                    value
+                } else {
+                    format!("Js.Promise<{value}>")
+                }
+            })
+        }
         SemanticType::Collection { element, mutable } => render_type(
             element,
             type_parameters,
@@ -3157,6 +3279,12 @@ fn render_type_node(
         SemanticType::Tuple { mutable: true, .. } => unsupported_type(
             id,
             "a mutable tuple is not converted to an immutable Seseragi tuple",
+            context,
+            symbol_path,
+        ),
+        SemanticType::Tuple { elements, .. } if elements.len() < 2 => unsupported_type(
+            id,
+            "a Seseragi tuple has at least two elements",
             context,
             symbol_path,
         ),
@@ -3590,10 +3718,26 @@ fn validate_function_settings(
 fn is_promise(graph: &SemanticGraph, id: TypeId) -> bool {
     matches!(graph.types[&id], SemanticType::Async { .. })
 }
+/// The value of a Promise. A host never sees a Promise of a Promise.
 fn promise_inner(graph: &SemanticGraph, id: TypeId) -> Option<TypeId> {
     match graph.types[&id] {
-        SemanticType::Async { value } => Some(value),
+        SemanticType::Async { value } => Some(promise_inner(graph, value).unwrap_or(value)),
         _ => None,
+    }
+}
+
+/// Marks what a Task awaits when it returns `result`: a Promise, or a union
+/// such as `Promise<T> | undefined`, which is awaited as a whole.
+fn await_result(context: &mut RenderContext<'_>, result: TypeId) {
+    if is_promise(context.graph, result) {
+        context.awaited.insert(result);
+    } else if let SemanticType::Union { members } = &context.graph.types[&result] {
+        let promises = members
+            .iter()
+            .copied()
+            .filter(|member| is_promise(context.graph, *member))
+            .collect::<Vec<_>>();
+        context.awaited.extend(promises);
     }
 }
 
@@ -3622,8 +3766,8 @@ fn default_argument_policy(graph: &SemanticGraph, id: TypeId) -> Option<String> 
         .then(|| "all-parameters".to_owned())
 }
 
-fn render_type_parameter_names(parameters: &[String]) -> String {
-    let names = canonical_type_parameters(parameters);
+fn render_type_parameter_names(parameters: &[String], context: &RenderContext<'_>) -> String {
+    let names = canonical_type_parameters(parameters, context);
     if names.is_empty() {
         String::new()
     } else {
@@ -3631,17 +3775,17 @@ fn render_type_parameter_names(parameters: &[String]) -> String {
     }
 }
 
-fn canonical_type_parameters(parameters: &[String]) -> Vec<String> {
-    parameters
-        .iter()
-        .enumerate()
-        .map(|(index, _)| {
+fn canonical_type_parameters(parameters: &[String], context: &RenderContext<'_>) -> Vec<String> {
+    (0..)
+        .map(|index| {
             if index < 26 {
                 ((b'A' + index as u8) as char).to_string()
             } else {
                 format!("A{}", index + 1)
             }
         })
+        .filter(|name| !context.type_names.contains(name))
+        .take(parameters.len())
         .collect()
 }
 
@@ -3696,15 +3840,13 @@ fn fallback_name(
     hasher.update([0]);
     hasher.update(spelling.as_bytes());
     let hash = format!("{:x}", hasher.finalize());
-    let stem = if candidate.is_empty() {
-        match kind {
-            NameKind::Type => "TsType",
-            NameKind::Value => "tsValue",
-        }
-    } else {
-        candidate
+    // A name cannot start with a digit, so the stem of an empty name leads it.
+    let prefix = match (candidate.chars().next(), kind) {
+        (Some(first), _) if !first.is_ascii_digit() => "",
+        (_, NameKind::Type) => "TsType",
+        (_, NameKind::Value) => "tsValue",
     };
-    format!("{stem}__{}", &hash[..8])
+    format!("{prefix}{candidate}__{}", &hash[..8])
 }
 
 /// The host receives the elements of a rest argument and never the array, so
@@ -3792,9 +3934,13 @@ fn parameter_names(
     names
 }
 
+/// Whether a Seseragi parameter can have this name. It cannot start with an
+/// uppercase letter.
 fn is_parameter_name(spelling: &str) -> bool {
     let mut characters = spelling.chars();
-    characters.next().is_some_and(char::is_alphabetic)
+    characters
+        .next()
+        .is_some_and(|first| first.is_alphabetic() && !first.is_uppercase())
         && characters.all(|character| character.is_alphanumeric() || character == '_')
         && !keyword(spelling)
 }
@@ -3886,6 +4032,25 @@ fn keyword(value: &str) -> bool {
             | "then"
             | "when"
             | "with"
+    )
+}
+
+/// The standard types that the converter writes. A generated type with one of
+/// these names would change what every other binding means.
+fn standard_type(value: &str) -> bool {
+    matches!(
+        value,
+        "Array"
+            | "BigInt"
+            | "Bool"
+            | "Bytes"
+            | "Either"
+            | "Float"
+            | "Int"
+            | "Maybe"
+            | "Never"
+            | "String"
+            | "Unit"
     )
 }
 
@@ -4180,6 +4345,18 @@ fn report_unbound_exports(
             ),
             UnboundKind::EnumMember => format!(
                 "enum member `{}` is not generated; read it through a hand-written adapter",
+                item.path
+            ),
+            UnboundKind::Reexport => format!(
+                "`{}` is not generated, because only declarations of this file are converted; add an entry for that file",
+                item.path
+            ),
+            UnboundKind::ExportAssignment => format!(
+                "`{}` is not generated; bind it with a hand-written adapter",
+                item.path
+            ),
+            UnboundKind::AmbientModule => format!(
+                "`{}` is not generated; move its declarations to the top level of a declaration file",
                 item.path
             ),
         };
