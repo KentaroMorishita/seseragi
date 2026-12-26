@@ -207,7 +207,7 @@ const COMMANDS: &[CommandHelp] = &[
             option("--exact module::suite::case", "Run only the case with this id."),
             option_default("--jobs n", "How many cases run at once.", "the manifest's [test].jobs, else 1"),
             option_default(
-                "--timeout ms",
+                "--timeout ms, --timeout-ms ms",
                 "Time limit for each case.",
                 "the manifest's [test].timeout_ms, else 30000",
             ),
@@ -236,7 +236,7 @@ const COMMANDS: &[CommandHelp] = &[
             option_default("--warmup n", "Unreported runs before measuring.", "the manifest's [benchmark].warmup, else 10"),
             option_default("--samples n", "Measured samples per case (at least 3).", "the manifest's [benchmark].samples, else 50"),
             option_default("--minimum-sample-ms ms", "Shortest duration of one sample.", "the manifest's [benchmark].minimum_sample_ms, else 100"),
-            option_default("--timeout-ms ms", "Time limit for each body and measuring phase.", "30000"),
+            option_default("--timeout-ms ms, --timeout ms", "Time limit for each body and measuring phase.", "30000"),
             option_default("--cleanup-grace-ms ms", "Time allowed for cleanup.", "5000"),
             option_default("--seed int", "Seed for randomized benchmarks.", "0"),
             option("--json", "Print a machine-readable report."),
@@ -371,7 +371,7 @@ const COMMANDS: &[CommandHelp] = &[
         summary: "Unstable native and WASM build commands",
         usage: &[
             "seseragi experimental emit-rust source.ssrg|package-root --entry function --output program.rs [--provider std/clock::Clock=seseragi/runtime-native#clock]",
-            "seseragi experimental build-native source.ssrg|package-root --entry function --out-dir path [--provider std/clock::Clock=seseragi/runtime-native#clock]",
+            "seseragi experimental build-native source.ssrg|package-root --entry function --out-dir path [--profile development|release] [--provider std/clock::Clock=seseragi/runtime-native#clock]",
             "seseragi experimental build-wasm source.ssrg|package-root --export function|function<Type>|name=function<Type> [--export other] [--profile development|release] --out-dir path",
         ],
         arguments: &[],
