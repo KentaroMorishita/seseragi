@@ -392,7 +392,7 @@ fn compile_project(
     let has_requirements =
         entry == "main" && seseragi_driver::main_provider_requirements(entry_hir).is_ok();
     let resolution = native_providers::resolve(has_requirements, || {
-        seseragi_driver::resolve_core_local_project_providers(&project, &checked, configuration)
+        seseragi_driver::resolve_core_local_project_providers(&project, entry_hir, configuration)
     });
     let mut options =
         native_providers::target_options(&explicit, resolution.as_ref().map(Result::as_ref))?;

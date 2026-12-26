@@ -44,25 +44,19 @@ pub fn compile_core_local_project_with_profile(
     })
 }
 
-/// Resolves the providers the checked entry's `main` requires against
+/// Resolves the providers the checked entry `typed_hir`'s `main` requires against
 /// `configuration`, such as the native toolchain catalog (spec 15.55),
 /// without the standard module target check (see
 /// [`crate::resolve_main_service_providers`]).
 pub fn resolve_core_local_project_providers(
     project: &LoadedLocalProject,
-    checked: &CoreLocalProject,
+    typed_hir: &seseragi_semantics::TypedModule,
     mut configuration: ProjectProviderConfiguration,
 ) -> Result<crate::ProviderResolution, crate::ProjectProviderDiagnostic> {
-    configuration.entry_module = checked.entry_module.clone();
+    configuration.entry_module = logical_module_id(project.entry());
     let input = local_project_inputs(project, seseragi_project::BuildProfile::Development)
-        .find(|input| input.module_id == checked.entry_module)
-        .expect("a checked project has an input for its entry module");
-    let typed_hir = &checked
-        .compiled
-        .modules
-        .get(&checked.entry_module)
-        .expect("a checked project contains its entry module")
-        .typed_hir;
+        .find(|input| input.module_id == configuration.entry_module)
+        .expect("a loaded project has an input for its entry module");
     crate::resolve_main_service_providers(typed_hir, &input, &configuration)
 }
 
@@ -153,20 +147,42 @@ pub fn compile_local_project_with_providers(
     compile_local_project_inner(project, Some(configuration), None)
 }
 
+/// Adds the providers of `configuration` to a project that is compiled without
+/// any. The result is that of [`compile_local_project_with_providers`]: the
+/// target only decides the providers, never the code of a module.
+pub fn resolve_local_project_providers(
+    project: &LoadedLocalProject,
+    compiled: &CompiledLocalProject,
+    mut configuration: ProjectProviderConfiguration,
+) -> Result<CompiledLocalProject, LocalProjectCompileError> {
+    configuration.entry_module = compiled.entry_module.clone();
+    // Providers read the sources and not the profile.
+    let inputs = local_project_inputs(project, seseragi_project::BuildProfile::Development)
+        .map(|input| (input.module_id.clone(), input))
+        .collect::<BTreeMap<_, _>>();
+    let entry = compiled
+        .compiled
+        .modules
+        .get(&configuration.entry_module)
+        .map(|entry| &entry.typed_hir);
+    let resolution =
+        crate::provider_plan::plan_typed_project_providers(entry, &inputs, &configuration)
+            .map_err(|diagnostic| {
+                local_project_error(
+                    ProjectCompileError::Provider { diagnostic },
+                    &local_project_graph(project).1,
+                )
+            })?;
+    let mut compiled = compiled.clone();
+    compiled.compiled.provider_resolution = Some(resolution);
+    Ok(compiled)
+}
+
 pub fn compile_local_project_with_profile(
     project: &LoadedLocalProject,
     profile: Option<seseragi_project::BuildProfile>,
 ) -> Result<CompiledLocalProject, LocalProjectCompileError> {
     compile_local_project_inner(project, None, profile)
-}
-
-pub fn compile_local_project_with_providers_and_profile(
-    project: &LoadedLocalProject,
-    mut configuration: ProjectProviderConfiguration,
-    profile: Option<seseragi_project::BuildProfile>,
-) -> Result<CompiledLocalProject, LocalProjectCompileError> {
-    configuration.entry_module = logical_module_id(project.entry());
-    compile_local_project_inner(project, Some(configuration), profile)
 }
 
 /// Compiles all test source through the ordinary linked project pipeline, then
