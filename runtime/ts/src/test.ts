@@ -320,6 +320,7 @@ type CaseResult = Readonly<{
   readonly detail?: string
   readonly stdout: string
   readonly stderr: string
+  readonly leaked?: true
 }>
 
 type TestModuleSource =
@@ -422,8 +423,19 @@ export async function runTestModules(
   process.stdout.write(
     `${passed} passed; ${failed} failed; ${skipped} skipped\n`
   )
-  if (stopped) return INTERRUPTED
-  return failed === 0 ? 0 : 1
+  const exitCode = stopped ? INTERRUPTED : failed === 0 ? 0 : 1
+  if (results.some((result) => result?.leaked === true)) {
+    await flushStream(process.stdout)
+    await flushStream(process.stderr)
+    process.exit(exitCode)
+  }
+  return exitCode
+}
+
+function flushStream(stream: NodeJS.WriteStream): Promise<void> {
+  return new Promise((resolve) => {
+    stream.write("", () => resolve())
+  })
 }
 
 function discover(modules: ReadonlyArray<TestModule>): FlatCase[] {
@@ -546,6 +558,7 @@ async function runCase(
         teardown === "leaked"
           ? "resource leak after interruption"
           : "interrupted",
+      ...(teardown === "leaked" ? { leaked: true as const } : {}),
       ...output,
     }
   }
@@ -561,6 +574,7 @@ async function runCase(
         teardown === "leaked"
           ? "resource leak after timeout"
           : `timed out after ${timeoutMs} ms${stopped ? stoppedClock : ""}`,
+      ...(teardown === "leaked" ? { leaked: true as const } : {}),
       ...output,
     }
   }
@@ -580,6 +594,7 @@ async function runCase(
           : isEffectCancellation(error)
             ? "cancelled"
             : `defect: ${locatedDefectMessage(error)}`,
+      ...(teardown === "leaked" ? { leaked: true as const } : {}),
       ...output,
     }
   }
@@ -597,6 +612,7 @@ async function runCase(
       status: "failed",
       name: entry.name,
       detail: "resource leak during cleanup",
+      leaked: true,
       ...output,
     }
   }
