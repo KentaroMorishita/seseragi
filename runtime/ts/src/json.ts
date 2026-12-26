@@ -603,6 +603,9 @@ function isPlainPrototype(prototype: object | null): boolean {
   if (prototype === null || prototype === Object.prototype) return true
   if (Object.getPrototypeOf(prototype) !== null) return false
 
+  // Dictionary constructors may use Object.create(null) as their prototype.
+  if (Reflect.ownKeys(prototype).length === 0) return true
+
   // A foreign Object.prototype must belong to its own built-in Object.
   const descriptor = Object.getOwnPropertyDescriptor(prototype, "constructor")
   if (!descriptor || !Object.hasOwn(descriptor, "value")) return false

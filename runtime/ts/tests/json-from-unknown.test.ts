@@ -54,6 +54,17 @@ test("json.fromUnknown accepts foreign objects and derived arrays", async () => 
   expect(await read(new Numbers(1, 2))).toBe("[1,2]")
 })
 
+test("json.fromUnknown accepts dictionaries with an empty root prototype", async () => {
+  const dictionary = runInNewContext(`
+    function NullObject() {}
+    NullObject.prototype = Object.create(null)
+    new NullObject()
+  `)
+  dictionary.name = "Seseragi"
+  expect(await read(dictionary)).toBe('{"name":"Seseragi"}')
+  expect(await read(Object.create(Object.create(null)))).toBe("{}")
+})
+
 test("json.fromUnknown ignores the local Object.prototype constructor", async () => {
   const original = Object.getOwnPropertyDescriptor(
     Object.prototype,
@@ -93,7 +104,10 @@ test("json.fromUnknown rejects custom root prototypes without calling getters", 
   const borrowed = Object.assign(Object.create(null), { constructor: Object })
   for (const value of [
     root,
-    Object.create(Object.create(null)),
+    Object.create(Object.assign(Object.create(null), { [Symbol()]: true })),
+    Object.create(
+      Object.defineProperty(Object.create(null), "x", { value: 1 })
+    ),
     Object.create(accessor),
     Object.create(borrowed),
   ]) {
