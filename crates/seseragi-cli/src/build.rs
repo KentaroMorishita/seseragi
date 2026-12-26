@@ -160,6 +160,7 @@ pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
     }
     let output_directory = output_directory.unwrap_or_else(|| "dist".to_owned());
     let path = path.ok_or_else(|| "build requires a source file or package path".to_owned())?;
+    crate::local_project::reject_other_file(Path::new(&path), ProjectCommand::Build)?;
     if let Some(host_target) = host_target {
         let Some(Emit::Host(HostOutput::Embedding(selected))) = &mut emit else {
             return Err("--host-target requires --emit embedding".to_owned());

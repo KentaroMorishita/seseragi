@@ -777,6 +777,10 @@ commands: command name順のarray
 `arguments ()`で受け取ります。`--`より後ろは`--help`や`--target`も含めてseseragiのoptionとして読みません。
 `process`と`native`は同じ値を渡します。
 
+`run`・`build`・`dev`にpackageの中の`.ssrg` fileを渡すと、そのfileを含むpackageを対象にします。渡せるfileは、
+`run`では`[run].entry`のmodule、`build`と`dev`では`[run].entry`、`[exports]`、`[web.programs]`のmoduleです。
+それ以外のfileは、使われないまま別のprogramを動かすことになるので、何も出力・実行せずexit code 2で止めます。
+
 `run`で動かすプログラムの作業ディレクトリは、packageではそのpackageのディレクトリ、packageに属さないsource fileでは
 commandを呼んだディレクトリです。生成物を置く場所は、プログラムから見える作業ディレクトリに影響しません。
 作業ディレクトリにある`.env`や`bunfig.toml`は読みません。プログラムが受け取る環境変数は、commandを呼んだprocessのものです。
