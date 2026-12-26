@@ -668,7 +668,9 @@ if (
 if (
   session.importedUrl !== undefined ||
   (restoredWorkspace.status === "restored" &&
-    restoredWorkspace.applicationId === undefined)
+    (restoredWorkspace.applicationId === undefined ||
+      (linkedSource === undefined &&
+        restoredWorkspace.renamedRoots !== undefined)))
 )
   persistCurrentWorkspace()
 if (session.shared) {
@@ -679,6 +681,16 @@ if (session.shared) {
   back.href = new URL(location.pathname, location.origin).href
   back.textContent = "元のworkspaceに戻る"
   notice.append(back)
+  document.querySelector("main.workspace")!.before(notice)
+}
+if (
+  linkedSource === undefined &&
+  restoredWorkspace.status === "restored" &&
+  restoredWorkspace.renamedRoots
+) {
+  const notice = document.createElement("p")
+  notice.className = "workspace-notice"
+  notice.textContent = `復元時にファイル名またはフォルダー名を変更しました（${restoredWorkspace.renamedRoots.join("、")}）。コードや設定内の参照を確認してください。`
   document.querySelector("main.workspace")!.before(notice)
 }
 if (restoredWorkspace.status === "recovered") {
