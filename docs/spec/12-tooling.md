@@ -465,6 +465,8 @@ overlapするeditを含めません。
 公式 `seseragi lint <source.ssrg|package>` はcompilerと同じlinked analysisと上記diagnostic payloadを使い、
 lowering・code generation・実行をしません。packageではroot packageの全source moduleを対象にし、dependencyは
 型解決に使いますがdependency自体のlint warningは出しません（compiler errorは隠しません）。
+packageを渡したときの対象に、test directoryとbenchmark directoryのmoduleは入りません。その中のfileを渡すと
+そのfileを、directoryを渡すとその中の全moduleを対象にします。importした先のmoduleには、lint warningを出しません。
 textと `--diagnostic-format json` は同一diagnosticの投影で、いずれもstderrに出します。既定のWarningはexit 0、
 `--deny-warnings` 指定時のWarningはseverityを変えずexit 1、compiler Errorは常にexit 2です。
 `SES-L0301` はblock / do内の局所pattern bindingに解決済み参照が一つもない場合だけ出し、名前が `_` で始まる
