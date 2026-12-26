@@ -32,18 +32,46 @@ pub fn load_local_project(
 /// test directory and links its normal source dependencies through the same
 /// package graph as production compilation.
 pub fn load_local_tests(root: impl AsRef<Path>) -> Result<LoadedLocalTests, LocalProjectLoadError> {
-    load_tool_roots(root, ModuleRoot::Test)
+    load_tool_roots(root.as_ref(), ModuleRoot::Test, None)
 }
 
 pub fn load_local_benchmarks(
     root: impl AsRef<Path>,
 ) -> Result<LoadedLocalTests, LocalProjectLoadError> {
-    load_tool_roots(root, ModuleRoot::Benchmark)
+    load_tool_roots(root.as_ref(), ModuleRoot::Benchmark, None)
+}
+
+/// The tests or benchmarks at `path`, a file or a directory, with the modules
+/// they import. `None` when `path` is outside both directories.
+pub fn load_local_tools_at(
+    root: impl AsRef<Path>,
+    path: impl AsRef<Path>,
+) -> Result<Option<LoadedLocalTests>, LocalProjectLoadError> {
+    let root = root.as_ref();
+    let packages = discover_local_package_graph(root).map_err(LocalProjectLoadError::Packages)?;
+    let package = packages
+        .package(packages.root())
+        .expect("discovered package graph contains its root");
+    let Ok(path) = path.as_ref().canonicalize() else {
+        return Ok(None);
+    };
+    let layout = &package.manifest().layout;
+    for (tool_root, directory) in [
+        (ModuleRoot::Test, &layout.tests),
+        (ModuleRoot::Benchmark, &layout.benchmarks),
+    ] {
+        let directory = package.root().join(directory.as_str()).canonicalize();
+        if directory.is_ok_and(|directory| path.starts_with(directory)) {
+            return load_tool_roots(root, tool_root, Some(&path)).map(Some);
+        }
+    }
+    Ok(None)
 }
 
 fn load_tool_roots(
-    root: impl AsRef<Path>,
+    root: &Path,
     tool_root: ModuleRoot,
+    within: Option<&Path>,
 ) -> Result<LoadedLocalTests, LocalProjectLoadError> {
     let packages = discover_local_package_graph(root).map_err(LocalProjectLoadError::Packages)?;
     let root = packages.root().clone();
@@ -64,7 +92,12 @@ fn load_tool_roots(
                     error: Box::new(error),
                 }
             })?;
-        discover_modules(&root, tool_root, &test_root)?
+        let mut roots = discover_modules(&root, tool_root, &test_root)?;
+        roots.retain(|module| {
+            let file = test_root.join(format!("{}.ssrg", module.path().as_str()));
+            within.is_none_or(|within| file.starts_with(within))
+        });
+        roots
     } else {
         Vec::new()
     };

@@ -82,8 +82,8 @@ pub use local_project::{
     load_local_benchmarks, load_local_documents, load_local_project,
     load_local_project_for_analysis, load_local_project_module,
     load_local_project_module_with_overlays, load_local_project_with_overlays, load_local_tests,
-    LoadedLocalAnalysis, LoadedLocalDocuments, LoadedLocalProject, LoadedLocalTests,
-    LocalProjectLoadError, SourceDiagnostics,
+    load_local_tools_at, LoadedLocalAnalysis, LoadedLocalDocuments, LoadedLocalProject,
+    LoadedLocalTests, LocalProjectLoadError, SourceDiagnostics,
 };
 pub use lockfile::{
     generate_lockfile, parse_lockfile, read_and_validate_development_lockfile,
