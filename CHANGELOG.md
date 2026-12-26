@@ -19,6 +19,9 @@
 - The editor shows the errors of a file in a dependency whichever file is opened first, also when the dependency is outside the package that uses it. The package that uses it follows edits that are not saved yet, and changes made outside the editor (#2399).
 - The editor responds faster in large packages: after an edit it analyzes only the modules that the edit affects (#2390, #2393).
 - In the VS Code extension, project commands and the restart of the language server no longer wait until an error message is closed. A program started with Run Project can be stopped from the message of a second Run Project, and stops when VS Code closes. The status of the development server and Japanese text in the output are shown correctly (#2396).
+- Errors in the terminal show the text next to the underline that belongs to that place. An `if` with branches of different types used to show the text of `then` at the `else` branch. A text about another place, such as the first definition of a name, is shown with its line and column (#2378).
+- `seseragi build`, `run` and `lock update` take less time. They compile a package once instead of once more for each target whose providers they select (#2402).
+- Generated source maps and metadata no longer hold the absolute path of a module with deprecated declarations, so the output does not depend on where the package is (#2409).
 - The Playground refuses a file or folder name that starts with a drive name, such as `C:`, which the compiler does not accept. A saved workspace with such a name is restored with `_` in front of it, and a message lists the changed names. References in the code are not changed (#2377).
 
 ## [0.91.0] - 2026-12-26
