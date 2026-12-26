@@ -595,15 +595,22 @@ fn native_http_server_unavailable(message: String) -> NativeExit {
     ))
 }
 
+/// Checks whether an explicit `hostname` for `std/http/server` or
+/// `std/websocket/server` matches the JavaScript `trim()` and control-char
+/// rules (spec 10): non-empty, no leading/trailing JS whitespace, and no byte
+/// `<= 0x20` or `0x7f`.
+pub fn native_http_server_hostname_valid(hostname: &str) -> bool {
+    !hostname.is_empty()
+        && hostname.trim_matches(native_sse_js_whitespace) == hostname
+        && !hostname.bytes().any(|b| b <= 0x20 || b == 0x7f)
+}
+
 fn native_http_server_invalid() -> NativeExit {
     NativeExit::defects(vec!["HTTP server options are invalid".into()])
 }
 
 fn native_http_server_validate_hostname(hostname: &str) -> Result<(), NativeExit> {
-    if hostname.is_empty()
-        || hostname.trim() != hostname
-        || hostname.bytes().any(|b| b <= 0x20 || b == 0x7f)
-    {
+    if !native_http_server_hostname_valid(hostname) {
         return Err(native_http_server_invalid());
     }
     Ok(())
@@ -1745,6 +1752,8 @@ mod http_server_tests {
             "",
             " 127.0.0.1",
             "localhost ",
+            "localhost\u{feff}",
+            "\u{feff}localhost",
             "local host",
             "127.0.0.1\0bad",
             "local\r\nhost",
@@ -1758,6 +1767,8 @@ mod http_server_tests {
             assert_eq!(defects[0].value, "HTTP server options are invalid");
         }
         assert!(native_http_server_validate_hostname("127.0.0.1").is_ok());
+        // JS `String.prototype.trim()` does not treat U+0085 as whitespace.
+        assert!(native_http_server_validate_hostname("127.0.0.1\u{85}").is_ok());
 
         assert_eq!(native_http_server_request_path("http://example.com"), "/");
         assert_eq!(

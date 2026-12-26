@@ -75,6 +75,8 @@ describe("provider-http-server hostname validation", () => {
       "",
       " 127.0.0.1",
       "localhost ",
+      "localhost\u{feff}",
+      "\u{feff}localhost",
       "127.0.0.1\u0000bad",
       "local\r\nhost",
       "local host",
@@ -90,6 +92,7 @@ describe("provider-http-server hostname validation", () => {
   test("accepts valid hostnames and omitted hostname", async () => {
     expect((await runListen()).kind).toBe("success")
     expect((await runListen("127.0.0.1")).kind).toBe("success")
+    expect((await runListen("127.0.0.1\u{85}")).kind).toBe("success")
     expect((await runListen("::1")).kind).toBe("success")
   })
 })

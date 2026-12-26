@@ -927,6 +927,7 @@ fn http_server_listen_and_serve_once_validate_options_like_ts() {
         ("listen", "listen-port-big", "\"127.0.0.1\"", 65536),
         ("listen", "listen-host-empty", "\"\"", 0),
         ("listen", "listen-host-space", "\" 127.0.0.1 \"", 0),
+        ("listen", "listen-host-bom", "\"localhost\\u{feff}\"", 0),
         ("listen", "listen-host-crlf", "\"local\\r\\nhost\"", 0),
         ("listen", "listen-host-nul", "\"127.0.0.1\\0bad\"", 0),
         ("serveOnce", "serve-port-neg", "\"127.0.0.1\"", -1),
@@ -969,6 +970,7 @@ fn http_server_listen_and_serve_once_validate_options_like_ts() {
     // Well-formed but unresolvable hostname and already-in-use port stay HttpServerError.
     for (label, host, port) in [
         ("unresolvable", "\"nonexistent.invalid\"", 0i64),
+        ("nel-hostname", "\"127.0.0.1\\u{85}\"", 0i64),
         ("occupied", "\"127.0.0.1\"", i64::from(occupied_port)),
     ] {
         let source = format!(
