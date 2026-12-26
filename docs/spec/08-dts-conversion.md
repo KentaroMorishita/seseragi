@@ -136,7 +136,7 @@ rest parameterは、`readonly T[]` でも `T[]` でも `...name: Array<T>` に�
 受け取り、配列そのものは受け取らないためです。tupleのrest parameterのように配列でないものは
 `SES-F0101` Errorです。
 
-parameter名は、Seseragiの名前として使えるなら、そのまま使います。1.9に挙げた語、`_`、`$el` のような名前だけを
+parameter名は、Seseragiの名前として使えるなら、そのまま使います。1.9に挙げた語、`_`、`$el`、大文字で始まる名前だけを
 8.17の規則で変えます。変えた名前が同じfunctionのほかのparameterやmethodの `self` と重なる場合は、
 `<readableStem>__<hash8>` にします。parameter名はhostの呼び出しに影響しないので、変えてもWarningを出しません。binding設定では
 元の名前を使います。
