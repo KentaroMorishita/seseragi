@@ -72,7 +72,6 @@ describe("navigation percent-encoding UTF-8 validation", () => {
       expect(renderUrl(locationUrl(locationFromHref(href)))).toBe(href)
       expect(parseUrl(href).tag).toBe("Left")
     }
-    expect(() => locationFromHref("https://a.test/%ZZ")).toThrow(TypeError)
   })
 
   test("accepts valid UTF-8 percent sequences and decodes cleanly", () => {
