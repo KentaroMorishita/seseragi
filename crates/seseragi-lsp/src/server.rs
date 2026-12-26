@@ -458,33 +458,59 @@ impl State {
     }
 
     fn refresh_open_document(&mut self, uri: &str) {
-        let existing = self
-            .projects
-            .iter()
-            .find_map(|(key, snapshot)| snapshot.documents.contains_key(uri).then(|| key.clone()));
-        let inferred = self
+        let path = self
             .open_documents
             .get(uri)
-            .and_then(|document| document.path.as_deref())
+            .and_then(|document| document.path.clone());
+        // Every project that reads the file has to see its new text.
+        let mut keys = self
+            .projects
+            .iter()
+            .filter(|(key, snapshot)| {
+                snapshot.documents.contains_key(uri)
+                    || path
+                        .as_deref()
+                        .is_some_and(|path| key.is_package() && snapshot.reads_package_of(path))
+            })
+            .map(|(key, _)| key.clone())
+            .collect::<BTreeSet<_>>();
+        let own = path
+            .as_deref()
             .and_then(|path| project_key_for(path, &self.workspace_folders));
-        if let Some(key) = existing.or(inferred) {
-            self.scratch_documents.remove(uri);
-            self.refresh_project(key, uri);
+        // A file outside every package is answered by a project that imports
+        // it, when there is one.
+        keys.extend(own.filter(|own| own.is_package() || keys.is_empty()));
+        if keys.is_empty() {
+            self.refresh_scratch_document(uri);
             return;
         }
-        self.refresh_scratch_document(uri);
+        self.scratch_documents.remove(uri);
+        for key in keys {
+            self.refresh_project(key, uri);
+        }
     }
 
     fn refresh_project(&mut self, key: ProjectKey, preferred_uri: &str) {
-        let mut cache = self
+        let (mut cache, mut packages) = self
             .projects
             .get_mut(&key)
-            .map(|snapshot| std::mem::take(&mut snapshot.cache))
+            .map(|snapshot| {
+                (
+                    std::mem::take(&mut snapshot.cache),
+                    std::mem::take(&mut snapshot.packages),
+                )
+            })
             .unwrap_or_default();
-        match workspace::analyze(&key, &self.open_documents, &mut cache) {
+        match workspace::analyze(&key, &self.open_documents, &mut cache, &mut packages) {
             Ok(documents) => {
-                self.projects
-                    .insert(key, ProjectSnapshot { documents, cache });
+                self.projects.insert(
+                    key,
+                    ProjectSnapshot {
+                        documents,
+                        packages,
+                        cache,
+                    },
+                );
             }
             Err(_) => {
                 let fallback_uri = self
@@ -517,8 +543,14 @@ impl State {
                                 ),
                             );
                         }
-                        self.projects
-                            .insert(key, ProjectSnapshot { documents, cache });
+                        self.projects.insert(
+                            key,
+                            ProjectSnapshot {
+                                documents,
+                                packages,
+                                cache,
+                            },
+                        );
                     }
                     None => {
                         self.projects.remove(&key);
@@ -560,7 +592,9 @@ impl State {
             .iter()
             .filter_map(|(key, snapshot)| {
                 (snapshot.documents.contains_key(uri)
-                    || closed_path.is_some_and(|path| key.contains_path(path)))
+                    || closed_path.is_some_and(|path| {
+                        key.contains_path(path) || snapshot.reads_package_of(path)
+                    }))
                 .then(|| key.clone())
             })
             .collect::<Vec<_>>();
@@ -607,20 +641,24 @@ impl State {
         if changed_paths.is_empty() {
             return Ok(Vec::new());
         }
-        let manifest_changed = |key: &ProjectKey| {
-            changed_paths.iter().any(|path| {
-                key.contains_path(path)
-                    && path.file_name().is_some_and(|name| name == "seseragi.toml")
-            })
-        };
+        // A manifest can add a package to a project that did not read it, so
+        // every package is loaded again.
+        let manifest_changed = changed_paths
+            .iter()
+            .any(|path| path.file_name().is_some_and(|name| name == "seseragi.toml"));
         let affected = self
             .projects
-            .keys()
-            .filter(|key| changed_paths.iter().any(|path| key.contains_path(path)))
-            .cloned()
+            .iter()
+            .filter(|(key, snapshot)| {
+                (manifest_changed && key.is_package())
+                    || changed_paths
+                        .iter()
+                        .any(|path| key.contains_path(path) || snapshot.reads_package_of(path))
+            })
+            .map(|(key, _)| key.clone())
             .collect::<Vec<_>>();
         for key in affected {
-            if manifest_changed(&key) {
+            if manifest_changed {
                 self.projects.remove(&key);
                 continue;
             }
@@ -633,10 +671,11 @@ impl State {
             .iter()
             .filter_map(|(uri, document)| {
                 let path = document.path.as_deref()?;
-                changed_paths
-                    .iter()
-                    .any(|changed| path.starts_with(changed.parent().unwrap_or(changed)))
-                    .then(|| uri.clone())
+                (manifest_changed
+                    || changed_paths
+                        .iter()
+                        .any(|changed| path.starts_with(changed.parent().unwrap_or(changed))))
+                .then(|| uri.clone())
             })
             .filter(|uri| {
                 !self
@@ -683,17 +722,28 @@ impl State {
 
     fn rebuild_documents(&mut self) -> Result<Vec<Value>, ServerError> {
         let previous = std::mem::take(&mut self.documents);
-        let mut documents = self.scratch_documents.clone();
-        for snapshot in self.projects.values() {
+        let mut chosen = self
+            .scratch_documents
+            .iter()
+            .map(|(uri, document)| (uri, ((document.version.is_some(), 0), document)))
+            .collect::<BTreeMap<_, _>>();
+        for (key, snapshot) in &self.projects {
             for (uri, document) in &snapshot.documents {
-                let replace = documents.get(uri).is_none_or(|existing| {
-                    existing.version.is_none() || document.version.is_some()
-                });
-                if replace {
-                    documents.insert(uri.clone(), document.clone());
+                // The package that a file belongs to answers for it, not one
+                // that depends on it: only the former shows its lint warnings.
+                let depth = workspace::file_path(uri)
+                    .filter(|path| key.contains_path(path))
+                    .map_or(0, |_| key.root().components().count());
+                let rank = (document.version.is_some(), depth);
+                if chosen.get(uri).is_none_or(|(other, _)| *other <= rank) {
+                    chosen.insert(uri, (rank, document));
                 }
             }
         }
+        let documents = chosen
+            .into_iter()
+            .map(|(uri, (_, document))| (uri.clone(), document.clone()))
+            .collect::<BTreeMap<_, _>>();
         let uris = previous
             .keys()
             .chain(documents.keys())
@@ -1766,7 +1816,12 @@ pub fn view -> html.Html<Never> =
             .unwrap();
         let key =
             project_key_for(&file_path(&main_uri).unwrap(), &state.workspace_folders).unwrap();
-        let analyzed = workspace::analyze(&key, &state.open_documents, &mut Default::default());
+        let analyzed = workspace::analyze(
+            &key,
+            &state.open_documents,
+            &mut Default::default(),
+            &mut Default::default(),
+        );
         assert!(analyzed.is_ok(), "{:?}", analyzed.err());
         let notifications = state
             .handle(json!({
@@ -1787,6 +1842,160 @@ pub fn view -> html.Html<Never> =
         let root_diagnostics = diagnostics_for(&main_uri);
         assert_eq!(root_diagnostics[0]["code"], "SES-L0301");
         assert_eq!(diagnostics_for(&dependency_uri), json!([]));
+    }
+
+    /// An application and a library that it depends on, in `library` below the
+    /// workspace. Opens the files in the given order and returns their URIs.
+    fn open_application_and_library(
+        workspace: &TempWorkspace,
+        library: &str,
+        library_first: bool,
+    ) -> (State, String, String) {
+        let from_app = library
+            .strip_prefix("app/")
+            .map_or_else(|| format!("../{library}"), str::to_owned);
+        workspace.write(
+            "app/seseragi.toml",
+            &format!(
+                "[package]\nname = \"fixture/app\"\nversion = \"0.0.0\"\nlanguage = \">=0.1.0 <0.2.0\"\n\n[run]\nentry = \"main\"\n\n[dependencies]\nlib = {{ path = \"{from_app}\", package = \"fixture/lib\" }}\n"
+            ),
+        );
+        workspace.write("app/src/main.ssrg", SHARED_MAIN);
+        workspace.write(
+            &format!("{library}/seseragi.toml"),
+            "[package]\nname = \"fixture/lib\"\nversion = \"0.0.0\"\nlanguage = \">=0.1.0 <0.2.0\"\n\n[exports]\n\".\" = \"lib\"\n",
+        );
+        workspace.write(&format!("{library}/src/lib.ssrg"), SHARED_LIB);
+        let main = file_uri(&workspace.path().join("app/src/main.ssrg"));
+        let lib = file_uri(&workspace.path().join(format!("{library}/src/lib.ssrg")));
+        let mut state = State::default();
+        state
+            .handle(json!({
+                "jsonrpc": "2.0", "id": 1, "method": "initialize",
+                "params": {"capabilities": {}, "workspaceFolders": [{
+                    "uri": file_uri(workspace.path()), "name": "fixture"
+                }]}
+            }))
+            .unwrap();
+        let mut files = [(&main, SHARED_MAIN), (&lib, SHARED_LIB)];
+        if library_first {
+            files.reverse();
+        }
+        for (uri, text) in files {
+            state
+                .handle(json!({
+                    "jsonrpc": "2.0", "method": "textDocument/didOpen",
+                    "params": {"textDocument": {
+                        "uri": uri, "languageId": "seseragi", "version": 1, "text": text
+                    }}
+                }))
+                .unwrap();
+        }
+        (state, main, lib)
+    }
+
+    const SHARED_MAIN: &str = "import { one } from \"lib\"\npub let two: Int = one\n";
+    const SHARED_LIB: &str = "pub let one: Int = 1\n";
+
+    fn edit(state: &mut State, uri: &str, version: i64, text: &str) {
+        state
+            .handle(json!({
+                "jsonrpc": "2.0", "method": "textDocument/didChange",
+                "params": {
+                    "textDocument": {"uri": uri, "version": version},
+                    "contentChanges": [{"text": text}]
+                }
+            }))
+            .unwrap();
+    }
+
+    fn codes(state: &State, uri: &str) -> Vec<String> {
+        state.documents[uri]
+            .analysis
+            .diagnostics
+            .diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.code.clone())
+            .collect()
+    }
+
+    #[test]
+    fn a_dependency_shows_the_same_diagnostics_in_every_opening_order() {
+        for library in ["app/vendor/lib", "lib"] {
+            for library_first in [false, true] {
+                let context = format!("{library}, library first: {library_first}");
+                let workspace = TempWorkspace::new();
+                let (mut state, main, lib) =
+                    open_application_and_library(&workspace, library, library_first);
+                assert!(codes(&state, &main).is_empty(), "{context}");
+                assert!(codes(&state, &lib).is_empty(), "{context}");
+
+                edit(&mut state, &main, 2, &format!("{SHARED_MAIN}\n"));
+                edit(&mut state, &lib, 2, "pub let one: Int = \"s\"\n");
+                assert_eq!(codes(&state, &lib), ["SES-T0101"], "{context}");
+
+                // The application sees the text that is not saved yet.
+                edit(&mut state, &lib, 3, "pub let one: String = \"s\"\n");
+                assert!(codes(&state, &lib).is_empty(), "{context}");
+                assert_eq!(codes(&state, &main), ["SES-T0101"], "{context}");
+
+                // An import that fails takes the library out of the
+                // application until it is fixed.
+                edit(
+                    &mut state,
+                    &lib,
+                    4,
+                    "import { x } from \"./gone\"\npub let one: Int = x\n",
+                );
+                assert!(!codes(&state, &lib).is_empty(), "{context}");
+                edit(&mut state, &lib, 5, SHARED_LIB);
+                assert!(codes(&state, &lib).is_empty(), "{context}");
+                assert!(codes(&state, &main).is_empty(), "{context}");
+
+                let references = state
+                    .handle(json!({
+                        "jsonrpc": "2.0", "id": 2, "method": "textDocument/references",
+                        "params": {
+                            "textDocument": {"uri": lib},
+                            "position": {"line": 0, "character": 8},
+                            "context": {"includeDeclaration": true}
+                        }
+                    }))
+                    .unwrap();
+                assert_eq!(
+                    references[0]["result"].as_array().unwrap().len(),
+                    3,
+                    "{context}: {references:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_saved_change_in_a_dependency_reaches_the_application() {
+        for library in ["app/vendor/lib", "lib"] {
+            let workspace = TempWorkspace::new();
+            let (mut state, main, lib) = open_application_and_library(&workspace, library, true);
+            state
+                .handle(json!({
+                    "jsonrpc": "2.0", "method": "textDocument/didClose",
+                    "params": {"textDocument": {"uri": lib}}
+                }))
+                .unwrap();
+            for (text, expected) in [
+                ("pub let one: String = \"s\"\n", vec!["SES-T0101"]),
+                (SHARED_LIB, vec![]),
+            ] {
+                workspace.write(&format!("{library}/src/lib.ssrg"), text);
+                state
+                    .handle(json!({
+                        "jsonrpc": "2.0", "method": "workspace/didChangeWatchedFiles",
+                        "params": {"changes": [{"uri": lib, "type": 2}]}
+                    }))
+                    .unwrap();
+                assert_eq!(codes(&state, &main), expected, "{library}");
+            }
+        }
     }
 
     #[test]
