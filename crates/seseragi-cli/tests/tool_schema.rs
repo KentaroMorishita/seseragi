@@ -46,6 +46,17 @@ fn options_describes_every_command() {
     assert!(schema["languageVersion"].is_string());
     assert!(schema["unicodeVersion"].is_string());
     assert_eq!(
+        option(&schema, "build", "emit")["enumValues"],
+        json!([
+            "javascript",
+            "library",
+            "embedding",
+            "declarations",
+            "interface",
+            "none"
+        ])
+    );
+    assert_eq!(
         option(&schema, "build", "target"),
         &json!({
             "id": "target",

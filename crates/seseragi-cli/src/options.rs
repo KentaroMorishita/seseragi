@@ -183,6 +183,7 @@ const COMMANDS: &[Command] = &[
                 &["--emit"],
                 Value::Enum(&[
                     "javascript",
+                    "library",
                     "embedding",
                     "declarations",
                     "interface",
