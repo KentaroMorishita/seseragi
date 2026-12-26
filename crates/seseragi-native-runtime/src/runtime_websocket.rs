@@ -232,6 +232,32 @@ impl NativeWsShared {
             observer.terminate(None);
         }
     }
+
+    fn detach_observer(&mut self, subscription: i64) {
+        if !self
+            .observer
+            .as_ref()
+            .is_some_and(|observer| observer.id == subscription)
+        {
+            return;
+        }
+        if let Some(observer) = self.observer.take() {
+            if self.failure.is_none() {
+                if let Some(Some(failure)) = observer.terminal {
+                    self.fail(failure);
+                } else {
+                    // Preserve events that arrived before this Stream closed
+                    // so the next `messages` Stream receives them in order.
+                    let mut remaining = observer.queue;
+                    remaining.extend(self.queue.drain(..));
+                    self.queue = remaining;
+                    if matches!(observer.terminal, Some(None)) {
+                        self.terminal = true;
+                    }
+                }
+            }
+        }
+    }
 }
 
 type NativeWsState = std::sync::Arc<std::sync::Mutex<NativeWsShared>>;
@@ -770,13 +796,7 @@ fn native_ws_subscribe(connection: &V) -> NativeOutcome {
                 let (id, subscription) = (native_http_int(&c[0]), native_http_int(&c[1]));
                 native_ws_by_id(id, |connection| {
                     let mut shared = native_ws_lock(&connection.state);
-                    if shared
-                        .observer
-                        .as_ref()
-                        .is_some_and(|observer| observer.id == subscription)
-                    {
-                        shared.observer = None;
-                    }
+                    shared.detach_observer(subscription);
                 });
                 Ok(V::Unit)
             })
@@ -1097,6 +1117,52 @@ mod websocket_tests {
         assert!(observer.terminal.is_none() && observer.queue.len() == 3);
         observer.next(NativeWsEvent::Text("d".into()), 2);
         assert!(matches!(observer.terminal, Some(Some(_))) && observer.queue.is_empty());
+    }
+
+    #[test]
+    fn closing_a_subscription_preserves_unconsumed_events_in_order() {
+        let mut shared = NativeWsShared::new(4);
+        shared.subscriptions = 1;
+        shared.observer = Some(NativeWsSubscription {
+            id: 1,
+            queue: Default::default(),
+            terminal: None,
+            demand: true,
+            answered: false,
+        });
+        assert!(!shared.message(NativeWsEvent::Text("one".into())));
+        assert!(!shared.message(NativeWsEvent::Text("two".into())));
+        shared.remote_closed(1000, "bye".into(), true);
+        let first = shared.observer.as_mut().unwrap().take();
+        assert!(matches!(first, Some(NativeWsEvent::Text(ref text)) if text == "one"));
+        shared.detach_observer(1);
+        assert!(shared.observer.is_none());
+        assert!(shared.terminal);
+        assert!(matches!(
+            shared.queue.pop_front(),
+            Some(NativeWsEvent::Text(ref text)) if text == "two"
+        ));
+        assert!(matches!(
+            shared.queue.pop_front(),
+            Some(NativeWsEvent::Closed(1000, ref reason, true)) if reason == "bye"
+        ));
+        assert!(shared.queue.is_empty());
+
+        // An overflow inside the observer propagates as the connection failure.
+        let mut overflow = NativeWsShared::new(1);
+        overflow.subscriptions = 1;
+        overflow.observer = Some(NativeWsSubscription {
+            id: 1,
+            queue: Default::default(),
+            terminal: None,
+            demand: false,
+            answered: false,
+        });
+        assert!(!overflow.message(NativeWsEvent::Text("a".into())));
+        assert!(!overflow.message(NativeWsEvent::Text("b".into())));
+        overflow.detach_observer(1);
+        assert!(overflow.failure.is_some());
+        assert!(overflow.terminal && overflow.queue.is_empty());
     }
 
     #[test]
