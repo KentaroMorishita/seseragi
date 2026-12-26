@@ -1,4 +1,4 @@
-use crate::{ResolvedModule, SymbolId, SymbolKind, TypedType};
+use crate::{ResolvedModule, ResolvedSymbol, SymbolId, SymbolKind, SymbolNamespace, TypedType};
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::substitution::substitute_type_parameters;
@@ -9,8 +9,14 @@ use super::{
 
 /// The name that the open type parameter `name` takes where a function or an
 /// instance declares a type parameter of the same name.
-fn open_parameter_name(name: &str, number: usize) -> String {
+pub(crate) fn open_parameter_name(name: &str, number: usize) -> String {
     format!("Open{number}{name}")
+}
+
+/// Whether `symbol` is a type that the module declares or imports.
+pub(crate) fn is_module_type(symbol: &ResolvedSymbol) -> bool {
+    symbol.namespace == SymbolNamespace::Type
+        && !matches!(symbol.kind, SymbolKind::TypeParameter | SymbolKind::Prelude)
 }
 
 /// The declared name behind one that `open_parameter_name` made up.
@@ -22,19 +28,22 @@ pub(crate) fn declared_parameter_name(name: &str) -> Option<&str> {
 
 impl SemanticTypeCatalog {
     /// Gives the type parameters of `adts` and `structs` other names than the
-    /// type parameters in scope of the module's functions and instances.
+    /// type parameters in scope of the module's functions and instances, and
+    /// than the types of the module.
     ///
     /// The type of a value such as `Nothing` keeps the parameters that nothing
     /// has fixed yet. Such a type is also read by its names, so the `A` of
-    /// `Maybe<A>` would mean the `A` of the function around the value.
+    /// `Maybe<A>` would mean the `A` of the function around the value, or a
+    /// type that the module calls `A`.
     pub(super) fn separate_parameter_names(&mut self, resolved: &ResolvedModule) {
         let scoped: BTreeSet<_> = resolved
             .symbols
             .iter()
             .filter(|symbol| {
-                symbol.kind == SymbolKind::TypeParameter
-                    && symbol.canonical.is_none()
-                    && !self.declared_parameters.contains(&symbol.id)
+                is_module_type(symbol)
+                    || symbol.kind == SymbolKind::TypeParameter
+                        && symbol.canonical.is_none()
+                        && !self.declared_parameters.contains(&symbol.id)
             })
             .map(|symbol| symbol.spelling.as_str())
             .collect();

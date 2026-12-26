@@ -710,10 +710,12 @@ pub(super) fn external_canonical(
                     // TypeRef span is erased; a renamed display type cannot
                     // recover the owner later. Parameter substitution above
                     // still takes precedence over any imported spelling.
-                    || super::is_shadowing_builtin(
+                    || super::carries_its_owner(
+                    resolved,
                     &import.export.name,
                     &import.export.symbol,
-                ) || super::is_shadowing_builtin(
+                ) || super::carries_its_owner(
+                    resolved,
                     &import.local_name,
                     &import.export.symbol,
                 ))))

@@ -758,7 +758,7 @@ fn a_converted_retained_callback_registers_and_releases() {
             "specifier = \"callback-api\"\noutput = \"callback-api\"\n\n",
             "[entries.api.symbols.\"subscribe\".callbacks.\"listener\"]\n",
             "lifetime = \"retained\"\ninvocation = \"sync\"\n",
-            "concurrency = \"serialized\"\nrelease = \"method:unsubscribe\"\n",
+            "release = \"method:unsubscribe\"\n",
         ),
     )
     .unwrap();
@@ -782,21 +782,34 @@ fn a_converted_retained_callback_registers_and_releases() {
             "let kept;\n",
             "export function subscribe(listener) { kept = listener; return { unsubscribe() { console.log(\"unsubscribed\"); } }; }\n",
             "export function emit(event) { try { return kept(event); } catch (error) { return error.name; } }\n",
+            "globalThis.emitAgain = emit;\n",
         ),
     )
     .unwrap();
     fs::create_dir_all(package.join("src")).unwrap();
+    // Calls the callback again while it is still running.
+    fs::write(
+        package.join("src/again.mjs"),
+        "export const again = (event) => globalThis.emitAgain(event);\n",
+    )
+    .unwrap();
     fs::write(
         package.join("src/main.ssrg"),
         r#"import * as effects from "std/effect"
 import { emit, releaseSubscribe, subscribe } from "gen/callback-api"
+
+foreign "typescript" from "./again.mjs" {
+  pure fn again event: String -> String
+}
 
 pub type AppError deriving Show =
   | ConsoleFailure ConsoleError
   | HostFailure Js.Error
 
 pub effect fn main -> Unit with Console fails AppError = do {
-  registration <- subscribe (\event -> `heard ${event}`) |> effects.mapError HostFailure
+  registration <- subscribe (\event ->
+    if event == "nested" then "inner" else `heard ${event} ${again "nested"}`
+  ) |> effects.mapError HostFailure
   before <- emit "a" |> effects.mapError HostFailure
   println before |> effects.mapError ConsoleFailure
   releaseSubscribe registration |> effects.mapError HostFailure
@@ -821,7 +834,7 @@ pub effect fn main -> Unit with Console fails AppError = do {
     let output = run(&["run", path]);
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        "heard a\nunsubscribed\nCallbackReleasedError\n",
+        "heard a inner\nunsubscribed\nCallbackReleasedError\n",
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
@@ -943,6 +956,200 @@ pub effect fn main -> Unit with Console fails ConsoleError = do {
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
         "Dr Aki\n- nobody\nJust found\nNothing\n{\"id\":7,\"tags\":[\"x\"]}\n",
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+/// An enum or a union of literals is a string or a number at run time.
+#[test]
+fn a_converted_binding_returns_types_that_can_be_null() {
+    let directory = tempfile::tempdir().unwrap();
+    let package = directory.path().join("package");
+    copy_directory(&fixture("dts-namespace-runtime"), &package);
+    fs::write(
+        package.join("host/index.d.ts"),
+        "export interface User { name: string }\n\
+         export type Maybe<T> = T | null;\n\
+         export type Later<T = string> = Promise<T>;\n\
+         export declare function find(key: string): User | null;\n\
+         export declare function nameOf(user: User | null): string;\n\
+         export declare function names(key: string): readonly string[] | null;\n\
+         export declare function word(key: string): Maybe<string>;\n\
+         export declare function either(key: string): Maybe<Promise<string>>;\n\
+         export declare function later(): Later;\n\
+         export declare function count(): Later<number>;\n\
+         export declare function raw(): Uint8Array<ArrayBuffer>;\n\
+         export declare function sum(bytes: Uint8Array<ArrayBufferLike>): number;\n",
+    )
+    .unwrap();
+    fs::write(
+        package.join("host/node_modules/analytics/index.mjs"),
+        "export const find = (key) => key === \"a\" ? { name: \"Ann\" } : null;\n\
+         export const nameOf = (user) => user === null ? \"nobody\" : user.name;\n\
+         export const names = (key) => key === \"a\" ? [\"x\", \"y\"] : null;\n\
+         export const word = (key) => key === \"a\" ? \"word\" : null;\n\
+         export const either = (key) => key === \"a\" ? Promise.resolve(\"slow\") : null;\n\
+         export const later = async () => \"later\";\n\
+         export const count = async () => 3;\n\
+         export const raw = () => new Uint8Array([1, 2, 4]);\n\
+         export const sum = (bytes) => bytes.reduce((a, b) => a + b, 0);\n",
+    )
+    .unwrap();
+    let converted = run(&["dts", "convert", package.to_str().unwrap()]);
+    assert!(
+        converted.status.success(),
+        "{}",
+        String::from_utf8_lossy(&converted.stderr)
+    );
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as api from "gen/analytics"
+import * as effects from "std/effect"
+
+effect fn lines -> Array<String> fails Js.Error = do {
+  ann <- api.find "a"
+  nobody <- api.find "b"
+  annName <- api.nameOf ann
+  nobodyName <- api.nameOf nobody
+  names <- api.names "a"
+  noNames <- api.names "b"
+  word <- api.word "a"
+  noWord <- api.word "b"
+  slow <- api.either "a"
+  none <- api.either "b"
+  later <- api.later ()
+  count <- api.count ()
+  raw <- api.raw ()
+  sum <- api.sum raw
+  succeed [
+    annName,
+    nobodyName,
+    show (Js.nullOrToMaybe names),
+    show (Js.nullOrToMaybe noNames),
+    show (Js.nullOrToMaybe word),
+    show (Js.nullOrToMaybe noWord),
+    show (Js.nullOrToMaybe slow),
+    show (Js.nullOrToMaybe none),
+    later,
+    show count,
+    show sum
+  ]
+}
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  result <- effects.attempt (lines ())
+  match result {
+    Right values -> println (join "\n" values)
+    Left error -> println (show error)
+  }
+}
+"#,
+    )
+    .unwrap();
+    let updated = run(&["lock", "update", package.to_str().unwrap()]);
+    assert!(
+        updated.status.success(),
+        "{}",
+        String::from_utf8_lossy(&updated.stderr)
+    );
+    let output = run(&["run", package.to_str().unwrap()]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "Ann\nnobody\nJust [x, y]\nNothing\nJust word\nNothing\nJust slow\nNothing\nlater\n3.0\n7.0\n"
+    );
+}
+
+#[test]
+fn a_converted_binding_passes_host_values_that_are_not_objects() {
+    let directory = tempfile::tempdir().unwrap();
+    let package = directory.path().join("package");
+    copy_directory(&fixture("dts-namespace-runtime"), &package);
+    fs::write(
+        package.join("host/index.d.ts"),
+        "export type Mode = \"on\" | \"off\";\n\
+         export declare enum Level { Low, High }\n\
+         export type Reply<T> = Promise<T>;\n\
+         export type Watch = (mode: Mode) => Mode;\n\
+         export declare function mode(name: string): Mode;\n\
+         export declare function levels(): Reply<readonly Level[]>;\n\
+         export declare function flip(mode: Mode, watch: Watch): Reply<string>;\n\
+         export declare function sum(levels: readonly Level[]): number;\n\
+         export declare function absent(): Mode;\n",
+    )
+    .unwrap();
+    fs::write(
+        package.join("host/node_modules/analytics/index.mjs"),
+        "export const mode = (name) => name;\n\
+         export const levels = async () => [0, 1];\n\
+         export const flip = async (mode, watch) => `${typeof mode} ${watch(mode)}`;\n\
+         export const sum = (levels) => levels.reduce((a, b) => a + b, 0);\n\
+         export const absent = () => null;\n",
+    )
+    .unwrap();
+    let settings = package.join("seseragi.bindings.toml");
+    let mut text = fs::read_to_string(&settings).unwrap();
+    let entry = text
+        .lines()
+        .find_map(|line| line.strip_prefix("[entries."))
+        .and_then(|line| line.split([']', '.']).next())
+        .unwrap()
+        .to_owned();
+    // The setting names a parameter whose type is an alias of a function.
+    text.push_str(&format!(
+        "\n[entries.{entry}.symbols.\"flip\".callbacks.\"watch\"]\n\
+         lifetime = \"during-call\"\ninvocation = \"sync\"\nconcurrency = \"serialized\"\n"
+    ));
+    fs::write(&settings, text).unwrap();
+    let converted = run(&["dts", "convert", package.to_str().unwrap()]);
+    assert!(
+        converted.status.success(),
+        "{}",
+        String::from_utf8_lossy(&converted.stderr)
+    );
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as api from "gen/analytics"
+import * as effects from "std/effect"
+
+effect fn lines -> Array<String> fails Js.Error = do {
+  on <- api.mode "on"
+  flipped <- api.flip on (\mode -> mode)
+  levels <- api.levels ()
+  total <- api.sum levels
+  missing <- effects.attempt (api.absent ())
+  let refused = match missing {
+    Left _ -> "refused"
+    Right _ -> "accepted"
+  }
+  succeed [flipped, show total, refused]
+}
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  result <- effects.attempt (lines ())
+  match result {
+    Right values -> println (join "\n" values)
+    Left error -> println (show error)
+  }
+}
+"#,
+    )
+    .unwrap();
+    let updated = run(&["lock", "update", package.to_str().unwrap()]);
+    assert!(
+        updated.status.success(),
+        "{}",
+        String::from_utf8_lossy(&updated.stderr)
+    );
+    let output = run(&["run", package.to_str().unwrap()]);
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "string on\n1.0\nrefused\n",
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );

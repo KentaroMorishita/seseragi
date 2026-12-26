@@ -221,6 +221,11 @@ fn collect_export_aliases(
     source: &str,
     output: &mut Vec<(String, String, Span)>,
 ) {
+    // `export { v } from "./m"` names a declaration of another file; the
+    // converter reports it (`unbound`).
+    if export.child_by_field_name("source").is_some() {
+        return;
+    }
     let Some(clause) = export.named_child(0) else {
         return;
     };
@@ -270,6 +275,15 @@ fn parse_declaration(node: Node<'_>, source: &str) -> Result<Vec<Declaration>, P
         "function_signature" => Some(Declaration::Function(parse_function(node, source)?)),
         "interface_declaration" => Some(Declaration::Interface(parse_interface(node, source)?)),
         "internal_module" => Some(Declaration::Namespace(parse_namespace(node, source)?)),
+        // `declare module N {}` is the older spelling of `declare namespace N {}`.
+        // A quoted name declares another module instead (`unbound`).
+        "module"
+            if node
+                .child_by_field_name("name")
+                .is_some_and(|name| name.kind() != "string") =>
+        {
+            Some(Declaration::Namespace(parse_namespace(node, source)?))
+        }
         "class_declaration" | "abstract_class_declaration" => {
             Some(Declaration::Class(parse_opaque(node, source)?))
         }
@@ -493,15 +507,33 @@ fn parse_type_alias(node: Node<'_>, source: &str) -> Result<TypeAlias, ParseErro
 
 fn parse_namespace(node: Node<'_>, source: &str) -> Result<Namespace, ParseError> {
     let name = required_field(node, "name")?;
+    let name_node = name;
     let body = required_field(node, "body")?;
+    // `namespace A.B {}` is a namespace `B` that `A` exports.
     let name_text = unquote(node_text(name, source));
-    Ok(Namespace {
-        original_name: name_text.clone(),
-        public_name: name_text,
-        name_span: Span::from_node(name),
+    let mut segments = name_text.split('.').map(str::trim).rev();
+    let namespace = |name: &str, scope| Namespace {
+        original_name: name.to_owned(),
+        public_name: name.to_owned(),
+        name_span: Span::from_node(name_node),
         span: Span::from_node(node),
-        scope: parse_scope(body, source)?,
-    })
+        scope,
+    };
+    let mut result = namespace(
+        segments.next().unwrap_or_default(),
+        parse_scope(body, source)?,
+    );
+    for segment in segments {
+        result = namespace(
+            segment,
+            Scope {
+                deprecations: Vec::new(),
+                private_declarations: Vec::new(),
+                declarations: vec![Declaration::Namespace(result)],
+            },
+        );
+    }
+    Ok(result)
 }
 
 fn parse_type_parameters(node: Node<'_>, source: &str) -> Vec<String> {
@@ -581,6 +613,37 @@ fn parse_parameters(node: Node<'_>, source: &str) -> Result<Vec<Parameter>, Pars
     Ok(output)
 }
 
+/// Applies `readonly` to the type that it is written before. It holds tighter
+/// than `|` and `&`, so in `readonly A[] | null` it belongs to `A[]` alone,
+/// though the syntax tree has the whole union below it.
+fn make_readonly(node: Node<'_>, parsed: TypeRef) -> TypeRef {
+    let span = parsed.span;
+    let kind = match parsed.kind {
+        TypeKind::MutableArray(element) => TypeKind::ReadonlyArray(element),
+        // A readonly tuple is an immutable snapshot `(A, B)` (8.6).
+        TypeKind::MutableTuple(elements) => TypeKind::ReadonlyTuple(elements),
+        TypeKind::Union(members) if node.kind() == "union_type" => {
+            TypeKind::Union(make_first_readonly(node, members))
+        }
+        TypeKind::Intersection(members) if node.kind() == "intersection_type" => {
+            TypeKind::Intersection(make_first_readonly(node, members))
+        }
+        _ => TypeKind::Unsupported(
+            "readonly qualifier on a non-array type requires an identity-preserving interpretation"
+                .to_owned(),
+        ),
+    };
+    TypeRef { kind, span }
+}
+
+fn make_first_readonly(node: Node<'_>, mut members: Vec<TypeRef>) -> Vec<TypeRef> {
+    if let Some(child) = node.named_child(0).filter(|_| !members.is_empty()) {
+        let first = members.remove(0);
+        members.insert(0, make_readonly(child, first));
+    }
+    members
+}
+
 fn parse_type(node: Node<'_>, source: &str) -> Result<TypeRef, ParseError> {
     let node = if node.kind() == "type_annotation" {
         node.named_child(0).unwrap_or(node)
@@ -609,13 +672,7 @@ fn parse_type(node: Node<'_>, source: &str) -> Result<TypeRef, ParseError> {
         }
         "readonly_type" => {
             let child = node.named_child(0).unwrap_or(node);
-            let parsed = parse_type(child, source)?;
-            match parsed.kind {
-                TypeKind::MutableArray(element) => TypeKind::ReadonlyArray(element),
-                // A readonly tuple is an immutable snapshot `(A, B)` (8.6).
-                TypeKind::MutableTuple(elements) => TypeKind::ReadonlyTuple(elements),
-                _ => TypeKind::Unsupported("readonly qualifier on a non-array type requires an identity-preserving interpretation".to_owned()),
-            }
+            make_readonly(child, parse_type(child, source)?).kind
         }
         "array_type" => {
             let child = node.named_child(0).ok_or_else(|| ParseError {

@@ -109,7 +109,7 @@ fn recursive_effect_callback_arrays_keep_their_inferred_contract() {
 }
 
 #[test]
-fn an_invalid_html_action_keeps_argument_inference_and_reports_the_binding() {
+fn an_invalid_html_action_is_reported_alike_whatever_the_action_type_is_called() {
     let source = r#"import * as html from "std/web/html"
 
 type Action =
@@ -117,10 +117,15 @@ type Action =
 
 let invalid: html.Html<Action> = html.button { onClick: "Increment", children: "+" }
 "#;
-    for profile in [
-        seseragi_driver::BuildProfile::Development,
-        seseragi_driver::BuildProfile::Release,
-    ] {
+    // `std/web/html` calls its own type parameter `Action` too.
+    for (name, profile) in ["Action", "Msg"].into_iter().flat_map(|name| {
+        [
+            seseragi_driver::BuildProfile::Development,
+            seseragi_driver::BuildProfile::Release,
+        ]
+        .map(|profile| (name, profile))
+    }) {
+        let source = &source.replace("Action", name);
         let error = compile_module(
             input("diagnostic.ssrg", "fixture/tour-click", source).with_profile(profile),
         )
@@ -128,10 +133,10 @@ let invalid: html.Html<Action> = html.button { onClick: "Increment", children: "
         assert_eq!(error.diagnostics.len(), 1);
         let diagnostic = &error.diagnostics[0];
         assert_eq!(diagnostic.code, "SES-T0101");
-        assert_eq!(diagnostic.message_key, "binding.annotation-type-mismatch");
+        assert_eq!(diagnostic.message_key, "call.argument-type-mismatch");
         assert_eq!(
             diagnostic.primary.start as usize,
-            source.find("html.button").unwrap()
+            source.find("{ onClick").unwrap()
         );
 
         let valid = source.replace("onClick: \"Increment\"", "onClick: Increment");

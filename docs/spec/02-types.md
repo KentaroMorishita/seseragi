@@ -206,7 +206,9 @@ subtypingだけです。EffectとSignalが持つcapability固有のcoercionは2.
 
 ## 2.9 再帰
 
-moduleまたはblockの名前付き関数とtype宣言は再帰できます。再帰する関数は戻り型を必ず注釈します。
+moduleまたはblockの名前付き関数とtype宣言は再帰できます。`fn` の戻り型は、再帰するかどうかに関係なく必須です。
+`effect fn` は結果の型を省けます。ただし、型を省いた関数だけを通って自分の結果に頼る場合は、その輪の中の
+少なくとも1つに結果の型を書きます。`[loop]` のように、呼び出さずに値として置くだけなら要りません。
 通常の `let` は自身を参照できません。moduleのtop-levelの関数は互いにscopeに入っているため、
 `rec` groupなしで相互再帰できます。`rec` groupはtop-levelにも書けて、関連する関数をまとめるだけです。
 top-levelのgroupには `pub` などの修飾子を付けられず、memberはmodule内からだけ参照できます。

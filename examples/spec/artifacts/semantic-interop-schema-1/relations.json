@@ -8,16 +8,17 @@
       },
       {
         "classification": "normalized",
-        "count": 0,
-        "symbols": []
+        "count": 1,
+        "symbols": [
+          "Selected"
+        ]
       },
       {
         "classification": "opaque-preserved",
-        "count": 4,
+        "count": 3,
         "symbols": [
           "Literal",
           "Mapped",
-          "Selected",
           "Template"
         ]
       },
@@ -61,11 +62,11 @@
         "Template"
       ]
     },
-    "graphDigest": "10f185df08b47f9c8a04c949f47fa011660d503a8f5d65e61454312f1aa44b50",
+    "graphDigest": "edae3c60bd998a72f864f248d1753ac9d19f65f4173cab51ff87592bd6bdebd8",
     "identity": {
       "frontend": {
         "name": "seseragi-dts",
-        "version": "0.61.26"
+        "version": "semantic-corpus-release-neutral"
       },
       "runtimeContractDigest": null,
       "settingsDigest": "69969fe7f334a931555eb79f5bd6e6fc8f5da97cde8f62bcd46da8ee891d4292",
@@ -899,7 +900,7 @@
         ]
       },
       "Selected": {
-        "classification": "opaque-preserved",
+        "classification": "normalized",
         "origins": [
           {
             "end": 212,
@@ -944,7 +945,7 @@
             "start": 204
           }
         ],
-        "projectionClassification": "opaque-preserved",
+        "projectionClassification": "normalized",
         "publicName": "Selected",
         "reasons": [
           {
@@ -955,13 +956,13 @@
             "typeRef": 21
           },
           {
-            "classification": "opaque-preserved",
+            "classification": "normalized",
             "policy": {
               "name": "seseragi-binding-settings",
               "version": "sha256:69969fe7f334a931555eb79f5bd6e6fc8f5da97cde8f62bcd46da8ee891d4292"
             },
-            "reason": "emitted raw opaque identity; interpreted structure is not a generated canonical structural adapter",
-            "rule": "opaque-foreign-type",
+            "reason": "the alias has no type of its own; every use is converted as the type it stands for",
+            "rule": "written-out-type-alias",
             "typeRef": 21
           }
         ],
@@ -2049,11 +2050,11 @@
         "Template"
       ]
     },
-    "graphDigest": "10f185df08b47f9c8a04c949f47fa011660d503a8f5d65e61454312f1aa44b50",
+    "graphDigest": "edae3c60bd998a72f864f248d1753ac9d19f65f4173cab51ff87592bd6bdebd8",
     "identity": {
       "frontend": {
         "name": "seseragi-dts",
-        "version": "0.61.26"
+        "version": "semantic-corpus-release-neutral"
       },
       "runtimeContractDigest": null,
       "settingsDigest": "69969fe7f334a931555eb79f5bd6e6fc8f5da97cde8f62bcd46da8ee891d4292",
@@ -3887,13 +3888,13 @@
   },
   "projection": {
     "diagnostics": [],
-    "source": "pub foreign \"typescript\" from \"./api.js\" {\n  opaque type Element<A>\n  opaque type Keys<A>\n  opaque type Literal\n  opaque type Mapped\n  opaque type MappedOpen<A>\n  opaque type Member<A, B>\n  opaque type Open<A>\n  opaque type Selected\n  opaque type Template\n}\n"
+    "source": "pub foreign \"typescript\" from \"./api.js\" {\n  opaque type Element<A>\n  opaque type Keys<A>\n  opaque type Literal\n  opaque type Mapped\n  opaque type MappedOpen<A>\n  opaque type Member<A, B>\n  opaque type Open<A>\n  opaque type Template\n}\n"
   },
   "semantic": {
     "identity": {
       "frontend": {
         "name": "seseragi-dts",
-        "version": "0.61.26"
+        "version": "semantic-corpus-release-neutral"
       },
       "runtimeContractDigest": null,
       "settingsDigest": "69969fe7f334a931555eb79f5bd6e6fc8f5da97cde8f62bcd46da8ee891d4292",

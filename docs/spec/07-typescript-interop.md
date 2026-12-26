@@ -337,6 +337,11 @@ foreign "typescript" from "db-client" {
 opaque foreign objectのidentityはhost object identityです。ただしSeseragiにidentity比較は
 公開しません。同じobjectをmethodへ渡すことはできます。
 
+opaque typeの値は、オブジェクトとは限りません。TypeScriptのenumやliteralのunionのように、文字列や数を表すhostの型も
+opaque typeになります。実行時の検査は `null` と `undefined` だけを拒否し、ほかの値は変えずに受け渡します。hostが
+`null` や `undefined` を渡しうる場合は、`Js.NullOr<T>` などを型に書きます。オブジェクトだけを受け取りたい場合は
+`Js.Object` を使います。
+
 ## 7.11 callback
 
 同期pure callbackだけは自動adapterできます。

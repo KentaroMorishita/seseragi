@@ -9,6 +9,7 @@ import { createEffectExecution, isEffectCancellation, run } from "../src/effect"
 import {
   annotateForeignTask,
   createForeignTaskModule,
+  type ForeignCodec,
   invokeForeignPure,
   invokeForeignRegistration,
   invokeForeignTask,
@@ -197,6 +198,45 @@ describe("foreign TypeScript boundary", () => {
     expect(
       invokeForeignPure({}, "value", "property", [counter], ["opaque"], "int")
     ).toBe(40)
+  })
+
+  test("keeps an opaque host value that is not an object", () => {
+    const symbol = Symbol("host")
+    for (const value of ["on", "", 0, 1.5, false, 2n, symbol]) {
+      const host = {
+        value: () => value,
+        list: () => [value],
+        record: () => ({ value }),
+        same: (given: unknown) => given === value,
+        through: (callback: (given: unknown) => unknown) =>
+          callback(value) === value,
+      }
+      const read = (name: string, codec: ForeignCodec) =>
+        invokeForeignPure(host, name, "function", [], [], codec)
+      expect(read("value", "opaque")).toBe(value)
+      expect(read("list", { array: "opaque" })).toEqual([value])
+      expect(read("record", { record: { value: "opaque" } })).toEqual({ value })
+      expect(
+        invokeForeignPure(host, "same", "function", [value], ["opaque"], "bool")
+      ).toBe(true)
+      expect(
+        invokeForeignPure(
+          host,
+          "through",
+          "function",
+          [(given: unknown) => given],
+          [{ callback: { parameters: ["opaque"], result: "opaque" } }],
+          "bool"
+        )
+      ).toBe(true)
+      expect(() => read("value", "js-object")).toThrow()
+    }
+    for (const value of [null, undefined]) {
+      const host = { value: () => value }
+      expect(() =>
+        invokeForeignPure(host, "value", "function", [], [], "opaque")
+      ).toThrow()
+    }
   })
 
   test("spreads a rest argument after the other arguments", async () => {
