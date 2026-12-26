@@ -384,6 +384,28 @@ fn publishes_deterministic_html_and_json_with_positioned_deprecation_and_safe_ma
 }
 
 #[test]
+fn documents_do_not_depend_on_where_the_package_is() {
+    let documents = [LockedProject::doc_tests(), LockedProject::doc_tests()].map(|project| {
+        let output = generate(&project, &["--include-private"]);
+        assert!(output.status.success());
+        let documents = document_bytes(&project.path.join("dist/doc"));
+        let root = project.path.to_string_lossy().into_owned();
+        for (path, bytes) in &documents {
+            assert!(
+                !String::from_utf8_lossy(bytes).contains(&root),
+                "{}",
+                path.display()
+            );
+        }
+        let index: serde_json::Value =
+            serde_json::from_slice(&documents[Path::new("search-index.json")]).unwrap();
+        assert_eq!(index["symbols"][0]["source"]["path"], "src/math.ssrg");
+        documents
+    });
+    assert_eq!(documents[0], documents[1]);
+}
+
+#[test]
 fn include_private_keeps_private_api_in_a_separate_link_scope() {
     let project = LockedProject::doc_tests();
     fs::write(project.source(), API_SOURCE).unwrap();
