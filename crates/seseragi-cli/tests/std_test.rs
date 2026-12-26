@@ -743,8 +743,18 @@ fn a_scope_closes_in_the_same_order_however_its_body_ends() {
 import * as t from "std/test"
 import * as e from "std/effect"
 import * as d from "std/deferred"
+import * as clock from "std/clock"
+import * as time from "std/time"
 effect fn note text: String -> Unit with Console =
   println text |> e.attempt |> map (\_: Either<ConsoleError, Unit> -> ())
+effect fn pause -> Unit with Clock = match time.milliseconds 5 {
+  Right duration -> clock.sleep duration
+  Left _ -> succeed ()
+}
+effect fn turns count: Int -> Unit = if count == 0 then succeed () else do {
+  e.yieldNow ()
+  turns (count - 1)
+}
 effect fn hang -> Unit = do { gate <- d.make<Never, Unit> (); d.await gate }
 effect fn resource name: String -> Unit with Console =
   e.acquireRelease (e.succeed ()) (\_: Unit -> note name)
@@ -775,6 +785,20 @@ effect fn waiting -> Unit with Console = e.scoped (do {
   _second <- e.fork (e.ensuring (do { exit <- e.await first; note (show exit) }) (hang ()))
   e.yieldNow ()
 })
+// The test clock stands still while another Fiber can go on, also when one of
+// the two is in a cleanup.
+effect fn sleepsLast -> Unit with Console, Clock = do {
+  busy <- e.fork (do { turns 20; note "turns" })
+  fiber <- e.fork (e.ensuring (do { pause (); note "slept" }) (hang ()))
+  e.interrupt fiber
+  e.join busy
+}
+effect fn yieldsFirst -> Unit with Console, Clock = do {
+  fiber <- e.fork (e.scoped (e.acquireRelease (succeed ()) (\_: Unit -> do { turns 20; note "turns" })))
+  pause ()
+  note "slept"
+  e.join fiber
+}
 pub let tests: t.Test = t.suite "scope" [
   t.test "nested-success" (ended (nested (e.succeed ()))),
   t.test "nested-failure" (ended (nested (e.fail "no"))),
@@ -782,7 +806,9 @@ pub let tests: t.Test = t.suite "scope" [
   t.test "bracket-success" (ended (held (e.succeed ()))),
   t.test "bracket-failure" (ended (held (e.fail "no"))),
   t.test "bracket-cancel" (cancelled (held (hang ()))),
-  t.test "siblings" (waiting ())
+  t.test "siblings" (waiting ()),
+  t.test "sleep-in-cleanup" (sleepsLast ()),
+  t.test "yield-in-cleanup" (yieldsFirst ())
 ]
 "#,
     )
@@ -799,6 +825,8 @@ pub let tests: t.Test = t.suite "scope" [
         ("bracket-failure", held, "FiberFailed no"),
         ("bracket-cancel", held, "FiberCancelled"),
         ("siblings", "", "FiberCancelled"),
+        ("sleep-in-cleanup", "turns\n", "slept"),
+        ("yield-in-cleanup", "turns\n", "slept"),
     ] {
         expected += &format!("basic::scope::{name} stdout:\n{order}{exit}\n");
     }

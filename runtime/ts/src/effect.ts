@@ -223,6 +223,8 @@ function maskedContext(
     onCancel: (_cleanup: EffectCancellationCleanup) => () => undefined,
   })
   resourceScopes.set(context, scope)
+  // The test clock also has to wait for the Fibers that run meanwhile.
+  activities.set(context.signal, activityOf(owner))
   shareTurn(owner, context)
   return context
 }
