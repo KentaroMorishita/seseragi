@@ -3,6 +3,16 @@ import * as http from "../src/http-client"
 import * as navigation from "../src/navigation"
 
 describe("HTTP client URL parsing and header operations", () => {
+  test("only folds ASCII letters when looking up or removing headers", () => {
+    const result = http.setHeader("X-Key", "v", http.emptyHeaders)
+    if (result.tag !== "Right") throw new Error("setHeader")
+    const headers = result.value
+    expect(http.headerValues("X-Key", headers)).toEqual([])
+    expect(http.removeHeader("X-Key", headers)).toBe(headers)
+    expect(http.headerValues("X-KEY", headers)).toEqual(["v"])
+    expect(http.removeHeader("X-KEY", headers)).toEqual([])
+  })
+
   test("parseUrl validates ASCII, percent escapes, scheme, userinfo, and fragment", () => {
     const ok = http.parseUrl(
       "https://example.com/a%2fb%20c?x=1%2a#".slice(0, -1)
