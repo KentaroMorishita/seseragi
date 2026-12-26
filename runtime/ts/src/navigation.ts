@@ -179,11 +179,10 @@ export function withoutFragment(value: Url): Url {
 }
 
 export function parseQuery(value: string): Either<UrlBuildError, Query> {
-  const text = value.startsWith("?") ? value.slice(1) : value
-  const invalid = invalidPercentOffset(text)
+  const invalid = invalidPercentOffset(value)
   if (invalid !== undefined)
     return Left(InvalidPercentEncoding({ offset: invalid }))
-  return Right(queryFromSearchParams(new URLSearchParams(text)))
+  return Right(queryFromSearchParams(new URLSearchParams(value)))
 }
 
 export function appendQuery(name: string, value: string, query: Query): Query {
