@@ -1,9 +1,13 @@
 use std::path::Path;
 
 use seseragi_driver::{
-    analyze_module, analyze_project, CompileInput, ProjectCompileError, ProjectModuleInput,
+    analyze_module, analyze_project, test_aware_module_id, CompileInput, ProjectCompileError,
+    ProjectModuleInput,
 };
-use seseragi_project::{logical_module_id, logical_package_scope, ModuleGraph};
+use seseragi_project::{
+    logical_package_scope, LoadedLocalDocuments, LoadedModule, LocalProjectLoadError, ModuleGraph,
+    ModuleIdentity,
+};
 use seseragi_runtime::DiagnosticFormat;
 use seseragi_syntax::{DiagnosticArtifact, DiagnosticSeverity};
 
@@ -73,9 +77,9 @@ pub(crate) fn lint(arguments: &[String]) -> Result<i32, String> {
         return Err("--explain requires text diagnostics".to_owned());
     }
     let documents = if let Some(package) = crate::local_project::containing_package(path) {
-        lint_package(&package)?
+        lint_package(&package, path)?
     } else if path.is_dir() {
-        lint_package(path)?
+        lint_package(path, path)?
     } else {
         lint_file(path)?
     };
@@ -151,34 +155,88 @@ fn lint_file(path: &Path) -> Result<Vec<LintDocument>, String> {
     }])
 }
 
-fn lint_package(path: &Path) -> Result<Vec<LintDocument>, String> {
-    let project = match seseragi_project::load_local_documents(path) {
-        Ok(project) => project,
-        Err(error) => {
-            let Some(diagnostics) = error.diagnostics() else {
-                return Err(format!("{}: {error}", error.code()));
-            };
-            return Ok(vec![LintDocument {
-                path: diagnostics.artifact.source.clone(),
-                source: diagnostics.source.clone(),
-                artifact: diagnostics.artifact.clone(),
-            }]);
+/// Lints the source modules of a package. A path in its test or benchmark
+/// directory selects the tests or benchmarks there instead. A file that is no
+/// module of the package is linted alone.
+fn lint_package(package: &Path, path: &Path) -> Result<Vec<LintDocument>, String> {
+    match seseragi_project::load_local_tools_at(package, path) {
+        Ok(Some(tools)) => {
+            return lint_modules(
+                tools.graph(),
+                &tools.modules().collect::<Vec<_>>(),
+                |module| tools.roots().any(|root| root == module),
+            )
         }
+        Ok(None) => {}
+        Err(error) => return load_failure(&error),
+    }
+    let project = seseragi_project::load_local_documents(package);
+    if path.is_file() && !is_package_module(package, path, project.as_ref().ok()) {
+        return lint_file(path);
+    }
+    let project = match project {
+        Ok(project) => project,
+        Err(error) => return load_failure(&error),
     };
+    let root = project.packages().root();
+    lint_modules(
+        project.graph(),
+        &project.modules().collect::<Vec<_>>(),
+        |module| module.package() == root,
+    )
+}
+
+/// Whether the file is a module that linting the package covers. When the
+/// package does not load, its source directory decides.
+fn is_package_module(package: &Path, file: &Path, project: Option<&LoadedLocalDocuments>) -> bool {
+    let Ok(file) = file.canonicalize() else {
+        return true;
+    };
+    if let Some(project) = project {
+        return project
+            .modules()
+            .any(|(_, module)| module.source_path() == file);
+    }
+    let Ok(packages) = seseragi_project::discover_local_package_graph(package) else {
+        return true;
+    };
+    packages.package(packages.root()).is_none_or(|package| {
+        let source = package.manifest().layout.source.as_str();
+        let source = package.root().join(source).canonicalize();
+        source.is_ok_and(|source| file.starts_with(source))
+    })
+}
+
+fn load_failure(error: &LocalProjectLoadError) -> Result<Vec<LintDocument>, String> {
+    let Some(diagnostics) = error.diagnostics() else {
+        return Err(format!("{}: {error}", error.code()));
+    };
+    Ok(vec![LintDocument {
+        path: diagnostics.artifact.source.clone(),
+        source: diagnostics.source.clone(),
+        artifact: diagnostics.artifact.clone(),
+    }])
+}
+
+/// Only the modules that `is_target` selects get lint warnings.
+fn lint_modules(
+    loaded_graph: &ModuleGraph<ModuleIdentity>,
+    modules: &[(&ModuleIdentity, &LoadedModule)],
+    is_target: impl Fn(&ModuleIdentity) -> bool,
+) -> Result<Vec<LintDocument>, String> {
     let mut graph = ModuleGraph::new();
-    for (identity, _) in project.modules() {
-        let dependencies = project
-            .graph()
+    for (identity, _) in modules {
+        let dependencies = loaded_graph
             .dependencies_for(identity)
             .expect("loaded local document graph contains every source module")
             .into_iter()
-            .map(|(specifier, dependency)| (specifier, logical_module_id(&dependency)));
+            .map(|(specifier, dependency)| (specifier, test_aware_module_id(&dependency)));
         graph
-            .add_module(logical_module_id(identity), dependencies)
+            .add_module(test_aware_module_id(identity), dependencies)
             .expect("loaded local document graph was already validated");
     }
-    let inputs = project.modules().map(|(identity, module)| {
-        let module_id = logical_module_id(identity);
+    let inputs = modules.iter().map(|(identity, module)| {
+        let module_id = test_aware_module_id(identity);
         ProjectModuleInput::new(
             module.source_path().to_string_lossy(),
             &module_id,
@@ -190,12 +248,12 @@ fn lint_package(path: &Path) -> Result<Vec<LintDocument>, String> {
     let mut analyzed = match analyze_project(graph, inputs) {
         Ok(analyzed) => analyzed,
         Err(error) => match error {
-            ProjectCompileError::Diagnostics { modules } => {
+            ProjectCompileError::Diagnostics { modules: failed } => {
                 let mut documents = Vec::new();
-                for entry in modules {
-                    let (_, module) = project
-                        .modules()
-                        .find(|(identity, _)| logical_module_id(identity) == entry.module)
+                for entry in failed {
+                    let (_, module) = modules
+                        .iter()
+                        .find(|(identity, _)| test_aware_module_id(identity) == entry.module)
                         .ok_or_else(|| {
                             format!("compiler diagnostic module is missing: {}", entry.module)
                         })?;
@@ -212,19 +270,19 @@ fn lint_package(path: &Path) -> Result<Vec<LintDocument>, String> {
         },
     };
     let mut documents = Vec::new();
-    for (identity, module) in project.modules() {
-        let module_id = logical_module_id(identity);
+    for (identity, module) in modules {
+        let module_id = test_aware_module_id(identity);
         let analysis = analyzed
             .documents
             .remove(&module_id)
             .ok_or_else(|| format!("project analysis is missing: {module_id}"))?;
-        let own_package = identity.package() == project.packages().root();
-        let artifact = if own_package {
+        let target = is_target(identity);
+        let artifact = if target {
             analysis.authoring_diagnostics()
         } else {
             analysis.diagnostics.clone()
         };
-        if !own_package && artifact.diagnostics.is_empty() {
+        if !target && artifact.diagnostics.is_empty() {
             continue;
         }
         documents.push(LintDocument {

@@ -51,7 +51,7 @@ pub fn compile_linked_module_with_output_paths(
     let diagnostics = parse_diagnostics(source_name.clone(), source);
     let analyzed = analyze_linked_module(diagnostics, linked, source)
         .map_err(LinkedCompileError::Diagnostics)?;
-    compile_analyzed_module_with_output_paths(
+    let mut compiled = compile_analyzed_module_with_output_paths(
         analyzed,
         &source_name,
         source,
@@ -59,7 +59,16 @@ pub fn compile_linked_module_with_output_paths(
         output_paths,
         seseragi_project::BuildProfile::Development,
         &std::collections::BTreeSet::new(),
-    )
+    )?;
+    crate::generated_metadata::retain_deprecations(
+        &compiled.typed_interface,
+        &mut compiled.generated,
+        &crate::generated_metadata::source_modules([(
+            source_name.as_str(),
+            compiled.core_ir.module.as_str(),
+        )]),
+    );
+    Ok(compiled)
 }
 
 /// Finishes lowering and emission for a project module whose shared frontend
@@ -104,7 +113,6 @@ pub(crate) fn compile_analyzed_module_with_output_paths(
             profile,
             &mut generated.metadata,
         );
-        crate::generated_metadata::retain_deprecations(&analyzed.typed_interface, &mut generated);
 
         Ok(CompiledModule {
             diagnostics: analyzed.diagnostics,
@@ -163,7 +171,11 @@ fn finish_compilation(
         profile,
         &mut generated.metadata,
     );
-    crate::generated_metadata::retain_deprecations(&typed_interface, &mut generated);
+    crate::generated_metadata::retain_deprecations(
+        &typed_interface,
+        &mut generated,
+        &crate::generated_metadata::source_modules([(source_name, core_ir.module.as_str())]),
+    );
 
     Ok(CompiledModule {
         diagnostics,

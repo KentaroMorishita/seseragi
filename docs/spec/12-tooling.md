@@ -465,6 +465,10 @@ overlapするeditを含めません。
 公式 `seseragi lint <source.ssrg|package>` はcompilerと同じlinked analysisと上記diagnostic payloadを使い、
 lowering・code generation・実行をしません。packageではroot packageの全source moduleを対象にし、dependencyは
 型解決に使いますがdependency自体のlint warningは出しません（compiler errorは隠しません）。
+packageを渡したときの対象に、test directoryとbenchmark directoryのmoduleは入りません。その中のfileを渡すと
+そのfileを、directoryを渡すとその中の全moduleを対象にします。importした先のmoduleには、lint warningを出しません。
+packageのどのmoduleにも当たらないfileは、package外のfileと同じく単独で調べます。このため、相対importは解決できず
+Errorになります。package内のそれ以外のdirectoryを渡すと、packageを渡したときと同じ対象になります。
 textと `--diagnostic-format json` は同一diagnosticの投影で、いずれもstderrに出します。既定のWarningはexit 0、
 `--deny-warnings` 指定時のWarningはseverityを変えずexit 1、compiler Errorは常にexit 2です。
 `SES-L0301` はblock / do内の局所pattern bindingに解決済み参照が一つもない場合だけ出し、名前が `_` で始まる
@@ -666,7 +670,8 @@ Unicode scalar substringです。`--filter TEXT`は一致するcase、`--exact F
 `--jobs N`は正の並列case数で、既定値はmanifestに従います。caseは独立したenvironmentとroot resource scopeで
 実行します。完了順にかかわらずreportはcanonical discovery orderで出し、caseのConsole / Logger captureを
 他caseへ混ぜません。runner cancellationでは実行中caseをcancelしてfinalizerを待ち、未開始caseを開始しません。
-timeout後はcancellationを要求し、`cleanup_grace_ms`までfinalizerとchild Fiberを待ちます。超過時はcaseをleak
+timeout後はcancellationを要求し、`cleanup_grace_ms`までfinalizerとchild Fiberを待ちます。期限を見る条件は
+10.18と同じです。超過時はcaseをleak
 failureとして記録してisolated test runtimeを破棄します。このforced teardownだけは未完了finalizerを保証せず、
 通常programのresource semanticsとして利用できません。
 
@@ -776,6 +781,10 @@ commands: command name順のarray
 `run`は`--`より後ろの引数をすべて、そのままの順でプログラムへ渡します。プログラムは`std/process`の
 `arguments ()`で受け取ります。`--`より後ろは`--help`や`--target`も含めてseseragiのoptionとして読みません。
 `process`と`native`は同じ値を渡します。
+
+`run`・`build`・`dev`にpackageの中の`.ssrg` fileを渡すと、そのfileを含むpackageを対象にします。渡せるfileは、
+`run`では`[run].entry`のmodule、`build`と`dev`では`[run].entry`、`[exports]`、`[web.programs]`のmoduleです。
+それ以外のfileは、使われないまま別のprogramを動かすことになるので、何も出力・実行せずexit code 2で止めます。
 
 `run`で動かすプログラムの作業ディレクトリは、packageではそのpackageのディレクトリ、packageに属さないsource fileでは
 commandを呼んだディレクトリです。生成物を置く場所は、プログラムから見える作業ディレクトリに影響しません。

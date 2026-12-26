@@ -1,5 +1,5 @@
 use seseragi_driver::{
-    compile_local_project_with_profile, compile_local_project_with_providers_and_profile,
+    compile_local_project_with_profile, resolve_local_project_providers, CompiledLocalProject,
     LinkedCompileError, ProjectCompileError,
 };
 use seseragi_project::{
@@ -40,6 +40,59 @@ pub(crate) fn containing_package(path: &Path) -> Option<PathBuf> {
             Component::RootDir | Component::Prefix(_) => return None,
         };
     }
+}
+
+/// `run`, `build` and `dev` take a file of a package for the package. A file
+/// that the package does not start from would be left out without a word, so it
+/// is an error (12.19).
+pub(crate) fn reject_other_file(path: &Path, command: ProjectCommand) -> Result<(), String> {
+    let is_source = path
+        .extension()
+        .is_some_and(|extension| extension == "ssrg");
+    let Some(package) = containing_package(path).filter(|_| is_source && path.is_file()) else {
+        return Ok(());
+    };
+    // The command reports a manifest that is not valid or names no entry.
+    let Some(manifest) = std::fs::read_to_string(package.join("seseragi.toml"))
+        .ok()
+        .and_then(|source| seseragi_project::parse_manifest(&source).ok())
+    else {
+        return Ok(());
+    };
+    let mut modules = manifest
+        .run
+        .iter()
+        .map(|run| &run.entry)
+        .collect::<Vec<_>>();
+    if command != ProjectCommand::Run {
+        modules.extend(manifest.exports.values());
+        modules.extend(
+            manifest
+                .web
+                .iter()
+                .flat_map(|web| web.programs.values().map(|program| &program.module)),
+        );
+    }
+    let Some(first) = modules.first() else {
+        return Ok(());
+    };
+    let source = package.join(manifest.layout.source.as_str());
+    let file =
+        |module: &seseragi_project::ModulePath| source.join(format!("{}.ssrg", module.as_str()));
+    let named = path.canonicalize().ok();
+    if modules
+        .iter()
+        .any(|module| file(module).canonicalize().ok() == named)
+    {
+        return Ok(());
+    }
+    Err(format!(
+        "{} is not where the package starts; `seseragi {} {}` starts from {}",
+        path.display(),
+        command.as_str(),
+        package.display(),
+        file(first).display()
+    ))
 }
 
 /// `Path::parent`, with the current directory spelled `.` instead of empty.
@@ -240,12 +293,15 @@ pub(crate) fn prepare_package_build(
 
 /// Compiles without the lockfile on disk, with the packages of the one that
 /// `lock update` is making.
+/// `baseline` is the compiled package, which every target shares. The first
+/// call fills it.
 pub(crate) fn compile_path_unlocked(
     path: &Path,
     command: ProjectCommand,
     invocation_target: Option<ProjectTarget>,
     diagnostic_format: DiagnosticFormat,
     packages: &[seseragi_project::LockPackage],
+    baseline: &mut Option<CompiledLocalProject>,
 ) -> Result<LocalProjectCompilation, String> {
     compile_path_inner(
         path,
@@ -255,6 +311,7 @@ pub(crate) fn compile_path_unlocked(
         Some(packages),
         None,
         &[],
+        baseline,
     )
 }
 
@@ -291,6 +348,7 @@ pub(crate) fn compile_path_with_programs(
         None,
         profile,
         programs,
+        &mut None,
     )
 }
 
@@ -302,6 +360,7 @@ fn compile_path_inner(
     unlocked: Option<&[seseragi_project::LockPackage]>,
     profile: Option<seseragi_project::BuildProfile>,
     programs: &[seseragi_project::GeneratedProgramRuntime],
+    baseline: &mut Option<CompiledLocalProject>,
 ) -> Result<LocalProjectCompilation, String> {
     let lockfile = if unlocked.is_some() {
         Ok(None)
@@ -359,13 +418,15 @@ fn compile_path_inner(
     }
     let artifacts = crate::provider_artifacts::read(&project)?;
     let process_run_options = project_run_options(&project);
-    let baseline = match render_compile_result(
-        &project,
-        compile_local_project_with_profile(&project, profile),
-        diagnostic_format,
-    )? {
-        Some(compiled) => compiled,
-        None => return Ok(LocalProjectCompilation::Diagnostics),
+    if baseline.is_none() {
+        *baseline = render_compile_result(
+            &project,
+            compile_local_project_with_profile(&project, profile),
+            diagnostic_format,
+        )?;
+    }
+    let Some(baseline) = baseline else {
+        return Ok(LocalProjectCompilation::Diagnostics);
     };
     let manifest_target = project
         .packages()
@@ -405,8 +466,7 @@ fn compile_path_inner(
                     .unwrap_or_default(),
             )?;
             let provider_target = configuration.context.target.clone();
-            let resolved =
-                compile_local_project_with_providers_and_profile(&project, configuration, profile);
+            let resolved = resolve_local_project_providers(&project, baseline, configuration);
             let result = match resolved {
                 Err(error)
                     if matches!(
@@ -424,7 +484,7 @@ fn compile_path_inner(
                                 })
                     ) =>
                 {
-                    compile_local_project_with_profile(&project, profile)
+                    Ok(baseline.clone())
                 }
                 Ok(compiled) => Ok(compiled),
                 other => other,
@@ -438,7 +498,7 @@ fn compile_path_inner(
             );
             let provider_target = configuration.context.target.clone();
             (
-                compile_local_project_with_providers_and_profile(&project, configuration, profile),
+                resolve_local_project_providers(&project, baseline, configuration),
                 provider_target,
             )
         }
@@ -736,4 +796,34 @@ fn preflight_foreign_runtime(
                 serde_json::json!({"schema":1,"diagnostics":diagnostics}).to_string()
             }
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `build`, `run` and `lock update` compile a package once and only then
+    /// select the providers of a target.
+    #[test]
+    fn providers_selected_afterwards_match_a_compilation_with_them() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/samples/seseragi-landing-page");
+        let project = seseragi_project::load_local_project(root).unwrap();
+        let configuration = seseragi_runtime::browser_provider_configuration().unwrap();
+        let baseline = seseragi_driver::compile_local_project(&project).unwrap();
+        let selected =
+            resolve_local_project_providers(&project, &baseline, configuration.clone()).unwrap();
+        assert!(selected.compiled.provider_resolution.is_some());
+        let together =
+            seseragi_driver::compile_local_project_with_providers(&project, configuration).unwrap();
+        assert!(selected == together);
+
+        // The process target does not run a browser program.
+        let configuration = seseragi_runtime::bun_process_provider_configuration().unwrap();
+        let after = resolve_local_project_providers(&project, &baseline, configuration.clone());
+        let together =
+            seseragi_driver::compile_local_project_with_providers(&project, configuration);
+        assert!(after.is_err());
+        assert!(after == together);
+    }
 }

@@ -23,6 +23,7 @@ const CLIENT_IO_POLL_INTERVAL: Duration = Duration::from_millis(100);
 
 pub(crate) fn dev(arguments: &[String]) -> Result<i32, String> {
     let mut options = DevOptions::parse(arguments)?;
+    crate::local_project::reject_other_file(&options.path, ProjectCommand::Dev)?;
     // A package whose run.target is wasm rebuilds its program library like
     // `--target wasm`, without a dev server.
     if options.target != Some(Target::Native)

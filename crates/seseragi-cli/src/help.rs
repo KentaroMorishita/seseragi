@@ -49,7 +49,7 @@ const LOCKED: OptionHelp = option(
 );
 const PATH_OR_PACKAGE: (&str, &str) = (
     "path",
-    "A .ssrg source file, or a package directory (one with seseragi.toml).",
+    "A .ssrg source file, or a package directory (one with seseragi.toml). A file inside a package stands for the package, and must be one it starts from.",
 );
 const PACKAGE: (&str, &str) = (
     "path/to/package",
@@ -274,7 +274,10 @@ const COMMANDS: &[CommandHelp] = &[
         name: "lint",
         summary: "Report warnings without running the program",
         usage: &["seseragi lint path/to/app.ssrg|path/to/package [--diagnostic-format text|json] [--deny-warnings] [--explain <diagnostic-id>]"],
-        arguments: &[PATH_OR_PACKAGE],
+        arguments: &[(
+            "path",
+            "A .ssrg source file, or a package directory (one with seseragi.toml). A package means its source modules. To check tests or benchmarks, pass their file or directory. A file outside the package's modules is checked alone.",
+        )],
         options: &[
             option_default("--diagnostic-format text|json", "How diagnostics are printed.", "text"),
             option("--deny-warnings", "Exit with status 1 when there are warnings."),

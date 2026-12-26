@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test"
+import { spawn } from "node:child_process"
 import { EventEmitter } from "node:events"
 import path from "node:path"
 import manifest from "../package.json"
 
 const {
   createProjectCommandController,
+  killProcessTree,
   resolveProjectRoot,
   validateCliVersion,
 } = require("../project-commands")
@@ -27,7 +29,11 @@ class MockChild extends EventEmitter {
   }
 }
 
-function projectHarness() {
+/** With `answer`, a message stays open until the returned promise ends. */
+function projectHarness(
+  answer?: (message: string) => Promise<string | undefined>
+) {
+  const stops: { child: MockChild; force: boolean }[] = []
   const commands = new Map<string, (...args: unknown[]) => unknown>()
   const children: MockChild[] = []
   const spawns: Array<{
@@ -112,9 +118,11 @@ function projectHarness() {
       },
       async showInformationMessage(message: string) {
         information.push(message)
+        return answer?.(message)
       },
       async showErrorMessage(message: string) {
         errors.push(message)
+        return answer?.(message)
       },
     },
     commands: {
@@ -150,6 +158,10 @@ function projectHarness() {
       return candidate === path.join(project, "seseragi.toml")
     },
     platform: "darwin",
+    rebuildTimeout: 10,
+    killTree(child: MockChild, _platform: string, force: boolean) {
+      stops.push({ child, force })
+    },
   })
   const context = { subscriptions: [] as unknown[] }
   return {
@@ -166,6 +178,7 @@ function projectHarness() {
     source,
     spawns,
     status,
+    stops,
     watchers,
     workspaceClosed() {
       vscode.workspace.workspaceFolders = []
@@ -306,4 +319,98 @@ describe("VS Code project command integration", () => {
     await harness.controller.deactivate()
     expect(harness.children).toHaveLength(1)
   })
+
+  const open = () => new Promise<undefined>(() => {})
+
+  test("starts the next command while an error message is open", async () => {
+    const harness = projectHarness(open)
+    await harness.controller.activate(harness.context)
+    await harness.commands.get("seseragi.runProject")?.()
+    harness.children[0].emit("close", 1, null)
+    await waitFor(() => harness.errors.length === 1)
+    await harness.commands.get("seseragi.runProject")?.()
+    expect(harness.children).toHaveLength(2)
+
+    await harness.commands.get("seseragi.startDevelopmentServer")?.()
+    await harness.commands.get("seseragi.startDevelopmentServer")?.()
+    harness.children[1].emit("close", 0, null)
+    await harness.commands.get("seseragi.buildWebApp")?.()
+    expect(harness.spawns.map((spawned) => spawned.arguments[0])).toEqual([
+      "run",
+      "run",
+      "dev",
+      "build",
+    ])
+  })
+
+  test("a program that keeps running can be stopped", async () => {
+    let answer: string | undefined
+    const harness = projectHarness(async () => answer)
+    await harness.controller.activate(harness.context)
+    await harness.commands.get("seseragi.runProject")?.()
+    await harness.commands.get("seseragi.runProject")?.()
+    expect(harness.information.join("\n")).toContain("run is still running")
+    expect([harness.children.length, harness.stops.length]).toEqual([1, 0])
+
+    answer = "Stop"
+    await harness.commands.get("seseragi.runProject")?.()
+    await waitFor(() => harness.stops.length === 1)
+    expect(harness.stops[0].force).toBe(false)
+    harness.children[0].emit("close", 130, null)
+    expect(harness.errors).toEqual([])
+    await harness.commands.get("seseragi.runProject")?.()
+    expect(harness.children).toHaveLength(2)
+
+    harness.workspaceClosed()
+    expect(harness.stops).toHaveLength(2)
+    const deactivated = harness.controller.deactivate()
+    harness.children[1].emit("close", 130, null)
+    await deactivated
+    expect(harness.stops.every(({ force }) => !force)).toBe(true)
+  })
+
+  test("a failed run leaves the state of the development server", async () => {
+    const harness = projectHarness()
+    await harness.controller.activate(harness.context)
+    await harness.commands.get("seseragi.startDevelopmentServer")?.()
+    harness.children[0].stdout.write("Dev server: http://127.0.0.1:3000/\n")
+    await harness.commands.get("seseragi.runProject")?.()
+    harness.children[1].emit("close", 1, null)
+    await waitFor(() => harness.errors.length === 1)
+    expect(harness.status.tooltip).toContain("running")
+
+    // `seseragi dev` prints nothing for a save that changes nothing.
+    harness.watchers[0].change?.({ fsPath: harness.source })
+    harness.watchers[0].change?.({ fsPath: harness.source })
+    expect(harness.status.tooltip).toContain("rebuilding")
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(harness.status.tooltip).toContain("http://127.0.0.1:3000/")
+  })
+
+  test("output keeps a character that two chunks share", async () => {
+    const harness = projectHarness()
+    await harness.controller.activate(harness.context)
+    await harness.commands.get("seseragi.runProject")?.()
+    const bytes = Buffer.from("こんにちは")
+    harness.children[0].stdout.emit("data", bytes.subarray(0, 4))
+    harness.children[0].stdout.emit("data", bytes.subarray(4))
+    expect(harness.lines.join("")).toContain("こんにちは")
+  })
+
+  test.skipIf(process.platform === "win32")(
+    "stops a command together with the program it started",
+    async () => {
+      // Like `seseragi run`, the outer process leaves SIGINT to its program.
+      const inner = "console.log('ready'); setInterval(() => {}, 1000)"
+      const outer = `process.on("SIGINT", () => {}); const c = require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(inner)}], { stdio: "inherit" }); c.on("close", () => process.exit(130))`
+      const child = spawn(process.execPath, ["-e", outer], {
+        detached: true,
+        stdio: ["ignore", "pipe", "inherit"],
+      })
+      const closed = new Promise((resolve) => child.once("close", resolve))
+      await new Promise((resolve) => child.stdout.once("data", resolve))
+      killProcessTree(child, process.platform, false)
+      expect(await closed).toBe(130)
+    }
+  )
 })

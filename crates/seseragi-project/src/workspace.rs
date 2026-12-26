@@ -9,7 +9,7 @@
 use crate::{
     resolve_source_import, ModuleGraph, ModuleGraphError, ModulePath, SourceImportResolution,
 };
-use seseragi_syntax::parse_unlinked_module_interface;
+use seseragi_syntax::parse_unlinked_module_interface_recovering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::fs;
@@ -182,7 +182,7 @@ fn discover_module(
     modules: &mut BTreeMap<ModulePath, WorkspaceModule>,
     dependencies: &mut BTreeMap<ModulePath, BTreeMap<String, ModulePath>>,
 ) -> Result<(), WorkspaceProjectLoadError> {
-    let unlinked = parse_unlinked_module_interface(
+    let unlinked = parse_unlinked_module_interface_recovering(
         source_path.to_string_lossy(),
         format!("workspace/{}", path.as_str()),
         &source,

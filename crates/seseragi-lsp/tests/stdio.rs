@@ -1334,6 +1334,106 @@ fn foreign_namespace_notices_reach_positioned_editor_features() {
     }
 }
 
+const COMPLETION_LIBRARY: &str = r#"pub fn twice x: Int -> Int = x * 2
+fn secret x: Int -> Int = x
+pub type Shape =
+  | Circle Int
+  | Dot
+pub opaque newtype Token = Int
+pub trait Speak<A> {
+  fn speak self: A -> String
+}
+pub deprecated "Use twice" since "0.2.0"
+fn double x: Int -> Int = twice x
+"#;
+
+/// Completes at `|` in `src/main.ssrg`, with the library both beside it and in
+/// a package that it depends on.
+fn complete_beside_library(source: &str) -> Vec<Value> {
+    let workspace = TempWorkspace::new();
+    workspace.write("seseragi.toml", "[package]\nname=\"fixture/alias-completion\"\nversion=\"0.0.0\"\nlanguage=\">=0.1.0 <0.2.0\"\n[run]\nentry=\"main\"\ntarget=\"process\"\n[dependencies]\nshapes={package=\"fixture/shapes\",path=\"vendor/shapes\"}\n");
+    workspace.write("vendor/shapes/seseragi.toml", "[package]\nname=\"fixture/shapes\"\nversion=\"1.0.0\"\nlanguage=\">=0.1.0 <0.2.0\"\n[exports]\n\".\"=\"lib\"\n");
+    workspace.write("vendor/shapes/src/lib.ssrg", COMPLETION_LIBRARY);
+    workspace.write("src/lib.ssrg", COMPLETION_LIBRARY);
+    let offset = source.find('|').unwrap();
+    let source = source.replacen('|', "", 1);
+    // The lockfile is made from a program that parses.
+    workspace.write(
+        "src/main.ssrg",
+        "import * as shapes from \"shapes\"\npub fn answer -> Int = shapes.twice 1\n",
+    );
+    let lock = seseragi_project::generate_lockfile(workspace.path()).unwrap();
+    workspace.write("seseragi.lock", &seseragi_project::write_lockfile(&lock));
+    let uri = file_uri(&workspace.path().join("src/main.ssrg"));
+    let position = LineIndex::new(&source)
+        .try_locate_encoded(offset, PositionEncoding::Utf16)
+        .unwrap();
+    let messages = run_server(&[
+        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{},"workspaceFolders":[{"uri":file_uri(workspace.path()),"name":"alias-completion"}]}}),
+        json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"languageId":"seseragi","version":1,"text":source}}}),
+        json!({"jsonrpc":"2.0","id":2,"method":"textDocument/completion","params":{"textDocument":{"uri":uri},"position":{"line":position.line,"character":position.character}}}),
+        json!({"jsonrpc":"2.0","id":3,"method":"shutdown"}),
+        json!({"jsonrpc":"2.0","method":"exit"}),
+    ]);
+    response(&messages, 2)["result"].as_array().unwrap().clone()
+}
+
+fn labels(items: &[Value]) -> Vec<&str> {
+    items
+        .iter()
+        .map(|item| item["label"].as_str().unwrap())
+        .collect()
+}
+
+#[test]
+fn an_alias_completes_the_public_names_of_a_project_module() {
+    for specifier in ["./lib", "shapes"] {
+        for member in ["lib.|", "lib.t|", "lib.|twice 1", "1 + lib.|"] {
+            let items = complete_beside_library(&format!(
+                "import * as lib from \"{specifier}\"\nlet value: Int = {member}\n"
+            ));
+            let mut names = labels(&items);
+            names.sort_unstable();
+            assert_eq!(
+                names,
+                ["Circle", "Dot", "Shape", "Speak", "Token", "double", "twice"],
+                "{specifier} {member}"
+            );
+            let item = |name: &str| items.iter().find(|item| item["label"] == name).unwrap();
+            assert_eq!(item("twice")["detail"], "twice arg1: Int -> Int");
+            assert_eq!(item("twice")["kind"], 3);
+            assert_eq!(item("Shape")["kind"], 7);
+            assert_eq!(item("double")["tags"], json!([1]));
+            assert!(item("double")["documentation"]
+                .to_string()
+                .contains("Use twice"));
+            assert!(item("twice").get("tags").is_none());
+        }
+    }
+}
+
+#[test]
+fn a_bare_name_completes_only_what_the_imports_bring_into_scope() {
+    let has = |source: &str, name: &str| labels(&complete_beside_library(source)).contains(&name);
+
+    // The right side is empty, as it is right after `=` is typed.
+    let alias = "import * as lib from \"./lib\"\nlet value = |\n";
+    assert!(has(alias, "lib"));
+    for name in ["twice", "Shape", "Circle", "Dot", "Token", "lib.twice"] {
+        assert!(!has(alias, name), "{name}");
+    }
+    let used = "import * as lib from \"./lib\"\nlet one = lib.twice 1\nlet value = 1 + |\n";
+    assert!(!has(used, "twice"));
+    assert!(!has(used, "lib.twice"));
+
+    let named = "import { twice as double, Shape, Circle } from \"./lib\"\nlet value = |\n";
+    for name in ["double", "Shape", "Circle"] {
+        assert!(has(named, name), "{name}");
+    }
+    assert!(!has(named, "twice"));
+    assert!(!has(named, "Dot"));
+}
+
 #[test]
 fn path_package_member_completion_keeps_an_aliased_provider_owner_during_recovery() {
     let workspace = TempWorkspace::new();
@@ -4819,4 +4919,138 @@ fn hover_signature_help_and_completion_follow_the_argument_at_the_cursor() {
         .find(|item| item["label"] == "unsolved")
         .unwrap();
     assert_eq!(unsolved["detail"], "unknown");
+}
+
+/// Opens files of a package that has a library, a test and a benchmark, and
+/// returns the messages of the diagnostics of each file, `None` for a file that
+/// the server says nothing about, and whether `twice` has a definition there.
+fn open_package_files(manifest: &str, files: &[&str]) -> Vec<(Option<Vec<String>>, bool)> {
+    let workspace = TempWorkspace::new();
+    workspace.write(
+        "seseragi.toml",
+        &format!("[package]\nname=\"fixture/roots\"\nversion=\"0.0.0\"\nlanguage=\">=0.1.0 <0.2.0\"\n{manifest}"),
+    );
+    workspace.write("src/lib.ssrg", "pub fn twice x: Int -> Int = x * 2\n");
+    workspace.write(
+        "src/main.ssrg",
+        "import { twice } from \"./lib\"\npub let value: Int = twice 1\n",
+    );
+    workspace.write(
+        "src/broken.ssrg",
+        "import { twice } from \"./broken\"\npub let value: Int = twice 1\n",
+    );
+    for (path, specifier) in [
+        ("src/other.ssrg", "./lib"),
+        ("tests/unit.ssrg", "self/lib"),
+        ("benchmarks/speed.ssrg", "self/lib"),
+        ("scripts/tool.ssrg", "self/lib"),
+        // The same path as a source module.
+        ("tests/lib.ssrg", "self/lib"),
+        ("benchmarks/lib.ssrg", "self/lib"),
+    ] {
+        workspace.write(
+            path,
+            &format!("import {{ twice }} from \"{specifier}\"\npub let wrong: Int = \"text\"\npub let value: Int = twice 1\n"),
+        );
+    }
+    let mut input = vec![
+        json!({"jsonrpc":"2.0","id":0,"method":"initialize","params":{"capabilities":{},"workspaceFolders":[{"uri":file_uri(workspace.path()),"name":"roots"}]}}),
+    ];
+    for file in files {
+        let path = workspace.path().join(file);
+        let text = std::fs::read_to_string(&path).unwrap();
+        input.push(json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":file_uri(&path),"languageId":"seseragi","version":1,"text":text}}}));
+    }
+    for (index, file) in files.iter().enumerate() {
+        let path = workspace.path().join(file);
+        let text = std::fs::read_to_string(&path).unwrap();
+        let line = text.lines().count() - 1;
+        let character = text.lines().last().unwrap().find("twice").unwrap();
+        input.push(json!({"jsonrpc":"2.0","id":index + 1,"method":"textDocument/definition","params":{"textDocument":{"uri":file_uri(&path)},"position":{"line":line,"character":character}}}));
+    }
+    input.push(json!({"jsonrpc":"2.0","id":100,"method":"shutdown"}));
+    input.push(json!({"jsonrpc":"2.0","method":"exit"}));
+    let messages = run_server(&input);
+    files
+        .iter()
+        .enumerate()
+        .map(|(index, file)| {
+            let uri = file_uri(&workspace.path().join(file));
+            let published = messages.iter().rfind(|message| {
+                message["method"] == "textDocument/publishDiagnostics"
+                    && message["params"]["uri"] == uri
+            });
+            let texts = published.map(|message| {
+                message["params"]["diagnostics"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|diagnostic| diagnostic["message"].as_str().unwrap().to_owned())
+                    .collect()
+            });
+            let definition = &response(&messages, index as i64 + 1)["result"];
+            (
+                texts,
+                definition["uri"]
+                    .as_str()
+                    .is_some_and(|uri| uri.ends_with("/src/lib.ssrg")),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn every_open_file_of_a_package_is_analyzed_with_its_imports() {
+    let library = "[exports]\n\".\"=\"main\"\n";
+    let program = "[run]\nentry=\"main\"\ntarget=\"process\"\n";
+    let mismatch = || Some(vec!["Binding annotation type mismatch".to_owned()]);
+    for manifest in [library, program, ""] {
+        let files = [
+            "src/main.ssrg",
+            "src/other.ssrg",
+            "tests/unit.ssrg",
+            "benchmarks/speed.ssrg",
+            "tests/lib.ssrg",
+            "benchmarks/lib.ssrg",
+        ];
+        let expected = [
+            (Some(Vec::new()), true),
+            (mismatch(), true),
+            (mismatch(), true),
+            (mismatch(), true),
+            (mismatch(), true),
+            (mismatch(), true),
+        ];
+        assert_eq!(open_package_files(manifest, &files), expected, "{manifest}");
+        for (file, expected) in files.iter().zip(expected) {
+            assert_eq!(
+                open_package_files(manifest, &[file]),
+                [expected],
+                "{manifest} {file}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_file_that_does_not_load_leaves_the_rest_of_its_package_alone() {
+    let missing = "[run]\nentry=\"none\"\ntarget=\"process\"\n";
+    let program = "[run]\nentry=\"main\"\ntarget=\"process\"\n";
+    for manifest in [missing, program] {
+        let found = open_package_files(
+            manifest,
+            &["src/other.ssrg", "src/broken.ssrg", "scripts/tool.ssrg"],
+        );
+        assert_eq!(
+            found[0],
+            (
+                Some(vec!["Binding annotation type mismatch".to_owned()]),
+                true
+            ),
+            "{manifest}"
+        );
+        // One imports itself, the other is outside the source directories.
+        assert!(found[1].0.as_ref().is_some_and(|found| !found.is_empty()));
+        assert!(found[2].0.as_ref().is_some_and(|found| !found.is_empty()));
+    }
 }

@@ -616,13 +616,12 @@ fn native_test_run(modules: Vec<(String, V)>, options: &NativeTestOptions) -> i3
         let now = std::time::Instant::now();
         // As on the TS target, a test's timer fires only when no Fiber can
         // take a turn, so a body that never waits is never cut off midway.
-        let timers = !scheduler.microtask_pending();
         let mut expired = Vec::new();
         for (root, execution) in &mut active {
             let stopped = scheduler.test_clock_stopped(&execution.environment);
             let mut environment = execution.environment.borrow_mut();
             // A case that has not had its first turn cannot time out either.
-            if timers
+            if !scheduler.microtask_pending()
                 && scheduler.started(*root)
                 && environment.cleanup.is_none()
                 && now >= execution.deadline
@@ -635,8 +634,9 @@ fn native_test_run(modules: Vec<(String, V)>, options: &NativeTestOptions) -> i3
                 ));
                 scheduler.cancel(*root);
             }
-            // Nor does the timer of its cleanup fire while a Fiber can go on.
-            if timers
+            // Nor does the timer of its cleanup fire while a Fiber can go on,
+            // as one can right after the cancellation above.
+            if !scheduler.microtask_pending()
                 && environment
                     .cleanup
                     .is_some_and(|(deadline, _)| now >= deadline)

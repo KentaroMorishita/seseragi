@@ -64,6 +64,71 @@ describe("workspace local persistence", () => {
     })
   })
 
+  test("recovers legacy drive roots without merging subtrees or losing edits", () => {
+    const storage = memoryStorage()
+    const entry = "C:/src/main.ssrg"
+    const manifest = '[run]\nentry = "C:/src/main"'
+    storage.setItem(
+      workspacePersistenceKey,
+      JSON.stringify({
+        schema: workspacePersistenceSchema,
+        sampleId: sample.id,
+        sampleHash: sample.workspaceHash,
+        stdin: "input",
+        workspace: {
+          files: [
+            { path: entry, source: "edited" },
+            { path: "C:/other.ssrg", source: "other" },
+            { path: "_C:/existing.ssrg", source: "keep" },
+            { path: "K:notes.txt", source: "notes" },
+          ],
+          folders: ["C:", "C:/src", "__C:"],
+          entryFile: entry,
+          packageManifest: manifest,
+          packageEntryFile: entry,
+          activeFile: entry,
+          openFiles: [entry, "K:notes.txt"],
+          dirtyFiles: [entry],
+          expandedFolders: ["C:", "C:/src"],
+          explorer: { visible: true, width: 240 },
+        },
+      })
+    )
+    const result = restoreWorkspace(storage, [sample])
+    if (result.status !== "restored") throw new Error(result.status)
+    expect(result.renamedRoots).toEqual([
+      "C: → ___C:",
+      "K:notes.txt → _K:notes.txt",
+    ])
+    const moved = "___C:/src/main.ssrg"
+    expect(result.workspace).toEqual(
+      createWorkspace({
+        files: [
+          { path: moved, source: "edited" },
+          { path: "___C:/other.ssrg", source: "other" },
+          { path: "_C:/existing.ssrg", source: "keep" },
+          { path: "_K:notes.txt", source: "notes" },
+        ],
+        folders: ["__C:"],
+        entryFile: moved,
+        packageManifest: manifest,
+        packageEntryFile: moved,
+        activeFile: moved,
+        openFiles: [moved, "_K:notes.txt"],
+        dirtyFiles: [moved],
+        expandedFolders: ["___C:", "___C:/src"],
+        explorer: { visible: true, width: 240 },
+      })
+    )
+    persistWorkspace(storage, sample, result.workspace, result.stdin)
+    expect(restoreWorkspace(storage, [sample])).toEqual({
+      status: "restored",
+      sampleId: sample.id,
+      workspace: result.workspace,
+      stdin: "input",
+    })
+  })
+
   test("restores Blank independently from the canonical starter", () => {
     const storage = memoryStorage()
     const workspace = createWorkspace({

@@ -1,8 +1,9 @@
 use crate::{LoadedModule, LocalPackageGraph, ModuleGraph, ModuleIdentity};
 use std::collections::BTreeMap;
 
-/// Editor analysis keeps successfully linked program roots in one canonical
-/// graph while retaining failures for roots which could not be discovered.
+/// Editor analysis keeps successfully linked roots in one canonical graph while
+/// retaining failures for roots which could not be discovered. The project's
+/// entry is only its first root: a library has no run entry.
 #[derive(Debug)]
 pub struct LoadedLocalAnalysis {
     project: LoadedLocalProject,
@@ -35,10 +36,6 @@ impl LoadedLocalAnalysis {
     /// not link successfully and are absent from the project's accepted graph.
     pub const fn failed_program_sources(&self) -> &BTreeMap<ModuleIdentity, LoadedModule> {
         &self.failed_program_sources
-    }
-
-    pub(super) fn into_project(self) -> LoadedLocalProject {
-        self.project
     }
 }
 

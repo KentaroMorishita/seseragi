@@ -109,6 +109,20 @@ fn omits_private_lets_from_interface() {
 }
 
 #[test]
+fn keeps_imports_of_a_module_with_parse_errors_only_when_recovering() {
+    for tail in ["pub let answer: Int =\n", "type Bad = | Good Int extra\n"] {
+        let source = format!("import {{ twice }} from \"./lib\"\n{tail}");
+        let compiled = parse_unlinked_module_interface("main.ssrg", "main", &source);
+        assert!(compiled.imports.is_empty(), "{tail}");
+
+        let edited = parse_unlinked_module_interface_recovering("main.ssrg", "main", &source);
+        assert!(edited.interface.exports.is_empty(), "{tail}");
+        assert_eq!(edited.imports.len(), 1, "{tail}");
+        assert_eq!(edited.imports[0].specifier, "./lib", "{tail}");
+    }
+}
+
+#[test]
 fn omits_exports_when_module_has_parse_errors() {
     let interface = parse_module_interface("artifact/recovery/main.ssrg", "pub let answer: Int =");
 

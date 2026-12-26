@@ -376,7 +376,7 @@ pub let tests:t.Test = t.suite "cleanup" [
     );
     assert_eq!(
         output.stderr,
-        b"basic::cleanup::timeout: resource leak after timeout\n"
+        b"basic::cleanup::timeout: timed out after 0 ms\nbasic::cleanup::timeout stdout:\nreleased\n"
     );
 }
 
@@ -440,6 +440,67 @@ pub let tests:t.Test = t.suite "steps" [
             "{jobs}"
         );
     }
+}
+
+#[test]
+fn cleanup_grace_zero_matches_timeout_deadline_rules_like_ts() {
+    let scratch = tempfile::tempdir().unwrap();
+    let directory = scratch.path();
+    let package = package(directory);
+    fs::remove_file(package.join("tests/second.ssrg")).unwrap();
+    let manifest = package.join("seseragi.toml");
+    fs::write(
+        &manifest,
+        fs::read_to_string(&manifest)
+            .unwrap()
+            .replace("cleanup_grace_ms = 20", "cleanup_grace_ms = 0"),
+    )
+    .unwrap();
+    fs::write(
+        package.join("tests/basic.ssrg"),
+        r#"
+import * as t from "std/test"
+import * as e from "std/effect"
+import * as d from "std/deferred"
+import * as clock from "std/clock"
+import * as time from "std/time"
+effect fn wait -> Unit = do { gate <- d.make<Never,Unit> (); d.await gate }
+effect fn yieldLoop -> Unit = do { e.yieldNow (); yieldLoop () }
+effect fn okChild -> Unit = do {
+  _ <- e.fork (e.ensuring (e.succeed ()) (wait ()))
+  e.yieldNow ()
+}
+effect fn ensuringWait -> Unit = e.ensuring (e.succeed ()) (wait ())
+effect fn ensuringSleep -> Unit with Clock = match time.milliseconds 1 {
+  Left _ -> e.succeed ()
+  Right duration -> e.ensuring (clock.sleep duration) (wait ())
+}
+effect fn ensuringYieldLoop -> Unit = e.ensuring (yieldLoop ()) (wait ())
+let zero = time.zeroDuration ()
+pub let tests:t.Test = t.suite "grace-zero" [
+  t.test "ok-child" (okChild ()),
+  t.timeout zero (t.test "waits" (wait ())),
+  t.timeout zero (t.test "ensuring-immediate" (ensuringWait ())),
+  t.timeout zero (t.test "yield-loop" (yieldLoop ())),
+  t.timeout zero (t.test "cleanup-sleep" (ensuringSleep ())),
+  t.timeout zero (t.test "cleanup-yield-loop" (ensuringYieldLoop ()))
+]
+"#,
+    )
+    .unwrap();
+    successful(bounded(
+        cli().args(["lock", "update"]).arg(&package),
+        directory,
+    ));
+    let output = compare(&package, directory, &[], 1);
+    assert_eq!(
+        output.stdout,
+        b"PASS basic::grace-zero::ok-child\nFAIL basic::grace-zero::waits\nFAIL basic::grace-zero::ensuring-immediate\nFAIL basic::grace-zero::yield-loop\nFAIL basic::grace-zero::cleanup-sleep\nFAIL basic::grace-zero::cleanup-yield-loop\n1 passed; 5 failed; 0 skipped\n"
+    );
+    assert_eq!(
+        output.stderr,
+        b"basic::grace-zero::waits: timed out after 0 ms\nbasic::grace-zero::ensuring-immediate: timed out after 0 ms\nbasic::grace-zero::yield-loop: timed out after 0 ms\nbasic::grace-zero::cleanup-sleep: resource leak after timeout\nbasic::grace-zero::cleanup-yield-loop: resource leak after timeout\n"
+    );
 }
 
 #[test]

@@ -44,6 +44,9 @@ describe("Playground virtual workspace", () => {
     for (const path of [
       "",
       "/main.ssrg",
+      "C:/main.ssrg",
+      "d:main.ssrg",
+      "K:/main.ssrg",
       "main.ssrg/",
       "feature//main.ssrg",
       "./main.ssrg",
@@ -66,6 +69,9 @@ describe("Playground virtual workspace", () => {
       "main",
       "main.ssrg.ssrg",
       "/main.ssrg",
+      "C:/main.ssrg",
+      "d:main.ssrg",
+      "K:/main.ssrg",
       "main.ssrg/",
       "feature//main.ssrg",
       "./main.ssrg",
@@ -74,6 +80,28 @@ describe("Playground virtual workspace", () => {
       "main\0.ssrg",
     ]) {
       expect(() => workspaceSourceIdentity(path)).toThrow()
+    }
+  })
+
+  test("rejects drive prefixes at the root without changing the workspace", () => {
+    const state = createWorkspace({
+      files: [{ path: "lib/main.ssrg", source: "original" }],
+      entryFile: "lib/main.ssrg",
+      activeFile: "lib/main.ssrg",
+      openFiles: ["lib/main.ssrg"],
+    })
+    expect(() => createWorkspaceFolder(state, "C:")).toThrow("relative")
+    expect(() => createWorkspaceFile(state, "d:config.toml")).toThrow(
+      "relative"
+    )
+    expect(() => renameWorkspacePath(state, "lib", "D:")).toThrow("relative")
+    expect(() =>
+      renameWorkspacePath(state, "lib/main.ssrg", "c:main.ssrg")
+    ).toThrow("relative")
+    expect(state.entryFile).toBe("lib/main.ssrg")
+    expect(state.files).toEqual([{ path: "lib/main.ssrg", source: "original" }])
+    for (const path of ["lib/d:main.ssrg", "ab:main.ssrg", "1:main.ssrg"]) {
+      expect(workspaceSourceIdentity(path).path).toBe(path)
     }
   })
 

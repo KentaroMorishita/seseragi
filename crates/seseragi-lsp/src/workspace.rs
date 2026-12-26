@@ -1,11 +1,13 @@
 use crate::features::DocumentState;
-use seseragi_driver::{analyze_project_recovering as analyze_project, ProjectModuleInput};
-use seseragi_project::{
-    load_local_project_for_analysis, load_workspace_project, logical_module_id,
-    logical_package_scope, LoadedLocalProject, LoadedWorkspaceProject, ModuleGraph, ModuleIdentity,
-    ModulePath, SourceOverlay,
+use seseragi_driver::{
+    analyze_project_reusing, test_aware_module_id, AnalysisCache, ProjectModuleInput,
 };
-use std::collections::BTreeMap;
+use seseragi_project::{
+    load_local_project_for_analysis, load_workspace_project, logical_package_scope,
+    LoadedLocalProject, LoadedWorkspaceProject, ModuleGraph, ModuleIdentity, ModulePath,
+    ModuleRoot, SourceOverlay,
+};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use url::Url;
@@ -21,6 +23,10 @@ impl ProjectKey {
         match self {
             Self::LocalPackage { root } | Self::WorkspaceSource { root, .. } => root,
         }
+    }
+
+    pub(crate) fn is_package(&self) -> bool {
+        matches!(self, Self::LocalPackage { .. })
     }
 
     pub(crate) fn contains_path(&self, path: &Path) -> bool {
@@ -45,6 +51,18 @@ pub(crate) struct OpenDocument {
 #[derive(Clone, Default)]
 pub(crate) struct ProjectSnapshot {
     pub(crate) documents: BTreeMap<String, DocumentState>,
+    /// The directories of the packages that the last analysis read, the
+    /// dependencies included.
+    pub(crate) packages: BTreeSet<PathBuf>,
+    /// What the next analysis of the project can take over.
+    pub(crate) cache: AnalysisCache,
+}
+
+impl ProjectSnapshot {
+    /// Whether the last analysis read the package around `path`.
+    pub(crate) fn reads_package_of(&self, path: &Path) -> bool {
+        self.packages.iter().any(|root| path.starts_with(root))
+    }
 }
 
 pub(crate) fn file_path(uri: &str) -> Option<PathBuf> {
@@ -97,28 +115,36 @@ pub(crate) fn project_key_for(path: &Path, workspace_folders: &[PathBuf]) -> Opt
 pub(crate) fn analyze(
     key: &ProjectKey,
     open_documents: &BTreeMap<String, OpenDocument>,
-) -> Result<ProjectSnapshot, String> {
+    cache: &mut AnalysisCache,
+    packages: &mut BTreeSet<PathBuf>,
+) -> Result<BTreeMap<String, DocumentState>, String> {
     match key {
         ProjectKey::LocalPackage { root } => {
             let overlays = open_documents
                 .values()
                 .filter_map(|document| {
                     let path = document.path.as_ref()?;
-                    path.starts_with(root)
+                    // A dependency can be outside the package.
+                    (path.starts_with(root) || path.is_file())
                         .then(|| SourceOverlay::new(path, &document.source))
                 })
                 .collect::<Vec<_>>();
             let analysis = load_local_project_for_analysis(root, overlays)
                 .map_err(|error| error.to_string())?;
             let project = analysis.project();
-            let mut snapshot = analyze_local_package(project, open_documents)?;
+            *packages = project
+                .packages()
+                .packages()
+                .map(|(_, package)| package.root().to_owned())
+                .collect();
+            let mut documents = analyze_local_package(project, open_documents, cache)?;
             // Keep the ordinary project and all other successful programs when
             // a selected program cannot link. Failing roots still get the
             // existing standalone driver diagnostics, rather than silence.
             for source in analysis.failed_program_sources().values() {
                 let (uri, version) = uri_and_version(source.source_path(), open_documents)?;
-                if !snapshot.documents.contains_key(&uri) {
-                    snapshot.documents.insert(
+                if !documents.contains_key(&uri) {
+                    documents.insert(
                         uri.clone(),
                         DocumentState::analyze_with_version(
                             &uri,
@@ -128,7 +154,21 @@ pub(crate) fn analyze(
                     );
                 }
             }
-            Ok(snapshot)
+            // An open file of the package is never left without an answer, even
+            // when it is outside the directories of the manifest.
+            for (uri, document) in open_documents {
+                let in_package = document
+                    .path
+                    .as_deref()
+                    .is_some_and(|path| manifest_root(path, root).as_deref() == Some(root));
+                if in_package && !documents.contains_key(uri) {
+                    documents.insert(
+                        uri.clone(),
+                        DocumentState::analyze(uri, document.version, document.source.clone()),
+                    );
+                }
+            }
+            Ok(documents)
         }
         ProjectKey::WorkspaceSource { root, entry } => {
             let overlays = open_documents
@@ -141,7 +181,7 @@ pub(crate) fn analyze(
                 .collect::<Vec<_>>();
             let project =
                 load_workspace_project(root, entry, overlays).map_err(|error| error.to_string())?;
-            analyze_workspace_source(&project, open_documents)
+            analyze_workspace_source(&project, open_documents, cache)
         }
     }
 }
@@ -165,7 +205,8 @@ fn manifest_root(path: &Path, workspace_root: &Path) -> Option<PathBuf> {
 fn analyze_workspace_source(
     project: &LoadedWorkspaceProject,
     open_documents: &BTreeMap<String, OpenDocument>,
-) -> Result<ProjectSnapshot, String> {
+    cache: &mut AnalysisCache,
+) -> Result<BTreeMap<String, DocumentState>, String> {
     let mut graph = ModuleGraph::new();
     for (path, _) in project.modules() {
         let dependencies = project
@@ -186,11 +227,11 @@ fn analyze_workspace_source(
             format!("lsp/{}.js", path.as_str()),
         )
     });
-    let mut analyzed = analyze_project(graph, inputs).map_err(|error| format!("{error:?}"))?;
+    let mut analyzed =
+        analyze_project_reusing(graph, inputs, cache).map_err(|error| format!("{error:?}"))?;
     let mut documents = BTreeMap::new();
     for (path, module) in project.modules() {
         let analysis = analyzed
-            .documents
             .remove(&workspace_module_id(path))
             .expect("project analysis contains every workspace module");
         let (uri, version) = uri_and_version(module.source_path(), open_documents)?;
@@ -199,13 +240,14 @@ fn analyze_workspace_source(
             DocumentState::from_analysis(version, module.source().to_owned(), analysis, true),
         );
     }
-    Ok(ProjectSnapshot { documents })
+    Ok(documents)
 }
 
 fn analyze_local_package(
     project: &LoadedLocalProject,
     open_documents: &BTreeMap<String, OpenDocument>,
-) -> Result<ProjectSnapshot, String> {
+    cache: &mut AnalysisCache,
+) -> Result<BTreeMap<String, DocumentState>, String> {
     let mut graph = ModuleGraph::new();
     for (identity, _) in project.modules() {
         let dependencies = project
@@ -213,9 +255,9 @@ fn analyze_local_package(
             .dependencies_for(identity)
             .expect("loaded package graph contains every source module")
             .into_iter()
-            .map(|(specifier, dependency)| (specifier, logical_module_id(&dependency)));
+            .map(|(specifier, dependency)| (specifier, test_aware_module_id(&dependency)));
         graph
-            .add_module(logical_module_id(identity), dependencies)
+            .add_module(test_aware_module_id(identity), dependencies)
             .map_err(|error| format!("invalid local package graph: {error:?}"))?;
     }
     let inputs = project
@@ -223,20 +265,19 @@ fn analyze_local_package(
         .map(|(identity, module)| {
             ProjectModuleInput::new(
                 module.source_path().to_string_lossy(),
-                logical_module_id(identity),
+                test_aware_module_id(identity),
                 module.source(),
                 local_output_path(identity),
             )
             .with_package_scope(logical_package_scope(identity.package()))
         })
         .collect::<Vec<_>>();
-    let mut analyzed =
-        analyze_project(graph.clone(), inputs.clone()).map_err(|error| format!("{error:?}"))?;
+    let mut analyzed = analyze_project_reusing(graph.clone(), inputs.clone(), cache)
+        .map_err(|error| format!("{error:?}"))?;
     let mut documents = BTreeMap::new();
     for (identity, module) in project.modules() {
         let analysis = analyzed
-            .documents
-            .remove(&logical_module_id(identity))
+            .remove(&test_aware_module_id(identity))
             .expect("project analysis contains every local source module");
         let (uri, version) = uri_and_version(module.source_path(), open_documents)?;
         documents.insert(
@@ -250,7 +291,7 @@ fn analyze_local_package(
         );
     }
     crate::target_diagnostics::append(project, &graph, &inputs, &mut documents);
-    Ok(ProjectSnapshot { documents })
+    Ok(documents)
 }
 
 fn uri_and_version(
@@ -279,8 +320,14 @@ fn workspace_module_id(path: &ModulePath) -> String {
 }
 
 fn local_output_path(identity: &ModuleIdentity) -> String {
+    let root = match identity.root() {
+        ModuleRoot::Source => "src",
+        ModuleRoot::Generated => "generated",
+        ModuleRoot::Test => "tests",
+        ModuleRoot::Benchmark => "benchmarks",
+    };
     format!(
-        "lsp/packages/{}/{}/{}.js",
+        "lsp/packages/{}/{}/{root}/{}.js",
         identity.package().name().as_str(),
         identity.package().version(),
         identity.path().as_str()

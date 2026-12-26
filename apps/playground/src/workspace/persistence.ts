@@ -1,5 +1,6 @@
 import {
   createWorkspace,
+  hasWorkspaceDrivePrefix,
   type WorkspaceSeed,
   type WorkspaceState,
   workspaceFilePath,
@@ -24,6 +25,7 @@ export type WorkspaceRestore =
   | Readonly<{ status: "empty" }>
   | Readonly<{
       status: "restored"
+      renamedRoots?: readonly string[]
       sampleId: string
       workspace: WorkspaceState
       stdin: string
@@ -67,12 +69,13 @@ export function restoreWorkspace(
     ) {
       throw new Error("sample has changed")
     }
+    const seed = parseWorkspaceSeed(persisted.workspace, "workspace")
+    const { workspace, renamedRoots } = restoreWorkspacePaths(seed)
     return {
       status: "restored",
       sampleId,
-      workspace: createWorkspace(
-        parseWorkspaceSeed(persisted.workspace, "workspace")
-      ),
+      workspace,
+      ...(renamedRoots.length ? { renamedRoots } : {}),
       stdin: expectString(persisted.stdin, "stdin"),
       ...(typeof persisted.applicationId === "string" &&
       /^[a-zA-Z0-9-]{1,80}$/.test(persisted.applicationId)
@@ -90,6 +93,53 @@ export function restoreWorkspace(
       diagnostic:
         "保存されていたworkspaceは古いか破損していたため、初期sampleへ安全に戻しました。",
     }
+  }
+}
+
+// Older versions accepted drive prefixes. Move each affected subtree as a
+// unit before validation so one obsolete name cannot discard unrelated edits.
+function restoreWorkspacePaths(seed: WorkspaceSeed) {
+  const rootOf = (path: string) => path.normalize("NFC").split("/", 1)[0]!
+  const roots = new Set([
+    ...seed.files.map(({ path }) => rootOf(path)),
+    ...(seed.folders ?? []).map(rootOf),
+  ])
+  const moves = new Map<string, string>()
+  for (const root of roots) {
+    if (!hasWorkspaceDrivePrefix(root)) continue
+    let target = `_${root}`
+    while (roots.has(target)) target = `_${target}`
+    moves.set(root, target)
+    roots.add(target)
+  }
+  if (!moves.size) return { workspace: createWorkspace(seed), renamedRoots: [] }
+
+  const move = (path: string) => {
+    const root = rootOf(path)
+    const target = moves.get(root)
+    return target === undefined
+      ? path
+      : target + path.normalize("NFC").slice(root.length)
+  }
+  const workspace = createWorkspace({
+    ...seed,
+    generatedBindings: undefined,
+    files: seed.files.map((file) => ({ ...file, path: move(file.path) })),
+    folders: seed.folders?.map(move),
+    entryFile: seed.entryFile === undefined ? undefined : move(seed.entryFile),
+    packageEntryFile:
+      seed.packageEntryFile === undefined
+        ? undefined
+        : move(seed.packageEntryFile),
+    activeFile:
+      seed.activeFile === undefined ? undefined : move(seed.activeFile),
+    openFiles: seed.openFiles?.map(move),
+    dirtyFiles: seed.dirtyFiles?.map(move),
+    expandedFolders: seed.expandedFolders?.map(move),
+  })
+  return {
+    workspace,
+    renamedRoots: Array.from(moves, ([from, to]) => `${from} → ${to}`),
   }
 }
 

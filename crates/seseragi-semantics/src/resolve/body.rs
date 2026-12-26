@@ -179,6 +179,7 @@ fn finish_resolved_module(
         .collect::<Vec<_>>();
     namespaces.append(&mut resolver.namespace_deprecations);
     let scoped_names = resolver.take_scoped_names();
+    let namespace_exports = resolver.namespace_imports.exports();
     ResolvedModule {
         schema: 2,
         stage: "resolved-ast".to_owned(),
@@ -198,6 +199,7 @@ fn finish_resolved_module(
         issues: resolver.issues,
         field_shorthands: resolver.field_shorthands,
         scoped_names,
+        namespace_exports,
     }
 }
 

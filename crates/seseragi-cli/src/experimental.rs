@@ -55,6 +55,7 @@ pub(crate) fn run(arguments: &[String]) -> Result<i32, String> {
         NativeSelection::CommandLine(&providers),
         seseragi_project::ProjectCommand::Build,
         profile.unwrap_or_default(),
+        false,
     )?;
     publish_artifact(
         &artifact,
@@ -91,6 +92,7 @@ pub(crate) fn build_native(
         NativeSelection::ToolchainDefault,
         command,
         profile,
+        true,
     )?;
     publish_artifact(
         &artifact,
@@ -125,9 +127,10 @@ fn compile_native(
     provider: NativeSelection<'_>,
     command: seseragi_project::ProjectCommand,
     profile: seseragi_project::BuildProfile,
+    check_targets: bool,
 ) -> Result<NativeCompiled, String> {
     if std::path::Path::new(path).is_dir() {
-        compile_project(path, entry, provider, command, profile)
+        compile_project(path, entry, provider, command, profile, check_targets)
     } else {
         if !path.ends_with(".ssrg") || !std::path::Path::new(path).is_file() {
             return Err("experimental Rust target accepts a .ssrg file or package root".into());
@@ -158,6 +161,12 @@ fn compile_native(
             &source,
             "main.rs",
         );
+        if check_targets {
+            seseragi_driver::validate_module_targets(&input, &configuration.context.target)
+                .map_err(|diagnostic| {
+                    crate::local_project::render_provider_diagnostic(&diagnostic)
+                })?;
+        }
         let has_requirements = entry == "main"
             && seseragi_driver::main_provider_requirements(&checked.typed_hir).is_ok();
         let resolution = native_providers::resolve(has_requirements, || {
@@ -325,6 +334,7 @@ fn compile_project(
     provider: NativeSelection<'_>,
     command: seseragi_project::ProjectCommand,
     profile: seseragi_project::BuildProfile,
+    check_targets: bool,
 ) -> Result<NativeCompiled, String> {
     let (project, checked) = load_checked_project_entry_with_profile(
         path,
@@ -359,6 +369,20 @@ fn compile_project(
     )?
     .with_artifacts(&artifacts, &lockfile.packages)?;
     let configuration = native_providers::configuration(&explicit)?;
+    if check_targets {
+        for (identity, module) in project.modules() {
+            let input = seseragi_driver::ProjectModuleInput::new(
+                module.source_path().to_string_lossy(),
+                seseragi_project::logical_module_id(identity),
+                module.source(),
+                "",
+            );
+            seseragi_driver::validate_module_targets(&input, &configuration.context.target)
+                .map_err(|diagnostic| {
+                    crate::local_project::render_provider_diagnostic(&diagnostic)
+                })?;
+        }
+    }
     let entry_hir = &checked
         .compiled
         .modules
@@ -368,7 +392,7 @@ fn compile_project(
     let has_requirements =
         entry == "main" && seseragi_driver::main_provider_requirements(entry_hir).is_ok();
     let resolution = native_providers::resolve(has_requirements, || {
-        seseragi_driver::resolve_core_local_project_providers(&project, &checked, configuration)
+        seseragi_driver::resolve_core_local_project_providers(&project, entry_hir, configuration)
     });
     let mut options =
         native_providers::target_options(&explicit, resolution.as_ref().map(Result::as_ref))?;

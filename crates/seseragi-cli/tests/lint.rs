@@ -1368,3 +1368,150 @@ fn explains_the_constraints_that_a_where_gives() {
         ],
     );
 }
+
+#[test]
+fn a_syntax_error_comes_before_an_error_about_an_import() {
+    let fixture = Fixture::new();
+    fixture.write(
+        "seseragi.toml",
+        "[package]\nname = \"fixture/syntax-first\"\nversion = \"0.1.0\"\nlanguage = \">=0.1.0 <0.2.0\"\n\n[exports]\n\".\" = \"main\"\n",
+    );
+    // A missing file, a module that imports itself, and an undeclared package.
+    for specifier in ["./none", "./main", "undeclared"] {
+        fixture.write(
+            "src/main.ssrg",
+            &format!("import {{ a }} from \"{specifier}\"\nlet v =\n"),
+        );
+        let output = fixture.run(&[], &fixture.root);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(2), "{specifier}: {stderr}");
+        assert!(stderr.contains("SES-P0001"), "{specifier}: {stderr}");
+    }
+}
+
+/// The exit code and the (path, codes) of every file with a diagnostic.
+fn linted(
+    fixture: &Fixture,
+    path: &str,
+    options: &[&str],
+) -> (Option<i32>, Vec<(String, Vec<String>)>) {
+    let mut arguments = vec!["--diagnostic-format", "json"];
+    arguments.extend(options);
+    let output = fixture.run(&arguments, &fixture.root.join(path));
+    let value: serde_json::Value = serde_json::from_slice(&output.stderr)
+        .unwrap_or_else(|_| panic!("{}", String::from_utf8_lossy(&output.stderr)));
+    let found = value["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|document| {
+            let codes = document["diagnostics"]["diagnostics"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|entry| entry["code"].as_str().unwrap().to_owned())
+                .collect::<Vec<_>>();
+            let path = Path::new(document["path"].as_str().unwrap());
+            let mut names = path.iter().rev().take(2).collect::<Vec<_>>();
+            names.reverse();
+            let name = names.iter().collect::<PathBuf>();
+            (!codes.is_empty()).then(|| (name.to_str().unwrap().to_owned(), codes))
+        })
+        .collect();
+    (output.status.code(), found)
+}
+
+#[test]
+fn a_test_or_benchmark_path_lints_what_it_names() {
+    let fixture = Fixture::new();
+    fixture.write(
+        "seseragi.toml",
+        "[package]\nname = \"fixture/lint-tools\"\nversion = \"0.1.0\"\nlanguage = \"^0.1.0\"\n",
+    );
+    let unused = "pub let answer: Int = {\n  let unused = 1\n  42\n}\n";
+    fixture.write("src/main.ssrg", unused);
+    let entry = |path: &str, code: &str| (path.to_owned(), vec![code.to_owned()]);
+    for directory in ["tests", "benchmarks"] {
+        let file = |name: &str| format!("{directory}/{name}.ssrg");
+        // The same name as the source module, which it imports.
+        fixture.write(
+            &file("main"),
+            "import { answer } from \"self/main\"\npub let copy: Int = {\n  let unused = 1\n  answer\n}\n",
+        );
+        let warning = vec![entry(&file("main"), "SES-L0301")];
+        assert_eq!(
+            linted(&fixture, &file("main"), &[]),
+            (Some(0), warning.clone())
+        );
+        assert_eq!(
+            linted(&fixture, &file("main"), &["--deny-warnings"]),
+            (Some(1), warning.clone())
+        );
+
+        fixture.write(&file("typed"), "pub let bad: Int = \"s\"\n");
+        let error = entry(&file("typed"), "SES-T0101");
+        assert_eq!(
+            linted(&fixture, &file("typed"), &[]),
+            (Some(2), vec![error.clone()])
+        );
+        assert_eq!(
+            linted(&fixture, directory, &[]),
+            (Some(2), vec![warning[0].clone(), error])
+        );
+        // Another file does not matter.
+        assert_eq!(linted(&fixture, &file("main"), &[]), (Some(0), warning));
+
+        fixture.write(&file("typed"), "let = \n");
+        assert_eq!(linted(&fixture, &file("typed"), &[]).0, Some(2));
+    }
+    // The package and its source files still select the source modules.
+    let source = (Some(0), vec![entry("src/main.ssrg", "SES-L0301")]);
+    assert_eq!(linted(&fixture, "", &[]), source);
+    assert_eq!(linted(&fixture, "src/main.ssrg", &[]), source);
+
+    fixture.write("src/main.ssrg", "pub let answer: Int = \"s\"\n");
+    assert_eq!(
+        linted(&fixture, "tests/main.ssrg", &[]),
+        (
+            Some(2),
+            vec![
+                entry("src/main.ssrg", "SES-T0101"),
+                entry("tests/main.ssrg", "SES-L0301")
+            ]
+        )
+    );
+}
+
+#[test]
+fn a_file_outside_the_modules_of_a_package_is_linted_alone() {
+    let fixture = Fixture::new();
+    fixture.write(
+        "seseragi.toml",
+        "[package]\nname = \"fixture/lint-outside\"\nversion = \"0.1.0\"\nlanguage = \"^0.1.0\"\n",
+    );
+    let found = |path: &str, code: &str| vec![(path.to_owned(), vec![code.to_owned()])];
+    let source = found("src/main.ssrg", "SES-L0301");
+    let script = "scripts/tool.ssrg";
+    fixture.write(
+        "src/main.ssrg",
+        "pub let answer: Int = {\n  let unused = 1\n  42\n}\n",
+    );
+    fixture.write(script, "pub let good: Int = 1\n");
+    assert_eq!(linted(&fixture, script, &[]), (Some(0), Vec::new()));
+    // Another directory of the package stands for the package.
+    assert_eq!(linted(&fixture, "scripts", &[]), (Some(0), source.clone()));
+
+    let error = found(script, "SES-T0101");
+    fixture.write(script, "pub let bad: Int = \"s\"\n");
+    assert_eq!(linted(&fixture, script, &[]), (Some(2), error.clone()));
+    assert_eq!(linted(&fixture, "src/main.ssrg", &[]), (Some(0), source));
+
+    // A package that does not load does not hide the file, or the reverse.
+    fixture.write("src/main.ssrg", "import { none } from \"./none\"\n");
+    assert_eq!(linted(&fixture, script, &[]), (Some(2), error));
+    let (code, broken) = linted(&fixture, "src/main.ssrg", &[]);
+    assert_eq!((code, broken[0].0.as_str()), (Some(2), "src/main.ssrg"));
+
+    fixture.write(script, "let = \n");
+    assert_eq!(linted(&fixture, script, &[]).0, Some(2));
+}

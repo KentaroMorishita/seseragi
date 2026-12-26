@@ -1564,6 +1564,11 @@ parseとdecodeはfailure位置より後を検証する必要がある規則を�
 同期callbackの中ではEffectを実行できないので、そこでは使えません。
 
 - 写せるのは、`null`、真偽値、有限の数、unpaired surrogateのないstring、array、plain objectです。
+- TypeScript 版では、`Array.isArray` が真なら、`Array` の派生クラスのインスタンスも配列として扱います。写すのは配列の要素だけです。
+- TypeScript 版では、直接のプロトタイプが `null` または各実行環境の `Object.prototype` なら、通常のオブジェクトとして扱います。
+  辞書に使われる `Object.create(Object.create(null))` のように、直接のプロトタイプの親が `null` で、
+  そのプロトタイプ自身にプロパティが一つもない場合も受け入れます。列挙できないプロパティや `Symbol` のキーも数えます。
+  `extends null` で定義したクラスのプロトタイプには `constructor` があるため、この条件を満たしません。
 - 値が `undefined` のfieldは、ないものとして扱います。`Symbol` のkeyは無視します。`__proto__` は普通のfieldです。
 - ほかの値は、その場所の `InvalidJsonValue` になります。関数、BigInt、classのinstance、getter、arrayの中の `undefined` と穴、
   自分自身を含む値、1024段を超える入れ子が当たります。
@@ -3659,8 +3664,10 @@ timeoutはrunnerのhost monotonic timeで測ります。期限を過ぎても、
 timeoutも同じです。timeoutによる終了はbodyのcancellationとfinalizer完了を待ち、
 TestFailureのerror channelへ偽装しません。bodyが終わったときに残っているchild Fiberとresourceは、5.11の規則で
 取り消して解放します。解放が`cleanup_grace_ms`までに終われば、caseの結果はbodyの結果です。ただし、解放で
-起きたdefectは、5.11のとおりbodyの成功やtyped failureより優先し、case failureです。解放が終わらないときと、
-uncaught defectもcase failureです。
+起きたdefectは、5.11のとおりbodyの成功やtyped failureより優先し、case failureです。`cleanup_grace_ms`の期限も、
+timeoutの期限と同じときにだけ見ます。したがって、待たず、`yieldNow`で譲りもせずに終わる後始末は、猶予が0でも
+leakになりません。譲り続ける後始末は必ず打ち切ります。数回だけ譲る後始末の結果は時間しだいです。成功・失敗・
+defect・timeout・Ctrl-Cのどの後でも同じ規則です。解放が終わらないときと、uncaught defectもcase failureです。
 
 test rootから発見される値の型は正確に`Test`です。bodyが要求する標準serviceが少ない場合は
 Effect requirement wideningでこのenvironmentへ揃えます。FileSystem、HTTP、databaseなど追加serviceが必要なら、
