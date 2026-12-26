@@ -13,6 +13,7 @@ import {
   type Effect,
   type EffectContext,
   fail as effectFail,
+  hasInternalTimer,
   isEffectCancellation,
   run,
   type Unit,
@@ -789,9 +790,20 @@ async function within(
   source: Promise<void>,
   timeoutMs: number
 ): Promise<Teardown> {
+  const deadline = Date.now() + timeoutMs
   let timer: ReturnType<typeof setTimeout> | undefined
   const expired = new Promise<"leaked">((resolve) => {
-    timer = setTimeout(() => resolve("leaked"), timeoutMs)
+    const check = (): void => {
+      // Wait behind internal drain timers so cleanup that neither waits nor
+      // yields finishes even when cleanup_grace_ms is 0 (spec 10.18).
+      const remaining = deadline - Date.now()
+      if (remaining > 0 || hasInternalTimer()) {
+        timer = setTimeout(check, Math.max(0, remaining))
+        return
+      }
+      resolve("leaked")
+    }
+    timer = setTimeout(check, timeoutMs)
   })
   const result = await Promise.race([
     source.then(

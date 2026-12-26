@@ -3659,8 +3659,10 @@ timeoutはrunnerのhost monotonic timeで測ります。期限を過ぎても、
 timeoutも同じです。timeoutによる終了はbodyのcancellationとfinalizer完了を待ち、
 TestFailureのerror channelへ偽装しません。bodyが終わったときに残っているchild Fiberとresourceは、5.11の規則で
 取り消して解放します。解放が`cleanup_grace_ms`までに終われば、caseの結果はbodyの結果です。ただし、解放で
-起きたdefectは、5.11のとおりbodyの成功やtyped failureより優先し、case failureです。解放が終わらないときと、
-uncaught defectもcase failureです。
+起きたdefectは、5.11のとおりbodyの成功やtyped failureより優先し、case failureです。`cleanup_grace_ms`の期限も、
+timeoutの期限と同じときにだけ見ます。したがって、待たず、`yieldNow`で譲りもせずに終わる後始末は、猶予が0でも
+leakになりません。譲り続ける後始末は必ず打ち切ります。数回だけ譲る後始末の結果は時間しだいです。成功・失敗・
+defect・timeout・Ctrl-Cのどの後でも同じ規則です。解放が終わらないときと、uncaught defectもcase failureです。
 
 test rootから発見される値の型は正確に`Test`です。bodyが要求する標準serviceが少ない場合は
 Effect requirement wideningでこのenvironmentへ揃えます。FileSystem、HTTP、databaseなど追加serviceが必要なら、

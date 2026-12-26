@@ -666,7 +666,8 @@ Unicode scalar substringです。`--filter TEXT`は一致するcase、`--exact F
 `--jobs N`は正の並列case数で、既定値はmanifestに従います。caseは独立したenvironmentとroot resource scopeで
 実行します。完了順にかかわらずreportはcanonical discovery orderで出し、caseのConsole / Logger captureを
 他caseへ混ぜません。runner cancellationでは実行中caseをcancelしてfinalizerを待ち、未開始caseを開始しません。
-timeout後はcancellationを要求し、`cleanup_grace_ms`までfinalizerとchild Fiberを待ちます。超過時はcaseをleak
+timeout後はcancellationを要求し、`cleanup_grace_ms`までfinalizerとchild Fiberを待ちます。期限を見る条件は
+10.18と同じです。超過時はcaseをleak
 failureとして記録してisolated test runtimeを破棄します。このforced teardownだけは未完了finalizerを保証せず、
 通常programのresource semanticsとして利用できません。
 
