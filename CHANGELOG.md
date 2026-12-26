@@ -5,6 +5,7 @@
 ### Changed
 
 - An `import` with anything that the grammar does not have between `import` and `from` is a syntax error (SES-P0001). `import map from "..."`, `import { map filter } from "..."`, `import * from "..."` and `import from "..."` used to compile, and the parts that could not be read were dropped. To migrate, write `import { map, filter } from "..."` or `import * as array from "..."` (#2418).
+- The parameters of an `effect fn` are always joined with `->`, with or without a success type. `effect fn f x: Int y: Int = ...` and `effect fn f x: Int y: Int -> Int = ...` used to compile and are now syntax errors, and `effect fn f x: Int -> y: Int = ...` works. Text in the header that the parser cannot read is an error too; it used to be ignored. To migrate, write `->` between the parameters (#2422).
 - A type parameter such as `F<>` or `F<Int>` is a syntax error. To migrate, write one `_` for each type argument, as in `F<_>` (#2418).
 - A `trait` whose type parameters are not names separated by `,`, such as `trait T<A B>` or `trait T<,>`, is a syntax error, as it already was for other declarations (#2418).
 - An imported operator takes no other name, and `import { operator <+> as <-+> }` says so. The grammar in the specification no longer has this form, which was never implemented (#2419).
