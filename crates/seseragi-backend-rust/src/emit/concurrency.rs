@@ -162,12 +162,12 @@ fn match_contract(
         _ => template == actual,
     }
 }
-/// Whether `actual` is a use of the operation. `withPermit` returns the Effect
-/// it is given, so its use may allow more services, or a failure where that
-/// Effect has none, as when `withPermit gate (succeed 3)` is passed as an
-/// Effect that can fail.
+/// Whether `actual` is a use of the operation. An Effect that the operation
+/// returns may allow more services, or a failure where the operation's Effect
+/// has none, as when `withPermit gate (succeed 3)` or `fork (sleep duration)`
+/// runs inside a broader `do` block such as `std/test`.
 fn accepts_callable(
-    name: &str,
+    _name: &str,
     parameters: &[CoreType],
     result: &CoreType,
     actual: &CoreType,
@@ -178,9 +178,6 @@ fn accepts_callable(
         &mut BTreeMap::new(),
     ) {
         return true;
-    }
-    if name != "std/semaphore::withPermit" {
-        return false;
     }
     let mut slots = BTreeMap::new();
     let mut rest = actual;
@@ -193,7 +190,12 @@ fn accepts_callable(
         }
         rest = result;
     }
-    filled(result, &slots).is_some_and(|result| super::effect_control::fits_result(&result, rest))
+    let CoreType::Named { name, .. } = result else {
+        return false;
+    };
+    name == "std/prelude::Effect"
+        && filled(result, &slots)
+            .is_some_and(|result| super::effect_control::fits_result(&result, rest))
 }
 /// `template` with its variables replaced, or `None` when one has no type yet.
 fn filled(template: &CoreType, slots: &BTreeMap<String, CoreType>) -> Option<CoreType> {
