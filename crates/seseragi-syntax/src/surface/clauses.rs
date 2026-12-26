@@ -54,6 +54,7 @@ impl SurfaceParser<'_> {
             // refuses; only a fixity after it makes this a parameter list.
             Some((_, close))
                 if raw == "operator"
+                    && self.raw_at(close) == Some(">")
                     && !next(close).is_some_and(|fixity| {
                         matches!(
                             self.raw_at(fixity),

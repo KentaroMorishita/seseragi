@@ -212,6 +212,10 @@ fn a_constructor_parameter_takes_only_holes() {
         ("trait T<F<_ _>> {}\n", "_"),
         ("trait T<F<_,,_>> {}\n", ","),
         ("trait T<F<,_>> {}\n", ","),
+        (
+            "operator<A, F<>> infixl 5 <+> a: A -> b: A -> A = a\n",
+            "<>",
+        ),
     ] {
         assert_eq!(findings(source), [(key.to_owned(), text)], "{source}");
     }
