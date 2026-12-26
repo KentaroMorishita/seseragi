@@ -158,8 +158,9 @@ parse、name resolution、型、評価、ABIを変更しません。project mani
   `f (do {` と `})` のように置き、括弧の分のindentは加えない。その外でも改行が必要なら、括弧の内側の両端で改行し、
   中身を一段下げる。commentを含むgroupには適用しない。
 - block・`do`・`for`・`rec`・`trait`・`instance`・`impl`・`foreign`の本体は、波括弧の間に改行があるとき、`{` の直後と `}` の直前でも改行する。
-  `match`の本体は、改行で区切ったarmがあるときに同じ形にする。一行へ書かれ、widthに収まるものは
-  一行のままにする。
+  `match`の本体は、`{` の直後に改行があるとき、または改行で区切ったarmがあるときに同じ形にする。
+  どちらもない`match`（armが一つのものや、armを`;`だけで区切ったもの）は、最初のarmを `{` と同じ行に残し、
+  `}` の前の改行も入力のまま残す。一行へ書かれ、widthに収まるものは一行のままにする。
 - function signature、constraint、effectのwith / failsは指定widthを超える場合、parameterとclauseの
   意味境界で改行する。
 - `= do {`、`= match ... {`、`= {`は収まる限り同じ行へ置く。長いsignatureを意味境界で折ってもRHS openerが
