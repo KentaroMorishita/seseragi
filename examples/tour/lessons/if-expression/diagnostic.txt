@@ -1,9 +1,9 @@
 examples/tour/lessons/if-expression/diagnostic.ssrg:2:45: error[SES-T0101]: Expression type does not match the expected type
   | let label = if score >= 80 then "pass" else 0
-  |                                             ^ then branch has type String
+  |                                             ^ else branch has type Int
   = expected: String
   = actual: Int
   = diff: expected String, actual Int
   = note: Seseragi does not insert an implicit conversion between these types.
-  = related: examples/tour/lessons/if-expression/diagnostic.ssrg:2:45: else branch has type Int
+  = related: examples/tour/lessons/if-expression/diagnostic.ssrg:2:33: then branch has type String
   = help: Change the expression or its annotation so the two types agree.

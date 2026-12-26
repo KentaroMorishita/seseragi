@@ -35,13 +35,26 @@ pub fn render_terminal_diagnostics_with_sources(
             diagnostic.code,
             diagnostic.message(),
         ));
-        let primary_label = diagnostic.labels().iter().position(|label| {
-            label.primary == diagnostic.primary
-                && label
-                    .source
-                    .as_ref()
-                    .is_none_or(|path| path == &artifact.source)
-        });
+        let mut primary_label = None;
+        for (index, label) in diagnostic.labels().iter().enumerate() {
+            if label
+                .source
+                .as_ref()
+                .is_some_and(|path| path != &artifact.source)
+            {
+                continue;
+            }
+            if label.primary == diagnostic.primary {
+                primary_label = Some(index);
+                break;
+            }
+            // Some diagnostics label the whole expression around the error.
+            if label.primary.start <= diagnostic.primary.start
+                && label.primary.end >= diagnostic.primary.end
+            {
+                primary_label.get_or_insert(index);
+            }
+        }
         if let Some(line) = source.split('\n').nth(location.line.saturating_sub(1)) {
             rendered.push_str(&format!("  | {line}\n  | "));
             rendered.push_str(&" ".repeat(location.column.saturating_sub(1)));
@@ -166,6 +179,31 @@ mod tests {
             "{rendered}"
         );
         assert_eq!(rendered.matches("branch has type").count(), 2);
+    }
+
+    #[test]
+    fn prefers_an_exact_label_then_the_first_enclosing_label() {
+        let source = "let a = if True then 2 else False";
+        let mut diagnostics = seseragi_semantics::semantic_diagnostics("app.ssrg", source);
+        let mut outer = diagnostics.diagnostics[0].related[0].clone();
+        outer.primary.start = 0;
+        outer.primary.end = source.len();
+        outer.message = "whole expression".into();
+        diagnostics.diagnostics[0].related.insert(0, outer);
+        let rendered = render_terminal_diagnostics(&diagnostics, source);
+        assert!(
+            rendered.contains("^^^^^ else branch has type Bool"),
+            "{rendered}"
+        );
+
+        diagnostics.diagnostics[0].related[2].primary.start = 8;
+        let rendered = render_terminal_diagnostics(&diagnostics, source);
+        assert!(rendered.contains("^^^^^ whole expression"), "{rendered}");
+        assert_eq!(rendered.matches("whole expression").count(), 1);
+        assert!(
+            rendered.contains("= related: app.ssrg:1:9: else branch has type Bool"),
+            "{rendered}"
+        );
     }
 
     #[test]
