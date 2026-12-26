@@ -599,13 +599,27 @@ function readHostArray(
   return Right(JsonArray(items))
 }
 
+function isPlainPrototype(prototype: object | null): boolean {
+  if (prototype === null || prototype === Object.prototype) return true
+  if (Object.getPrototypeOf(prototype) !== null) return false
+
+  // A foreign Object.prototype must belong to its own built-in Object.
+  const descriptor = Object.getOwnPropertyDescriptor(prototype, "constructor")
+  if (!descriptor || !Object.hasOwn(descriptor, "value")) return false
+  const ctor = descriptor.value
+  return (
+    typeof ctor === "function" &&
+    Function.prototype.toString.call(ctor) ===
+      Function.prototype.toString.call(Object) &&
+    Object.getOwnPropertyDescriptor(ctor, "prototype")?.value === prototype
+  )
+}
+
 function readHostObject(
   value: object,
   ancestors: Set<object>
 ): Either<DecodeError, Json> {
-  const prototype = Object.getPrototypeOf(value)
-  // A plain object of another realm has its own root prototype.
-  if (prototype !== null && Object.getPrototypeOf(prototype) !== null) {
+  if (!isPlainPrototype(Object.getPrototypeOf(value))) {
     return notJson("object must be a plain object")
   }
   let fields = maps.empty<string, Json>()
