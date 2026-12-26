@@ -5,7 +5,8 @@ use seseragi_driver::{
     ProjectModuleInput,
 };
 use seseragi_project::{
-    logical_package_scope, LoadedModule, LocalProjectLoadError, ModuleGraph, ModuleIdentity,
+    logical_package_scope, LoadedLocalDocuments, LoadedModule, LocalProjectLoadError, ModuleGraph,
+    ModuleIdentity,
 };
 use seseragi_runtime::DiagnosticFormat;
 use seseragi_syntax::{DiagnosticArtifact, DiagnosticSeverity};
@@ -155,7 +156,8 @@ fn lint_file(path: &Path) -> Result<Vec<LintDocument>, String> {
 }
 
 /// Lints the source modules of a package. A path in its test or benchmark
-/// directory selects the tests or benchmarks there instead.
+/// directory selects the tests or benchmarks there instead. A file that is no
+/// module of the package is linted alone.
 fn lint_package(package: &Path, path: &Path) -> Result<Vec<LintDocument>, String> {
     match seseragi_project::load_local_tools_at(package, path) {
         Ok(Some(tools)) => {
@@ -168,7 +170,11 @@ fn lint_package(package: &Path, path: &Path) -> Result<Vec<LintDocument>, String
         Ok(None) => {}
         Err(error) => return load_failure(&error),
     }
-    let project = match seseragi_project::load_local_documents(package) {
+    let project = seseragi_project::load_local_documents(package);
+    if path.is_file() && !is_package_module(package, path, project.as_ref().ok()) {
+        return lint_file(path);
+    }
+    let project = match project {
         Ok(project) => project,
         Err(error) => return load_failure(&error),
     };
@@ -178,6 +184,27 @@ fn lint_package(package: &Path, path: &Path) -> Result<Vec<LintDocument>, String
         &project.modules().collect::<Vec<_>>(),
         |module| module.package() == root,
     )
+}
+
+/// Whether the file is a module that linting the package covers. When the
+/// package does not load, its source directory decides.
+fn is_package_module(package: &Path, file: &Path, project: Option<&LoadedLocalDocuments>) -> bool {
+    let Ok(file) = file.canonicalize() else {
+        return true;
+    };
+    if let Some(project) = project {
+        return project
+            .modules()
+            .any(|(_, module)| module.source_path() == file);
+    }
+    let Ok(packages) = seseragi_project::discover_local_package_graph(package) else {
+        return true;
+    };
+    packages.package(packages.root()).is_none_or(|package| {
+        let source = package.manifest().layout.source.as_str();
+        let source = package.root().join(source).canonicalize();
+        source.is_ok_and(|source| file.starts_with(source))
+    })
 }
 
 fn load_failure(error: &LocalProjectLoadError) -> Result<Vec<LintDocument>, String> {

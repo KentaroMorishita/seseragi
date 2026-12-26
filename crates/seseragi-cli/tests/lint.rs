@@ -1461,3 +1461,37 @@ fn a_test_or_benchmark_path_lints_what_it_names() {
         )
     );
 }
+
+#[test]
+fn a_file_outside_the_modules_of_a_package_is_linted_alone() {
+    let fixture = Fixture::new();
+    fixture.write(
+        "seseragi.toml",
+        "[package]\nname = \"fixture/lint-outside\"\nversion = \"0.1.0\"\nlanguage = \"^0.1.0\"\n",
+    );
+    let found = |path: &str, code: &str| vec![(path.to_owned(), vec![code.to_owned()])];
+    let source = found("src/main.ssrg", "SES-L0301");
+    let script = "scripts/tool.ssrg";
+    fixture.write(
+        "src/main.ssrg",
+        "pub let answer: Int = {\n  let unused = 1\n  42\n}\n",
+    );
+    fixture.write(script, "pub let good: Int = 1\n");
+    assert_eq!(linted(&fixture, script, &[]), (Some(0), Vec::new()));
+    // Another directory of the package stands for the package.
+    assert_eq!(linted(&fixture, "scripts", &[]), (Some(0), source.clone()));
+
+    let error = found(script, "SES-T0101");
+    fixture.write(script, "pub let bad: Int = \"s\"\n");
+    assert_eq!(linted(&fixture, script, &[]), (Some(2), error.clone()));
+    assert_eq!(linted(&fixture, "src/main.ssrg", &[]), (Some(0), source));
+
+    // A package that does not load does not hide the file, or the reverse.
+    fixture.write("src/main.ssrg", "import { none } from \"./none\"\n");
+    assert_eq!(linted(&fixture, script, &[]), (Some(2), error));
+    let (code, broken) = linted(&fixture, "src/main.ssrg", &[]);
+    assert_eq!((code, broken[0].0.as_str()), (Some(2), "src/main.ssrg"));
+
+    fixture.write(script, "let = \n");
+    assert_eq!(linted(&fixture, script, &[]).0, Some(2));
+}
