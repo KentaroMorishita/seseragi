@@ -270,7 +270,7 @@ struct RawManifest {
     #[serde(default)]
     layout: Option<RawLayout>,
     #[serde(default)]
-    exports: BTreeMap<String, String>,
+    exports: BTreeMap<toml::Spanned<String>, String>,
     #[serde(default)]
     dependencies: BTreeMap<String, RawDependency>,
     #[serde(default)]
@@ -460,19 +460,36 @@ fn paths_overlap(left: &LayoutPath, right: &LayoutPath) -> bool {
 }
 
 fn parse_exports(
-    raw: BTreeMap<String, String>,
+    raw: BTreeMap<toml::Spanned<String>, String>,
 ) -> Result<BTreeMap<String, ModulePath>, ManifestError> {
-    raw.into_iter()
-        .map(|(key, target)| {
-            if key != "." {
-                ModulePath::parse(&key)
-                    .map_err(|error| ManifestError::InvalidExportKey(key.clone(), error))?;
-            }
-            let target = ModulePath::parse(&target)
-                .map_err(|error| ManifestError::InvalidExportTarget(target, error))?;
-            Ok((key, target))
-        })
-        .collect()
+    let mut declarations: Vec<_> = raw.into_iter().collect();
+    declarations.sort_by_key(|(key, _)| key.span().start);
+    let mut exports = BTreeMap::new();
+    for (key, target) in declarations {
+        let range = key.span();
+        let key = key.into_inner();
+        let name = if key == "." {
+            key
+        } else {
+            ModulePath::parse(&key)
+                .map_err(|error| ManifestError::InvalidExportKey(key, error))?
+                .as_str()
+                .to_owned()
+        };
+        let std::collections::btree_map::Entry::Vacant(entry) = exports.entry(name.clone()) else {
+            return Err(ManifestError::Toml {
+                message: format!(
+                    "duplicate export key `{name}` after NFC normalization; remove one declaration"
+                ),
+                range: Some(range),
+            });
+        };
+        entry.insert(
+            ModulePath::parse(&target)
+                .map_err(|error| ManifestError::InvalidExportTarget(target, error))?,
+        );
+    }
+    Ok(exports)
 }
 
 fn parse_run(raw: RawRun) -> Result<ManifestRun, ManifestError> {
