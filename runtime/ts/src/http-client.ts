@@ -539,7 +539,7 @@ export function setHeader(
 }
 
 export function removeHeader(name: string, headers: Headers): Headers {
-  if (headers.length === 0) return headers
+  if (headers.length === 0 || !isHttpToken(name)) return headers
   const normalized = name.toLowerCase()
   let firstMatch = -1
   for (let index = 0; index < headers.length; index += 1) {
@@ -566,7 +566,7 @@ export function headerValues(
   name: string,
   headers: Headers
 ): ReadonlyArray<string> {
-  if (headers.length === 0) return EMPTY_STRINGS
+  if (headers.length === 0 || !isHttpToken(name)) return EMPTY_STRINGS
   const normalized = name.toLowerCase()
   const values: string[] = []
   for (let index = 0; index < headers.length; index += 1) {
