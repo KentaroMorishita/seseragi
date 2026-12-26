@@ -1,5 +1,16 @@
 # Change Log
 
+## [0.89.2] - 2026-12-26
+
+### Security
+
+- An HTTP server on Bun, the default target, no longer sends the source, the stack and the file paths of an error to the client. A handler that ends in a defect, a request without `Host`, and a request with a malformed `Host` used to get Bun's error page. A defect is now a 500 without a body, and its details go to standard error (#2305).
+
+### Fixed
+
+- On the TypeScript targets, an HTTP/1.0 request without `Host` is read as one to `localhost`, a `Host` that names no server is refused with 400, and `//other/a` is a path instead of another host (#2305).
+- On Bun, `canonicalize` returns the absolute path of a file that exists but cannot be read (#2305).
+
 ## [0.89.1] - 2026-12-26
 
 ### Fixed

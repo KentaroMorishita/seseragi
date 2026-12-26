@@ -4,6 +4,7 @@ import {
   type ProviderPackageEntry,
   providerFactoryOf,
 } from "@seseragi/runtime/provider-package"
+import { absoluteRequestUrl } from "../http-request-url"
 import {
   connectionOperations,
   listenRequest,
@@ -62,8 +63,20 @@ function createBunWebSocketServerProvider(): ProviderPackageEntry {
             ...(request.hostname === undefined
               ? {}
               : { hostname: request.hostname }),
+            // Bun's development page shows the source and the stack of an
+            // error to the client.
+            development: false,
+            // Without the development page, Bun lets servers share a port.
+            reusePort: false,
             fetch(nativeRequest: Request, hostServer: BunServer) {
-              if (new URL(nativeRequest.url).pathname !== request.path) {
+              const url = absoluteRequestUrl(
+                nativeRequest.url,
+                nativeRequest.headers.get("host")
+              )
+              if (url === undefined) {
+                return new Response(undefined, { status: 400 })
+              }
+              if (new URL(url).pathname !== request.path) {
                 return new Response(undefined, { status: 404 })
               }
               const protocol = selectProtocol(
