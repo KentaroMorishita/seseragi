@@ -12,18 +12,15 @@
     "increment",
     "add",
     "incrementMaybe",
-    "$ssrg$atSource",
     "Just",
     "add",
     "mapWith",
     "$ssrg$atSource",
     "operation",
-    "$ssrg$atSource",
     "Just",
     "applyWith",
     "$ssrg$atSource",
     "operation",
-    "$ssrg$atSource",
     "Just",
     "bindWith",
     "$ssrg$atSource",
@@ -63,7 +60,6 @@
     "$ssrg$atSource",
     "maybeApplicative",
     "__ssrg$trait$1036$source0",
-    "$ssrg$atSource",
     "Just",
     "__ssrg$trait$1036$stage0",
     "$ssrg$atSource",
@@ -73,7 +69,6 @@
     "__ssrg$trait$1036$stage0",
     "$ssrg$atSource",
     "bindGeneric",
-    "$ssrg$atSource",
     "Just",
     "maybeMonad",
     "$ssrg$atSource",
@@ -89,5 +84,5 @@
     "__ssrg$trait$1117$stage0",
     "Nothing"
   ],
-  "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AACAA;AAEAE;AAGAI;AAKAK;AAKAK;AAMAG;AAOAY;AASAC"
+  "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;AACAA;AAEAE;AAGAG;AAKAI;AAKAI;AAMAG;AAOAY;AASAC"
 }

@@ -6,7 +6,7 @@
     {
       "source": "project/imported-functor-dispatch/src/main.ssrg",
       "start": 241,
-      "end": 248,
+      "end": 266,
       "function": "main"
     }
   ],
@@ -205,29 +205,11 @@
                                     "arguments": [
                                       {
                                         "kind": "runtime-call",
-                                        "callee": "$ssrg$atSource",
+                                        "callee": "_ssrg_maybe_Just",
                                         "arguments": [
                                           {
-                                            "kind": "identifier",
-                                            "name": "$ssrg$source241"
-                                          },
-                                          {
-                                            "kind": "lambda",
-                                            "parameter": "",
-                                            "body": {
-                                              "kind": "runtime-call",
-                                              "callee": "_ssrg_maybe_Just",
-                                              "arguments": [
-                                                {
-                                                  "kind": "number",
-                                                  "value": "41"
-                                                }
-                                              ]
-                                            }
-                                          },
-                                          {
-                                            "kind": "boolean",
-                                            "value": false
+                                            "kind": "number",
+                                            "value": "41"
                                           }
                                         ]
                                       },

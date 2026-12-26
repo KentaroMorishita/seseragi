@@ -17,12 +17,10 @@
     "mouseAction",
     "$ssrg$atSource",
     "DispatchPreventDefault",
-    "$ssrg$atSource",
     "MouseButton",
     "pointerAction",
     "$ssrg$atSource",
     "DispatchStopPropagation",
-    "$ssrg$atSource",
     "PointerKind",
     "scrollAction",
     "$ssrg$atSource",
@@ -31,5 +29,5 @@
     "$ssrg$atSource",
     "div"
   ],
-  "mappings": ";;;;;;;;;;;AAEAA;;;;;AACIC;AACAC;AACAC;AACAC;AAEJC;AAGAK;AAGAK;AAGAG"
+  "mappings": ";;;;;;;;;AAEAA;;;;;AACIC;AACAC;AACAC;AACAC;AAEJC;AAGAI;AAGAI;AAGAG"
 }

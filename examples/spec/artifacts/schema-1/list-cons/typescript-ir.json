@@ -23,12 +23,6 @@
     },
     {
       "source": "main.ssrg",
-      "start": 272,
-      "end": 278,
-      "function": "main"
-    },
-    {
-      "source": "main.ssrg",
       "start": 283,
       "end": 304,
       "function": "main"
@@ -595,29 +589,11 @@
                                             "elements": [
                                               {
                                                 "kind": "runtime-call",
-                                                "callee": "$ssrg$atSource",
+                                                "callee": "_ssrg_maybe_Just",
                                                 "arguments": [
                                                   {
-                                                    "kind": "identifier",
-                                                    "name": "$ssrg$source272"
-                                                  },
-                                                  {
-                                                    "kind": "lambda",
-                                                    "parameter": "",
-                                                    "body": {
-                                                      "kind": "runtime-call",
-                                                      "callee": "_ssrg_maybe_Just",
-                                                      "arguments": [
-                                                        {
-                                                          "kind": "number",
-                                                          "value": "1"
-                                                        }
-                                                      ]
-                                                    }
-                                                  },
-                                                  {
-                                                    "kind": "boolean",
-                                                    "value": false
+                                                    "kind": "number",
+                                                    "value": "1"
                                                   }
                                                 ]
                                               }

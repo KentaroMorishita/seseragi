@@ -8,12 +8,6 @@
       "start": 58,
       "end": 74,
       "function": "main"
-    },
-    {
-      "source": "project/imported-constrained-instance-dispatch/src/main.ssrg",
-      "start": 66,
-      "end": 73,
-      "function": "main"
     }
   ],
   "runtimeRequirements": [
@@ -130,29 +124,11 @@
                           "arguments": [
                             {
                               "kind": "runtime-call",
-                              "callee": "$ssrg$atSource",
+                              "callee": "_ssrg_maybe_Just",
                               "arguments": [
                                 {
-                                  "kind": "identifier",
-                                  "name": "$ssrg$source66"
-                                },
-                                {
-                                  "kind": "lambda",
-                                  "parameter": "",
-                                  "body": {
-                                    "kind": "runtime-call",
-                                    "callee": "_ssrg_maybe_Just",
-                                    "arguments": [
-                                      {
-                                        "kind": "number",
-                                        "value": "42"
-                                      }
-                                    ]
-                                  }
-                                },
-                                {
-                                  "kind": "boolean",
-                                  "value": false
+                                  "kind": "number",
+                                  "value": "42"
                                 }
                               ]
                             },

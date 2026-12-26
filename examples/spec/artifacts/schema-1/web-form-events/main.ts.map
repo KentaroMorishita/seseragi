@@ -15,11 +15,9 @@
     "Submitted",
     "Unchanged",
     "draftAction",
-    "$ssrg$atSource",
     "DraftChanged",
     "checkedAction",
     "checked",
-    "$ssrg$atSource",
     "CheckedChanged",
     "view",
     "$ssrg$atSource",
@@ -28,15 +26,12 @@
     "label",
     "$ssrg$atSource",
     "input",
-    "$ssrg$atSource",
     "DraftChanged",
     "$ssrg$atSource",
     "textarea",
-    "$ssrg$atSource",
     "DraftChanged",
     "$ssrg$atSource",
     "select",
-    "$ssrg$atSource",
     "DraftChanged",
     "$ssrg$atSource",
     "option",
@@ -45,5 +40,5 @@
     "$ssrg$atSource",
     "button"
   ],
-  "mappings": ";;;;;;;;;;;;;;;;;;AAEAA;;;;;AACIC;AACAC;AACAC;AACAC;AAEJC;AAEAG;AAKAI"
+  "mappings": ";;;;;;;;;;;;;AAEAA;;;;;AACIC;AACAC;AACAC;AACAC;AAEJC;AAEAE;AAKAG"
 }

@@ -16,6 +16,21 @@ export type Inspection = {
   outputs: { typescript: string }
 }
 
+function locatesPlainValue(node: ts.Node): boolean {
+  if (
+    !ts.isCallExpression(node) ||
+    !ts.isIdentifier(node.expression) ||
+    node.expression.text !== "$ssrg$atSource"
+  )
+    return false
+  const body = node.arguments[1]
+  if (body === undefined || !ts.isArrowFunction(body)) return false
+  let value: ts.Node = body.body
+  while (ts.isParenthesizedExpression(value) || ts.isAsExpression(value))
+    value = value.expression
+  return ts.isIdentifier(value) || ts.isLiteralExpression(value)
+}
+
 // This is deliberately a conservative proof over the emitted TypeScript AST.
 // Unknown representations fail closed. Metadata identifies binders, never claims
 // that a pass succeeded. Type-only assertions/brands disappear at the TS boundary.
@@ -138,6 +153,10 @@ export function checkShapes(
               if (symbol && constructorSymbols.has(symbol)) invalid = true
             }
           }
+          // The position of a value that nothing computes is a leftover of a
+          // removed wrapper.
+          if (predicate === "newtype-erased" && locatesPlainValue(node))
+            invalid = true
           if (
             predicate === "newtype-erased" &&
             ts.isCallExpression(node) &&

@@ -14,12 +14,6 @@
       "start": 174,
       "end": 198,
       "function": "rejectUnknownHand"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 180,
-      "end": 197,
-      "function": "rejectUnknownHand"
     }
   ],
   "runtimeRequirements": [
@@ -139,30 +133,12 @@
                         "callee": "_ssrg_effect_fail",
                         "arguments": [
                           {
-                            "kind": "runtime-call",
-                            "callee": "$ssrg$atSource",
+                            "kind": "call",
+                            "callee": "UnknownHand",
                             "arguments": [
                               {
                                 "kind": "identifier",
-                                "name": "$ssrg$source180"
-                              },
-                              {
-                                "kind": "lambda",
-                                "parameter": "",
-                                "body": {
-                                  "kind": "call",
-                                  "callee": "UnknownHand",
-                                  "arguments": [
-                                    {
-                                      "kind": "identifier",
-                                      "name": "input"
-                                    }
-                                  ]
-                                }
-                              },
-                              {
-                                "kind": "boolean",
-                                "value": false
+                                "name": "input"
                               }
                             ]
                           }

@@ -8,12 +8,6 @@
       "start": 100,
       "end": 125,
       "function": "reject"
-    },
-    {
-      "source": "project/transitive-effect-failure/src/provider.ssrg",
-      "start": 106,
-      "end": 124,
-      "function": "reject"
     }
   ],
   "runtimeRequirements": [
@@ -140,30 +134,12 @@
               "callee": "_ssrg_effect_fail",
               "arguments": [
                 {
-                  "kind": "runtime-call",
-                  "callee": "$ssrg$atSource",
+                  "kind": "call",
+                  "callee": "InvalidInput",
                   "arguments": [
                     {
                       "kind": "identifier",
-                      "name": "$ssrg$source106"
-                    },
-                    {
-                      "kind": "lambda",
-                      "parameter": "",
-                      "body": {
-                        "kind": "call",
-                        "callee": "InvalidInput",
-                        "arguments": [
-                          {
-                            "kind": "identifier",
-                            "name": "input"
-                          }
-                        ]
-                      }
-                    },
-                    {
-                      "kind": "boolean",
-                      "value": false
+                      "name": "input"
                     }
                   ]
                 }
