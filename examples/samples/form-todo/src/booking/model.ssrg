@@ -203,9 +203,13 @@ pub fn calculateTotals state: BookingState -> OrderTotals = {
 // 中央通路（4番と5番の間）をまたがずに、希望人数の空席連番を探します。
 fn blockMatch seats: Array<Seat> -> row: String -> numbers: Array<Int>
   -> tierFilter: Maybe<SeatTier> -> Maybe<Array<String>> = {
-    let candidates =
-      [seat | n <- numbers, seat <- seats, seat.row == row, seat.number == n, seat.availability == Available, match tierFilter
-          {
+    let candidates = [
+      seat | n <- numbers,
+      seat <- seats,
+      seat.row == row,
+      seat.number == n,
+      seat.availability == Available,
+      match tierFilter {
         Nothing -> True
         Just target -> seat.tier == target
       }
@@ -398,8 +402,7 @@ pub fn update action: BookingAction -> state: BookingState -> BookingState =
     FilterByTier tier -> BookingState {
       ...state,
       filterTier: tier,
-      statusMessage:
-        match tier {
+      statusMessage: match tier {
           Nothing -> "すべての席種を表示しています。"
           Just selected -> `${tierLabel selected}を強調表示しています。`
         },

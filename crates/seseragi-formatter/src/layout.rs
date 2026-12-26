@@ -15,7 +15,7 @@ pub(super) fn format_valid_module(
     let mut match_keywords = HashMap::new();
     collect_match_body_braces(&cst.root, &tokens.tokens, &mut match_keywords);
     let match_body_braces = match_keywords.keys().copied().collect();
-    let delimiters = Delimiters::new(&tokens.tokens, &angles, &match_body_braces);
+    let mut delimiters = Delimiters::new(&tokens.tokens, &angles, &match_body_braces);
     let member_bodies = member_body_map(&tokens.tokens, &angles);
     let member_starts =
         foreign_member_starts(&source_lines, &tokens.tokens, &delimiters, &member_bodies);
@@ -27,15 +27,20 @@ pub(super) fn format_valid_module(
         .iter()
         .map(|declaration| declaration.start_token)
         .collect();
-    let lines = logical_lines(
-        &source_lines,
-        &tokens.tokens,
-        &delimiters,
-        &angles,
-        &member_bodies,
-        &declaration_starts,
-        &continuations,
-    );
+    let read_lines = |delimiters: &Delimiters| {
+        logical_lines(
+            &source_lines,
+            &tokens.tokens,
+            delimiters,
+            &angles,
+            &member_bodies,
+            &declaration_starts,
+            &continuations,
+        )
+    };
+    let lines = read_lines(&delimiters);
+    delimiters.open_groups_around_blocks(&lines, &tokens.tokens, &angles);
+    let lines = read_lines(&delimiters);
     let mut statement_blocks = HashSet::new();
     collect_statement_blocks(&cst.root, &tokens.tokens, &mut statement_blocks);
     let split = |line, line_width| {
@@ -125,7 +130,7 @@ pub(super) fn format_valid_module(
         // at the block's braces instead. Lay out each part as its own line,
         // as a later run reads them.
         let position = |token: usize| indices.iter().position(|index| *index == token);
-        let cuts = if let Some(open) = splits.blocks.iter().copied().min() {
+        let mut cuts = if let Some(open) = splits.blocks.iter().copied().min() {
             let open = position(open).expect("broken block in its line");
             let close = delimiters
                 .matching(indices[open])
@@ -133,16 +138,25 @@ pub(super) fn format_valid_module(
                 .unwrap_or(indices.len());
             vec![open + 1, close]
         } else if !splits.starts.is_empty() {
-            let mut starts: Vec<_> = splits
+            splits
                 .starts
                 .iter()
                 .map(|start| position(*start).expect("split start in its line"))
-                .collect();
-            starts.sort_unstable();
-            starts
+                .collect()
         } else {
             Vec::new()
         };
+        // A block on several lines opens the groups around it.
+        let broken_blocks: Vec<_> = cuts
+            .iter()
+            .filter_map(|cut| delimiters.enclosing(*indices.get(*cut)?))
+            .filter(|open| !delimiters.joinable_open(*open))
+            .collect();
+        for open in broken_blocks {
+            let starts = delimiters.group_starts_around(open, &tokens.tokens, &angles);
+            cuts.extend(starts.into_iter().filter_map(position));
+        }
+        cuts.sort_unstable();
         if !cuts.is_empty() {
             open_constructs = constructs;
             let mut parts = Vec::new();
@@ -285,6 +299,18 @@ fn split_long_line(
     {
         return vec![line];
     }
+    // A later run opens the groups around a block that is on several lines.
+    let separated = indices
+        .iter()
+        .filter(|index| tokens[**index].kind == TokenKind::PunctuationSemicolon)
+        .filter_map(|index| delimiters.enclosing(*index))
+        .filter(|open| separates_items(*open));
+    let group_starts: HashSet<usize> = blocks
+        .iter()
+        .map(|(open, _)| *open)
+        .chain(separated)
+        .flat_map(|open| delimiters.group_starts_around(open, tokens, angles))
+        .collect();
     let mut result = Vec::new();
     let mut part = Vec::new();
     // Delimiters open at the current token, innermost last. A `;` splits
@@ -293,7 +319,9 @@ fn split_long_line(
     let mut open_delimiters = Vec::new();
     for (position, index) in indices.iter().copied().enumerate() {
         let kind = tokens[index].kind;
-        if blocks.iter().any(|(_, close)| *close == index) && !part.is_empty() {
+        if (blocks.iter().any(|(_, close)| *close == index) || group_starts.contains(&index))
+            && !part.is_empty()
+        {
             result.push(LogicalLine::Content(std::mem::take(&mut part)));
         }
         part.push(index);
@@ -431,7 +459,9 @@ fn logical_lines(
     let lines = source_lines.iter().flat_map(|line| {
         let indices = significant_indices(tokens, line.start, line.end);
         let parts: Vec<_> = indices
-            .chunk_by(|_, next| !continuations.starts_else_line(*next))
+            .chunk_by(|_, next| {
+                !continuations.starts_else_line(*next) && !delimiters.starts_group_line(*next)
+            })
             .map(<[usize]>::to_vec)
             .collect();
         let parts = if parts.is_empty() {
@@ -509,7 +539,7 @@ fn should_join(
     let following_token = &tokens[following];
     let enclosing = delimiters.enclosing(following);
 
-    if continuations.starts_else_line(following) {
+    if continuations.starts_else_line(following) || delimiters.starts_group_line(following) {
         return false;
     }
 
@@ -523,6 +553,11 @@ fn should_join(
                     && !delimiters.separates_type_arguments(previous))
     }) {
         return false;
+    }
+
+    // Inside an item of an opened group a line break means nothing.
+    if enclosing.is_some_and(|open| delimiters.opened_group(open)) {
+        return true;
     }
 
     // Type arguments always continue, also inside a group that keeps its
@@ -868,6 +903,11 @@ fn format_logical_line(
     let mut stack: Vec<(usize, usize)> = Vec::new();
     let mut in_signature = signature_end.is_some();
     let mut application_indent = None;
+    // An application may break inside a group, also where the line holds just
+    // one item of it.
+    let inside_opened_group = delimiters
+        .enclosing(indices[0])
+        .is_some_and(|open| delimiters.opened_group(open));
     let mut conditional_indents = else_indents.to_vec();
     let mut else_indent = base_indent;
     // Whether the operator chain of the current top-level segment fits on its
@@ -1038,7 +1078,7 @@ fn format_logical_line(
                 && !expanded.contains(open)
         });
         if needs_breaking
-            && !stack.is_empty()
+            && (!stack.is_empty() || inside_opened_group)
             && !inside_parenthesized_atom
             && !directly_inside_match_body
             && writer.projected_width_by(application_width, index) > line_width
@@ -2335,6 +2375,9 @@ pub(super) struct Delimiters {
     commented: HashSet<usize>,
     /// The commas directly inside `<` and `>`, which are no delimiters.
     type_argument_commas: HashSet<usize>,
+    /// The first token of each item, and the closer, of the groups that hold a
+    /// block on several lines.
+    group_line_starts: HashSet<usize>,
 }
 
 impl Delimiters {
@@ -2430,7 +2473,78 @@ impl Delimiters {
             enclosing,
             commented,
             type_argument_commas,
+            group_line_starts: HashSet::new(),
         }
+    }
+
+    /// Opens the groups that cannot fit a line because an item holds a block
+    /// on several lines, whichever lines the source put the items on.
+    fn open_groups_around_blocks(
+        &mut self,
+        lines: &[LogicalLine],
+        tokens: &[Token],
+        angles: &HashSet<usize>,
+    ) {
+        for line in lines {
+            let LogicalLine::Content(indices) = line else {
+                continue;
+            };
+            // Only a line break directly inside a block has to stay.
+            let Some(block) = self
+                .enclosing(indices[0])
+                .filter(|open| !self.joinable_open(*open))
+            else {
+                continue;
+            };
+            let starts = self.group_starts_around(block, tokens, angles);
+            self.group_line_starts.extend(starts);
+        }
+    }
+
+    /// Where the lines of the groups around `block` start when they open.
+    fn group_starts_around(
+        &self,
+        block: usize,
+        tokens: &[Token],
+        angles: &HashSet<usize>,
+    ) -> Vec<usize> {
+        let mut starts = Vec::new();
+        let mut inside = block;
+        while let Some(open) = self.enclosing(inside) {
+            inside = open;
+            let Some(close) = self.matching(open) else {
+                continue;
+            };
+            // A comment already keeps the lines of its group.
+            if !self.joinable_open(open)
+                || self.contains_comment(open)
+                || !has_direct_comma_in_range(open, close, tokens, &self.matching, angles)
+            {
+                continue;
+            }
+            let mut after_separator = true;
+            for index in significant_indices(tokens, open + 1, close) {
+                if after_separator {
+                    starts.push(index);
+                }
+                after_separator = tokens[index].kind == TokenKind::PunctuationComma
+                    && self.enclosing(index) == Some(open)
+                    && !self.separates_type_arguments(index);
+            }
+            starts.push(close);
+        }
+        starts
+    }
+
+    /// Whether the group that `open` starts holds a block on several lines.
+    fn opened_group(&self, open: usize) -> bool {
+        self.matching(open)
+            .is_some_and(|close| self.group_line_starts.contains(&close))
+    }
+
+    /// Whether `index` starts a line of an opened group.
+    fn starts_group_line(&self, index: usize) -> bool {
+        self.group_line_starts.contains(&index)
     }
 
     fn separates_type_arguments(&self, comma: usize) -> bool {
