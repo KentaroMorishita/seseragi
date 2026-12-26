@@ -8,7 +8,6 @@ import { arrayReducible as _ssrg_array_reducible, collectMap as _ssrg_array_comp
 import { join as _ssrg_collection_join } from "@seseragi/runtime/collection"
 const $ssrg$source102 = { file: "main.ssrg", line: 5, column: 3, uri: "seseragi://artifact/collection-transform", start: 102, end: 111, function: "even" };
 const $ssrg$source166 = { file: "main.ssrg", line: 8, column: 6, uri: "seseragi://artifact/collection-transform", start: 166, end: 176, function: "labelEven" };
-const $ssrg$source182 = { file: "main.ssrg", line: 8, column: 22, uri: "seseragi://artifact/collection-transform", start: 182, end: 198, function: "labelEven" };
 const $ssrg$source265 = { file: "main.ssrg", line: 11, column: 11, uri: "seseragi://artifact/collection-transform", start: 265, end: 274, function: "signedArray" };
 const $ssrg$source328 = { file: "main.ssrg", line: 14, column: 12, uri: "seseragi://artifact/collection-transform", start: 328, end: 337, function: "signedList" };
 const $ssrg$source386 = { file: "main.ssrg", line: 17, column: 3, uri: "seseragi://artifact/collection-transform", start: 386, end: 425, function: "showArray" };
@@ -28,7 +27,7 @@ const $ssrg$source854 = { file: "main.ssrg", line: 29, column: 15, uri: "seserag
 $ssrg$assertUnicodeVersion("17.0.0")
 
 const even = (value: number) => ((_ssrg_int_remainder(value, 2, $ssrg$source102)) as number) === 0
-const labelEven = (value: number) => $ssrg$atSource($ssrg$source166, () => even(value), false) ? $ssrg$atSource($ssrg$source182, () => _ssrg_maybe_Just<string>("#" + _ssrg_show_intShow["show"](value)), false) : _ssrg_maybe_Nothing
+const labelEven = (value: number) => $ssrg$atSource($ssrg$source166, () => even(value), false) ? _ssrg_maybe_Just<string>("#" + _ssrg_show_intShow["show"](value)) : _ssrg_maybe_Nothing
 const signedArray = (value: number) => [value, _ssrg_int_subtract(0, value, $ssrg$source265)]
 const signedList = (value: number) => _ssrg_list_from_array([value, _ssrg_int_subtract(0, value, $ssrg$source328)])
 const showArray = (values: ReadonlyArray<number>) => $ssrg$atSource($ssrg$source386, () => _ssrg_collection_join(_ssrg_array_reducible, ",", _ssrg_array_comprehend(values, (value) => true, (value) => _ssrg_show_intShow["show"](value))), false)

@@ -11,6 +11,10 @@
       "require": ["newtype-erased"]
     },
     {
+      "symbol": "main::wrap",
+      "require": ["newtype-erased"]
+    },
+    {
       "symbol": "main::normalize",
       "require": ["newtype-erased", "surface-sugar-erased"]
     },

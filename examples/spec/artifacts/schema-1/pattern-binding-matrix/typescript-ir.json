@@ -17,17 +17,6 @@
     },
     {
       "source": "main.ssrg",
-      "start": 419,
-      "end": 428
-    },
-    {
-      "source": "main.ssrg",
-      "start": 678,
-      "end": 692,
-      "function": "blockTotal"
-    },
-    {
-      "source": "main.ssrg",
       "start": 766,
       "end": 778,
       "function": "blockTotal"
@@ -64,45 +53,9 @@
     },
     {
       "source": "main.ssrg",
-      "start": 1532,
-      "end": 1565,
-      "function": "normalizeEitherProfile"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 1597,
-      "end": 1623,
-      "function": "normalizeEitherProfile"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 1639,
-      "end": 1680,
-      "function": "normalizeEitherProfile"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 1647,
-      "end": 1680,
-      "function": "normalizeEitherProfile"
-    },
-    {
-      "source": "main.ssrg",
       "start": 1667,
       "end": 1679,
       "function": "normalizeEitherProfile"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 1962,
-      "end": 1968,
-      "function": "filtered"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 1979,
-      "end": 1985,
-      "function": "filtered"
     },
     {
       "source": "main.ssrg",
@@ -114,24 +67,6 @@
       "source": "main.ssrg",
       "start": 2058,
       "end": 2067,
-      "function": "main"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 2163,
-      "end": 2190,
-      "function": "main"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 2171,
-      "end": 2190,
-      "function": "main"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 2260,
-      "end": 2279,
       "function": "main"
     },
     {
@@ -172,18 +107,6 @@
     },
     {
       "source": "main.ssrg",
-      "start": 2454,
-      "end": 2508,
-      "function": "main"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 2461,
-      "end": 2508,
-      "function": "main"
-    },
-    {
-      "source": "main.ssrg",
       "start": 2488,
       "end": 2507,
       "function": "main"
@@ -204,12 +127,6 @@
       "source": "main.ssrg",
       "start": 2544,
       "end": 2597,
-      "function": "main"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 2576,
-      "end": 2596,
       "function": "main"
     },
     {
@@ -1200,30 +1117,12 @@
         "arguments": []
       },
       "initializer": {
-        "kind": "runtime-call",
-        "callee": "$ssrg$atSource",
+        "kind": "call",
+        "callee": "UserId",
         "arguments": [
           {
             "kind": "identifier",
-            "name": "$ssrg$source419"
-          },
-          {
-            "kind": "lambda",
-            "parameter": "",
-            "body": {
-              "kind": "call",
-              "callee": "UserId",
-              "arguments": [
-                {
-                  "kind": "identifier",
-                  "name": "id"
-                }
-              ]
-            }
-          },
-          {
-            "kind": "boolean",
-            "value": false
+            "name": "id"
           }
         ]
       },
@@ -1518,29 +1417,11 @@
             "elements": [
               {
                 "kind": "runtime-call",
-                "callee": "$ssrg$atSource",
+                "callee": "_ssrg_maybe_Just",
                 "arguments": [
                   {
-                    "kind": "identifier",
-                    "name": "$ssrg$source1962"
-                  },
-                  {
-                    "kind": "lambda",
-                    "parameter": "",
-                    "body": {
-                      "kind": "runtime-call",
-                      "callee": "_ssrg_maybe_Just",
-                      "arguments": [
-                        {
-                          "kind": "number",
-                          "value": "1"
-                        }
-                      ]
-                    }
-                  },
-                  {
-                    "kind": "boolean",
-                    "value": false
+                    "kind": "number",
+                    "value": "1"
                   }
                 ]
               },
@@ -1550,29 +1431,11 @@
               },
               {
                 "kind": "runtime-call",
-                "callee": "$ssrg$atSource",
+                "callee": "_ssrg_maybe_Just",
                 "arguments": [
                   {
-                    "kind": "identifier",
-                    "name": "$ssrg$source1979"
-                  },
-                  {
-                    "kind": "lambda",
-                    "parameter": "",
-                    "body": {
-                      "kind": "runtime-call",
-                      "callee": "_ssrg_maybe_Just",
-                      "arguments": [
-                        {
-                          "kind": "number",
-                          "value": "2"
-                        }
-                      ]
-                    }
-                  },
-                  {
-                    "kind": "boolean",
-                    "value": false
+                    "kind": "number",
+                    "value": "2"
                   }
                 ]
               }
@@ -2144,30 +2007,12 @@
               "arguments": []
             },
             "initializer": {
-              "kind": "runtime-call",
-              "callee": "$ssrg$atSource",
+              "kind": "call",
+              "callee": "UserId",
               "arguments": [
                 {
                   "kind": "identifier",
-                  "name": "$ssrg$source678"
-                },
-                {
-                  "kind": "lambda",
-                  "parameter": "",
-                  "body": {
-                    "kind": "call",
-                    "callee": "UserId",
-                    "arguments": [
-                      {
-                        "kind": "identifier",
-                        "name": "localId"
-                      }
-                    ]
-                  }
-                },
-                {
-                  "kind": "boolean",
-                  "value": false
+                  "name": "localId"
                 }
               ]
             },
@@ -3397,39 +3242,21 @@
                 "arguments": []
               },
               "initializer": {
-                "kind": "runtime-call",
-                "callee": "$ssrg$atSource",
+                "kind": "call",
+                "callee": "Profile",
                 "arguments": [
                   {
-                    "kind": "identifier",
-                    "name": "$ssrg$source1532"
-                  },
-                  {
-                    "kind": "lambda",
-                    "parameter": "",
-                    "body": {
-                      "kind": "call",
-                      "callee": "Profile",
-                      "arguments": [
-                        {
-                          "kind": "tuple",
-                          "elements": [
-                            {
-                              "kind": "identifier",
-                              "name": "profileName"
-                            },
-                            {
-                              "kind": "identifier",
-                              "name": "profileAge"
-                            }
-                          ]
-                        }
-                      ]
-                    }
-                  },
-                  {
-                    "kind": "boolean",
-                    "value": false
+                    "kind": "tuple",
+                    "elements": [
+                      {
+                        "kind": "identifier",
+                        "name": "profileName"
+                      },
+                      {
+                        "kind": "identifier",
+                        "name": "profileAge"
+                      }
+                    ]
                   }
                 ]
               },
@@ -3604,111 +3431,57 @@
             },
             "thenBranch": {
               "kind": "runtime-call",
-              "callee": "$ssrg$atSource",
+              "callee": "_ssrg_either_Left",
               "arguments": [
                 {
-                  "kind": "identifier",
-                  "name": "$ssrg$source1597"
-                },
-                {
-                  "kind": "lambda",
-                  "parameter": "",
-                  "body": {
-                    "kind": "runtime-call",
-                    "callee": "_ssrg_either_Left",
-                    "arguments": [
-                      {
-                        "kind": "string",
-                        "value": "invalid profile age"
-                      }
-                    ]
-                  }
-                },
-                {
-                  "kind": "boolean",
-                  "value": false
+                  "kind": "string",
+                  "value": "invalid profile age"
                 }
               ]
             },
             "elseBranch": {
-              "kind": "runtime-call",
-              "callee": "$ssrg$atSource",
+              "kind": "type-application-call",
+              "callee": "_ssrg_either_Right",
+              "typeArguments": [
+                {
+                  "kind": "reference",
+                  "name": "Profile",
+                  "arguments": []
+                }
+              ],
               "arguments": [
                 {
-                  "kind": "identifier",
-                  "name": "$ssrg$source1639"
-                },
-                {
-                  "kind": "lambda",
-                  "parameter": "",
-                  "body": {
-                    "kind": "type-application-call",
-                    "callee": "_ssrg_either_Right",
-                    "typeArguments": [
-                      {
-                        "kind": "reference",
-                        "name": "Profile",
-                        "arguments": []
-                      }
-                    ],
-                    "arguments": [
-                      {
-                        "kind": "runtime-call",
-                        "callee": "$ssrg$atSource",
-                        "arguments": [
-                          {
-                            "kind": "identifier",
-                            "name": "$ssrg$source1647"
-                          },
-                          {
-                            "kind": "lambda",
-                            "parameter": "",
-                            "body": {
-                              "kind": "call",
-                              "callee": "Profile",
-                              "arguments": [
-                                {
-                                  "kind": "tuple",
-                                  "elements": [
-                                    {
-                                      "kind": "identifier",
-                                      "name": "typedName"
-                                    },
-                                    {
-                                      "kind": "runtime-call",
-                                      "callee": "_ssrg_int_add",
-                                      "arguments": [
-                                        {
-                                          "kind": "identifier",
-                                          "name": "typedAge"
-                                        },
-                                        {
-                                          "kind": "number",
-                                          "value": "1"
-                                        },
-                                        {
-                                          "kind": "identifier",
-                                          "name": "$ssrg$source1667"
-                                        }
-                                      ]
-                                    }
-                                  ]
-                                }
-                              ]
+                  "kind": "call",
+                  "callee": "Profile",
+                  "arguments": [
+                    {
+                      "kind": "tuple",
+                      "elements": [
+                        {
+                          "kind": "identifier",
+                          "name": "typedName"
+                        },
+                        {
+                          "kind": "runtime-call",
+                          "callee": "_ssrg_int_add",
+                          "arguments": [
+                            {
+                              "kind": "identifier",
+                              "name": "typedAge"
+                            },
+                            {
+                              "kind": "number",
+                              "value": "1"
+                            },
+                            {
+                              "kind": "identifier",
+                              "name": "$ssrg$source1667"
                             }
-                          },
-                          {
-                            "kind": "boolean",
-                            "value": false
-                          }
-                        ]
-                      }
-                    ]
-                  }
-                },
-                {
-                  "kind": "boolean",
-                  "value": false
+                          ]
+                        }
+                      ]
+                    }
+                  ]
                 }
               ]
             }
@@ -4185,70 +3958,34 @@
               }
             },
             "initializer": {
-              "kind": "runtime-call",
-              "callee": "$ssrg$atSource",
+              "kind": "type-application-call",
+              "callee": "_ssrg_either_Right",
+              "typeArguments": [
+                {
+                  "kind": "reference",
+                  "name": "Profile",
+                  "arguments": []
+                }
+              ],
               "arguments": [
                 {
-                  "kind": "identifier",
-                  "name": "$ssrg$source2163"
-                },
-                {
-                  "kind": "lambda",
-                  "parameter": "",
-                  "body": {
-                    "kind": "type-application-call",
-                    "callee": "_ssrg_either_Right",
-                    "typeArguments": [
-                      {
-                        "kind": "reference",
-                        "name": "Profile",
-                        "arguments": []
-                      }
-                    ],
-                    "arguments": [
-                      {
-                        "kind": "runtime-call",
-                        "callee": "$ssrg$atSource",
-                        "arguments": [
-                          {
-                            "kind": "identifier",
-                            "name": "$ssrg$source2171"
-                          },
-                          {
-                            "kind": "lambda",
-                            "parameter": "",
-                            "body": {
-                              "kind": "call",
-                              "callee": "Profile",
-                              "arguments": [
-                                {
-                                  "kind": "tuple",
-                                  "elements": [
-                                    {
-                                      "kind": "string",
-                                      "value": "Mio"
-                                    },
-                                    {
-                                      "kind": "number",
-                                      "value": "41"
-                                    }
-                                  ]
-                                }
-                              ]
-                            }
-                          },
-                          {
-                            "kind": "boolean",
-                            "value": false
-                          }
-                        ]
-                      }
-                    ]
-                  }
-                },
-                {
-                  "kind": "boolean",
-                  "value": false
+                  "kind": "call",
+                  "callee": "Profile",
+                  "arguments": [
+                    {
+                      "kind": "tuple",
+                      "elements": [
+                        {
+                          "kind": "string",
+                          "value": "Mio"
+                        },
+                        {
+                          "kind": "number",
+                          "value": "41"
+                        }
+                      ]
+                    }
+                  ]
                 }
               ]
             },
@@ -4267,39 +4004,21 @@
               "arguments": []
             },
             "initializer": {
-              "kind": "runtime-call",
-              "callee": "$ssrg$atSource",
+              "kind": "call",
+              "callee": "Profile",
               "arguments": [
                 {
-                  "kind": "identifier",
-                  "name": "$ssrg$source2260"
-                },
-                {
-                  "kind": "lambda",
-                  "parameter": "",
-                  "body": {
-                    "kind": "call",
-                    "callee": "Profile",
-                    "arguments": [
-                      {
-                        "kind": "tuple",
-                        "elements": [
-                          {
-                            "kind": "string",
-                            "value": "Aki"
-                          },
-                          {
-                            "kind": "number",
-                            "value": "40"
-                          }
-                        ]
-                      }
-                    ]
-                  }
-                },
-                {
-                  "kind": "boolean",
-                  "value": false
+                  "kind": "tuple",
+                  "elements": [
+                    {
+                      "kind": "string",
+                      "value": "Aki"
+                    },
+                    {
+                      "kind": "number",
+                      "value": "40"
+                    }
+                  ]
                 }
               ]
             },
@@ -4915,84 +4634,48 @@
                               "callee": "renderMaybeProfile",
                               "arguments": [
                                 {
-                                  "kind": "runtime-call",
-                                  "callee": "$ssrg$atSource",
+                                  "kind": "type-application-call",
+                                  "callee": "_ssrg_maybe_Just",
+                                  "typeArguments": [
+                                    {
+                                      "kind": "reference",
+                                      "name": "Profile",
+                                      "arguments": []
+                                    }
+                                  ],
                                   "arguments": [
                                     {
-                                      "kind": "identifier",
-                                      "name": "$ssrg$source2454"
-                                    },
-                                    {
-                                      "kind": "lambda",
-                                      "parameter": "",
-                                      "body": {
-                                        "kind": "type-application-call",
-                                        "callee": "_ssrg_maybe_Just",
-                                        "typeArguments": [
-                                          {
-                                            "kind": "reference",
-                                            "name": "Profile",
-                                            "arguments": []
-                                          }
-                                        ],
-                                        "arguments": [
-                                          {
-                                            "kind": "runtime-call",
-                                            "callee": "$ssrg$atSource",
-                                            "arguments": [
-                                              {
-                                                "kind": "identifier",
-                                                "name": "$ssrg$source2461"
-                                              },
-                                              {
-                                                "kind": "lambda",
-                                                "parameter": "",
-                                                "body": {
-                                                  "kind": "call",
-                                                  "callee": "Profile",
-                                                  "arguments": [
-                                                    {
-                                                      "kind": "tuple",
-                                                      "elements": [
-                                                        {
-                                                          "kind": "identifier",
-                                                          "name": "localProfileName"
-                                                        },
-                                                        {
-                                                          "kind": "runtime-call",
-                                                          "callee": "_ssrg_int_add",
-                                                          "arguments": [
-                                                            {
-                                                              "kind": "identifier",
-                                                              "name": "localProfileAge"
-                                                            },
-                                                            {
-                                                              "kind": "number",
-                                                              "value": "2"
-                                                            },
-                                                            {
-                                                              "kind": "identifier",
-                                                              "name": "$ssrg$source2488"
-                                                            }
-                                                          ]
-                                                        }
-                                                      ]
-                                                    }
-                                                  ]
+                                      "kind": "call",
+                                      "callee": "Profile",
+                                      "arguments": [
+                                        {
+                                          "kind": "tuple",
+                                          "elements": [
+                                            {
+                                              "kind": "identifier",
+                                              "name": "localProfileName"
+                                            },
+                                            {
+                                              "kind": "runtime-call",
+                                              "callee": "_ssrg_int_add",
+                                              "arguments": [
+                                                {
+                                                  "kind": "identifier",
+                                                  "name": "localProfileAge"
+                                                },
+                                                {
+                                                  "kind": "number",
+                                                  "value": "2"
+                                                },
+                                                {
+                                                  "kind": "identifier",
+                                                  "name": "$ssrg$source2488"
                                                 }
-                                              },
-                                              {
-                                                "kind": "boolean",
-                                                "value": false
-                                              }
-                                            ]
-                                          }
-                                        ]
-                                      }
-                                    },
-                                    {
-                                      "kind": "boolean",
-                                      "value": false
+                                              ]
+                                            }
+                                          ]
+                                        }
+                                      ]
                                     }
                                   ]
                                 }
@@ -5072,39 +4755,21 @@
                                               "kind": "lambda",
                                               "parameter": "missing: string",
                                               "body": {
-                                                "kind": "runtime-call",
-                                                "callee": "$ssrg$atSource",
+                                                "kind": "call",
+                                                "callee": "Profile",
                                                 "arguments": [
                                                   {
-                                                    "kind": "identifier",
-                                                    "name": "$ssrg$source2576"
-                                                  },
-                                                  {
-                                                    "kind": "lambda",
-                                                    "parameter": "",
-                                                    "body": {
-                                                      "kind": "call",
-                                                      "callee": "Profile",
-                                                      "arguments": [
-                                                        {
-                                                          "kind": "tuple",
-                                                          "elements": [
-                                                            {
-                                                              "kind": "identifier",
-                                                              "name": "missing"
-                                                            },
-                                                            {
-                                                              "kind": "number",
-                                                              "value": "0"
-                                                            }
-                                                          ]
-                                                        }
-                                                      ]
-                                                    }
-                                                  },
-                                                  {
-                                                    "kind": "boolean",
-                                                    "value": false
+                                                    "kind": "tuple",
+                                                    "elements": [
+                                                      {
+                                                        "kind": "identifier",
+                                                        "name": "missing"
+                                                      },
+                                                      {
+                                                        "kind": "number",
+                                                        "value": "0"
+                                                      }
+                                                    ]
                                                   }
                                                 ]
                                               }

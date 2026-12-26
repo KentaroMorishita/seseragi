@@ -20,12 +20,6 @@
       "start": 398,
       "end": 418,
       "function": "main"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 405,
-      "end": 417,
-      "function": "main"
     }
   ],
   "runtimeRequirements": [
@@ -358,29 +352,11 @@
                         "arguments": [
                           {
                             "kind": "runtime-call",
-                            "callee": "$ssrg$atSource",
+                            "callee": "_ssrg_maybe_Just",
                             "arguments": [
                               {
-                                "kind": "identifier",
-                                "name": "$ssrg$source405"
-                              },
-                              {
-                                "kind": "lambda",
-                                "parameter": "",
-                                "body": {
-                                  "kind": "runtime-call",
-                                  "callee": "_ssrg_maybe_Just",
-                                  "arguments": [
-                                    {
-                                      "kind": "string",
-                                      "value": "ready"
-                                    }
-                                  ]
-                                }
-                              },
-                              {
-                                "kind": "boolean",
-                                "value": false
+                                "kind": "string",
+                                "value": "ready"
                               }
                             ]
                           }

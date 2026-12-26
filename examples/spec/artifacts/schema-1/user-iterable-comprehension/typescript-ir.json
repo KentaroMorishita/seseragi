@@ -5,12 +5,6 @@
   "runtimeSources": [
     {
       "source": "main.ssrg",
-      "start": 132,
-      "end": 159,
-      "function": "advance"
-    },
-    {
-      "source": "main.ssrg",
       "start": 147,
       "end": 158,
       "function": "advance"
@@ -78,7 +72,7 @@
     {
       "source": "main.ssrg",
       "start": 1097,
-      "end": 1108,
+      "end": 1120,
       "function": "main"
     }
   ],
@@ -532,66 +526,48 @@
           }
         },
         "thenBranch": {
-          "kind": "runtime-call",
-          "callee": "$ssrg$atSource",
+          "kind": "type-application-call",
+          "callee": "_ssrg_maybe_Just",
+          "typeArguments": [
+            {
+              "kind": "tuple",
+              "elements": [
+                {
+                  "kind": "number"
+                },
+                {
+                  "kind": "number"
+                }
+              ]
+            }
+          ],
           "arguments": [
             {
-              "kind": "identifier",
-              "name": "$ssrg$source132"
-            },
-            {
-              "kind": "lambda",
-              "parameter": "",
-              "body": {
-                "kind": "type-application-call",
-                "callee": "_ssrg_maybe_Just",
-                "typeArguments": [
-                  {
-                    "kind": "tuple",
-                    "elements": [
-                      {
-                        "kind": "number"
-                      },
-                      {
-                        "kind": "number"
-                      }
-                    ]
-                  }
-                ],
-                "arguments": [
-                  {
-                    "kind": "tuple",
-                    "elements": [
-                      {
-                        "kind": "identifier",
-                        "name": "current"
-                      },
-                      {
-                        "kind": "runtime-call",
-                        "callee": "_ssrg_int_add",
-                        "arguments": [
-                          {
-                            "kind": "identifier",
-                            "name": "current"
-                          },
-                          {
-                            "kind": "number",
-                            "value": "1"
-                          },
-                          {
-                            "kind": "identifier",
-                            "name": "$ssrg$source147"
-                          }
-                        ]
-                      }
-                    ]
-                  }
-                ]
-              }
-            },
-            {
-              "kind": "boolean",
-              "value": false
+              "kind": "tuple",
+              "elements": [
+                {
+                  "kind": "identifier",
+                  "name": "current"
+                },
+                {
+                  "kind": "runtime-call",
+                  "callee": "_ssrg_int_add",
+                  "arguments": [
+                    {
+                      "kind": "identifier",
+                      "name": "current"
+                    },
+                    {
+                      "kind": "number",
+                      "value": "1"
+                    },
+                    {
+                      "kind": "identifier",
+                      "name": "$ssrg$source147"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
@@ -1102,30 +1078,12 @@
                                   "callee": "totals",
                                   "arguments": [
                                     {
-                                      "kind": "runtime-call",
-                                      "callee": "$ssrg$atSource",
+                                      "kind": "call",
+                                      "callee": "Countdown",
                                       "arguments": [
                                         {
-                                          "kind": "identifier",
-                                          "name": "$ssrg$source1097"
-                                        },
-                                        {
-                                          "kind": "lambda",
-                                          "parameter": "",
-                                          "body": {
-                                            "kind": "call",
-                                            "callee": "Countdown",
-                                            "arguments": [
-                                              {
-                                                "kind": "number",
-                                                "value": "5"
-                                              }
-                                            ]
-                                          }
-                                        },
-                                        {
-                                          "kind": "boolean",
-                                          "value": false
+                                          "kind": "number",
+                                          "value": "5"
                                         }
                                       ]
                                     }

@@ -35,10 +35,9 @@
     "__ssrg$instance$Applicative$1",
     "$ssrg$atSource",
     "mapped",
-    "$ssrg$atSource",
     "Just",
     "__ssrg$instance$Applicative$1",
     "__ssrg$instance$Applicative$1"
   ],
-  "mappings": ";;;;;;;;;;;;;;;;;;;;;AAIAA;AAcAC;AAUAC;AAKAG;AAKAG;AAKAG;AAEAE;AAOAC"
+  "mappings": ";;;;;;;;;;;;;;;;;;AAIAA;AAcAC;AAUAC;AAKAG;AAKAG;AAKAG;AAEAE;AAOAC"
 }

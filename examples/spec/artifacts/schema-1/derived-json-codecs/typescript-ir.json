@@ -95,12 +95,6 @@
     },
     {
       "source": "main.ssrg",
-      "start": 1256,
-      "end": 1264,
-      "function": "main"
-    },
-    {
-      "source": "main.ssrg",
       "start": 1269,
       "end": 1322,
       "function": "main"
@@ -109,24 +103,6 @@
       "source": "main.ssrg",
       "start": 1278,
       "end": 1321,
-      "function": "main"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 1297,
-      "end": 1320,
-      "function": "main"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 1305,
-      "end": 1311,
-      "function": "main"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 1313,
-      "end": 1319,
       "function": "main"
     },
     {
@@ -151,12 +127,6 @@
       "source": "main.ssrg",
       "start": 1457,
       "end": 1513,
-      "function": "main"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 1476,
-      "end": 1512,
       "function": "main"
     },
     {
@@ -2077,30 +2047,12 @@
                               "callee": "_ssrg_json_encodeString",
                               "arguments": [
                                 {
-                                  "kind": "runtime-call",
-                                  "callee": "$ssrg$atSource",
+                                  "kind": "call",
+                                  "callee": "UserId",
                                   "arguments": [
                                     {
-                                      "kind": "identifier",
-                                      "name": "$ssrg$source1256"
-                                    },
-                                    {
-                                      "kind": "lambda",
-                                      "parameter": "",
-                                      "body": {
-                                        "kind": "call",
-                                        "callee": "UserId",
-                                        "arguments": [
-                                          {
-                                            "kind": "number",
-                                            "value": "7"
-                                          }
-                                        ]
-                                      }
-                                    },
-                                    {
-                                      "kind": "boolean",
-                                      "value": false
+                                      "kind": "number",
+                                      "value": "7"
                                     }
                                   ]
                                 },
@@ -2160,102 +2112,48 @@
                               "callee": "_ssrg_json_encodeString",
                               "arguments": [
                                 {
-                                  "kind": "runtime-call",
-                                  "callee": "$ssrg$atSource",
+                                  "kind": "call",
+                                  "callee": "Branch",
                                   "arguments": [
                                     {
-                                      "kind": "identifier",
-                                      "name": "$ssrg$source1297"
-                                    },
+                                      "kind": "tuple",
+                                      "elements": [
+                                        {
+                                          "kind": "call",
+                                          "callee": "Leaf",
+                                          "arguments": [
+                                            {
+                                              "kind": "number",
+                                              "value": "1"
+                                            }
+                                          ],
+                                          "typeArguments": [
+                                            {
+                                              "kind": "number"
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "kind": "call",
+                                          "callee": "Leaf",
+                                          "arguments": [
+                                            {
+                                              "kind": "number",
+                                              "value": "2"
+                                            }
+                                          ],
+                                          "typeArguments": [
+                                            {
+                                              "kind": "number"
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ],
+                                  "typeArguments": [
                                     {
-                                      "kind": "lambda",
-                                      "parameter": "",
-                                      "body": {
-                                        "kind": "call",
-                                        "callee": "Branch",
-                                        "arguments": [
-                                          {
-                                            "kind": "tuple",
-                                            "elements": [
-                                              {
-                                                "kind": "runtime-call",
-                                                "callee": "$ssrg$atSource",
-                                                "arguments": [
-                                                  {
-                                                    "kind": "identifier",
-                                                    "name": "$ssrg$source1305"
-                                                  },
-                                                  {
-                                                    "kind": "lambda",
-                                                    "parameter": "",
-                                                    "body": {
-                                                      "kind": "call",
-                                                      "callee": "Leaf",
-                                                      "arguments": [
-                                                        {
-                                                          "kind": "number",
-                                                          "value": "1"
-                                                        }
-                                                      ],
-                                                      "typeArguments": [
-                                                        {
-                                                          "kind": "number"
-                                                        }
-                                                      ]
-                                                    }
-                                                  },
-                                                  {
-                                                    "kind": "boolean",
-                                                    "value": false
-                                                  }
-                                                ]
-                                              },
-                                              {
-                                                "kind": "runtime-call",
-                                                "callee": "$ssrg$atSource",
-                                                "arguments": [
-                                                  {
-                                                    "kind": "identifier",
-                                                    "name": "$ssrg$source1313"
-                                                  },
-                                                  {
-                                                    "kind": "lambda",
-                                                    "parameter": "",
-                                                    "body": {
-                                                      "kind": "call",
-                                                      "callee": "Leaf",
-                                                      "arguments": [
-                                                        {
-                                                          "kind": "number",
-                                                          "value": "2"
-                                                        }
-                                                      ],
-                                                      "typeArguments": [
-                                                        {
-                                                          "kind": "number"
-                                                        }
-                                                      ]
-                                                    }
-                                                  },
-                                                  {
-                                                    "kind": "boolean",
-                                                    "value": false
-                                                  }
-                                                ]
-                                              }
-                                            ]
-                                          }
-                                        ],
-                                        "typeArguments": [
-                                          {
-                                            "kind": "number"
-                                          }
-                                        ]
-                                      }
-                                    },
-                                    {
-                                      "kind": "boolean",
-                                      "value": false
+                                      "kind": "number"
                                     }
                                   ]
                                 },
@@ -2381,47 +2279,29 @@
                               "callee": "_ssrg_json_encodeString",
                               "arguments": [
                                 {
-                                  "kind": "runtime-call",
-                                  "callee": "$ssrg$atSource",
+                                  "kind": "call",
+                                  "callee": "Named",
                                   "arguments": [
                                     {
-                                      "kind": "identifier",
-                                      "name": "$ssrg$source1476"
-                                    },
-                                    {
-                                      "kind": "lambda",
-                                      "parameter": "",
-                                      "body": {
-                                        "kind": "call",
-                                        "callee": "Named",
-                                        "arguments": [
-                                          {
-                                            "kind": "record",
-                                            "items": [
-                                              {
-                                                "kind": "field",
-                                                "name": "label",
-                                                "value": {
-                                                  "kind": "string",
-                                                  "value": "ready"
-                                                }
-                                              },
-                                              {
-                                                "kind": "field",
-                                                "name": "count",
-                                                "value": {
-                                                  "kind": "number",
-                                                  "value": "2"
-                                                }
-                                              }
-                                            ]
+                                      "kind": "record",
+                                      "items": [
+                                        {
+                                          "kind": "field",
+                                          "name": "label",
+                                          "value": {
+                                            "kind": "string",
+                                            "value": "ready"
                                           }
-                                        ]
-                                      }
-                                    },
-                                    {
-                                      "kind": "boolean",
-                                      "value": false
+                                        },
+                                        {
+                                          "kind": "field",
+                                          "name": "count",
+                                          "value": {
+                                            "kind": "number",
+                                            "value": "2"
+                                          }
+                                        }
+                                      ]
                                     }
                                   ]
                                 },

@@ -383,18 +383,6 @@
     },
     {
       "source": "main.ssrg",
-      "start": 3381,
-      "end": 3394,
-      "function": "main"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 3430,
-      "end": 3437,
-      "function": "main"
-    },
-    {
-      "source": "main.ssrg",
       "start": 3541,
       "end": 3597,
       "function": "main"
@@ -4831,29 +4819,11 @@
             },
             "initializer": {
               "kind": "runtime-call",
-              "callee": "$ssrg$atSource",
+              "callee": "_ssrg_either_Left",
               "arguments": [
                 {
-                  "kind": "identifier",
-                  "name": "$ssrg$source3381"
-                },
-                {
-                  "kind": "lambda",
-                  "parameter": "",
-                  "body": {
-                    "kind": "runtime-call",
-                    "callee": "_ssrg_either_Left",
-                    "arguments": [
-                      {
-                        "kind": "string",
-                        "value": "single"
-                      }
-                    ]
-                  }
-                },
-                {
-                  "kind": "boolean",
-                  "value": false
+                  "kind": "string",
+                  "value": "single"
                 }
               ]
             },
@@ -4877,29 +4847,11 @@
             },
             "initializer": {
               "kind": "runtime-call",
-              "callee": "$ssrg$atSource",
+              "callee": "_ssrg_either_Right",
               "arguments": [
                 {
-                  "kind": "identifier",
-                  "name": "$ssrg$source3430"
-                },
-                {
-                  "kind": "lambda",
-                  "parameter": "",
-                  "body": {
-                    "kind": "runtime-call",
-                    "callee": "_ssrg_either_Right",
-                    "arguments": [
-                      {
-                        "kind": "number",
-                        "value": "9"
-                      }
-                    ]
-                  }
-                },
-                {
-                  "kind": "boolean",
-                  "value": false
+                  "kind": "number",
+                  "value": "9"
                 }
               ]
             },

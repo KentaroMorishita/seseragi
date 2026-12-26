@@ -17,22 +17,15 @@
     "main",
     "values",
     "fromArray",
-    "$ssrg$atSource",
     "Just",
-    "$ssrg$atSource",
     "Just",
     "errors",
-    "$ssrg$atSource",
     "Right",
-    "$ssrg$atSource",
     "Left",
-    "$ssrg$atSource",
     "Left",
     "strings",
-    "$ssrg$atSource",
     "Just",
     "Nothing",
-    "$ssrg$atSource",
     "Just",
     "$ssrg$atSource",
     "println",
@@ -59,5 +52,5 @@
     "accumulated",
     "stringSemigroup"
   ],
-  "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAEAK"
+  "mappings": ";;;;;;;;;;;;;;;;;;;;;;;AAEAK"
 }
