@@ -5515,7 +5515,7 @@ fn prelude_read_line_matches_ts_with_remaining_stdin_and_eof() {
         (b"".as_slice(), "created\nEOF\nEOF\nEOF\nEOF\n"),
         (
             "\u{feff}first\n\u{feff}last".as_bytes(),
-            "created\nline:first\nline:last\nEOF\nEOF\n",
+            "created\nline:\u{feff}first\nline:\u{feff}last\nEOF\nEOF\n",
         ),
         (
             "雪🙂\r\n\nlast\r".as_bytes(),
