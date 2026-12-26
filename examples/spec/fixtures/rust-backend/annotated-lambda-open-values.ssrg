@@ -29,8 +29,8 @@ fn chosen first: Bool -> Either<String, Int> =
   >>= \n: Int -> Right n
 
 fn matched first: Bool -> Either<String, Int> = (match first {
-    True -> Left "x"
-    False -> Left "y"
+  True -> Left "x"
+  False -> Left "y"
 }) >>= \n: Int -> Right n
 
 fn both<A, B, C> f: (A -> B -> C) -> left: Either<String, A> -> right: Either<String, B>

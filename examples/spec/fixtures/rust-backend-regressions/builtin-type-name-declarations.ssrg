@@ -11,8 +11,8 @@ newtype Reversed<A> = Array<A>
 instance<Char> Iterable<Reversed<Char>, Char> {
   fn iterate source: Reversed<Char> -> Iterator<Char> = match source {
     Reversed items -> unfold (\index -> match arrays.get index items {
-        Nothing -> Nothing
-        Just value -> Just (value, index - 1)
+      Nothing -> Nothing
+      Just value -> Just (value, index - 1)
     }) (arrays.length items - 1)
   }
 }

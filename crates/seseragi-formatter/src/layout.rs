@@ -69,7 +69,7 @@ pub(super) fn format_valid_module(
         let mut groups =
             delimiters.groups_around_blocks(lines.make_contiguous(), &tokens.tokens, &angles);
         let mut output = Vec::new();
-        let mut delimiter_depth = 0usize;
+        let mut depths: Vec<usize> = Vec::new();
         let mut implementation_member_seen = false;
         let mut leading_comments = None;
         // Delimiters left open by earlier logical lines, innermost last, with the
@@ -88,7 +88,9 @@ pub(super) fn format_valid_module(
                 continue;
             };
             let leading_closers = leading_closers(indices, &tokens.tokens, &angles);
-            let structural_depth = delimiter_depth.saturating_sub(leading_closers);
+            let structural_depth = depths[..depths.len().saturating_sub(leading_closers)]
+                .iter()
+                .sum::<usize>();
             let continuation = declaration_continuation(cst, first, &tokens.tokens);
             let do_item_continuation =
                 do_item_continuation(cst, &token_lines, first, &tokens.tokens);
@@ -200,6 +202,17 @@ pub(super) fn format_valid_module(
                     implementation_member_seen = true;
                 }
             }
+            // A group that breaks outside the block it is around has lines of
+            // its own on both sides.
+            groups.extend(
+                line_places
+                    .iter()
+                    .filter(|(index, place)| {
+                        place.starts_line && !is_close_delimiter(tokens.tokens[**index].kind)
+                    })
+                    .filter_map(|(index, _)| delimiters.enclosing(*index))
+                    .filter(|open| *open < first && delimiters.hugs(*open, &tokens.tokens)),
+            );
             output.extend(formatted);
             if let (Some(comment), Some(last)) = (comment, output.last_mut()) {
                 last.push(' ');
@@ -232,8 +245,7 @@ pub(super) fn format_valid_module(
                     implementation_member_seen = false;
                 }
             }
-            delimiter_depth =
-                updated_delimiter_depth(delimiter_depth, indices, &tokens.tokens, &angles);
+            update_depths(&mut depths, indices, &tokens.tokens, &angles, &delimiters);
         }
 
         if !groups.is_empty() {
@@ -268,11 +280,19 @@ fn split_long_line(
         return vec![line];
     };
     let (indices, comment) = split_trailing_comment(content, tokens);
-    // Closers that share a line each get their own line, so lay them out
-    // the way a later run reads them.
+    // Closers that share a line each get their own line, except for those that
+    // follow the block they are around. Lay them out the way a later run reads
+    // them.
     let closers = leading_closers(indices, tokens, angles);
-    if closers > 1 && closers == indices.len() {
-        let mut lines: Vec<_> = indices.iter().map(|index| vec![*index]).collect();
+    let mut lines: Vec<_> = indices[..closers]
+        .chunk_by(|_, close| {
+            delimiters
+                .matching(*close)
+                .is_some_and(|open| delimiters.hugs(open, tokens))
+        })
+        .map(<[usize]>::to_vec)
+        .collect();
+    if lines.len() > 1 && closers == indices.len() {
         if let Some(last) = lines.last_mut() {
             last.extend(comment);
         }
@@ -588,8 +608,10 @@ fn should_join(
         return enclosing.is_some();
     }
 
+    // The closer follows the block that ends the only item of its group. A
+    // group with a comment keeps its lines, and an opened group has its own.
     if is_close_delimiter(following_token.kind) {
-        return false;
+        return enclosing.is_some_and(|open| delimiters.hugs(open, tokens));
     }
 
     // Inside an item a line that starts with an argument always continues the
@@ -2563,6 +2585,16 @@ impl Delimiters {
         self.joinable.contains(&index)
     }
 
+    /// Whether the brackets that `open` starts stay on the lines of what they
+    /// hold, as in `f (do {` and `})`. An opened group has lines of its own,
+    /// and a comment keeps the lines of its group.
+    fn hugs(&self, open: usize, tokens: &[Token]) -> bool {
+        tokens[open].kind != TokenKind::PunctuationBraceLeft
+            && self.joinable_open(open)
+            && !self.opened_group(open)
+            && !self.contains_comment(open)
+    }
+
     fn lone_field_open(&self, index: usize) -> bool {
         self.lone_fields.contains(&index)
     }
@@ -3048,24 +3080,26 @@ mod tests {
     }
 }
 
-fn updated_delimiter_depth(
-    mut depth: usize,
+/// Records the levels that each delimiter `indices` leaves open adds to the
+/// lines inside it. A group adds none when the block it is around starts on
+/// the same line, as in `f (do {`.
+fn update_depths(
+    depths: &mut Vec<usize>,
     indices: &[usize],
     tokens: &[Token],
     angles: &HashSet<usize>,
-) -> usize {
-    for index in indices {
-        if angles.contains(index) {
-            continue;
-        }
+    delimiters: &Delimiters,
+) {
+    let last = *indices.last().expect("non-empty logical line");
+    for index in indices.iter().filter(|index| !angles.contains(index)) {
         let kind = tokens[*index].kind;
         if is_open_delimiter(kind) {
-            depth += 1;
+            let hugs = *index != last && delimiters.hugs(*index, tokens);
+            depths.push(usize::from(!hugs));
         } else if is_close_delimiter(kind) {
-            depth = depth.saturating_sub(1);
+            depths.pop();
         }
     }
-    depth
 }
 
 fn push_blank_line(output: &mut Vec<String>) {

@@ -156,8 +156,7 @@ pub effect fn main = do {
   println (show streamedServices)
   // One argument keeps the order of its services.
   labelled (do {
-      child <- effects.fork (announce ())
-      effects.join child
-    }
-  )
+    child <- effects.fork (announce ())
+    effects.join child
+  })
 }

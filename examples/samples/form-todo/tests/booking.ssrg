@@ -49,8 +49,8 @@ pub let tests: test.Test = test.suite "ticket booking" [
       "B-6"
     ]) pickedTwo),
   test.test "validation collects all four missing buyer fields at once" (test.equal 4 (match validateBooking invalidSubmitted {
-        Invalid problems -> arrays.length (arrays.fromIterable problems)
-        Valid _ -> 0
+    Invalid problems -> arrays.length (arrays.fromIterable problems)
+    Valid _ -> 0
   })),
   test.test "box office delivery adds 330 yen per selected seat"
     (test.equal 24660 (calculateTotals validSubmitted).total),

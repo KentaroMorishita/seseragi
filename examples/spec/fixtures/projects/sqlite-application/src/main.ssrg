@@ -67,8 +67,7 @@ fn touchTimes count: Int -> sqlite.TransactionProgram<Int> =
     total <- program
     _ <- rename step "unused"
     pure $ total + 1
-  }
-)
+  })
 
 // Decides after the change was made.
 fn renameOrRefuse id: Int -> name: String -> keep: Bool
@@ -128,11 +127,10 @@ pub effect fn main -> Unit with sqlite: sqlite.Sqlite fails sqlite.Error = do {
   _ <- verifyFirstPerson result.rows |> effects.fromEither
   renamed <- sqlite.transaction database (addSuffix " Lovelace")
   touched <- sqlite.transaction database (do {
-      count <- touchTimes 40000
-      _ <- rename 1 "Ada"
-      pure count
-    }
-  )
+    count <- touchTimes 40000
+    _ <- rename 1 "Ada"
+    pure count
+  })
   refused <- sqlite.transactionEither database (renameOrRefuse 1 "Refused" False)
   accepted <- sqlite.transactionEither database (renameOrRefuse 2 "Hopper" True)
   let decided = refused == Left "refused" && accepted == Right 1

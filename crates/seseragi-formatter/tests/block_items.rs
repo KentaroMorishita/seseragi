@@ -83,15 +83,13 @@ fn closers_after_an_opened_group_settle_at_once() {
         &[&format!(
             "let value = f ([\\v -> do {{ a <- b; {text} }}, 3])\n"
         )],
-        &format!("let value = f ([\n    \\v -> do {{ a <- b;\n      {text} }},\n    3\n  ]\n)\n"),
+        &format!("let value = f ([\n  \\v -> do {{ a <- b;\n    {text} }},\n  3\n])\n"),
     );
     assert_format(
         &[&format!(
             "let value = f (([1, 2], do {{ a <- b; {text} }}, 3))\n"
         )],
-        &format!(
-            "let value = f ((\n    [1, 2],\n    do {{ a <- b;\n      {text} }},\n    3\n  )\n)\n"
-        ),
+        &format!("let value = f ((\n  [1, 2],\n  do {{ a <- b;\n    {text} }},\n  3\n))\n"),
     );
 }
 

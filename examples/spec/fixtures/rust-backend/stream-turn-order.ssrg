@@ -105,8 +105,7 @@ with Console =
   report<String> "one turn" text (do {
     values <- streams.runCollect (streams.merge right left)
     say (show values)
-  }
-)
+  })
 
 pub effect fn main -> Unit with Console = do {
   dropping DropLatest 0

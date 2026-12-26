@@ -12,7 +12,7 @@ version = "0.0.0"
 source_kind = "workspace"
 source = "."
 manifest_digest = "sha256:5b3542114be4e31012c867ce72fbdc498bad1589cf7a14ac94361464b0bb9760"
-content_digest = "sha256:8ece4c9717ef55ff32c967f1ddb7debe2f12ef8a35796f8937c652bb961288d1"
+content_digest = "sha256:83be90c060f24bf7e7b02ac1567bbe6f3707419c1aa1583b603bddb83cc521d9"
 dependencies = [
   { import = "postgres", package = "seseragi/postgres@0.1.0#path:../../../packages/postgres" },
 ]

@@ -2,9 +2,11 @@ import * as effects from "std/effect"
 
 pub effect fn main = do {
   effects.scoped (do {
-    effects.acquireRelease (effects.succeed ()) (\_: Unit -> do {
+      effects.acquireRelease (effects.succeed ()) (\_: Unit -> do {
+          effects.succeed ()
+        }
+      )
       effects.succeed ()
-    })
-    effects.succeed ()
-  })
+    }
+  )
 }

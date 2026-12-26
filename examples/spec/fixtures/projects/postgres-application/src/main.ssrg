@@ -44,5 +44,4 @@ pub effect fn main -> Unit with postgres: postgres.Postgres fails postgres.Error
     _ <- postgres.closeCursor cursor
     _ <- postgres.closePool pool
     succeed ()
-  }
-)
+  })
