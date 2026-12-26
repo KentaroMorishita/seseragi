@@ -359,6 +359,7 @@ impl NativeMachine {
                                 | Instruction::ProcessSignalPull
                                 | Instruction::ChildProcess(_)
                                 | Instruction::External(_)
+                                | Instruction::AcquireRelease
                         )
                     {
                         stack.push(NativeFrame::Source(source));
