@@ -434,7 +434,11 @@ export async function runTestModules(
 
 function flushStream(stream: NodeJS.WriteStream): Promise<void> {
   return new Promise((resolve) => {
-    stream.write("", () => resolve())
+    if (stream.writableEnded) {
+      resolve()
+      return
+    }
+    stream.end(() => resolve())
   })
 }
 
