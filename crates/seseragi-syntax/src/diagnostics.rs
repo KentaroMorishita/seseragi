@@ -8,6 +8,7 @@ use crate::{decode_string_literal, LiteralDecodeError};
 use crate::{CstArtifact, CstError, CstMissing, CstNode, Token, TokenKind};
 use serde::Serialize;
 
+mod expression_failures;
 mod guidance;
 mod mistakes;
 mod surface_errors;
@@ -275,6 +276,7 @@ impl Diagnostic {
             "parser.binding-without-let" => "A new name needs `let`".to_owned(),
             "parser.for-in" => "`for` takes its values with `<-`".to_owned(),
             "parser.fat-arrow" => "`=>` is not used here".to_owned(),
+            "parser.lambda-parameter" => "A lambda parameter must be a name or `_`".to_owned(),
             "parser.condition-equals" => "`=` does not compare values".to_owned(),
             "parser.record-equals" => "A field is written with `:`".to_owned(),
             "record.field-separator" => "Fields are separated with `,`".to_owned(),
@@ -698,6 +700,9 @@ impl Diagnostic {
             }
             "parser.variant-payloads" => {
                 "Wrap the payloads in a tuple, as in `Rect (Float, Float)`, or give the variant a record."
+            }
+            "parser.lambda-parameter" => {
+                "Name the parameter, and take it apart in the body with `match`."
             }
             "parser.block-sequence" => "Run several statements in order with `do { ... }`.",
             "parser.expected-expression" | "parser.error" => {
@@ -1241,6 +1246,7 @@ fn parse_diagnostics_from_tokens(
         &surface.declarations,
         &root_ranges,
     );
+    expression_failures::point_at(&mut artifact.diagnostics, &source_tokens);
     order_by_source_position(&mut artifact.diagnostics);
     artifact
 }
@@ -2295,11 +2301,11 @@ pub let bad: String = \"\\q\"\n";
         assert_eq!(diagnostics.diagnostics[0].code, "SES-P0001");
         assert_eq!(
             diagnostics.diagnostics[0].message_key,
-            "parser.expected-expression"
+            "parser.lambda-parameter"
         );
         assert_eq!(
             diagnostics.diagnostics[0].primary,
-            ByteRange { start: 13, end: 20 }
+            ByteRange { start: 15, end: 17 }
         );
     }
 
@@ -2311,7 +2317,7 @@ pub fn text parts: Array<String> -> String =
   arrays.reduce "" (\current: String -> part: String -> current + part) parts
 "#;
         let diagnostics = parse_diagnostics("main.ssrg", source);
-        let body_start = source.find("arrays.reduce").unwrap();
+        let second_arrow = source.rfind("->").unwrap();
 
         assert_eq!(diagnostics.diagnostics.len(), 1);
         assert_eq!(diagnostics.diagnostics[0].code, "SES-P0001");
@@ -2322,8 +2328,8 @@ pub fn text parts: Array<String> -> String =
         assert_eq!(
             diagnostics.diagnostics[0].primary,
             ByteRange {
-                start: body_start,
-                end: source.trim_end().len(),
+                start: second_arrow,
+                end: second_arrow + "->".len(),
             }
         );
     }
