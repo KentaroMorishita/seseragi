@@ -955,10 +955,17 @@ fn clamp lower: Int -> upper: Int -> value: Int -> Int
 fn sign value: Int -> Int
 ```
 
-`parse` はASCIIの `[+-]?(0|[1-9][0-9]*)` だけを受理します。`parseRadix` は2以上36以下のradixと
-`[+-]?[0-9A-Za-z]+` を受け、radixを超えるdigitを拒否します。どちらも空白、`_`、`0x` などの
-literal prefixを受理しません。InvalidIntDigitのoffsetは最初の不正UTF-8 byteです。構文が正しくても
-safe integer範囲外ならIntOutsideRangeです。formatはprefixもseparatorも持たないcanonical表記を返し、
+`parse` は ASCII の `[+-]?(0|[1-9][0-9]*)` だけを受理します。
+`parseRadix` は 2 以上 36 以下の基数と `[+-]?[0-9A-Za-z]+` を受け取り、各桁の値が基数未満であることを確かめます。
+どちらも空白や `_` を受け付けず、`0x` などを基数を表す接頭辞として扱いません。
+たとえば `parseRadix 16 "0x"` は `x` が使えないため失敗します。
+`parseRadix 36 "0x"` では `x` が 33 を表すので、結果は `Right 33` です。
+
+桁は左から順に読み、最初のエラーで止まります。不正な桁があれば、その先頭の UTF-8 バイト位置を
+0 から数えて `InvalidIntDigit` の `offset` に入れます。値が `Int` の範囲を超えた時点で `IntOutsideRange` を返します。
+たとえば `parse "9007199254740992z"` は末尾の `z` を読む前に範囲を超えるため、`Left IntOutsideRange` になります。
+
+formatはprefixもseparatorも持たないcanonical表記を返し、
 formatRadixの10以上のdigitはlowercaseです。zeroは常に `"0"` で、`"-0"` を生成しません。
 
 checkedAddなどoverflowだけが失敗原因のoperationはNothingを返します。safe integer範囲は0を中心に対称なので、
