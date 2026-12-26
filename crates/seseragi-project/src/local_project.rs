@@ -17,7 +17,9 @@ use crate::{
     SourceOverlay,
 };
 use import::{resolve_import, ResolvedImport};
-use seseragi_syntax::{parse_unlinked_module_interface, ByteRange};
+use seseragi_syntax::{
+    parse_unlinked_module_interface, parse_unlinked_module_interface_recovering, ByteRange,
+};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -609,7 +611,12 @@ impl<'a> SourceDiscovery<'a> {
             }
         }
         let source = self.read_source(&module, &canonical_path)?;
-        let unlinked = parse_unlinked_module_interface(
+        let parse = if self.skips_unresolved_imports {
+            parse_unlinked_module_interface_recovering
+        } else {
+            parse_unlinked_module_interface
+        };
+        let unlinked = parse(
             canonical_path.to_string_lossy(),
             module_label(&module),
             &source,
