@@ -467,8 +467,8 @@ import * as time from "std/time"
 effect fn wait -> Unit = do { gate <- d.make<Never,Unit> (); d.await gate }
 effect fn yieldLoop -> Unit = do { e.yieldNow (); yieldLoop () }
 effect fn okChild -> Unit = do {
-  child <- e.fork (e.succeed ())
-  e.join child
+  _ <- e.fork (e.ensuring (e.succeed ()) (wait ()))
+  e.yieldNow ()
 }
 effect fn ensuringWait -> Unit = e.ensuring (e.succeed ()) (wait ())
 effect fn ensuringSleep -> Unit with Clock = match time.milliseconds 1 {
@@ -478,7 +478,7 @@ effect fn ensuringSleep -> Unit with Clock = match time.milliseconds 1 {
 effect fn ensuringYieldLoop -> Unit = e.ensuring (yieldLoop ()) (wait ())
 let zero = time.zeroDuration ()
 pub let tests:t.Test = t.suite "grace-zero" [
-  t.timeout zero (t.test "ok-child" (okChild ())),
+  t.test "ok-child" (okChild ()),
   t.timeout zero (t.test "waits" (wait ())),
   t.timeout zero (t.test "ensuring-immediate" (ensuringWait ())),
   t.timeout zero (t.test "yield-loop" (yieldLoop ())),
