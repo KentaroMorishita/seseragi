@@ -1218,6 +1218,26 @@ fn recovers_a_missing_match_arm_body_before_following_arms() {
 }
 
 #[test]
+fn a_function_literal_on_the_next_line_continues_the_match_arm() {
+    for arm in [
+        "None ->\n    \\input -> input",
+        "None ->\n    if ok then same else \\input -> input",
+        "None -> if ok then same\n    else \\input -> input",
+        "None -> if ok then same else\n    \\input -> input",
+        "None ->\n    if ok then \\input -> input else same",
+    ] {
+        let body = first_body(&format!(
+            "fn choose value: Label -> (Int -> Int) = match value {{\n  {arm}\n  _ -> same\n}}\n"
+        ));
+        let SurfaceExpr::Match { arms, .. } = body else {
+            panic!("expected match expression");
+        };
+        assert_eq!(arms.len(), 2, "{arm}");
+        assert!(!matches!(arms[0].body, SurfaceExpr::Error { .. }), "{arm}");
+    }
+}
+
+#[test]
 fn keeps_a_leading_pipeline_in_the_previous_match_arm_body() {
     let body = first_body(
         "fn render value: Label -> String = match value {\n  Present item -> item\n    |> normalize\n  Missing -> \"missing\"\n}\n",

@@ -518,3 +518,13 @@ fn a_group_around_a_block_settles_at_every_width() {
         }
     }
 }
+
+#[test]
+fn a_match_arm_that_ends_in_a_function_literal_settles_at_every_width() {
+    let source = "fn choose ok: Bool -> value: Maybe<Int> -> (Int -> Int) = match value {\n  Just v -> \\x -> x + v\n  Nothing -> if ok then longFunctionName 1000000 else \\input -> longFunctionName input 2000000\n}\n";
+    for width in 20..=100 {
+        if let Some(problem) = problem(source, width) {
+            panic!("{problem}");
+        }
+    }
+}
