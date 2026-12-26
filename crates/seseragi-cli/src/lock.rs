@@ -75,6 +75,7 @@ fn with_providers(
     path: &Path,
     mut lockfile: seseragi_project::Lockfile,
 ) -> seseragi_project::Lockfile {
+    let mut baseline = None;
     for target in seseragi_project::ProjectTarget::ALL {
         match crate::local_project::compile_path_unlocked(
             path,
@@ -82,6 +83,7 @@ fn with_providers(
             Some(target),
             seseragi_runtime::DiagnosticFormat::Text,
             &lockfile.packages,
+            &mut baseline,
         ) {
             Ok(crate::local_project::LocalProjectCompilation::Compiled(compiled)) => {
                 lockfile.providers.extend(
@@ -101,8 +103,12 @@ fn with_providers(
     // The native target is not a project target of `run.target`, but a
     // package built for it locks its selection too (spec 15.62).
     lockfile.providers.extend(
-        crate::experimental::native_providers::package_lock_selections(path, &lockfile.packages)
-            .unwrap_or_default(),
+        crate::experimental::native_providers::package_lock_selections(
+            path,
+            &lockfile.packages,
+            baseline.as_ref(),
+        )
+        .unwrap_or_default(),
     );
     lockfile
 }

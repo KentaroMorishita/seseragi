@@ -556,18 +556,28 @@ pub(crate) fn check_lock(
 
 /// The native lock selections of the package at `path`, for
 /// `seseragi lock update`. A package whose `main` cannot resolve on native
-/// records none.
+/// records none. `compiled` is the package, when another target compiled it.
 pub(crate) fn package_lock_selections(
     path: &Path,
     lock: &[seseragi_project::LockPackage],
+    compiled: Option<&seseragi_driver::CompiledLocalProject>,
 ) -> Option<Vec<seseragi_project::LockProviderSelection>> {
     let project = seseragi_project::load_local_project(path).ok()?;
-    let checked = seseragi_driver::compile_core_local_project(&project).ok()?;
-    let entry = &checked
-        .compiled
-        .modules
-        .get(&checked.entry_module)?
-        .typed_hir;
+    let checked;
+    let entry = if let Some(compiled) = compiled {
+        &compiled
+            .compiled
+            .modules
+            .get(&compiled.entry_module)?
+            .typed_hir
+    } else {
+        checked = seseragi_driver::compile_core_local_project(&project).ok()?;
+        &checked
+            .compiled
+            .modules
+            .get(&checked.entry_module)?
+            .typed_hir
+    };
     seseragi_driver::main_provider_requirements(entry).ok()?;
     let root = project.packages().package(project.packages().root())?;
     let manifest_path = root.root().join("seseragi.toml");
@@ -580,7 +590,7 @@ pub(crate) fn package_lock_selections(
     .ok()?;
     let resolution = seseragi_driver::resolve_core_local_project_providers(
         &project,
-        &checked,
+        entry,
         configuration(&explicit).ok()?,
     )
     .ok()?;

@@ -48,8 +48,20 @@ pub(crate) fn plan_project_providers(
     inputs: &BTreeMap<String, ProjectModuleInput>,
     configuration: &ProjectProviderConfiguration,
 ) -> Result<ProviderResolution, ProjectProviderDiagnostic> {
+    let entry = analyzed
+        .get(&configuration.entry_module)
+        .map(|entry| &entry.typed_hir);
+    plan_typed_project_providers(entry, inputs, configuration)
+}
+
+/// `entry` is the checked entry module of the project.
+pub(crate) fn plan_typed_project_providers(
+    entry: Option<&seseragi_semantics::TypedModule>,
+    inputs: &BTreeMap<String, ProjectModuleInput>,
+    configuration: &ProjectProviderConfiguration,
+) -> Result<ProviderResolution, ProjectProviderDiagnostic> {
     validate_standard_module_targets(inputs, configuration)?;
-    let Some(entry) = analyzed.get(&configuration.entry_module) else {
+    let Some(entry) = entry else {
         return Err(invalid_configuration(
             configuration,
             format!(
@@ -69,7 +81,7 @@ pub(crate) fn plan_project_providers(
             None,
         ));
     };
-    plan_entry_providers(&entry.typed_hir, input, configuration)
+    plan_entry_providers(entry, input, configuration)
 }
 
 /// Resolves the providers that `main` of one already compiled module requires.
