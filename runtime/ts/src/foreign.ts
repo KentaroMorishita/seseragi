@@ -1476,9 +1476,7 @@ function convertValue(
     return Object.is(value, -0) ? 0 : value
   }
   if (codec === "float") {
-    if (typeof value !== "number" || !Number.isFinite(value)) {
-      invalid(path, "finite number")
-    }
+    if (typeof value !== "number") invalid(path, "number")
     return value
   }
   if (codec === "bigint") {

@@ -24,19 +24,13 @@
     "ConsoleFailure",
     "__ssrg$instance$Show$0",
     "parseHand",
-    "$ssrg$atSource",
     "Right",
-    "$ssrg$atSource",
     "Right",
-    "$ssrg$atSource",
     "Right",
     "other",
-    "$ssrg$atSource",
     "Left",
-    "$ssrg$atSource",
     "UnknownHand",
     "parseInput",
-    "$ssrg$atSource",
     "Left",
     "line",
     "$ssrg$atSource",
@@ -74,5 +68,5 @@
     "$ssrg$atSource",
     "renderOutcome"
   ],
-  "mappings": ";;;;;;;;;;;;;;;;;;;;;;AAAAA;;;;AACIC;AACAC;AACAC;AAEJC;;;;AACIC;AACAC;AACAC;AAEJC;;;;;AACIC;AACAC;AACAC;AACAC;AAJJC;AAMAC;AAOAY;AAKAM;AAUAC;AAMAC"
+  "mappings": ";;;;;;;;;;;;;;;;AAAAA;;;;AACIC;AACAC;AACAC;AAEJC;;;;AACIC;AACAC;AACAC;AAEJC;;;;;AACIC;AACAC;AACAC;AACAC;AAJJC;AAMAC;AAOAO;AAKAK;AAUAC;AAMAC"
 }

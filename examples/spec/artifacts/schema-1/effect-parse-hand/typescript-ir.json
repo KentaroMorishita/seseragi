@@ -5,36 +5,6 @@
   "runtimeSources": [
     {
       "source": "main.ssrg",
-      "start": 204,
-      "end": 214,
-      "function": "parseHand"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 230,
-      "end": 241,
-      "function": "parseHand"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 260,
-      "end": 274,
-      "function": "parseHand"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 288,
-      "end": 312,
-      "function": "parseHand"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 294,
-      "end": 311,
-      "function": "parseHand"
-    },
-    {
-      "source": "main.ssrg",
       "start": 356,
       "end": 384,
       "function": "parse"
@@ -227,29 +197,11 @@
             ],
             "value": {
               "kind": "runtime-call",
-              "callee": "$ssrg$atSource",
+              "callee": "_ssrg_either_Right",
               "arguments": [
                 {
                   "kind": "identifier",
-                  "name": "$ssrg$source204"
-                },
-                {
-                  "kind": "lambda",
-                  "parameter": "",
-                  "body": {
-                    "kind": "runtime-call",
-                    "callee": "_ssrg_either_Right",
-                    "arguments": [
-                      {
-                        "kind": "identifier",
-                        "name": "Rock"
-                      }
-                    ]
-                  }
-                },
-                {
-                  "kind": "boolean",
-                  "value": false
+                  "name": "Rock"
                 }
               ]
             }
@@ -264,29 +216,11 @@
             ],
             "value": {
               "kind": "runtime-call",
-              "callee": "$ssrg$atSource",
+              "callee": "_ssrg_either_Right",
               "arguments": [
                 {
                   "kind": "identifier",
-                  "name": "$ssrg$source230"
-                },
-                {
-                  "kind": "lambda",
-                  "parameter": "",
-                  "body": {
-                    "kind": "runtime-call",
-                    "callee": "_ssrg_either_Right",
-                    "arguments": [
-                      {
-                        "kind": "identifier",
-                        "name": "Paper"
-                      }
-                    ]
-                  }
-                },
-                {
-                  "kind": "boolean",
-                  "value": false
+                  "name": "Paper"
                 }
               ]
             }
@@ -301,29 +235,11 @@
             ],
             "value": {
               "kind": "runtime-call",
-              "callee": "$ssrg$atSource",
+              "callee": "_ssrg_either_Right",
               "arguments": [
                 {
                   "kind": "identifier",
-                  "name": "$ssrg$source260"
-                },
-                {
-                  "kind": "lambda",
-                  "parameter": "",
-                  "body": {
-                    "kind": "runtime-call",
-                    "callee": "_ssrg_either_Right",
-                    "arguments": [
-                      {
-                        "kind": "identifier",
-                        "name": "Scissors"
-                      }
-                    ]
-                  }
-                },
-                {
-                  "kind": "boolean",
-                  "value": false
+                  "name": "Scissors"
                 }
               ]
             }
@@ -340,61 +256,25 @@
               }
             ],
             "value": {
-              "kind": "runtime-call",
-              "callee": "$ssrg$atSource",
+              "kind": "type-application-call",
+              "callee": "_ssrg_either_Left",
+              "typeArguments": [
+                {
+                  "kind": "reference",
+                  "name": "HandInputError",
+                  "arguments": []
+                }
+              ],
               "arguments": [
                 {
-                  "kind": "identifier",
-                  "name": "$ssrg$source288"
-                },
-                {
-                  "kind": "lambda",
-                  "parameter": "",
-                  "body": {
-                    "kind": "type-application-call",
-                    "callee": "_ssrg_either_Left",
-                    "typeArguments": [
-                      {
-                        "kind": "reference",
-                        "name": "HandInputError",
-                        "arguments": []
-                      }
-                    ],
-                    "arguments": [
-                      {
-                        "kind": "runtime-call",
-                        "callee": "$ssrg$atSource",
-                        "arguments": [
-                          {
-                            "kind": "identifier",
-                            "name": "$ssrg$source294"
-                          },
-                          {
-                            "kind": "lambda",
-                            "parameter": "",
-                            "body": {
-                              "kind": "call",
-                              "callee": "UnknownHand",
-                              "arguments": [
-                                {
-                                  "kind": "identifier",
-                                  "name": "other"
-                                }
-                              ]
-                            }
-                          },
-                          {
-                            "kind": "boolean",
-                            "value": false
-                          }
-                        ]
-                      }
-                    ]
-                  }
-                },
-                {
-                  "kind": "boolean",
-                  "value": false
+                  "kind": "call",
+                  "callee": "UnknownHand",
+                  "arguments": [
+                    {
+                      "kind": "identifier",
+                      "name": "other"
+                    }
+                  ]
                 }
               ]
             }

@@ -15,19 +15,13 @@
     "UnknownHand",
     "__ssrg$instance$Show$0",
     "parseHand",
-    "$ssrg$atSource",
     "Right",
-    "$ssrg$atSource",
     "Right",
-    "$ssrg$atSource",
     "Right",
     "other",
-    "$ssrg$atSource",
     "Left",
-    "$ssrg$atSource",
     "UnknownHand",
     "parseInput",
-    "$ssrg$atSource",
     "Left",
     "line",
     "$ssrg$atSource",
@@ -43,5 +37,5 @@
     "$ssrg$atSource",
     "parseInput"
   ],
-  "mappings": ";;;;;;;;;;;;;;;;;;;;AAEAA;;;;AACIC;AACAC;AACAC;AAHJC;AAKAC;AAQAY;AAMAM"
+  "mappings": ";;;;;;;;;;;;;;AAEAA;;;;AACIC;AACAC;AACAC;AAHJC;AAKAC;AAQAO;AAMAK"
 }

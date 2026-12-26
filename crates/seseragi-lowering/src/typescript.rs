@@ -829,7 +829,8 @@ pub fn lower_core_module_to_typescript_ir_with_options(
         .type_names
         .with_runtime_sources(options.runtime_sources)
         .with_initialization_reads(initialization_reads::initialization_reads(&module))
-        .with_erased_newtypes(options.erased_newtype_constructors.clone());
+        .with_erased_newtypes(options.erased_newtype_constructors.clone())
+        .with_local_constructors(&module.adts);
     let foreign_opaque_names = foreign_opaque_type_names(&module.foreign_modules);
     let mut runtime_requirements = Vec::new();
     let mut imports = Vec::new();

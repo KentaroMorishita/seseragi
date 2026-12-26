@@ -5,12 +5,6 @@
   "runtimeSources": [
     {
       "source": "main.ssrg",
-      "start": 219,
-      "end": 240,
-      "function": "add"
-    },
-    {
-      "source": "main.ssrg",
       "start": 226,
       "end": 239,
       "function": "add"
@@ -25,12 +19,6 @@
       "source": "main.ssrg",
       "start": 358,
       "end": 390,
-      "function": "total"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 378,
-      "end": 385,
       "function": "total"
     },
     {
@@ -166,44 +154,26 @@
                     }
                   ],
                   "value": {
-                    "kind": "runtime-call",
-                    "callee": "$ssrg$atSource",
+                    "kind": "call",
+                    "callee": "Score",
                     "arguments": [
                       {
-                        "kind": "identifier",
-                        "name": "$ssrg$source219"
-                      },
-                      {
-                        "kind": "lambda",
-                        "parameter": "",
-                        "body": {
-                          "kind": "call",
-                          "callee": "Score",
-                          "arguments": [
-                            {
-                              "kind": "runtime-call",
-                              "callee": "_ssrg_int_add",
-                              "arguments": [
-                                {
-                                  "kind": "identifier",
-                                  "name": "value"
-                                },
-                                {
-                                  "kind": "identifier",
-                                  "name": "right"
-                                },
-                                {
-                                  "kind": "identifier",
-                                  "name": "$ssrg$source226"
-                                }
-                              ]
-                            }
-                          ]
-                        }
-                      },
-                      {
-                        "kind": "boolean",
-                        "value": false
+                        "kind": "runtime-call",
+                        "callee": "_ssrg_int_add",
+                        "arguments": [
+                          {
+                            "kind": "identifier",
+                            "name": "value"
+                          },
+                          {
+                            "kind": "identifier",
+                            "name": "right"
+                          },
+                          {
+                            "kind": "identifier",
+                            "name": "$ssrg$source226"
+                          }
+                        ]
                       }
                     ]
                   }
@@ -330,30 +300,12 @@
                         "callee": "_ssrg_array_reduce",
                         "arguments": [
                           {
-                            "kind": "runtime-call",
-                            "callee": "$ssrg$atSource",
+                            "kind": "call",
+                            "callee": "Score",
                             "arguments": [
                               {
-                                "kind": "identifier",
-                                "name": "$ssrg$source378"
-                              },
-                              {
-                                "kind": "lambda",
-                                "parameter": "",
-                                "body": {
-                                  "kind": "call",
-                                  "callee": "Score",
-                                  "arguments": [
-                                    {
-                                      "kind": "number",
-                                      "value": "0"
-                                    }
-                                  ]
-                                }
-                              },
-                              {
-                                "kind": "boolean",
-                                "value": false
+                                "kind": "number",
+                                "value": "0"
                               }
                             ]
                           },

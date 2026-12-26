@@ -167,7 +167,10 @@ impl SurfaceParser<'_> {
             ),
             _ => (ForeignCallKind::Function, after_mode),
         };
-        if mode == ForeignCallMode::Pure && self.raw_at(fn_keyword) == Some("value") {
+        if mode == ForeignCallMode::Pure
+            && call_kind == ForeignCallKind::Function
+            && self.raw_at(fn_keyword) == Some("value")
+        {
             let name_index = self.next_significant_token(fn_keyword + 1, end)?;
             let name = self.identifier_name_at(name_index)?;
             let colon = self.next_significant_token(name_index + 1, end)?;
@@ -177,7 +180,8 @@ impl SurfaceParser<'_> {
             let equals = self
                 .find_significant_token(colon + 1, end, |kind| kind == TokenKind::OperatorEquals);
             let type_end = equals.unwrap_or(end);
-            let type_ref = self.parse_type_name(colon + 1, type_end)?;
+            let (type_ref, after_type) = self.parse_type_ref(colon + 1, type_end)?;
+            self.ends_foreign_member(after_type, type_end)?;
             let host_name = self.foreign_host_name(equals, end, &name)?;
             return Some(SurfaceForeignMember::Value {
                 name,
@@ -204,12 +208,14 @@ impl SurfaceParser<'_> {
             rest_parameter,
             callback_lifetimes,
         } = self.parse_foreign_signature(after_parameters, signature_end)?;
-        // A property reads one field of its receiver and takes nothing else,
-        // and a method's receiver comes before its rest parameter.
-        if rest_parameter
-            && (call_kind == ForeignCallKind::Property
-                || (call_kind == ForeignCallKind::Method && parameters.len() < 2))
-        {
+        // A property reads one field of its receiver and takes nothing else.
+        // A method has a receiver, which comes before its rest parameter.
+        let takes_receiver = match call_kind {
+            ForeignCallKind::Property => parameters.len() == 1 && !rest_parameter,
+            ForeignCallKind::Method => parameters.len() > usize::from(rest_parameter),
+            ForeignCallKind::Function | ForeignCallKind::Constructor => true,
+        };
+        if !takes_receiver {
             return None;
         }
         let release = equals.and_then(|equals| self.foreign_release(equals, end));

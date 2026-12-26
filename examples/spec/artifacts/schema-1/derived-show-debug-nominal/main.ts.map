@@ -41,7 +41,6 @@
     "println",
     "$ssrg$atSource",
     "__ssrg$instance$Show$0",
-    "$ssrg$atSource",
     "UserId",
     "$ssrg$atSource",
     "println",
@@ -49,11 +48,8 @@
     "__ssrg$instance$Show$2",
     "intShow",
     "packet",
-    "$ssrg$atSource",
     "Packet",
-    "$ssrg$atSource",
     "UserId",
-    "$ssrg$atSource",
     "UserId",
     "empty",
     "envelope",
@@ -62,5 +58,5 @@
     "stats",
     "add"
   ],
-  "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AACAA;;AAAYC;AAEZC;;;AACIC;AACAC;;AAIJC;;;;;;;;;AAQAC;;;;;AAhBAC;AAAAC;AAEAC;AAAAC;AAMAC;AAAAC;AAQAC;AAyBAC;AApBAyB;AAGAO;AAEAC;AASAG"
+  "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;AACAA;;AAAYC;AAEZC;;;AACIC;AACAC;;AAIJC;;;;;;;;;AAQAC;;;;;AAhBAC;AAAAC;AAEAC;AAAAC;AAMAC;AAAAC;AAQAC;AAyBAC;AApBAwB;AAGAI;AAEAC;AASAG"
 }

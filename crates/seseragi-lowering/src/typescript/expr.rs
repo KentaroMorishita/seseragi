@@ -230,7 +230,11 @@ fn lower_core_expr_with_source(
             | CoreExpr::EffectOperation { .. }
             | CoreExpr::EffectInvoke { .. }
     );
-    if !locate {
+    let builds_a_value = matches!(
+        &expr,
+        CoreExpr::Call { callee, .. } if imported_types.only_builds_a_value(callee)
+    );
+    if !locate || builds_a_value {
         return lower_core_expr_unlocated(expr, imported_values, imported_types);
     }
     let origin = crate::core_expr_origin(&expr).clone();

@@ -497,3 +497,21 @@ fn a_module_that_imports_itself_is_a_cycle_of_one() {
     let primary = error.diagnostics().unwrap().artifact.diagnostics[0].primary;
     assert_eq!(&source[primary.start..primary.end], "\"./main\"");
 }
+
+#[test]
+fn self_import_matches_normalized_export() {
+    let project = TempProject::new();
+    project.write("seseragi.toml", "[package]\nname='fixture/app'\nversion='1.0.0'\nlanguage='^0.1.0'\n[exports]\n'café'='lib'\n[run]\nentry='main'\n");
+    project.write(
+        "src/main.ssrg",
+        "import { base } from \"fixture/app/cafe\u{301}\"\npub fn main -> Int = base\n",
+    );
+    project.write("src/lib.ssrg", "pub let base: Int = 42\n");
+    assert_eq!(
+        load_local_project(project.path())
+            .unwrap()
+            .modules()
+            .count(),
+        2
+    );
+}

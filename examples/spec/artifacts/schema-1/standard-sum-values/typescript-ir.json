@@ -2,26 +2,6 @@
   "schema": 1,
   "stage": "typescript-ir",
   "module": "artifact/standard-sum-values",
-  "runtimeSources": [
-    {
-      "source": "main.ssrg",
-      "start": 200,
-      "end": 210,
-      "function": "standardSumValues"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 212,
-      "end": 228,
-      "function": "standardSumValues"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 230,
-      "end": 239,
-      "function": "standardSumValues"
-    }
-  ],
   "runtimeRequirements": [
     "core.adt",
     "core.unit",
@@ -113,85 +93,31 @@
         "elements": [
           {
             "kind": "runtime-call",
-            "callee": "$ssrg$atSource",
+            "callee": "_ssrg_either_Right",
             "arguments": [
               {
                 "kind": "identifier",
-                "name": "$ssrg$source200"
-              },
-              {
-                "kind": "lambda",
-                "parameter": "",
-                "body": {
-                  "kind": "runtime-call",
-                  "callee": "_ssrg_either_Right",
-                  "arguments": [
-                    {
-                      "kind": "identifier",
-                      "name": "Rock"
-                    }
-                  ]
-                }
-              },
-              {
-                "kind": "boolean",
-                "value": false
+                "name": "Rock"
               }
             ]
           },
           {
             "kind": "runtime-call",
-            "callee": "$ssrg$atSource",
+            "callee": "_ssrg_either_Left",
             "arguments": [
               {
                 "kind": "identifier",
-                "name": "$ssrg$source212"
-              },
-              {
-                "kind": "lambda",
-                "parameter": "",
-                "body": {
-                  "kind": "runtime-call",
-                  "callee": "_ssrg_either_Left",
-                  "arguments": [
-                    {
-                      "kind": "identifier",
-                      "name": "InvalidHand"
-                    }
-                  ]
-                }
-              },
-              {
-                "kind": "boolean",
-                "value": false
+                "name": "InvalidHand"
               }
             ]
           },
           {
             "kind": "runtime-call",
-            "callee": "$ssrg$atSource",
+            "callee": "_ssrg_maybe_Just",
             "arguments": [
               {
                 "kind": "identifier",
-                "name": "$ssrg$source230"
-              },
-              {
-                "kind": "lambda",
-                "parameter": "",
-                "body": {
-                  "kind": "runtime-call",
-                  "callee": "_ssrg_maybe_Just",
-                  "arguments": [
-                    {
-                      "kind": "identifier",
-                      "name": "Rock"
-                    }
-                  ]
-                }
-              },
-              {
-                "kind": "boolean",
-                "value": false
+                "name": "Rock"
               }
             ]
           },

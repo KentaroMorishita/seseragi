@@ -3792,9 +3792,13 @@ fn parameter_names(
     names
 }
 
+/// Whether a Seseragi parameter can have this name. It cannot start with an
+/// uppercase letter.
 fn is_parameter_name(spelling: &str) -> bool {
     let mut characters = spelling.chars();
-    characters.next().is_some_and(char::is_alphabetic)
+    characters
+        .next()
+        .is_some_and(|first| first.is_alphabetic() && !first.is_uppercase())
         && characters.all(|character| character.is_alphanumeric() || character == '_')
         && !keyword(spelling)
 }

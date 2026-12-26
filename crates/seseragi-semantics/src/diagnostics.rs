@@ -24,6 +24,7 @@ mod monad_do;
 mod pure_call;
 mod range;
 mod record;
+mod recursive_effect;
 mod resolution;
 mod todo;
 mod top_level_initialization;
@@ -77,6 +78,7 @@ pub(crate) fn semantic_diagnostics_from_resolved(
         &resolution,
         &mut diagnostics,
     );
+    recursive_effect::explain_missing_results(resolved, &mut diagnostics);
     let unresolved_types = resolution::unresolved_type_names(resolved);
     if !unresolved_types.is_empty() {
         diagnostics.retain(|diagnostic| {

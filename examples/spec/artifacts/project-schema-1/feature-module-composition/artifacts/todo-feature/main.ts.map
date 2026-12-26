@@ -24,7 +24,6 @@
     "$ssrg$atSource",
     "update",
     "draftAction",
-    "$ssrg$atSource",
     "DraftChanged",
     "formView",
     "$ssrg$atSource",
@@ -63,5 +62,5 @@
     "$ssrg$atSource",
     "view"
   ],
-  "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAYAA;;;;AACIC;AACAC;AACAC;;AARJC;;;;;AAUAC;AAaAI;AAKAK;AAGAG;AAUAS;AAKAQ;AAWAS"
+  "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAYAA;;;;AACIC;AACAC;AACAC;;AARJC;;;;;AAUAC;AAaAI;AAKAK;AAGAE;AAUAS;AAKAQ;AAWAS"
 }

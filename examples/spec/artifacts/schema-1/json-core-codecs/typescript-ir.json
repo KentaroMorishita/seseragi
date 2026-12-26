@@ -23,18 +23,6 @@
     },
     {
       "source": "main.ssrg",
-      "start": 396,
-      "end": 406,
-      "function": "normalize"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 426,
-      "end": 452,
-      "function": "normalize"
-    },
-    {
-      "source": "main.ssrg",
       "start": 433,
       "end": 451,
       "function": "normalize"
@@ -486,29 +474,11 @@
             ],
             "value": {
               "kind": "runtime-call",
-              "callee": "$ssrg$atSource",
+              "callee": "_ssrg_either_Left",
               "arguments": [
                 {
                   "kind": "identifier",
-                  "name": "$ssrg$source396"
-                },
-                {
-                  "kind": "lambda",
-                  "parameter": "",
-                  "body": {
-                    "kind": "runtime-call",
-                    "callee": "_ssrg_either_Left",
-                    "arguments": [
-                      {
-                        "kind": "identifier",
-                        "name": "error"
-                      }
-                    ]
-                  }
-                },
-                {
-                  "kind": "boolean",
-                  "value": false
+                  "name": "error"
                 }
               ]
             }
@@ -558,59 +528,41 @@
               }
             ],
             "value": {
-              "kind": "runtime-call",
-              "callee": "$ssrg$atSource",
+              "kind": "type-application-call",
+              "callee": "_ssrg_either_Right",
+              "typeArguments": [
+                {
+                  "kind": "string"
+                }
+              ],
               "arguments": [
                 {
-                  "kind": "identifier",
-                  "name": "$ssrg$source426"
-                },
-                {
-                  "kind": "lambda",
-                  "parameter": "",
-                  "body": {
-                    "kind": "type-application-call",
-                    "callee": "_ssrg_either_Right",
-                    "typeArguments": [
-                      {
-                        "kind": "string"
-                      }
-                    ],
-                    "arguments": [
-                      {
-                        "kind": "runtime-call",
-                        "callee": "$ssrg$atSource",
+                  "kind": "runtime-call",
+                  "callee": "$ssrg$atSource",
+                  "arguments": [
+                    {
+                      "kind": "identifier",
+                      "name": "$ssrg$source433"
+                    },
+                    {
+                      "kind": "lambda",
+                      "parameter": "",
+                      "body": {
+                        "kind": "call",
+                        "callee": "encodeRecord",
                         "arguments": [
                           {
                             "kind": "identifier",
-                            "name": "$ssrg$source433"
-                          },
-                          {
-                            "kind": "lambda",
-                            "parameter": "",
-                            "body": {
-                              "kind": "call",
-                              "callee": "encodeRecord",
-                              "arguments": [
-                                {
-                                  "kind": "identifier",
-                                  "name": "value"
-                                }
-                              ]
-                            }
-                          },
-                          {
-                            "kind": "boolean",
-                            "value": false
+                            "name": "value"
                           }
                         ]
                       }
-                    ]
-                  }
-                },
-                {
-                  "kind": "boolean",
-                  "value": false
+                    },
+                    {
+                      "kind": "boolean",
+                      "value": false
+                    }
+                  ]
                 }
               ]
             }

@@ -54,11 +54,13 @@ impl LocalPackageGraph {
             let subpath = suffix
                 .strip_prefix('/')
                 .expect("non-empty dependency suffix starts with a slash");
-            ModulePath::parse(subpath).map_err(|error| PackageImportError::InvalidSubpath {
-                specifier: specifier.to_owned(),
-                error,
-            })?;
-            subpath.to_owned()
+            ModulePath::parse(subpath)
+                .map_err(|error| PackageImportError::InvalidSubpath {
+                    specifier: specifier.to_owned(),
+                    error,
+                })?
+                .as_str()
+                .to_owned()
         };
         let target = self
             .graph()

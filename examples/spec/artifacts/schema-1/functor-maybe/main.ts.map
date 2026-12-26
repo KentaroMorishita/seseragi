@@ -23,8 +23,7 @@
     "render",
     "$ssrg$atSource",
     "transform",
-    "$ssrg$atSource",
     "Just"
   ],
-  "mappings": ";;;;;;;;;;;;;;;AAIAA;AAQAC;AAMAG;AAEAE;AAOAC"
+  "mappings": ";;;;;;;;;;;;;;AAIAA;AAQAC;AAMAG;AAEAE;AAOAC"
 }

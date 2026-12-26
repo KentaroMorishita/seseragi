@@ -3,11 +3,6 @@ use crate::surface_model::TypeRecordField;
 use crate::token::TokenKind;
 
 impl SurfaceParser<'_> {
-    pub(super) fn parse_type_name(&self, start: usize, end: usize) -> Option<TypeRef> {
-        self.parse_type_ref(start, end)
-            .map(|(type_ref, _)| type_ref)
-    }
-
     pub(super) fn parse_type_ref(&self, start: usize, end: usize) -> Option<(TypeRef, usize)> {
         let at = self
             .next_significant_token(start, end)

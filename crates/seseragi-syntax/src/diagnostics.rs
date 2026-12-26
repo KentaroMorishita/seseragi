@@ -170,6 +170,9 @@ impl Diagnostic {
                 "This instance is both derived and written out".to_owned()
             }
             "newtype.cycle" => "A newtype cannot contain itself".to_owned(),
+            "effect.recursive-result-required" => {
+                "A recursive effect function needs a result type".to_owned()
+            }
             "effect.compact-failure-conflict" => {
                 "This effect function can fail with more than one error type".to_owned()
             }
@@ -298,6 +301,7 @@ impl Diagnostic {
             "parser.invalid-declaration-name" => {
                 "Declaration contains an invalid or reserved name".to_owned()
             }
+            "parser.reserved-name" => "A reserved word cannot be a name".to_owned(),
             "parser.function-annotations-required" => {
                 "Ordinary functions require parameter and result type annotations".to_owned()
             }
@@ -646,6 +650,9 @@ impl Diagnostic {
             "expression.type-annotation" => {
                 "Write the type on a `let`, as in `let value: Maybe<Int> = Nothing`; `:` in an expression adds an element to a List."
             }
+            "effect.recursive-result-required" => {
+                "Write the result type after the parameters, with the services and the error that the body uses, as in `effect fn countDown n: Int -> Unit with Console fails ConsoleError = ...`."
+            }
             "effect.compact-failure-conflict" => {
                 "Define one error type for this function and convert each failure with mapError or recover."
             }
@@ -729,6 +736,9 @@ impl Diagnostic {
             }
             "parser.invalid-declaration-name" => {
                 "Use a non-reserved identifier with the letter case required by this declaration."
+            }
+            "parser.reserved-name" => {
+                "Choose another name. Section 1.9 of the specification lists the reserved words."
             }
             "parser.function-annotations-required" => {
                 "Write each parameter as name: Type and end the signature with -> ResultType."
@@ -1243,8 +1253,11 @@ fn parse_diagnostics_from_tokens(
     let mut surface_error_context = artifact.diagnostics.clone();
     surface_error_context.extend(template_diagnostics.iter().cloned());
     surface_error_context.extend(declaration_diagnostics.iter().cloned());
-    let nested_surface_diagnostics =
-        surface_errors::diagnostics(&surface.declarations, &surface_error_context);
+    let nested_surface_diagnostics = surface_errors::diagnostics(
+        &surface.declarations,
+        &surface.foreign_modules,
+        &surface_error_context,
+    );
     append_diagnostics(&mut artifact, nested_surface_diagnostics);
     append_diagnostics(&mut artifact, declaration_diagnostics);
     append_diagnostics(&mut artifact, template_diagnostics);

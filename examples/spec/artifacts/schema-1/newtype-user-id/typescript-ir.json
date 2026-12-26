@@ -12,7 +12,7 @@
     {
       "source": "main.ssrg",
       "start": 254,
-      "end": 268,
+      "end": 280,
       "function": "main"
     }
   ],
@@ -235,30 +235,12 @@
                         "callee": "render",
                         "arguments": [
                           {
-                            "kind": "runtime-call",
-                            "callee": "$ssrg$atSource",
+                            "kind": "call",
+                            "callee": "UserId",
                             "arguments": [
                               {
-                                "kind": "identifier",
-                                "name": "$ssrg$source254"
-                              },
-                              {
-                                "kind": "lambda",
-                                "parameter": "",
-                                "body": {
-                                  "kind": "call",
-                                  "callee": "UserId",
-                                  "arguments": [
-                                    {
-                                      "kind": "number",
-                                      "value": "42"
-                                    }
-                                  ]
-                                }
-                              },
-                              {
-                                "kind": "boolean",
-                                "value": false
+                                "kind": "number",
+                                "value": "42"
                               }
                             ]
                           }

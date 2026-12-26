@@ -242,6 +242,7 @@ collection/recordやcallback/taskの内側でも同じ検査を行います。�
 integral、`Number.isSafeInteger`の順に検査し、hostの`-0`をSeseragiの`0`へ正規化します。出力もsafe integer
 であることを検査して通常の`number`を返します。`Float`もhost型は`number`ですが、Intとの選択はbindingの
 Seseragi型または8.4のconverter設定で決まり、値から推論しません。
+`Float` は `typeof value === "number"` だけを検査し、`NaN`、無限大、`-0` を両方向でそのまま渡します。
 `BigInt` は`std/big-int`の任意精度整数で、host `bigint` と値を保って相互変換します。Intとの暗黙変換や
 同一adapterの共有は行いません。
 BytesとUint8Arrayは10.8の規則により両方向でcopyし、mutable viewを共有しません。

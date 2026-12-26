@@ -11,20 +11,8 @@
     },
     {
       "source": "main.ssrg",
-      "start": 224,
-      "end": 248,
-      "function": "mouseAction"
-    },
-    {
-      "source": "main.ssrg",
       "start": 325,
       "end": 385,
-      "function": "pointerAction"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 355,
-      "end": 384,
       "function": "pointerAction"
     },
     {
@@ -184,34 +172,16 @@
               "callee": "_ssrg_html_DispatchPreventDefault",
               "arguments": [
                 {
-                  "kind": "runtime-call",
-                  "callee": "$ssrg$atSource",
+                  "kind": "call",
+                  "callee": "MouseButton",
                   "arguments": [
                     {
-                      "kind": "identifier",
-                      "name": "$ssrg$source224"
-                    },
-                    {
-                      "kind": "lambda",
-                      "parameter": "",
-                      "body": {
-                        "kind": "call",
-                        "callee": "MouseButton",
-                        "arguments": [
-                          {
-                            "kind": "field-access",
-                            "receiver": {
-                              "kind": "identifier",
-                              "name": "event"
-                            },
-                            "field": "button"
-                          }
-                        ]
-                      }
-                    },
-                    {
-                      "kind": "boolean",
-                      "value": false
+                      "kind": "field-access",
+                      "receiver": {
+                        "kind": "identifier",
+                        "name": "event"
+                      },
+                      "field": "button"
                     }
                   ]
                 }
@@ -257,34 +227,16 @@
               "callee": "_ssrg_html_DispatchStopPropagation",
               "arguments": [
                 {
-                  "kind": "runtime-call",
-                  "callee": "$ssrg$atSource",
+                  "kind": "call",
+                  "callee": "PointerKind",
                   "arguments": [
                     {
-                      "kind": "identifier",
-                      "name": "$ssrg$source355"
-                    },
-                    {
-                      "kind": "lambda",
-                      "parameter": "",
-                      "body": {
-                        "kind": "call",
-                        "callee": "PointerKind",
-                        "arguments": [
-                          {
-                            "kind": "field-access",
-                            "receiver": {
-                              "kind": "identifier",
-                              "name": "event"
-                            },
-                            "field": "pointerType"
-                          }
-                        ]
-                      }
-                    },
-                    {
-                      "kind": "boolean",
-                      "value": false
+                      "kind": "field-access",
+                      "receiver": {
+                        "kind": "identifier",
+                        "name": "event"
+                      },
+                      "field": "pointerType"
                     }
                   ]
                 }

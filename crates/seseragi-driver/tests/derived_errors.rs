@@ -686,14 +686,15 @@ fn an_error_beside_an_ambiguous_call_stays() {
             &[CAUSE, other],
         );
     }
-    // Two functions whose calls use each other both keep their error.
+    // Two functions whose calls use each other both keep an error. It asks for
+    // the result type, and covers the one about the call around it.
     assert_errors(
         &format!(
             "{PAIR}\neffect fn one = do {{\n  let p = pair two\n  println \"x\"\n}}\n\
              effect fn two = do {{\n  let q = pair one\n  println \"x\"\n}}"
         ),
         MAIN,
-        &[("SES-T0101", "pair two"), ("SES-T0101", "pair one")],
+        &[("SES-T0101", "two"), ("SES-T0101", "one")],
     );
 }
 

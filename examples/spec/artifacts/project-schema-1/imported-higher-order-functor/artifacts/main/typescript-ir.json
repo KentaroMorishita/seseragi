@@ -12,7 +12,7 @@
     {
       "source": "project/imported-higher-order-functor/src/main.ssrg",
       "start": 280,
-      "end": 287,
+      "end": 312,
       "function": "main"
     }
   ],
@@ -255,29 +255,11 @@
                                       },
                                       {
                                         "kind": "runtime-call",
-                                        "callee": "$ssrg$atSource",
+                                        "callee": "_ssrg_maybe_Just",
                                         "arguments": [
                                           {
-                                            "kind": "identifier",
-                                            "name": "$ssrg$source280"
-                                          },
-                                          {
-                                            "kind": "lambda",
-                                            "parameter": "",
-                                            "body": {
-                                              "kind": "runtime-call",
-                                              "callee": "_ssrg_maybe_Just",
-                                              "arguments": [
-                                                {
-                                                  "kind": "number",
-                                                  "value": "41"
-                                                }
-                                              ]
-                                            }
-                                          },
-                                          {
-                                            "kind": "boolean",
-                                            "value": false
+                                            "kind": "number",
+                                            "value": "41"
                                           }
                                         ]
                                       },

@@ -14,7 +14,6 @@
     "__ssrg$instance$Iterable$0",
     "__ssrg$instance$Reducible$1",
     "advance",
-    "$ssrg$atSource",
     "Just",
     "add",
     "Nothing",
@@ -45,8 +44,7 @@
     "renderTotals",
     "$ssrg$atSource",
     "totals",
-    "$ssrg$atSource",
     "Countdown"
   ],
-  "mappings": ";;;;;;;;;;;;;;;;;;;;;;;AAAAA;;AACIC;AAQJC;AAOAC;AAbAC;AAqBAK;AAGAK;AAGAE;AAKAG;AAMAS;AAMAC"
+  "mappings": ";;;;;;;;;;;;;;;;;;;;;;AAAAA;;AACIC;AAQJC;AAOAC;AAbAC;AAqBAI;AAGAK;AAGAE;AAKAG;AAMAS;AAMAC"
 }

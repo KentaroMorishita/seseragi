@@ -23,12 +23,6 @@
     },
     {
       "source": "project/feature-module-composition/src/todo/feature.ssrg",
-      "start": 938,
-      "end": 962,
-      "function": "draftAction"
-    },
-    {
-      "source": "project/feature-module-composition/src/todo/feature.ssrg",
       "start": 1082,
       "end": 1213,
       "function": "formView"
@@ -656,34 +650,16 @@
         }
       ],
       "body": {
-        "kind": "runtime-call",
-        "callee": "$ssrg$atSource",
+        "kind": "call",
+        "callee": "DraftChanged",
         "arguments": [
           {
-            "kind": "identifier",
-            "name": "$ssrg$source938"
-          },
-          {
-            "kind": "lambda",
-            "parameter": "",
-            "body": {
-              "kind": "call",
-              "callee": "DraftChanged",
-              "arguments": [
-                {
-                  "kind": "field-access",
-                  "receiver": {
-                    "kind": "identifier",
-                    "name": "event"
-                  },
-                  "field": "value"
-                }
-              ]
-            }
-          },
-          {
-            "kind": "boolean",
-            "value": false
+            "kind": "field-access",
+            "receiver": {
+              "kind": "identifier",
+              "name": "event"
+            },
+            "field": "value"
           }
         ]
       },

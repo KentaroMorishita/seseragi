@@ -414,6 +414,45 @@ fn erased_newtype_emission_without_constructor_reports_the_type_declaration() {
 }
 
 #[test]
+fn a_constructor_call_keeps_only_the_positions_of_its_arguments() {
+    let source = "\
+newtype Id = Int
+type Tree = | Leaf Int | Node (Tree, Tree)
+fn wrap n: Int -> Id = Id n
+fn just n: Int -> Maybe<Int> = Just n
+fn node a: Tree -> b: Tree -> Tree = Node (a, b)
+fn located n: Int -> Id = Id (n / 0)
+fn called n: Int -> Maybe<Id> = Just (wrap n)
+";
+    let core = core(source);
+    let symbol = core.adts[0].variants[0].symbol.clone();
+    let module = seseragi_lowering::lower_core_module_to_typescript_ir_with_options(
+        core,
+        &TypeScriptOutputPlan::default(),
+        &seseragi_lowering::TypeScriptLoweringOptions {
+            erased_newtype_constructors: [symbol].into(),
+            runtime_sources: true,
+            ..Default::default()
+        },
+    )
+    .expect("valid constructors");
+    let output = seseragi_lowering::emit_typescript_module(module, source)
+        .expect("valid output")
+        .typescript;
+    let line = |name: &str| {
+        output
+            .lines()
+            .find(|line| line.starts_with(&format!("const {name} = ")))
+            .unwrap_or_else(|| panic!("{name}: {output}"))
+    };
+    for name in ["wrap", "just", "node"] {
+        assert!(!line(name).contains("$ssrg$"), "{}", line(name));
+    }
+    assert!(line("located").contains("$ssrg$source"), "{output}");
+    assert_eq!(line("called").matches("$ssrg$atSource(").count(), 1);
+}
+
+#[test]
 fn partial_kind_emission_reports_the_witness_source() {
     let source = "pub struct Holder<F<_>, A> { value: F<A> }\npub fn read holder: Holder<Either<_, Int>, String> -> Either<String, Int> = holder.value\n";
     let mut module = typescript(source);

@@ -2,6 +2,7 @@ use crate::{
     resolve_module_import, ImportSpecifier, LocalPackageGraph, ModuleIdentity,
     ModuleImportResolution, ModuleRoot, SourceImportError,
 };
+use unicode_normalization::UnicodeNormalization;
 
 pub(super) fn resolve_import(
     packages: &LocalPackageGraph,
@@ -41,7 +42,7 @@ pub(super) fn resolve_import(
                 let path = package
                     .manifest()
                     .exports
-                    .get(export)
+                    .get(&export.nfc().collect::<String>())
                     .cloned()
                     .ok_or_else(|| {
                         ImportFailure::new(

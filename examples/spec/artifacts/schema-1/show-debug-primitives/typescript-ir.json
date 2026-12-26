@@ -83,12 +83,6 @@
     },
     {
       "source": "main.ssrg",
-      "start": 799,
-      "end": 812,
-      "function": "available"
-    },
-    {
-      "source": "main.ssrg",
       "start": 846,
       "end": 864,
       "function": "main"
@@ -302,29 +296,11 @@
       },
       "initializer": {
         "kind": "runtime-call",
-        "callee": "$ssrg$atSource",
+        "callee": "_ssrg_either_Right",
         "arguments": [
           {
-            "kind": "identifier",
-            "name": "$ssrg$source799"
-          },
-          {
-            "kind": "lambda",
-            "parameter": "",
-            "body": {
-              "kind": "runtime-call",
-              "callee": "_ssrg_either_Right",
-              "arguments": [
-                {
-                  "kind": "string",
-                  "value": "ready"
-                }
-              ]
-            }
-          },
-          {
-            "kind": "boolean",
-            "value": false
+            "kind": "string",
+            "value": "ready"
           }
         ]
       },

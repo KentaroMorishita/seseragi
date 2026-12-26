@@ -10,7 +10,6 @@
   ],
   "names": [
     "step",
-    "$ssrg$atSource",
     "Just",
     "add",
     "Nothing",
@@ -37,5 +36,5 @@
     "$ssrg$atSource",
     "unfold"
   ],
-  "mappings": ";;;;;;;;;;;;;;;AAAAA;AAMAK;AAiBAe"
+  "mappings": ";;;;;;;;;;;;;;AAAAA;AAMAI;AAiBAe"
 }

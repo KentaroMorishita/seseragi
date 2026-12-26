@@ -28,16 +28,13 @@
     "maybeApplicative",
     "add",
     "wrapMaybe",
-    "$ssrg$atSource",
     "Just",
     "wrapEither",
-    "$ssrg$atSource",
     "Right",
     "wrapArray",
     "wrapList",
     "fromArray",
     "wrapPacket",
-    "$ssrg$atSource",
     "Packet",
     "wrapBox",
     "main",
@@ -80,14 +77,11 @@
     "success",
     "$ssrg$atSource",
     "addMaybe",
-    "$ssrg$atSource",
     "Just",
-    "$ssrg$atSource",
     "Just",
     "stopped",
     "$ssrg$atSource",
     "addMaybe",
-    "$ssrg$atSource",
     "Just",
     "Nothing",
     "wrapped",
@@ -109,5 +103,5 @@
     "$ssrg$atSource",
     "wrapBox"
   ],
-  "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AACAM;;AACIC;;AAEJC;;;;AAHAC;AAGAC;AAIAC;AAUAO;AAGAG;AAGAG;AAGAC;AAGAE;AAGAG;AAYAC;AATAqC;AACAO;AACAM;AACAG;AACAG;AACAG;AACAG;AACAG"
+  "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AACAM;;AACIC;;AAEJC;;;;AAHAC;AAGAC;AAIAC;AAUAO;AAGAE;AAGAE;AAGAC;AAGAE;AAGAE;AAYAC;AATAqC;AACAK;AACAK;AACAG;AACAG;AACAG;AACAG;AACAG"
 }

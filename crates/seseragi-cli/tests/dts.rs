@@ -836,6 +836,8 @@ fn a_binding_with_rest_parameters_and_replaced_names_compiles() {
         export declare function log(message?: string, ...rest: string[]): void;\n\
         export declare function f(type: string, fn: string, $el: string, _: number): void;\n\
         export declare function same($el: string, el: string, True: string): void;\n\
+        export declare function upper(X: number, x: number, URL: string, Ω: string, 名前: string): void;\n\
+        export declare namespace Up { function Add(X: number): void; const VERSION: string }\n\
         export declare function dup_name(x: string): string;\n\
         export declare function dupName(x: string): string;\n\
         export interface foo_bar { x: number }\n\

@@ -725,7 +725,7 @@ fn type_target(resolved: &ResolvedModule, origin: ByteSpan) -> Option<SymbolId> 
         .and_then(|reference| reference.target)
 }
 
-trait TypeAnnotationVisitor {
+pub(super) trait TypeAnnotationVisitor {
     fn visit_type(&mut self, _type_ref: &TypeRef) {}
 
     /// A `with` requirement of an `effect fn`, before the types in it.
@@ -859,7 +859,10 @@ fn walk_requirement(requirement: &SurfaceRequirement, visit: &mut impl TypeAnnot
     }
 }
 
-fn walk_module_types(declarations: &[SurfaceDecl], visit: &mut impl TypeAnnotationVisitor) {
+pub(super) fn walk_module_types(
+    declarations: &[SurfaceDecl],
+    visit: &mut impl TypeAnnotationVisitor,
+) {
     for declaration in declarations {
         if let Some(parameters) = declaration_type_parameters(declaration) {
             visit.visit_type_parameters(parameters.as_slice(), declaration.span());

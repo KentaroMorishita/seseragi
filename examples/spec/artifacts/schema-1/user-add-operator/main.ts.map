@@ -20,7 +20,6 @@
     "addBonus",
     "$ssrg$atSource",
     "_ssrg_array_reduce",
-    "$ssrg$atSource",
     "Score",
     "__ssrg$instance$Add$0",
     "render",
@@ -32,5 +31,5 @@
     "$ssrg$atSource",
     "total"
   ],
-  "mappings": ";;;;;;;;;;;;;AACAA;;AACIC;AAEJC;AAOAC;AAGAG;AAKAQ;AAMAC"
+  "mappings": ";;;;;;;;;;;AACAA;;AACIC;AAEJC;AAOAC;AAGAG;AAKAO;AAMAC"
 }

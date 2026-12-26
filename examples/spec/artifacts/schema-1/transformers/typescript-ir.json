@@ -23,12 +23,6 @@
     },
     {
       "source": "main.ssrg",
-      "start": 438,
-      "end": 448,
-      "function": "optional"
-    },
-    {
-      "source": "main.ssrg",
       "start": 520,
       "end": 529,
       "function": "environment"
@@ -61,12 +55,6 @@
       "source": "main.ssrg",
       "start": 1022,
       "end": 1045,
-      "function": "either"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 1037,
-      "end": 1044,
       "function": "either"
     },
     {
@@ -191,12 +179,6 @@
       "source": "main.ssrg",
       "start": 1991,
       "end": 2012,
-      "function": "nested"
-    },
-    {
-      "source": "main.ssrg",
-      "start": 2005,
-      "end": 2011,
       "function": "nested"
     },
     {
@@ -1565,29 +1547,11 @@
                   },
                   {
                     "kind": "runtime-call",
-                    "callee": "$ssrg$atSource",
+                    "callee": "_ssrg_either_Right",
                     "arguments": [
                       {
-                        "kind": "identifier",
-                        "name": "$ssrg$source1037"
-                      },
-                      {
-                        "kind": "lambda",
-                        "parameter": "",
-                        "body": {
-                          "kind": "runtime-call",
-                          "callee": "_ssrg_either_Right",
-                          "arguments": [
-                            {
-                              "kind": "number",
-                              "value": "5"
-                            }
-                          ]
-                        }
-                      },
-                      {
-                        "kind": "boolean",
-                        "value": false
+                        "kind": "number",
+                        "value": "5"
                       }
                     ]
                   }
@@ -3600,29 +3564,11 @@
                   },
                   {
                     "kind": "runtime-call",
-                    "callee": "$ssrg$atSource",
+                    "callee": "_ssrg_maybe_Just",
                     "arguments": [
                       {
-                        "kind": "identifier",
-                        "name": "$ssrg$source2005"
-                      },
-                      {
-                        "kind": "lambda",
-                        "parameter": "",
-                        "body": {
-                          "kind": "runtime-call",
-                          "callee": "_ssrg_maybe_Just",
-                          "arguments": [
-                            {
-                              "kind": "number",
-                              "value": "2"
-                            }
-                          ]
-                        }
-                      },
-                      {
-                        "kind": "boolean",
-                        "value": false
+                        "kind": "number",
+                        "value": "2"
                       }
                     ]
                   }
@@ -4682,29 +4628,11 @@
                   },
                   {
                     "kind": "runtime-call",
-                    "callee": "$ssrg$atSource",
+                    "callee": "_ssrg_maybe_Just",
                     "arguments": [
                       {
                         "kind": "identifier",
-                        "name": "$ssrg$source438"
-                      },
-                      {
-                        "kind": "lambda",
-                        "parameter": "",
-                        "body": {
-                          "kind": "runtime-call",
-                          "callee": "_ssrg_maybe_Just",
-                          "arguments": [
-                            {
-                              "kind": "identifier",
-                              "name": "value"
-                            }
-                          ]
-                        }
-                      },
-                      {
-                        "kind": "boolean",
-                        "value": false
+                        "name": "value"
                       }
                     ]
                   }

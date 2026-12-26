@@ -44,6 +44,16 @@ test("newtype proof follows binders and rejects residual wrappers, checks and ca
     )
   ).not.toThrow()
 })
+test("newtype proof rejects the position of a value that nothing computes", () => {
+  const at =
+    "declare const $ssrg$atSource: any; const renamed = (n: number) => "
+  expect(() =>
+    inspect(`${at}$ssrg$atSource(0, () => (n as any), false)`, "newtype-erased")
+  ).toThrow()
+  expect(() =>
+    inspect(`${at}$ssrg$atSource(0, () => f(n), false)`, "newtype-erased")
+  ).not.toThrow()
+})
 test("tail proof checks emitted loop and rejects every remaining self reference", () => {
   const loop =
     "const renamed = (n: number) => { while (true) { if (n === 0) return n; n--; continue; } }"

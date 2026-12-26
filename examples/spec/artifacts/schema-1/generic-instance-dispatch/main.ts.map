@@ -18,8 +18,7 @@
     "println",
     "$ssrg$atSource",
     "label",
-    "$ssrg$atSource",
     "Just"
   ],
-  "mappings": ";;;;;;;;;;AAIAA;AAIAC;AAEAG"
+  "mappings": ";;;;;;;;;AAIAA;AAIAC;AAEAG"
 }

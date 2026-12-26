@@ -7,10 +7,10 @@
 mod __ssrg_external_http_server {
     use super::__ssrg_provider_bridge::{spawn_worker, Blocking, Closing, External, Flight};
     use seseragi_native_runtime::{
-        native_http_server_external_forget, native_http_server_external_open, native_text,
-        native_use_external_http_server, NativeExit, NativeExternalTask, NativeHttpServerAnswer,
-        NativeHttpServerChunk, NativeHttpServerExchange, NativeHttpServerInlet, NativeOutcome,
-        NativeWaker, V,
+        native_http_server_external_forget, native_http_server_external_open,
+        native_http_server_hostname_valid, native_text, native_use_external_http_server,
+        NativeExit, NativeExternalTask, NativeHttpServerAnswer, NativeHttpServerChunk,
+        NativeHttpServerExchange, NativeHttpServerInlet, NativeOutcome, NativeWaker, V,
     };
     use seseragi_provider_abi::bridge::{
         lend, lend_callback, CallbackLease, CallbackTarget, InvocationTarget,
@@ -317,7 +317,7 @@ mod __ssrg_external_http_server {
         }
         let hostname = if hostname.tagged("std/prelude::Just") {
             let name = native_text(&hostname.payload()).to_owned();
-            if name.is_empty() || name.trim() != name {
+            if !native_http_server_hostname_valid(&name) {
                 return Err(invalid());
             }
             variant("Just", Value::String(name))

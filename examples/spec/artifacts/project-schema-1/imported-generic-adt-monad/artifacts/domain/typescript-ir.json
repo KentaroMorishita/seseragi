@@ -5,27 +5,9 @@
   "runtimeSources": [
     {
       "source": "project/imported-generic-adt-monad/src/domain.ssrg",
-      "start": 274,
-      "end": 288,
-      "function": "map"
-    },
-    {
-      "source": "project/imported-generic-adt-monad/src/domain.ssrg",
       "start": 282,
       "end": 288,
       "function": "map"
-    },
-    {
-      "source": "project/imported-generic-adt-monad/src/domain.ssrg",
-      "start": 499,
-      "end": 510,
-      "function": "pure"
-    },
-    {
-      "source": "project/imported-generic-adt-monad/src/domain.ssrg",
-      "start": 646,
-      "end": 667,
-      "function": "apply"
     },
     {
       "source": "project/imported-generic-adt-monad/src/domain.ssrg",
@@ -217,61 +199,43 @@
                     }
                   ],
                   "value": {
-                    "kind": "runtime-call",
-                    "callee": "$ssrg$atSource",
+                    "kind": "call",
+                    "callee": "Boxed",
                     "arguments": [
                       {
-                        "kind": "identifier",
-                        "name": "$ssrg$source274"
-                      },
-                      {
-                        "kind": "lambda",
-                        "parameter": "",
-                        "body": {
-                          "kind": "call",
-                          "callee": "Boxed",
-                          "arguments": [
-                            {
-                              "kind": "runtime-call",
-                              "callee": "$ssrg$atSource",
+                        "kind": "runtime-call",
+                        "callee": "$ssrg$atSource",
+                        "arguments": [
+                          {
+                            "kind": "identifier",
+                            "name": "$ssrg$source282"
+                          },
+                          {
+                            "kind": "lambda",
+                            "parameter": "",
+                            "body": {
+                              "kind": "call",
+                              "callee": "f",
                               "arguments": [
                                 {
                                   "kind": "identifier",
-                                  "name": "$ssrg$source282"
-                                },
-                                {
-                                  "kind": "lambda",
-                                  "parameter": "",
-                                  "body": {
-                                    "kind": "call",
-                                    "callee": "f",
-                                    "arguments": [
-                                      {
-                                        "kind": "identifier",
-                                        "name": "item"
-                                      }
-                                    ]
-                                  }
-                                },
-                                {
-                                  "kind": "boolean",
-                                  "value": false
+                                  "name": "item"
                                 }
                               ]
                             }
-                          ],
-                          "typeArguments": [
-                            {
-                              "kind": "reference",
-                              "name": "B",
-                              "arguments": []
-                            }
-                          ]
-                        }
-                      },
+                          },
+                          {
+                            "kind": "boolean",
+                            "value": false
+                          }
+                        ]
+                      }
+                    ],
+                    "typeArguments": [
                       {
-                        "kind": "boolean",
-                        "value": false
+                        "kind": "reference",
+                        "name": "B",
+                        "arguments": []
                       }
                     ]
                   }
@@ -340,37 +304,19 @@
               }
             ],
             "body": {
-              "kind": "runtime-call",
-              "callee": "$ssrg$atSource",
+              "kind": "call",
+              "callee": "Boxed",
               "arguments": [
                 {
                   "kind": "identifier",
-                  "name": "$ssrg$source499"
-                },
+                  "name": "value"
+                }
+              ],
+              "typeArguments": [
                 {
-                  "kind": "lambda",
-                  "parameter": "",
-                  "body": {
-                    "kind": "call",
-                    "callee": "Boxed",
-                    "arguments": [
-                      {
-                        "kind": "identifier",
-                        "name": "value"
-                      }
-                    ],
-                    "typeArguments": [
-                      {
-                        "kind": "reference",
-                        "name": "A",
-                        "arguments": []
-                      }
-                    ]
-                  }
-                },
-                {
-                  "kind": "boolean",
-                  "value": false
+                  "kind": "reference",
+                  "name": "A",
+                  "arguments": []
                 }
               ]
             },
@@ -517,61 +463,43 @@
                     }
                   ],
                   "value": {
-                    "kind": "runtime-call",
-                    "callee": "$ssrg$atSource",
+                    "kind": "call",
+                    "callee": "Boxed",
                     "arguments": [
                       {
-                        "kind": "identifier",
-                        "name": "$ssrg$source646"
-                      },
-                      {
-                        "kind": "lambda",
-                        "parameter": "",
-                        "body": {
-                          "kind": "call",
-                          "callee": "Boxed",
-                          "arguments": [
-                            {
-                              "kind": "runtime-call",
-                              "callee": "$ssrg$atSource",
+                        "kind": "runtime-call",
+                        "callee": "$ssrg$atSource",
+                        "arguments": [
+                          {
+                            "kind": "identifier",
+                            "name": "$ssrg$source654"
+                          },
+                          {
+                            "kind": "lambda",
+                            "parameter": "",
+                            "body": {
+                              "kind": "call",
+                              "callee": "__ssrg$source$function",
                               "arguments": [
                                 {
                                   "kind": "identifier",
-                                  "name": "$ssrg$source654"
-                                },
-                                {
-                                  "kind": "lambda",
-                                  "parameter": "",
-                                  "body": {
-                                    "kind": "call",
-                                    "callee": "__ssrg$source$function",
-                                    "arguments": [
-                                      {
-                                        "kind": "identifier",
-                                        "name": "item"
-                                      }
-                                    ]
-                                  }
-                                },
-                                {
-                                  "kind": "boolean",
-                                  "value": false
+                                  "name": "item"
                                 }
                               ]
                             }
-                          ],
-                          "typeArguments": [
-                            {
-                              "kind": "reference",
-                              "name": "B",
-                              "arguments": []
-                            }
-                          ]
-                        }
-                      },
+                          },
+                          {
+                            "kind": "boolean",
+                            "value": false
+                          }
+                        ]
+                      }
+                    ],
+                    "typeArguments": [
                       {
-                        "kind": "boolean",
-                        "value": false
+                        "kind": "reference",
+                        "name": "B",
+                        "arguments": []
                       }
                     ]
                   }

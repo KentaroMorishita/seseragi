@@ -624,6 +624,33 @@ describe("foreign TypeScript boundary", () => {
     ).toThrow("Decimal string")
   })
 
+  test("passes every number through a Float in both directions", () => {
+    const seen: unknown[] = []
+    const namespace = {
+      echo(values: readonly number[], callback: (value: number) => number) {
+        seen.push(...values)
+        return values.map(callback)
+      },
+    }
+    const values = [Number.NaN, Infinity, -Infinity, -0, 1.5]
+    const returned = invokeForeignPure(
+      namespace,
+      "echo",
+      "function",
+      [values, (value: number) => value],
+      [
+        { array: "float" },
+        { callback: { parameters: ["float"], result: "float" } },
+      ],
+      { array: "float" }
+    )
+    expect(seen).toEqual(values)
+    expect(returned).toEqual(values)
+    expect(() =>
+      invokeForeignPure({ f: () => "1" }, "f", "function", [], [], "float")
+    ).toThrow("number")
+  })
+
   test("keeps explicit raw callbacks stable across retention and reentrancy", () => {
     let retained: ((value: string) => string) | undefined
     const namespace = {

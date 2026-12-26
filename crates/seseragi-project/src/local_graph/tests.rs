@@ -237,3 +237,40 @@ impl Drop for TempGraph {
         let _ = fs::remove_dir_all(&self.path);
     }
 }
+
+#[test]
+fn package_exports_match_in_both_unicode_forms() {
+    for key in ["café", "cafe\u{301}"] {
+        let root = TempGraph::new();
+        root.write(
+            "seseragi.toml",
+            &manifest(
+                "fixture/app",
+                "dep = { package = 'fixture/dep', path = 'dep' }",
+            ),
+        );
+        root.write(
+            "dep/seseragi.toml",
+            &library_manifest(
+                "fixture/dep",
+                &[(key, "lib"), ("alias", "lib"), ("Café", "other")],
+            ),
+        );
+        let graph = discover_local_package_graph(root.path()).unwrap();
+        for specifier in ["dep/café", "dep/cafe\u{301}"] {
+            let resolved = graph
+                .resolve_package_import(graph.root(), specifier)
+                .unwrap();
+            assert_eq!(resolved.export_key(), "café");
+            assert_eq!(resolved.module().as_str(), "lib");
+        }
+        assert_eq!(
+            graph
+                .resolve_package_import(graph.root(), "dep/Café")
+                .unwrap()
+                .module()
+                .as_str(),
+            "other"
+        );
+    }
+}

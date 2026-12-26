@@ -17,12 +17,6 @@
     },
     {
       "source": "main.ssrg",
-      "start": 182,
-      "end": 198,
-      "function": "labelEven"
-    },
-    {
-      "source": "main.ssrg",
       "start": 265,
       "end": 274,
       "function": "signedArray"
@@ -311,53 +305,35 @@
           ]
         },
         "thenBranch": {
-          "kind": "runtime-call",
-          "callee": "$ssrg$atSource",
+          "kind": "type-application-call",
+          "callee": "_ssrg_maybe_Just",
+          "typeArguments": [
+            {
+              "kind": "string"
+            }
+          ],
           "arguments": [
             {
-              "kind": "identifier",
-              "name": "$ssrg$source182"
-            },
-            {
-              "kind": "lambda",
-              "parameter": "",
-              "body": {
-                "kind": "type-application-call",
-                "callee": "_ssrg_maybe_Just",
-                "typeArguments": [
-                  {
-                    "kind": "string"
-                  }
-                ],
+              "kind": "binary",
+              "operator": "+",
+              "left": {
+                "kind": "string",
+                "value": "#"
+              },
+              "right": {
+                "kind": "dictionary-call",
+                "dictionary": {
+                  "kind": "runtime-reference",
+                  "name": "_ssrg_show_intShow"
+                },
+                "method": "show",
                 "arguments": [
                   {
-                    "kind": "binary",
-                    "operator": "+",
-                    "left": {
-                      "kind": "string",
-                      "value": "#"
-                    },
-                    "right": {
-                      "kind": "dictionary-call",
-                      "dictionary": {
-                        "kind": "runtime-reference",
-                        "name": "_ssrg_show_intShow"
-                      },
-                      "method": "show",
-                      "arguments": [
-                        {
-                          "kind": "identifier",
-                          "name": "value"
-                        }
-                      ]
-                    }
+                    "kind": "identifier",
+                    "name": "value"
                   }
                 ]
               }
-            },
-            {
-              "kind": "boolean",
-              "value": false
             }
           ]
         },
