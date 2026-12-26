@@ -367,8 +367,8 @@ callback parameterは設定なしではJs.Callbackのraw bindingだけを生成�
 - `until-settled`: taskが返すPromiseLikeのsettleまで保持できる。
 - `retained`: settle後も保持でき、明示release contractが必須。
 
-invocationは `sync` または `promise` で、sync callbackはpure result、promise callbackはTask resultをhost Promiseへ
-変換します。
+invocationは `sync` または `promise` です。`sync` のcallbackは結果の値をそのまま返し、`promise` のcallbackは
+`Js.Promise<A>` を返します。
 
 callbackに渡せるのは通常の関数で、Taskではありません。呼び出しの途中で待つことがないため、呼び出しどうしの順番を
 決める設定はありません。callbackの実行中にhostが同じcallbackを呼ぶと、通常の関数と同じように実行して値を返します。
