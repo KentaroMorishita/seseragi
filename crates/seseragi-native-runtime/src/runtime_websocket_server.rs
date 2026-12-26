@@ -884,4 +884,38 @@ mod ws_server_tests {
             4
         ));
     }
+
+    #[test]
+    fn invalid_listen_options_defect_keeps_call_site_source() {
+        use crate::{
+            native_http_record, native_locate_value, native_websocket_server_operation,
+            NativeContext, NativeExit, NativeSource, Shared, V,
+        };
+        const CALL_SITE: &NativeSource = &NativeSource {
+            file: "ws.ssrg",
+            line: 9,
+            column: 25,
+        };
+        let options = native_http_record(vec![
+            ("hostname", V::text("127.0.0.1")),
+            ("port", V::Int(-1)),
+            ("path", V::text("/ws")),
+            ("protocols", V::Array(Shared::new(Vec::new()))),
+            (
+                "receiveBuffer",
+                V::adt("std/stream::BufferCapacity", V::Int(4)),
+            ),
+            ("handler", V::fun(vec![], |_, _| V::Unit)),
+        ]);
+        let effect = native_locate_value(
+            CALL_SITE,
+            native_websocket_server_operation("std/websocket/server::listen", vec![options]),
+        );
+        let outcome = NativeContext::default().root(effect);
+        let Err(NativeExit::Defect(defects)) = outcome else {
+            panic!("expected Defect for invalid listen options");
+        };
+        assert_eq!(defects[0].source, Some(CALL_SITE));
+        assert_eq!(defects[0].value, "WebSocket server options are invalid");
+    }
 }
