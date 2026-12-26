@@ -226,9 +226,15 @@ export function workspaceSourcePath(path: string): WorkspacePath {
   return workspaceSourceIdentity(path).path
 }
 
+// Match ModulePath::parse in seseragi-project on every browser platform.
+export function hasWorkspaceDrivePrefix(path: string): boolean {
+  return /^[A-Za-z]:/.test(path)
+}
+
 function normalizeWorkspacePath(path: string): WorkspacePath {
   if (path === "") throw new Error("Workspace path must not be empty")
-  if (path.startsWith("/")) {
+  const normalized = path.normalize("NFC")
+  if (path.startsWith("/") || hasWorkspaceDrivePrefix(normalized)) {
     throw new Error(`Workspace path must be relative: ${path}`)
   }
   if (path.includes("\\")) {
@@ -240,7 +246,6 @@ function normalizeWorkspacePath(path: string): WorkspacePath {
   if (path.includes("\0")) {
     throw new Error("Workspace path must not contain NUL")
   }
-  const normalized = path.normalize("NFC")
   for (const segment of normalized.split("/")) {
     if (segment === "") {
       throw new Error(`Workspace path has an empty segment: ${path}`)
