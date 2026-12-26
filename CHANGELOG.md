@@ -1,5 +1,27 @@
 # Change Log
 
+## [0.91.0] - 2026-12-26
+
+### Changed
+
+- `seseragi format` puts every item of an array, a list, a tuple or a record on its own line when one of them holds a `match`, a `do` or another block on several lines. It used to keep the items on the lines of the source and pull the first one up to the bracket (#2350).
+- `seseragi format` keeps the brackets around a multi-line block on the lines of the block, as in `f (do {` and `})`, and no longer indents the block for them. The closing bracket used to take a line of its own, or to stay where the source put it when an argument or a comma followed (#2353).
+- Because of these two changes, `seseragi format --check` can fail on sources that passed before. To migrate, run `seseragi format` once (#2350, #2353).
+- An `import * as` that nothing uses is reported as SES-L0302, and a private `trait` that nothing uses as SES-L0303. `seseragi lint --deny-warnings` can fail on code that passed before. To migrate, remove the unused import or trait (#2355).
+
+### Fixed
+
+- An import whose module provides an instance that type checking selected is no longer reported as unused (#2355).
+- A `match` arm can continue on the next line with an expression that holds a function literal, such as `if ok then f else \x -> g x`. `seseragi format` breaks long arms this way, so it could turn a valid source into a syntax error (#2356).
+- `seseragi doc` writes source paths relative to the package. The search index and the source pages used to hold absolute paths, so the output depended on where the package was (#2359).
+- The native HTTP server answers `431 Request Header Fields Too Large` when the request line and the headers together exceed 16 KiB, like Bun and Node. It used to close the connection without an answer, or to answer 400 (#2361).
+- On the native target, closing a `std/websocket` `messages` stream now preserves already-received, unconsumed events in FIFO order (along with completion or overflow failure) for the next `messages` stream instead of dropping them (#2358).
+- In the TypeScript runtime, `seseragi test` and `seseragi benchmark` now flush stdout and stderr and exit after reporting a case whose cleanup leaked instead of hanging when a leaked Fiber keeps yielding (#2351).
+- Browser navigation preserves literal percent signs in the current location, including `%zz` and a trailing `%`. Explicit inputs to `parseUrl`, `resolveUrl` and `parseQuery` still require valid percent escapes (#2345).
+- `storage.keys` in browsers and in the Playground returns keys in Unicode scalar order, consistent with String comparison. For example, U+E000 sorts before U+1F600 (#2368).
+- The help of `test` and `benchmark` lists both `--timeout` and `--timeout-ms`, and the help of `experimental build-native` lists `--profile` (#2370).
+- The specification says which error the hex and Base64 decoders return when an input has more than one (#2367), and when `std/json.parse` detects a duplicate name and which position it reports (#2371).
+
 ## [0.90.0] - 2026-12-26
 
 ### Changed
