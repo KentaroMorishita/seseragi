@@ -72,6 +72,8 @@ impl Lexer<'_> {
                 {
                     self.scan_number()
                 }
+                // `=` alone ends a header, so `.=` has to be one token.
+                '.' if self.starts_with(".=") => self.scan_operator_run(),
                 '.' => self.bump_fixed(TokenKind::PunctuationDot, start, char),
                 '<' if self.starts_with("<-")
                     || self.starts_with("<=")

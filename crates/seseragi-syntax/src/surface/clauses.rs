@@ -23,7 +23,7 @@ impl SurfaceParser<'_> {
                 Some(
                     raw @ ("fn" | "type" | "alias" | "newtype" | "struct" | "trait" | "operator"
                     | "impl" | "instance"),
-                ) => self.header_parts(keyword, raw, &mut found),
+                ) if self.starts_header(keyword) => self.header_parts(keyword, raw, &mut found),
                 _ => {}
             }
         }
@@ -35,6 +35,47 @@ impl SurfaceParser<'_> {
                 })
         });
         diagnostics.append(&mut found);
+    }
+
+    /// Whether the word at `keyword` starts a header. Except for `fn`, the
+    /// words that do are names elsewhere, as in `let type = 1` (1.9).
+    fn starts_header(&self, keyword: usize) -> bool {
+        if self.kind_at(keyword) == Some(TokenKind::KeywordFn) {
+            return true;
+        }
+        let names_a_part = self
+            .next_significant_token(keyword + 1, self.non_eof_token_count)
+            .is_some_and(|next| match self.raw_at(keyword) {
+                Some("operator") => {
+                    self.operator_spelling(next).is_some()
+                        || matches!(self.raw_at(next), Some("infix" | "infixl" | "infixr"))
+                }
+                Some("impl" | "instance") => {
+                    self.is_angle_left(next)
+                        || self.kind_at(next) == Some(TokenKind::IdentifierUpper)
+                }
+                _ => self.kind_at(next) == Some(TokenKind::IdentifierUpper),
+            });
+        let previous = (0..keyword).rev().find(|index| {
+            !matches!(
+                self.kind_at(*index),
+                Some(TokenKind::TriviaSpace | TokenKind::TriviaComment)
+            )
+        });
+        names_a_part
+            && previous.is_none_or(|previous| {
+                matches!(
+                    self.kind_at(previous),
+                    Some(
+                        TokenKind::TriviaNewline
+                            | TokenKind::PunctuationSemicolon
+                            | TokenKind::PunctuationBraceLeft
+                            | TokenKind::PunctuationBraceRight
+                            | TokenKind::KeywordPub
+                            | TokenKind::LiteralString
+                    )
+                ) || self.raw_at(previous) == Some("opaque")
+            })
     }
 
     fn header_parts(&self, keyword: usize, raw: &str, found: &mut Vec<Diagnostic>) {
@@ -103,8 +144,12 @@ impl SurfaceParser<'_> {
                 return;
             };
             match word {
-                "fn" | "type" | "alias" | "newtype" | "struct" | "trait" | "operator" | "impl"
-                | "instance" | "let" | "effect" | "rec" | "foreign" | "import" | "pub" => return,
+                "fn" | "let" | "effect" | "rec" | "pub" => return,
+                word if crate::declaration::is_contextual_declaration_start(word)
+                    && self.starts_header(index) =>
+                {
+                    return
+                }
                 "with" | "fails" | "where" | "deriving" => {}
                 _ => continue,
             }

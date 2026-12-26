@@ -344,9 +344,30 @@ struct内の `operator` 糖衣で行います。
 次は予約語です。
 
 ```text
-as alias deprecated deriving do effect else fails False fn for foreign from if impl import infix infixl infixr instance
-let match newtype opaque operator pub rec struct then trait True type when where with
+do effect else fails False fn for if let match pub rec then True when where with
 ```
+
+次の語は、決まった位置でだけ特別な意味を持ちます。それ以外の位置では、値、引数、field、methodなどの
+名前に使えます。
+
+```text
+as alias deprecated deriving foreign from impl import infix infixl infixr instance newtype opaque operator struct trait type
+```
+
+```seseragi
+struct Event { type: String, from: Int }
+
+fn describe event: Event -> String = {
+  let type = event.type
+  `${type} from ${event.from}`
+}
+```
+
+波括弧の外では、行の先頭にある `alias`、`deprecated`、`foreign`、`impl`、`import`、`instance`、`newtype`、
+`opaque`、`operator`、`struct`、`trait`、`type` は、いつも宣言を始めます。丸括弧の中でも同じです。名前として
+使うときは、前の語と同じ行に書くか、`{` と `}` の中に書きます。
+
+`where` は型の直後で制約の始まりになり、次の引数やfieldの名前と区別できないため、予約語です。
 
 `constructor`、`method`、`property`、`value`、`pure`、`task`、`namespace` はforeign block内だけでkeywordに
 なるcontextual keywordです。`since` はdeprecated clause内だけのcontextual keyword、`self` はimpl methodの
