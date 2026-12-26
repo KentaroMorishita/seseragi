@@ -1,0 +1,73 @@
+//! A statement block on several lines has its braces on lines of their own,
+//! wherever the source broke the line.
+
+use seseragi_formatter::{format_cst_with_options, FormatOptions};
+use seseragi_syntax::{lex, parse_cst_from_tokens};
+
+fn format(source: &str) -> String {
+    let tokens = lex("main.ssrg", source);
+    let cst = parse_cst_from_tokens(tokens.clone());
+    assert!(cst.errors.is_empty(), "{source}");
+    format_cst_with_options(&tokens, &cst, FormatOptions::new(88)).text
+}
+
+#[track_caller]
+fn assert_formats(sources: &[&str], expected: &str) {
+    for source in sources.iter().chain([&expected]) {
+        assert_eq!(format(source), expected, "{source}");
+    }
+}
+
+#[test]
+fn every_line_break_gives_the_same_block() {
+    assert_formats(
+        &[
+            "fn a x: Int -> Int = {\n  let r = x\n  r }\n",
+            "fn a x: Int -> Int = { let r = x\n  r }\n",
+            "fn a x: Int -> Int = { let r = x\n  r\n}\n",
+        ],
+        "fn a x: Int -> Int = {\n  let r = x\n  r\n}\n",
+    );
+    assert_formats(
+        &["effect fn main = do { println \"a\"\n  println \"b\" }\n"],
+        "effect fn main = do {\n  println \"a\"\n  println \"b\"\n}\n",
+    );
+}
+
+#[test]
+fn a_last_conditional_or_match_does_not_hold_the_brace() {
+    assert_formats(
+        &["fn a x: Int -> Int = {\n  let r = x\n  if r == 1 then\n    2\n  else\n    3 }\n"],
+        "fn a x: Int -> Int = {\n  let r = x\n  if r == 1 then 2 else 3\n}\n",
+    );
+    assert_formats(
+        &["fn a x: Int -> Int = {\n  let r = x\n  match r { 1 -> 2; _ -> 3 } }\n"],
+        "fn a x: Int -> Int = {\n  let r = x\n  match r { 1 -> 2; _ -> 3 }\n}\n",
+    );
+}
+
+#[test]
+fn an_argument_keeps_the_rest_of_the_call_after_the_brace() {
+    assert_formats(
+        &["let a = f (\\x -> { let r = x\n  r }) |> abs\n"],
+        "let a = f (\\x -> {\n  let r = x\n  r\n}) |> abs\n",
+    );
+}
+
+#[test]
+fn a_block_on_one_line_stays_there() {
+    for source in [
+        "fn a x: Int -> Int = { let r = x; r }\n",
+        "let a = f (\\x -> { let r = x; r }) |> abs\n",
+    ] {
+        assert_eq!(format(source), source);
+    }
+}
+
+#[test]
+fn a_comment_after_the_opening_brace_stays_there() {
+    assert_formats(
+        &["fn a x: Int -> Int = { // first\n  let r = x\n  r }\n"],
+        "fn a x: Int -> Int = { // first\n  let r = x\n  r\n}\n",
+    );
+}

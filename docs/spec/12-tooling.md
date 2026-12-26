@@ -157,6 +157,8 @@ parse、name resolution、型、評価、ABIを変更しません。project mani
 - itemが一つの `()` / `[]` が複数行のblockまたはgroupを含み、改行がその中だけにあるときは、括弧を中身に付けて
   `f (do {` と `})` のように置き、括弧の分のindentは加えない。その外でも改行が必要なら、括弧の内側の両端で改行し、
   中身を一段下げる。commentを含むgroupには適用しない。
+- blockと`do`は、項目が複数行に分かれるとき、`{` の直後と `}` の直前でも改行する。一行へ書かれ、widthに収まるものは
+  一行のままにする。
 - function signature、constraint、effectのwith / failsは指定widthを超える場合、parameterとclauseの
   意味境界で改行する。
 - `= do {`、`= match ... {`、`= {`は収まる限り同じ行へ置く。長いsignatureを意味境界で折ってもRHS openerが

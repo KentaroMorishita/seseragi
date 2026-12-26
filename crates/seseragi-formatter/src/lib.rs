@@ -854,8 +854,10 @@ let result=(account','\u{03BB}','\'','\\')
         );
         let expected = concat!(
             "pub effect fn main = do {\n",
-            "  fromEither bad |> effects.recover (\\message: String -> do { say message;\n",
-            "    effects.succeed 0 })\n",
+            "  fromEither bad |> effects.recover (\\message: String -> do {\n",
+            "    say message;\n",
+            "    effects.succeed 0\n",
+            "  })\n",
             "  effects.succeed ()\n",
             "}\n",
         );
