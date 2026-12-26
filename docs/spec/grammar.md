@@ -10,8 +10,7 @@ import-decl     = "import", import-items, "from", STRING, terminator
                 | "import", "*", "as", lower-name, "from", STRING, terminator ;
 import-items    = "{", [ import-item, { ",", import-item }, [ "," ] ], "}" ;
 import-item     = name, [ "as", name ]
-                | "operator", custom-operator,
-                  [ "as", custom-operator ] ;
+                | "operator", custom-operator ;
 
 top-decl        = decl-modifiers, let-decl
                 | decl-modifiers, fn-decl
@@ -185,7 +184,7 @@ type-atom       = type-name, [ type-args ]
                 | "(", type, ")" ;
 type-params     = "<", kind-param, { ",", kind-param }, [ "," ], ">" ;
 type-args       = "<", type-arg, { ",", type-arg }, [ "," ], ">" ;
-kind-param      = upper-name, [ "<", "_", { ",", "_" }, ">" ] ;
+kind-param      = upper-name, [ "<", "_", { ",", "_" }, [ "," ], ">" ] ;
 type-arg        = type | type-constructor ;
 type-constructor = type-name
                  | type-name, "<", constructor-arg,
