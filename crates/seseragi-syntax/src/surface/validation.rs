@@ -810,6 +810,9 @@ impl SurfaceParser<'_> {
                     diagnostics.push(error("parser.invalid-foreign-member", span));
                 }
             }
+            if let Some(member) = &member {
+                self.validate_foreign_names(member, diagnostics);
+            }
             if matches!(member, Some(crate::SurfaceForeignMember::Namespace { .. })) {
                 if let Some(open) =
                     self.find_significant_token(prefix.keyword, member_end, |kind| {
@@ -822,6 +825,45 @@ impl SurfaceParser<'_> {
                 }
             }
         }
+    }
+
+    /// `opaque type` takes an `upper-name` of Appendix A, and every other name
+    /// is a `lower-name`.
+    fn validate_foreign_names(
+        &self,
+        member: &crate::SurfaceForeignMember,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        use crate::SurfaceForeignMember as Member;
+        let (name, parameters) = match member {
+            Member::OpaqueType { name_span, .. } => {
+                if self.kind_starting_at(*name_span) != Some(TokenKind::IdentifierUpper) {
+                    diagnostics.push(error("parser.invalid-declaration-name", *name_span));
+                }
+                return;
+            }
+            Member::Function {
+                name_span,
+                parameters,
+                ..
+            } => (name_span, parameters.as_slice()),
+            Member::Value { name_span, .. } | Member::Namespace { name_span, .. } => {
+                (name_span, [].as_slice())
+            }
+        };
+        for span in std::iter::once(name).chain(parameters.iter().map(|p| &p.name_span)) {
+            if self.kind_starting_at(*span) != Some(TokenKind::IdentifierLower) {
+                diagnostics.push(error("parser.invalid-declaration-name", *span));
+            }
+        }
+    }
+
+    fn kind_starting_at(&self, span: ByteSpan) -> Option<TokenKind> {
+        let index = self
+            .tokens
+            .binary_search_by_key(&span.start, |token| token.start)
+            .ok()?;
+        self.kind_at(index)
     }
 
     /// Checks everything between `import` and `from` against `import-items` of

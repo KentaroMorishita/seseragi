@@ -430,3 +430,65 @@ fn an_operator_can_be_a_dot_and_an_equals_sign() {
     let source = "operator infixl 5 .= a: Int -> b: Int -> Int = a + b\nlet c = 1 .= 2\n";
     assert_eq!(all_findings(source), []);
 }
+
+#[test]
+fn a_foreign_member_has_the_shape_and_names_of_its_kind() {
+    let findings = |member: &str| {
+        all_findings(&format!(
+            "foreign \"typescript\" from \"./h.js\" {{\n  {member}\n}}\n"
+        ))
+    };
+    for member in [
+        "pure property fn p self: C -> Int",
+        "pure method fn m self: C -> Int",
+        "pure method fn m self: C -> ...xs: Array<Int> -> Int",
+        "pure constructor fn c -> C",
+        "pure fn f -> Int",
+        "pure value v: Array<Int> = \"V\"",
+        "opaque type C<A>",
+        "namespace n = \"N\" { namespace m { pure value v: Int = \"V\" } }",
+    ] {
+        assert_eq!(findings(member), [], "{member}");
+    }
+    for member in [
+        "pure property fn p self: C -> k: Int -> Int",
+        "pure property fn p -> Int",
+        "pure method fn m -> Int",
+        "pure constructor value v: Int",
+        "pure method value v: Int",
+        "pure property value v: Int",
+        "pure value v: Int x y",
+    ] {
+        assert_eq!(
+            findings(member),
+            [(
+                "parser.invalid-foreign-member".to_owned(),
+                member.to_owned()
+            )],
+        );
+    }
+    for member in ["opaque type C<>", "namespace n { opaque type C<> }"] {
+        assert_eq!(
+            findings(member),
+            [("parser.empty-type-parameters".to_owned(), "<>".to_owned())],
+            "{member}"
+        );
+    }
+    for (member, name) in [
+        ("pure fn Add x: Int -> Int", "Add"),
+        ("pure fn add X: Int -> Int", "X"),
+        ("pure value VERSION: String", "VERSION"),
+        ("opaque type c", "c"),
+        ("namespace Ns { pure fn f -> Int }", "Ns"),
+        ("namespace n { pure value V: Int }", "V"),
+    ] {
+        assert_eq!(
+            findings(member),
+            [(
+                "parser.invalid-declaration-name".to_owned(),
+                name.to_owned()
+            )],
+            "{member}"
+        );
+    }
+}

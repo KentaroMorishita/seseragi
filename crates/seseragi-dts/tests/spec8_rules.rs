@@ -878,7 +878,7 @@ fn a_parameter_name_that_seseragi_rejects_is_replaced_without_a_warning() {
         "{source}"
     );
     assert!(source.contains("-> el: String -> tsValue__"), "{source}");
-    assert!(source.contains("-> Value: String"), "{source}");
+    assert!(source.contains("-> value: String"), "{source}");
     assert_eq!(result.diagnostics, []);
 }
 
@@ -969,7 +969,9 @@ fn the_parameters_of_one_function_have_different_names() {
         "export declare function f($el: string, el: string): void;\n\
          export declare function g($rest: string, ...rest: string[]): void;\n\
          export declare function h(True: string, self: string): void;\n\
-         export declare class C { constructor($a: string, a: string); m(self: string): void; }\n",
+         export declare class C { constructor($a: string, a: string); m(self: string): void; }\n\
+         export declare function k(X: string, x: string): void;\n\
+         export declare function l(URL: string, 名前: string, Ω: string): void;\n",
         TASK,
         None,
     );
@@ -984,6 +986,9 @@ fn the_parameters_of_one_function_have_different_names() {
         "fn newC a__",
         "-> a: String -> C",
         "fn m self: C -> self__",
+        "fn k x__",
+        "-> x: String -> Unit",
+        "fn l url: String -> 名前: String -> tsValue__",
     ] {
         assert!(source.contains(expected), "{expected}: {source}");
     }
