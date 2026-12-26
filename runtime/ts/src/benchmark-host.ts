@@ -160,7 +160,18 @@ export async function runBenchmarkModules(
       for (const entry of comparison ?? [])
         process.stdout.write(`${entry.status.toUpperCase()} ${entry.name}\n`)
     }
-    return failed ? 1 : 0
+    const exitCode = failed ? 1 : 0
+    if (
+      report.cases.some(
+        (entry) =>
+          entry.status === "failed" && entry.failure?.kind === "resource-leak"
+      )
+    ) {
+      await flushStream(process.stdout)
+      await flushStream(process.stderr)
+      process.exit(exitCode)
+    }
+    return exitCode
   } catch (error) {
     process.stderr.write(`benchmark: ${locatedDefectMessage(error)}\n`)
     return error instanceof BenchmarkDiscoveryError ? 2 : 1
@@ -168,6 +179,16 @@ export async function runBenchmarkModules(
     process.off("SIGINT", cancel)
     process.off("SIGTERM", cancel)
   }
+}
+
+function flushStream(stream: NodeJS.WriteStream): Promise<void> {
+  return new Promise((resolve) => {
+    if (stream.writableEnded) {
+      resolve()
+      return
+    }
+    stream.end(() => resolve())
+  })
 }
 
 /** Reports a benchmark module that failed while it was loaded. */
