@@ -1,5 +1,26 @@
 # Change Log
 
+## [0.92.0] - 2026-12-26
+
+### Changed
+
+- `seseragi run`, `build` and `dev` stop with exit status 2 when they get a file of a package that the package does not start from. They used to ignore the file and use the entry of the package. `run` takes the module of `[run]`; `build` and `dev` also take the modules of `[exports]` and `[web.programs]`. A command that named another file and succeeded by running the entry now fails. To migrate, pass the package directory or the entry file (#2398).
+- On the native target, `run`, `build` and `dev` report SES-K0203 for an import of a standard module that needs a browser: `std/web/dom`, `std/web/file`, `std/web/navigation` or `std/web/storage`. An import that nothing uses is reported too, so a program that ran before can fail. To migrate, remove the import. `experimental build-native` and `emit-rust` do not change (#2386).
+
+### Fixed
+
+- `seseragi test` and `seseragi benchmark` check the limit of `cleanup_grace_ms` at the same moments as the time limit of a case, on the TypeScript targets and on native. With `cleanup_grace_ms = 0`, a cleanup that finishes without waiting or yielding is not a leak, and one that keeps yielding is stopped (#2349).
+- `seseragi lint` checks a file or a directory of `tests/` or `benchmarks/` that it is given. It used to check the modules of the package instead, and to end with exit status 0 (#2385).
+- `seseragi lint` checks a file that is no module of its package, such as `scripts/x.ssrg`, on its own. It used to print nothing and end with exit status 0. A relative import in such a file is an error (#2388).
+- `seseragi lock update` escapes control characters in the paths of dependencies, so `seseragi build` can read the lockfile (#2404).
+- In the TypeScript runtime, `json.fromUnknown` rejects an instance of a class that extends `null`. It still accepts dictionaries whose prototype is an empty object, and instances of classes that extend `Array` (#2403).
+- In the editor, completion after the alias of an `import * as` lists the public names of a module of the project or of a package. The names that are only behind the alias are no longer suggested without it, and imported names stay in the list while the right side of a `let` is empty (#2379).
+- The editor no longer reports correct relative imports as errors in a package without `[run]`. Diagnostics, hover and go to definition also work in files that the entry does not reach, and in `tests/` and `benchmarks/` (#2383).
+- The editor shows the errors of a file in a dependency whichever file is opened first, also when the dependency is outside the package that uses it. The package that uses it follows edits that are not saved yet, and changes made outside the editor (#2399).
+- The editor responds faster in large packages: after an edit it analyzes only the modules that the edit affects (#2390, #2393).
+- In the VS Code extension, project commands and the restart of the language server no longer wait until an error message is closed. A program started with Run Project can be stopped from the message of a second Run Project, and stops when VS Code closes. The status of the development server and Japanese text in the output are shown correctly (#2396).
+- The Playground refuses a file or folder name that starts with a drive name, such as `C:`, which the compiler does not accept. A saved workspace with such a name is restored with `_` in front of it, and a message lists the changed names. References in the code are not changed (#2377).
+
 ## [0.91.0] - 2026-12-26
 
 ### Changed
