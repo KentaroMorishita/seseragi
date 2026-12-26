@@ -1,5 +1,30 @@
 # Change Log
 
+## [0.94.0] - 2026-12-27
+
+### Changed
+
+- `where` is a reserved word everywhere. A local `let where` and a field named `where` used to compile. To migrate, choose another name. JSON from `deriving` uses the field name as the key, so renaming a field changes the key; write the `JsonEncode` and `JsonDecode` instances by hand to keep it (#2425).
+- A `foreign` block rejects members that the grammar does not have: a `property` without exactly one receiver, a `method` without a receiver, `constructor value`, `method value` and `property value`, text after the type of a `pure value`, and names in the wrong letter case. To bind a host name that starts with a capital letter, write a lowercase name and give the host name after `=`, such as `pure value version: String = "VERSION"` (#2430).
+- `seseragi dts convert` gives a parameter whose name starts with a capital letter a lowercase name. The capital name is now an error, so run `seseragi dts convert` again for a generated binding that has one (#2430).
+- `listen` and `serveOnce` of `std/http/server` stop the program with the Defect `HTTP server options are invalid` for a `port` outside 0 to 65535, and for a `hostname` that is empty, has whitespace at either end, or contains an ASCII space or control character. On native, and for some hostnames on TypeScript, this used to be an `HttpServerError` that `attempt` could catch. A hostname that cannot be resolved and a port in use are still an `HttpServerError`. To migrate, check values from configuration or environment variables before the call (#2431).
+
+### Added
+
+- `as`, `alias`, `deprecated`, `deriving`, `foreign`, `from`, `impl`, `import`, `infix`, `infixl`, `infixr`, `instance`, `newtype`, `opaque`, `operator`, `struct`, `trait` and `type` are names wherever a name can be, such as a function, a parameter, a field and a method. They used to be names only in some places. Outside braces, such a word at the start of a line still starts a declaration (#2425).
+- A custom operator can be `.=` (#2425).
+
+### Fixed
+
+- A `pure value` in a `namespace` of a `foreign` block can be used. Reading one used to stop the program with `is not defined` (#2430).
+- A `Float` crosses the `foreign` boundary as any `number`, with NaN, the infinities and `-0`. NaN and the infinities used to stop the program (#2430).
+- An `effect fn` without a result type that calls itself, directly or through another such function, gets an error at the call that asks for the result type and shows how to write it. It used to be `Expression invalid` or `This position requires an Effect value` (#2426).
+- On native, `listen` of `std/websocket/server` treats the same characters as whitespace at the ends of a `hostname` as TypeScript does: U+FEFF is rejected and U+0085 is not (#2431).
+
+### Performance
+
+- Building a value with `Just`, `Left`, `Right`, a `newtype` or an ADT of the same module no longer adds a function call and a closure to the generated TypeScript. A `newtype` now costs nothing in a release build. The position of a failure in an argument stays the same (#2435).
+
 ## [0.93.0] - 2026-12-26
 
 ### Changed
