@@ -283,7 +283,7 @@ impl SurfaceParser<'_> {
                         && !matches!(declaration, Some(SurfaceDecl::EffectFn { .. }))
                     {
                         diagnostics.push(error(
-                            "parser.function-annotations-required",
+                            "parser.invalid-effect-function-header",
                             self.declaration_span(keyword, header_end)
                                 .expect("effect function header"),
                         ));

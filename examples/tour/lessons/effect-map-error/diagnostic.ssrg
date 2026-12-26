@@ -10,7 +10,7 @@ effect fn parseCount raw: String -> Int fails ParseError =
 effect fn checkStock item: String -> String fails StockError =
   if item == "tea" then succeed "tea" else fail (OutOfStock item)
 
-effect fn prepareOrder raw: String item: String = do {
+effect fn prepareOrder raw: String -> item: String = do {
   count <- parseCount raw
   checked <- checkStock item
   succeed `${checked} x${count}`

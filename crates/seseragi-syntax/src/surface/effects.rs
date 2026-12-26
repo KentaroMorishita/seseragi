@@ -25,9 +25,6 @@ impl SurfaceParser<'_> {
             kind == TokenKind::OperatorEquals
         });
         let header_end = equals.unwrap_or(end);
-        let arrow = (after_type_parameters..header_end)
-            .rev()
-            .find(|index| self.kind_at(*index) == Some(TokenKind::OperatorArrow));
         let with = self.find_significant_token(after_type_parameters, header_end, |kind| {
             kind == TokenKind::KeywordWith
         });
@@ -35,39 +32,20 @@ impl SurfaceParser<'_> {
             kind == TokenKind::KeywordFails
         });
         let where_index = self.find_raw(after_type_parameters, header_end, "where");
-        let return_end = [with, fails, where_index]
-            .into_iter()
-            .flatten()
-            .filter(|index| arrow.is_none_or(|arrow| *index > arrow))
-            .min()
-            .unwrap_or(header_end);
-        let curried_signature =
-            arrow.and_then(|_| self.parse_curried_signature(after_type_parameters, return_end));
-        let parameter_end = [arrow, with, fails, where_index]
+        let contract_end = [with, fails, where_index]
             .into_iter()
             .flatten()
             .min()
             .unwrap_or(header_end);
-        let parameters = match curried_signature.as_ref() {
-            Some((parameters, _)) => parameters.clone(),
-            None => self.parse_effect_parameters(after_type_parameters, parameter_end)?,
-        };
-        let return_type = match curried_signature {
-            Some((_, return_type)) => Some(return_type),
-            None => match arrow {
-                Some(arrow) => {
-                    let (type_ref, after_type) = self.parse_type_ref(arrow + 1, return_end)?;
-                    if self
-                        .next_significant_token(after_type, return_end)
-                        .is_some()
-                    {
-                        return None;
-                    }
-                    Some(type_ref)
-                }
-                None => None,
-            },
-        };
+        // The result can be left out, and the parameters stand alone then.
+        let (parameters, return_type) =
+            match self.parse_curried_signature(after_type_parameters, contract_end) {
+                Some((parameters, return_type)) => (parameters, Some(return_type)),
+                None => (
+                    self.parse_effect_parameters(after_type_parameters, contract_end)?,
+                    None,
+                ),
+            };
         let clause_end = |clause_start: usize| {
             [with, fails, where_index]
                 .into_iter()
@@ -108,7 +86,7 @@ impl SurfaceParser<'_> {
             name_span: self.byte_span(name_index)?,
             type_parameters,
             parameters,
-            inferred_contract: arrow.is_none(),
+            inferred_contract: return_type.is_none(),
             return_type,
             requirements,
             failure,
@@ -118,33 +96,32 @@ impl SurfaceParser<'_> {
         })
     }
 
+    /// Parses `fn-params` of Appendix A that no result follows.
     fn parse_effect_parameters(&self, start: usize, end: usize) -> Option<Vec<SurfaceParameter>> {
         let mut parameters = Vec::new();
-        let mut cursor = start;
-        while let Some(name_index) = self.next_significant_token(cursor, end) {
-            if self.kind_at(name_index) != Some(TokenKind::IdentifierLower) {
-                cursor = name_index + 1;
-                continue;
-            }
-            let Some(colon) = self.next_significant_token(name_index + 1, end) else {
-                break;
-            };
+        let Some(mut name_index) = self.next_significant_token(start, end) else {
+            return Some(parameters);
+        };
+        loop {
+            let name = self.identifier_name_at(name_index)?;
+            let colon = self.next_significant_token(name_index + 1, end)?;
             if self.kind_at(colon) != Some(TokenKind::PunctuationColon) {
-                cursor = colon + 1;
-                continue;
+                return None;
             }
-            let (type_ref, after_type) = self.parse_type_ref(colon + 1, end)?;
+            let (type_ref, after_type) = self.parse_type_atom(colon + 1, end)?;
             parameters.push(SurfaceParameter {
-                name: self.tokens[name_index].raw.clone(),
-                name_span: self.byte_span(name_index).unwrap_or(ByteSpan {
-                    start: self.tokens[name_index].start,
-                    end: self.tokens[name_index].end,
-                }),
+                name,
+                name_span: self.byte_span(name_index)?,
                 type_ref,
             });
-            cursor = after_type;
+            let Some(arrow) = self.next_significant_token(after_type, end) else {
+                return Some(parameters);
+            };
+            if self.kind_at(arrow) != Some(TokenKind::OperatorArrow) {
+                return None;
+            }
+            name_index = self.next_significant_token(arrow + 1, end)?;
         }
-        Some(parameters)
     }
 
     fn parse_effect_requirements(
