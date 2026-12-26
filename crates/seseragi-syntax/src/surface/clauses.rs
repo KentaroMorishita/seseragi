@@ -18,12 +18,21 @@ impl SurfaceParser<'_> {
     pub(super) fn report_header_parts(&self, diagnostics: &mut Vec<Diagnostic>) {
         let end = self.non_eof_token_count;
         let mut found = Vec::new();
+        let mut braces = 0usize;
         for keyword in 0..end {
+            match self.kind_at(keyword) {
+                Some(TokenKind::PunctuationBraceLeft) => braces += 1,
+                Some(TokenKind::PunctuationBraceRight) => braces = braces.saturating_sub(1),
+                _ => {}
+            }
+            let top_level = braces == 0;
             match self.raw_at(keyword) {
                 Some(
                     raw @ ("fn" | "type" | "alias" | "newtype" | "struct" | "trait" | "operator"
                     | "impl" | "instance"),
-                ) if self.starts_header(keyword) => self.header_parts(keyword, raw, &mut found),
+                ) if self.starts_header(keyword, top_level) => {
+                    self.header_parts(keyword, raw, top_level, &mut found);
+                }
                 _ => {}
             }
         }
@@ -39,7 +48,7 @@ impl SurfaceParser<'_> {
 
     /// Whether the word at `keyword` starts a header. Except for `fn`, the
     /// words that do are names elsewhere, as in `let type = 1` (1.9).
-    fn starts_header(&self, keyword: usize) -> bool {
+    fn starts_header(&self, keyword: usize, top_level: bool) -> bool {
         if self.kind_at(keyword) == Some(TokenKind::KeywordFn) {
             return true;
         }
@@ -63,15 +72,8 @@ impl SurfaceParser<'_> {
             )
         });
         // Inside braces, only an `impl` has a declaration of these: `operator`.
-        let depth = |keyword: usize| {
-            (0..keyword).fold(0usize, |depth, index| match self.kind_at(index) {
-                Some(TokenKind::PunctuationBraceLeft) => depth + 1,
-                Some(TokenKind::PunctuationBraceRight) => depth.saturating_sub(1),
-                _ => depth,
-            })
-        };
         names_a_part
-            && (self.raw_at(keyword) == Some("operator") || depth(keyword) == 0)
+            && (top_level || self.raw_at(keyword) == Some("operator"))
             && previous.is_none_or(|previous| {
                 matches!(
                     self.kind_at(previous),
@@ -87,7 +89,13 @@ impl SurfaceParser<'_> {
             })
     }
 
-    fn header_parts(&self, keyword: usize, raw: &str, found: &mut Vec<Diagnostic>) {
+    fn header_parts(
+        &self,
+        keyword: usize,
+        raw: &str,
+        top_level: bool,
+        found: &mut Vec<Diagnostic>,
+    ) {
         let end = self.non_eof_token_count;
         let next = |index: usize| self.next_significant_token(index + 1, end);
         let named = !matches!(raw, "operator" | "impl" | "instance");
@@ -155,7 +163,7 @@ impl SurfaceParser<'_> {
             match word {
                 "fn" | "let" | "effect" | "rec" | "pub" => return,
                 word if crate::declaration::is_contextual_declaration_start(word)
-                    && self.starts_header(index) =>
+                    && self.starts_header(index, top_level) =>
                 {
                     return
                 }
