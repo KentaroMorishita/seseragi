@@ -179,7 +179,6 @@ fn an_import_holds_only_what_the_grammar_has() {
         ("{ list.map }", "."),
         ("{ \"map\" }", "\"map\""),
         ("{ * as m }", "*"),
-        ("{ operator }", "operator"),
     ] {
         for visibility in ["", "pub "] {
             let source = format!("{visibility}import {clause} from \"a\"\n");
@@ -312,4 +311,122 @@ fn an_effect_function_header_drops_nothing() {
         let source = format!("effect fn {header} = g ()\n");
         assert_eq!(findings(&source), [], "{source}");
     }
+}
+
+/// The words with a meaning only in certain places (1.9).
+const CONTEXTUAL: [&str; 18] = [
+    "as",
+    "alias",
+    "deprecated",
+    "deriving",
+    "foreign",
+    "from",
+    "impl",
+    "import",
+    "infix",
+    "infixl",
+    "infixr",
+    "instance",
+    "newtype",
+    "opaque",
+    "operator",
+    "struct",
+    "trait",
+    "type",
+];
+
+const NAME_POSITIONS: [&str; 13] = [
+    "let K = 1\n",
+    "fn K a: Int -> Int = a\n",
+    "fn f K: Int -> b: Int -> Int = K + b\n",
+    "fn f a: Int\n  -> K: Int\n  -> Int = a + K\n",
+    "effect fn K K: Int = succeed K\n",
+    "trait T<A> { fn K K: A -> Int }\n",
+    "struct S { a: Int }\nimpl S {\n  fn K self: S -> K: Int -> Int = K\n}\n",
+    "struct S { a: Int, K: Int }\nfn f s: S -> Int = s.K\n",
+    "fn f r: { K: Int } -> Int = match r { { K: v } -> v }\n",
+    "fn f a: Int -> Int = {\n  let K = a\n  K + a\n}\n",
+    "fn f a: Int -> Int = (\\K -> K) a\n",
+    "import * as K from \"std/array\"\n",
+    "import { K, length as K } from \"std/array\"\n",
+];
+
+fn all_findings(source: &str) -> Vec<(String, String)> {
+    crate::parse_diagnostics("main.ssrg", source)
+        .diagnostics
+        .into_iter()
+        .map(|diagnostic| {
+            let range = diagnostic.primary;
+            (
+                diagnostic.message_key,
+                source[range.start..range.end].to_owned(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_contextual_word_is_a_name_wherever_a_name_can_be() {
+    for word in CONTEXTUAL {
+        for position in NAME_POSITIONS {
+            let source = position.replace('K', word);
+            assert_eq!(all_findings(&source), [], "{source}");
+        }
+    }
+}
+
+#[test]
+fn a_contextual_word_starts_no_declaration_inside_braces() {
+    for word in CONTEXTUAL {
+        for rest in ["Nothing", "< 2", "<Int> 1", "|> f", "+ 1"] {
+            let source =
+                format!("fn g x: Int -> Int = {{\n  let {word} = x\n  {word} {rest}\n}}\n");
+            assert_eq!(all_findings(&source), [], "{source}");
+        }
+    }
+    assert_eq!(
+        all_findings("trait T {\n  fn f a: Int -> Int\n}\n"),
+        [(
+            "parser.trait-type-parameter-required".to_owned(),
+            "T".to_owned()
+        )]
+    );
+}
+
+#[test]
+fn a_reserved_word_is_a_name_nowhere() {
+    for position in NAME_POSITIONS {
+        let source = position.replace('K', "where");
+        assert!(!all_findings(&source).is_empty(), "{source}");
+    }
+    assert_eq!(
+        all_findings("fn f a: Int -> Int = {\n  let where = a\n  a\n}\n"),
+        [("parser.reserved-name".to_owned(), "where".to_owned())]
+    );
+}
+
+#[test]
+fn an_import_tells_an_operator_from_a_value_named_operator() {
+    let source = "import { operator, operator <+>, operator as op } from \"./lib\"\n";
+    let module = super::parse_surface_ast("main.ssrg", source);
+    let items: Vec<_> = module.imports[0]
+        .items
+        .iter()
+        .map(|item| (item.namespace.as_str(), item.name.as_str()))
+        .collect();
+    assert_eq!(
+        items,
+        [
+            ("value", "operator"),
+            ("operator", "<+>"),
+            ("value", "operator")
+        ]
+    );
+    assert_eq!(all_findings(source), []);
+}
+
+#[test]
+fn an_operator_can_be_a_dot_and_an_equals_sign() {
+    let source = "operator infixl 5 .= a: Int -> b: Int -> Int = a + b\nlet c = 1 .= 2\n";
+    assert_eq!(all_findings(source), []);
 }
