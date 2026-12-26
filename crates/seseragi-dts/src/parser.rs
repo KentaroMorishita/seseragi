@@ -613,6 +613,37 @@ fn parse_parameters(node: Node<'_>, source: &str) -> Result<Vec<Parameter>, Pars
     Ok(output)
 }
 
+/// Applies `readonly` to the type that it is written before. It holds tighter
+/// than `|` and `&`, so in `readonly A[] | null` it belongs to `A[]` alone,
+/// though the syntax tree has the whole union below it.
+fn make_readonly(node: Node<'_>, parsed: TypeRef) -> TypeRef {
+    let span = parsed.span;
+    let kind = match parsed.kind {
+        TypeKind::MutableArray(element) => TypeKind::ReadonlyArray(element),
+        // A readonly tuple is an immutable snapshot `(A, B)` (8.6).
+        TypeKind::MutableTuple(elements) => TypeKind::ReadonlyTuple(elements),
+        TypeKind::Union(members) if node.kind() == "union_type" => {
+            TypeKind::Union(make_first_readonly(node, members))
+        }
+        TypeKind::Intersection(members) if node.kind() == "intersection_type" => {
+            TypeKind::Intersection(make_first_readonly(node, members))
+        }
+        _ => TypeKind::Unsupported(
+            "readonly qualifier on a non-array type requires an identity-preserving interpretation"
+                .to_owned(),
+        ),
+    };
+    TypeRef { kind, span }
+}
+
+fn make_first_readonly(node: Node<'_>, mut members: Vec<TypeRef>) -> Vec<TypeRef> {
+    if let Some(child) = node.named_child(0).filter(|_| !members.is_empty()) {
+        let first = members.remove(0);
+        members.insert(0, make_readonly(child, first));
+    }
+    members
+}
+
 fn parse_type(node: Node<'_>, source: &str) -> Result<TypeRef, ParseError> {
     let node = if node.kind() == "type_annotation" {
         node.named_child(0).unwrap_or(node)
@@ -641,13 +672,7 @@ fn parse_type(node: Node<'_>, source: &str) -> Result<TypeRef, ParseError> {
         }
         "readonly_type" => {
             let child = node.named_child(0).unwrap_or(node);
-            let parsed = parse_type(child, source)?;
-            match parsed.kind {
-                TypeKind::MutableArray(element) => TypeKind::ReadonlyArray(element),
-                // A readonly tuple is an immutable snapshot `(A, B)` (8.6).
-                TypeKind::MutableTuple(elements) => TypeKind::ReadonlyTuple(elements),
-                _ => TypeKind::Unsupported("readonly qualifier on a non-array type requires an identity-preserving interpretation".to_owned()),
-            }
+            make_readonly(child, parse_type(child, source)?).kind
         }
         "array_type" => {
             let child = node.named_child(0).ok_or_else(|| ParseError {

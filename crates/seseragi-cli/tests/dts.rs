@@ -950,6 +950,102 @@ pub effect fn main -> Unit with Console fails ConsoleError = do {
 
 /// An enum or a union of literals is a string or a number at run time.
 #[test]
+fn a_converted_binding_returns_types_that_can_be_null() {
+    let directory = tempfile::tempdir().unwrap();
+    let package = directory.path().join("package");
+    copy_directory(&fixture("dts-namespace-runtime"), &package);
+    fs::write(
+        package.join("host/index.d.ts"),
+        "export interface User { name: string }\n\
+         export type Maybe<T> = T | null;\n\
+         export type Later<T = string> = Promise<T>;\n\
+         export declare function find(key: string): User | null;\n\
+         export declare function nameOf(user: User | null): string;\n\
+         export declare function names(key: string): readonly string[] | null;\n\
+         export declare function word(key: string): Maybe<string>;\n\
+         export declare function either(key: string): Maybe<Promise<string>>;\n\
+         export declare function later(): Later;\n\
+         export declare function count(): Later<number>;\n",
+    )
+    .unwrap();
+    fs::write(
+        package.join("host/node_modules/analytics/index.mjs"),
+        "export const find = (key) => key === \"a\" ? { name: \"Ann\" } : null;\n\
+         export const nameOf = (user) => user === null ? \"nobody\" : user.name;\n\
+         export const names = (key) => key === \"a\" ? [\"x\", \"y\"] : null;\n\
+         export const word = (key) => key === \"a\" ? \"word\" : null;\n\
+         export const either = (key) => key === \"a\" ? Promise.resolve(\"slow\") : null;\n\
+         export const later = async () => \"later\";\n\
+         export const count = async () => 3;\n",
+    )
+    .unwrap();
+    let converted = run(&["dts", "convert", package.to_str().unwrap()]);
+    assert!(
+        converted.status.success(),
+        "{}",
+        String::from_utf8_lossy(&converted.stderr)
+    );
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as api from "gen/analytics"
+import * as effects from "std/effect"
+
+effect fn lines -> Array<String> fails Js.Error = do {
+  ann <- api.find "a"
+  nobody <- api.find "b"
+  annName <- api.nameOf ann
+  nobodyName <- api.nameOf nobody
+  names <- api.names "a"
+  noNames <- api.names "b"
+  word <- api.word "a"
+  noWord <- api.word "b"
+  slow <- api.either "a"
+  none <- api.either "b"
+  later <- api.later ()
+  count <- api.count ()
+  succeed [
+    annName,
+    nobodyName,
+    show (Js.nullOrToMaybe names),
+    show (Js.nullOrToMaybe noNames),
+    show (Js.nullOrToMaybe word),
+    show (Js.nullOrToMaybe noWord),
+    show (Js.nullOrToMaybe slow),
+    show (Js.nullOrToMaybe none),
+    later,
+    show count
+  ]
+}
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  result <- effects.attempt (lines ())
+  match result {
+    Right values -> println (join "\n" values)
+    Left error -> println (show error)
+  }
+}
+"#,
+    )
+    .unwrap();
+    let updated = run(&["lock", "update", package.to_str().unwrap()]);
+    assert!(
+        updated.status.success(),
+        "{}",
+        String::from_utf8_lossy(&updated.stderr)
+    );
+    let output = run(&["run", package.to_str().unwrap()]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "Ann\nnobody\nJust [x, y]\nNothing\nJust word\nNothing\nJust slow\nNothing\nlater\n3.0\n"
+    );
+}
+
+#[test]
 fn a_converted_binding_passes_host_values_that_are_not_objects() {
     let directory = tempfile::tempdir().unwrap();
     let package = directory.path().join("package");

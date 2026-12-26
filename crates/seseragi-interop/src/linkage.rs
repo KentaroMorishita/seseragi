@@ -853,6 +853,9 @@ fn runtime_callable_delivery(
             }
             | SemanticType::Union { .. } => return Some(RuntimeDelivery::HostSelected),
             SemanticType::Reference { symbol } => result = graph.symbols.get(symbol)?.type_ref,
+            // `Maybe<T>` is a union whatever its argument is.
+            SemanticType::Apply { constructor, .. } => result = *constructor,
+            SemanticType::Generic { body, .. } => result = *body,
             SemanticType::Parameter { binder, index } => {
                 let SemanticType::Generic { parameters, .. } = graph.types.get(binder)? else {
                     return None;
@@ -889,12 +892,26 @@ fn runtime_callable_delivery(
     None
 }
 
+/// The types that a use of a generic type gives its type parameters.
+struct Instantiation {
+    /// The generic type whose parameters these are.
+    binder: TypeId,
+    arguments: Vec<TypeId>,
+    /// The instantiation that the arguments themselves are written in.
+    outer: Option<usize>,
+}
+
+/// The most instantiations to follow, as a recursive generic alias can make a
+/// new one at every step.
+const MAX_INSTANTIATIONS: usize = 256;
+
 fn delivery_for(graph: &SemanticGraph, root: TypeId) -> Option<RuntimeDelivery> {
-    let mut pending = vec![root];
+    let mut instantiations: Vec<Instantiation> = Vec::new();
+    let mut pending = vec![(root, None)];
     let mut seen = BTreeSet::new();
     let mut deliveries = BTreeSet::new();
-    while let Some(id) = pending.pop() {
-        if !seen.insert(id) {
+    while let Some((id, scope)) = pending.pop() {
+        if !seen.insert((id, scope)) {
             continue;
         }
         match graph.types.get(&id)? {
@@ -902,10 +919,12 @@ fn delivery_for(graph: &SemanticGraph, root: TypeId) -> Option<RuntimeDelivery> 
                 deliveries.insert(true);
             }
             SemanticType::Reference { symbol } => {
-                pending.push(graph.symbols.get(symbol)?.type_ref);
+                pending.push((graph.symbols.get(symbol)?.type_ref, None));
             }
-            SemanticType::Union { members } => pending.extend(members),
-            SemanticType::Generic { body, .. } => pending.push(*body),
+            SemanticType::Union { members } => {
+                pending.extend(members.iter().map(|member| (*member, scope)));
+            }
+            SemanticType::Generic { body, .. } => pending.push((*body, scope)),
             SemanticType::Apply {
                 constructor,
                 arguments,
@@ -921,17 +940,17 @@ fn delivery_for(graph: &SemanticGraph, root: TypeId) -> Option<RuntimeDelivery> 
                             constructor = graph.symbols.get(symbol)?.type_ref
                         }
                         SemanticType::Generic { parameters, body } => {
-                            // Constraints/defaults require an instantiation proof;
-                            // this protocol only accepts the exact open rank-one
-                            // constructors whose arguments the frontend retains.
-                            if parameters.len() != arguments.len()
-                                || parameters.iter().any(|parameter| {
-                                    parameter.constraint.is_some() || parameter.default.is_some()
-                                })
+                            if parameters.len() < arguments.len()
+                                || instantiations.len() == MAX_INSTANTIATIONS
                             {
                                 return None;
                             }
-                            pending.push(*body);
+                            instantiations.push(Instantiation {
+                                binder: constructor,
+                                arguments: arguments.clone(),
+                                outer: scope,
+                            });
+                            pending.push((*body, Some(instantiations.len() - 1)));
                             break;
                         }
                         _ => return None,
@@ -942,13 +961,19 @@ fn delivery_for(graph: &SemanticGraph, root: TypeId) -> Option<RuntimeDelivery> 
                 let SemanticType::Generic { parameters, .. } = graph.types.get(binder)? else {
                     return None;
                 };
+                let parameter = parameters.get(*index as usize)?;
+                if let Some(at) = scope.filter(|at| instantiations[*at].binder == *binder) {
+                    let instantiation = &instantiations[at];
+                    pending.push(match instantiation.arguments.get(*index as usize) {
+                        Some(argument) => (*argument, instantiation.outer),
+                        // A default is written among the parameters.
+                        None => (parameter.default?, scope),
+                    });
+                    continue;
+                }
                 // Defaults choose a fallback; only a declared upper bound can
                 // constrain every admissible instantiation's transport.
-                if !primitive_constraint(
-                    graph,
-                    parameters.get(*index as usize)?.constraint?,
-                    &mut BTreeSet::new(),
-                ) {
+                if !primitive_constraint(graph, parameter.constraint?, &mut BTreeSet::new()) {
                     return None;
                 }
                 deliveries.insert(false);

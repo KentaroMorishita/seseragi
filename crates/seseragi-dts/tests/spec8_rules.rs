@@ -1588,3 +1588,56 @@ fn an_alias_of_a_generic_function_has_no_type_parameters() {
         &["opaque type Same\n", "task fn a x: Same -> Same\n"],
     );
 }
+
+#[test]
+fn a_named_type_that_can_be_null_keeps_its_name() {
+    let result = convert(
+        "export interface User { name: string }\n\
+         export declare class Cat { meow(): string }\n\
+         export type Same = User;\n\
+         export declare function a(): User | null;\n\
+         export declare function b(x: User | undefined): Cat | null;\n\
+         export declare function c(): User | null | undefined;\n\
+         export declare function d(): Promise<User | null>;\n\
+         export declare function e(): readonly (User | null)[];\n\
+         export declare function f(): User | Same | null;\n",
+        TASK,
+        None,
+    );
+    let source = source_of(&result);
+    for expected in [
+        "task fn a -> Js.NullOr<User>",
+        "task fn b x: Js.UndefinedOr<User> -> Js.NullOr<Cat>",
+        "task fn c -> Js.UndefinedOr<Js.NullOr<User>>",
+        "task fn d -> Js.NullOr<User>",
+        "task fn e -> Array<Js.NullOr<User>>",
+        "task fn f -> Js.NullOr<User>",
+    ] {
+        assert!(source.contains(expected), "{expected}\n{source}");
+    }
+}
+
+#[test]
+fn readonly_belongs_to_the_array_and_not_to_the_union() {
+    let result = convert(
+        "export declare function a(): readonly string[] | null;\n\
+         export declare function b(x: readonly number[] | undefined): readonly [string, number] | null;\n",
+        TASK,
+        None,
+    );
+    let source = source_of(&result);
+    assert!(
+        source.contains("task fn a -> Js.NullOr<Array<String>>"),
+        "{source}"
+    );
+    assert!(
+        source.contains("task fn b x: Js.UndefinedOr<Array<Float>> -> Js.NullOr<(String, Float)>"),
+        "{source}"
+    );
+    let refused = convert(
+        "export declare function a(): readonly (string[] | null);\n",
+        TASK,
+        None,
+    );
+    assert!(!errors(&refused).is_empty());
+}

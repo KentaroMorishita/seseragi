@@ -153,6 +153,40 @@ fn resolved<'a>(
     }
 }
 
+/// In `User | null`, puts the reference to `User` back in place of the type it
+/// stands for. The value has to keep its name, as a binding can hold a named
+/// object type only as an opaque type of that name.
+fn keep_nullish_value_name(
+    graph: &SemanticGraph,
+    members: &[TypeId],
+    unique: &mut [TypeId],
+    budget: &mut NormalizationBudget,
+) {
+    let mut values = unique.iter_mut().filter(|id| {
+        !matches!(
+            graph.types[id],
+            SemanticType::Primitive {
+                domain: PrimitiveDomain::Null | PrimitiveDomain::Undefined
+            }
+        )
+    });
+    let (Some(value), None) = (values.next(), values.next()) else {
+        return;
+    };
+    if matches!(
+        graph.types[value],
+        SemanticType::Primitive { .. } | SemanticType::Literal { .. }
+    ) {
+        return;
+    }
+    if let Some(member) = members
+        .iter()
+        .find(|member| resolved(graph, **member, budget).is_some_and(|(id, _)| id == *value))
+    {
+        *value = *member;
+    }
+}
+
 fn closed(
     graph: &SemanticGraph,
     node: &SemanticType,
@@ -333,6 +367,7 @@ fn closed(
                     unique.push(id);
                 }
             }
+            keep_nullish_value_name(graph, members, &mut unique, budget);
             match unique.as_slice() {
                 [] => Some(SemanticType::Primitive {
                     domain: PrimitiveDomain::Never,
