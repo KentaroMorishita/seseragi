@@ -1368,3 +1368,23 @@ fn explains_the_constraints_that_a_where_gives() {
         ],
     );
 }
+
+#[test]
+fn a_syntax_error_comes_before_an_error_about_an_import() {
+    let fixture = Fixture::new();
+    fixture.write(
+        "seseragi.toml",
+        "[package]\nname = \"fixture/syntax-first\"\nversion = \"0.1.0\"\nlanguage = \">=0.1.0 <0.2.0\"\n\n[exports]\n\".\" = \"main\"\n",
+    );
+    // A missing file, a module that imports itself, and an undeclared package.
+    for specifier in ["./none", "./main", "undeclared"] {
+        fixture.write(
+            "src/main.ssrg",
+            &format!("import {{ a }} from \"{specifier}\"\nlet v =\n"),
+        );
+        let output = fixture.run(&[], &fixture.root);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(2), "{specifier}: {stderr}");
+        assert!(stderr.contains("SES-P0001"), "{specifier}: {stderr}");
+    }
+}

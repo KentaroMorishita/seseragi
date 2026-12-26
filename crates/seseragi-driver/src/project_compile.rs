@@ -12,7 +12,8 @@ use seseragi_semantics::{
     AnalysisDocument, AnalyzedModule,
 };
 use seseragi_syntax::{
-    parse_diagnostics, parse_unlinked_module_interface, DiagnosticArtifact, DiagnosticSeverity,
+    parse_diagnostics, parse_unlinked_module_interface, parse_unlinked_module_interface_recovering,
+    DiagnosticArtifact, DiagnosticSeverity,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -511,7 +512,12 @@ fn analyze_project_frontend(
                 continue;
             }
         }
-        let unlinked = parse_unlinked_module_interface(
+        let parse = if recovery == FrontendRecovery::SyntaxAndSemantic {
+            parse_unlinked_module_interface_recovering
+        } else {
+            parse_unlinked_module_interface
+        };
+        let unlinked = parse(
             input.source_name.clone(),
             input.module_id.clone(),
             &input.source,

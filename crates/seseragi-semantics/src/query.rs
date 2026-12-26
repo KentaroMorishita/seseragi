@@ -234,6 +234,9 @@ pub struct AnalysisDocument {
     field_shorthands: Vec<crate::FieldShorthand>,
     #[serde(skip)]
     scoped_names: crate::ScopedNames,
+    /// The members of each module alias, by alias.
+    #[serde(skip)]
+    namespace_members: BTreeMap<String, Vec<AnalysisSymbol>>,
 }
 
 impl AnalysisDocument {
@@ -518,6 +521,15 @@ impl AnalysisDocument {
     }
 
     pub fn visible_symbols(&self, position: usize) -> Vec<&AnalysisSymbol> {
+        self.visible_names(position)
+            .into_iter()
+            .map(|(_, symbol)| symbol)
+            .collect()
+    }
+
+    /// The names that can be written at `position` without a module alias, with
+    /// the symbol each one means. An import with `as` gives its new name.
+    pub fn visible_names(&self, position: usize) -> Vec<(&str, &AnalysisSymbol)> {
         let Some(scope) = self.innermost_scope(position) else {
             return Vec::new();
         };
@@ -530,16 +542,36 @@ impl AnalysisDocument {
                 .get(scope_id.0 as usize)
                 .and_then(|scope| scope.parent);
         }
-        self.symbols
+        // A module alias also adds symbols to the module, for its types to be
+        // checked. They have no name of their own here.
+        let mut seen = BTreeSet::new();
+        let mut names = self
+            .scoped_names
+            .bindings
             .iter()
-            .filter(|symbol| {
-                symbol.kind != "inherent-method"
-                    && symbol.kind != "operator-implementation"
-                    && !(symbol.kind == "foreign-namespace" && symbol.name.contains('.'))
-                    && visible_scopes.contains(&symbol.scope)
-                    && (symbol.scope == ScopeId(0) || symbol.definition.start <= position)
+            .filter(|binding| {
+                binding
+                    .scope
+                    .is_none_or(|scope| visible_scopes.contains(&scope))
             })
-            .collect()
+            .filter_map(|binding| {
+                let symbol = self.symbols.get(binding.symbol.0 as usize)?;
+                let qualified = symbol.namespace != "operator" && binding.name.contains('.');
+                (!qualified
+                    && symbol.kind != "inherent-method"
+                    && symbol.kind != "operator-implementation"
+                    && (symbol.scope == ScopeId(0) || symbol.definition.start <= position)
+                    && seen.insert((binding.name.as_str(), symbol.id)))
+                .then_some((binding.name.as_str(), symbol))
+            })
+            .collect::<Vec<_>>();
+        names.sort_by_key(|(_, symbol)| symbol.id);
+        names
+    }
+
+    /// What can follow `alias.`, or `None` when `alias` is not a module alias.
+    pub fn namespace_members(&self, alias: &str) -> Option<&[AnalysisSymbol]> {
+        self.namespace_members.get(alias).map(Vec::as_slice)
     }
 
     /// The symbols that the import item binding its name at `origin` imports.
@@ -859,6 +891,14 @@ pub fn analysis_document_with_source(
     deprecated_references.extend(deprecation::namespaces::warnings(&namespace_uses));
     deprecated_references.extend(deprecation::operators::warnings(&operator_uses));
     let lint_facts = lint::collect(&resolved, typed, deprecated_references);
+    let namespace_members = resolved
+        .namespace_exports
+        .iter()
+        .map(|namespace| {
+            let members = namespace.exports.iter().map(namespace_member).collect();
+            (namespace.alias.clone(), members)
+        })
+        .collect();
     AnalysisDocument {
         schema: 1,
         lint_facts,
@@ -876,6 +916,7 @@ pub fn analysis_document_with_source(
         scopes: resolved.scopes,
         field_shorthands: resolved.field_shorthands,
         scoped_names: resolved.scoped_names,
+        namespace_members,
     }
 }
 
@@ -937,6 +978,7 @@ pub fn diagnostics_only_analysis(
         import_origins: Vec::new(),
         field_shorthands: Vec::new(),
         scoped_names: crate::ScopedNames::default(),
+        namespace_members: BTreeMap::new(),
     }
 }
 
@@ -1253,6 +1295,41 @@ fn imported_callables(resolved: &ResolvedModule) -> BTreeMap<SymbolId, AnalysisC
             Some((import.symbol, callable))
         })
         .collect()
+}
+
+/// A member of a module alias. The source may not use it, so it has no place
+/// among the symbols of the document.
+fn namespace_member(export: &InterfaceExport) -> AnalysisSymbol {
+    let callable = (export.namespace == "value")
+        .then(|| callable_from_interface_export(export))
+        .flatten();
+    let type_document = (export.namespace == "value")
+        .then(|| TypeSchemeDocument::from_interface_scheme(&export.scheme).type_ref);
+    AnalysisSymbol {
+        id: u32::MAX,
+        identity: export.symbol.clone(),
+        name: export.name.clone(),
+        module: module_from_identity(&export.symbol, ""),
+        namespace: export.namespace.clone(),
+        kind: match (
+            export.namespace.as_str(),
+            export.declaration_kind.as_deref(),
+        ) {
+            ("value", Some("constructor")) => "constructor",
+            ("value", _) => "imported",
+            (namespace, _) => namespace,
+        }
+        .to_owned(),
+        definition: ByteSpan { start: 0, end: 0 },
+        type_name: type_document.as_ref().map(render_document_compact),
+        multiline_type_name: type_document.as_ref().map(render_document_multiline),
+        type_document,
+        callable,
+        description: standard_description(&export.symbol).map(str::to_owned),
+        deprecation: export.deprecation.clone(),
+        member_owner: None,
+        scope: ScopeId(0),
+    }
 }
 
 fn callable_from_interface_export(export: &InterfaceExport) -> Option<AnalysisCallable> {

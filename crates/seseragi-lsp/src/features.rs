@@ -546,6 +546,16 @@ pub(crate) fn completion(
         {
             push_reference_completion(&mut items, &mut seen, item, "0", markup);
         }
+        // The catalog lists only the standard modules.
+        if items.is_empty() {
+            let members = namespace.and_then(|alias| document.analysis.namespace_members(alias));
+            items.extend(
+                members
+                    .into_iter()
+                    .flatten()
+                    .map(|symbol| symbol_completion(&symbol.name, symbol, markup)),
+            );
+        }
     } else if let Some((name, range)) = access {
         // This bounded path completes a lexical value receiver. Do not treat
         // a chained field token as an unrelated same-named local binding.
@@ -558,16 +568,17 @@ pub(crate) fn completion(
         for symbol in methods {
             let key = format!("{}:{}", symbol.namespace, symbol.identity);
             if seen.insert(key) {
-                items.push(symbol_completion(symbol, markup));
+                items.push(symbol_completion(&symbol.name, symbol, markup));
             }
         }
     } else {
-        for symbol in document.analysis.visible_symbols(position) {
-            let key = format!("{}:{}", symbol.namespace, symbol.identity);
-            if !seen.insert(key) {
-                continue;
+        let mut names = BTreeSet::new();
+        for (name, symbol) in document.analysis.visible_names(position) {
+            // The catalog has the same standard name under its own identity.
+            seen.insert(format!("{}:{}", symbol.namespace, symbol.identity));
+            if names.insert((name, &symbol.namespace, &symbol.identity)) {
+                items.push(symbol_completion(name, symbol, markup));
             }
-            items.push(symbol_completion(symbol, markup));
         }
         for item in document.analysis.standard_library_catalog() {
             push_reference_completion(&mut items, &mut seen, item, "1", markup);
@@ -904,7 +915,7 @@ pub(crate) fn semantic_tokens(document: &DocumentState, encoding: PositionEncodi
     json!({"data": data})
 }
 
-fn symbol_completion(symbol: &AnalysisSymbol, markup: MarkupKind) -> Value {
+fn symbol_completion(name: &str, symbol: &AnalysisSymbol, markup: MarkupKind) -> Value {
     let detail = symbol
         .callable
         .as_ref()
@@ -923,7 +934,7 @@ fn symbol_completion(symbol: &AnalysisSymbol, markup: MarkupKind) -> Value {
         (description, None) => description.clone(),
     };
     let mut item = json!({
-        "label": symbol.name,
+        "label": name,
         "kind": completion_kind(&symbol.kind, &symbol.namespace, symbol.callable.is_some()),
         "detail": detail,
         "documentation": completion_documentation(
@@ -932,7 +943,7 @@ fn symbol_completion(symbol: &AnalysisSymbol, markup: MarkupKind) -> Value {
             description.as_deref(),
             markup,
         ),
-        "sortText": format!("0-{}", symbol.name),
+        "sortText": format!("0-{name}"),
         "data": {"identity": symbol.identity, "namespace": symbol.namespace},
     });
     if symbol.deprecation.is_some() {
