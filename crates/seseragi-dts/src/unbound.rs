@@ -15,6 +15,12 @@ pub enum UnboundKind {
     ClassMember,
     /// A member of an exported enum.
     EnumMember,
+    /// `export * from "./m"` or `export { v } from "./m"`.
+    Reexport,
+    /// `export = value`.
+    ExportAssignment,
+    /// `declare module "m" {}`.
+    AmbientModule,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -73,9 +79,28 @@ fn collect_scope(container: Node<'_>, source: &str, prefix: &str, output: &mut V
                 (false, Some(declaration)) => {
                     collect_declaration(declaration, source, prefix, output)
                 }
-                (false, None) => collect_aliases(child, source, &mut aliases),
+                (false, None) => {
+                    collect_unsupported_export(child, source, prefix, output);
+                    collect_aliases(child, source, &mut aliases)
+                }
+                (true, None) => {
+                    if let Some(value) = child
+                        .child_by_field_name("value")
+                        .filter(|value| value.kind() == "identifier")
+                    {
+                        aliases.push((text(value, source).to_owned(), "default".to_owned()));
+                    }
+                }
                 _ => {}
             }
+        } else if let Some(name) = ambient_module(child) {
+            let path = format!("{prefix}module {}", text(name, source));
+            output.push(UnboundExport {
+                owner: path.clone(),
+                path,
+                kind: UnboundKind::AmbientModule,
+                span: Span::from_node(name),
+            });
         } else if explicit_export_list {
             collect_declaration(child, source, "", &mut local);
         } else {
@@ -94,6 +119,50 @@ fn collect_scope(container: Node<'_>, source: &str, prefix: &str, output: &mut V
             });
         }
     }
+}
+
+/// The quoted name of `declare module "m" {}`.
+fn ambient_module(node: Node<'_>) -> Option<Node<'_>> {
+    let node = if node.kind() == "ambient_declaration" {
+        node.named_child(0)?
+    } else {
+        node
+    };
+    (node.kind() == "module")
+        .then(|| node.child_by_field_name("name"))
+        .flatten()
+        .filter(|name| name.kind() == "string")
+}
+
+/// Exports that name no declaration of this file.
+fn collect_unsupported_export(
+    export: Node<'_>,
+    source: &str,
+    prefix: &str,
+    output: &mut Vec<UnboundExport>,
+) {
+    let assignment = (0..export.child_count())
+        .filter_map(|index| export.child(index))
+        .any(|token| token.kind() == "=");
+    let kind = if export.child_by_field_name("source").is_some() {
+        UnboundKind::Reexport
+    } else if assignment {
+        UnboundKind::ExportAssignment
+    } else {
+        return;
+    };
+    let statement = text(export, source)
+        .trim_end_matches(';')
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let path = format!("{prefix}{statement}");
+    output.push(UnboundExport {
+        owner: path.clone(),
+        path,
+        kind,
+        span: Span::from_node(export),
+    });
 }
 
 fn collect_aliases(export: Node<'_>, source: &str, output: &mut Vec<(String, String)>) {
@@ -212,7 +281,7 @@ fn collect_declaration(
                 });
             }
         }
-        "internal_module" => {
+        "internal_module" | "module" => {
             let (Some(name), Some(body)) = (
                 node.child_by_field_name("name"),
                 node.child_by_field_name("body"),
