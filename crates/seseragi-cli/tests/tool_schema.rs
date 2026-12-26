@@ -255,3 +255,28 @@ fn locked_exits_with_status_1_and_never_updates_the_lockfile() {
     assert_eq!(single.status.code(), Some(2));
     assert!(stderr(&single).contains("--locked requires a package"));
 }
+
+#[test]
+fn rejects_non_repeatable_options_before_reading_inputs() {
+    for args in [
+        "format --check --check -",
+        "doc --test --test",
+        "doc --include-private --include-private",
+        "doc --target node --target native",
+        "test --filter one --filter two",
+        "test --exact one --exact two",
+        "test --jobs 1 --jobs 2",
+        "test --seed -1 --seed 2",
+        "test --target native --target node",
+        "test --timeout 1 --timeout-ms 2",
+        "test --timeout-ms 1 --timeout 2",
+    ] {
+        let args = args.split_whitespace().collect::<Vec<_>>();
+        let output = seseragi(Path::new("."), &args);
+        assert_eq!(output.status.code(), Some(2), "{args:?}: {output:?}");
+        assert!(
+            stderr(&output).contains("may only be specified once"),
+            "{args:?}: {output:?}"
+        );
+    }
+}

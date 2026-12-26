@@ -518,14 +518,23 @@ impl Invocation {
         while index < arguments.len() {
             match arguments[index].as_str() {
                 "--test" => {
+                    if result.test {
+                        return Err(format!("{} may only be specified once", arguments[index]));
+                    }
                     result.test = true;
                     index += 1;
                 }
                 "--include-private" => {
+                    if result.include_private {
+                        return Err(format!("{} may only be specified once", arguments[index]));
+                    }
                     result.include_private = true;
                     index += 1;
                 }
                 "--target" => {
+                    if result.target.is_some() {
+                        return Err(format!("{} may only be specified once", arguments[index]));
+                    }
                     result.target = Some(
                         arguments
                             .get(index + 1)
