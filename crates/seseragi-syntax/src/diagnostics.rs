@@ -170,6 +170,9 @@ impl Diagnostic {
                 "This instance is both derived and written out".to_owned()
             }
             "newtype.cycle" => "A newtype cannot contain itself".to_owned(),
+            "effect.recursive-result-required" => {
+                "A recursive effect function needs a result type".to_owned()
+            }
             "effect.compact-failure-conflict" => {
                 "This effect function can fail with more than one error type".to_owned()
             }
@@ -646,6 +649,9 @@ impl Diagnostic {
             }
             "expression.type-annotation" => {
                 "Write the type on a `let`, as in `let value: Maybe<Int> = Nothing`; `:` in an expression adds an element to a List."
+            }
+            "effect.recursive-result-required" => {
+                "Write the result type after the parameters, with the services and the error that the body uses, as in `effect fn countDown n: Int -> Unit with Console fails ConsoleError = ...`."
             }
             "effect.compact-failure-conflict" => {
                 "Define one error type for this function and convert each failure with mapError or recover."
