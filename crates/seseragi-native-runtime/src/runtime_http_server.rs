@@ -1760,8 +1760,7 @@ mod http_server_tests {
             "127.0.0.1\thost",
             "host\x7fname",
         ] {
-            let Err(NativeExit::Defect(defects)) = native_http_server_validate_hostname(bad)
-            else {
+            let Err(NativeExit::Defect(defects)) = native_http_server_validate_hostname(bad) else {
                 panic!("expected Defect for invalid hostname {bad:?}");
             };
             assert_eq!(defects[0].value, "HTTP server options are invalid");

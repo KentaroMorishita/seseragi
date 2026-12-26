@@ -284,7 +284,8 @@ fn native_ws_server_options_valid(
     capacity: i64,
 ) -> bool {
     let unique: std::collections::BTreeSet<_> = protocols.iter().collect();
-    hostname.is_none_or(native_http_server_hostname_valid) && (0..=65535).contains(&port)
+    hostname.is_none_or(native_http_server_hostname_valid)
+        && (0..=65535).contains(&port)
         && path.starts_with('/')
         && !path.contains('?')
         && !path.contains('#')
