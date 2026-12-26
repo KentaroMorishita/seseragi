@@ -442,7 +442,7 @@ fn native_reports_type_and_backend_errors_like_the_ts_target() {
         String::from_utf8_lossy(&native.stderr).starts_with("typed.ssrg:2:32: error[SES-T0201]: ")
     );
 
-    // A backend error has a line, a column and the source line.
+    // A browser-only standard module is rejected with SES-K0203 on run --target native.
     fs::write(
         root.join("backend.ssrg"),
         concat!(
@@ -455,6 +455,33 @@ fn native_reports_type_and_backend_errors_like_the_ts_target() {
     let native = run("backend.ssrg", true);
     assert_eq!(native.status.code(), Some(2), "{native:?}");
     let text = String::from_utf8_lossy(&native.stderr);
+    for expected in [
+        "SES-K0203 provider.target-mismatch",
+        "standard module `std/web/navigation`",
+        "target: native-process",
+        "compatible targets: browser",
+    ] {
+        assert!(text.contains(expected), "missing {expected:?} in {text}");
+    }
+
+    // A backend error on experimental build-native still has a line, a column and the source line.
+    let out_dir = root.join("backend-out");
+    let exp = bounded(
+        cli()
+            .args([
+                "experimental",
+                "build-native",
+                "backend.ssrg",
+                "--entry",
+                "main",
+                "--out-dir",
+            ])
+            .arg(&out_dir)
+            .current_dir(root),
+        root,
+    );
+    assert_eq!(exp.status.code(), Some(2), "{exp:?}");
+    let text = String::from_utf8_lossy(&exp.stderr);
     assert!(
         text.starts_with(
             "backend.ssrg:2:36: error[SES-RUST-0001]: The target cannot compile this code\n  | pub let saved"
@@ -466,6 +493,140 @@ fn native_reports_type_and_backend_errors_like_the_ts_target() {
         "{text}"
     );
     assert!(!text.contains("seseragi:"), "{text}");
+}
+
+#[test]
+fn native_rejects_browser_only_modules_with_target_mismatch() {
+    let scratch = tempfile::tempdir().unwrap();
+    let root = scratch.path();
+    let run_native = |path: &Path| {
+        let mut command = cli();
+        command.arg("run").args(["--target", "native"]).arg(path);
+        bounded(command.current_dir(root), root)
+    };
+    let assert_browser_only = |output: &Output, module: &str| {
+        assert_eq!(output.status.code(), Some(2), "{output:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        for expected in [
+            "SES-K0203 provider.target-mismatch",
+            &format!("standard module `{module}`"),
+            "target: native-process",
+            "compatible targets: browser",
+        ] {
+            assert!(
+                stderr.contains(expected),
+                "missing {expected:?} in {stderr}"
+            );
+        }
+    };
+
+    // Single files: unused import only, plus storage/file/dom.
+    for (name, module, source) in [
+        (
+            "unused-nav.ssrg",
+            "std/web/navigation",
+            "import * as nav from \"std/web/navigation\"\npub effect fn main -> Unit with Console fails ConsoleError = println \"ok\"\n",
+        ),
+        (
+            "storage.ssrg",
+            "std/web/storage",
+            "import * as st from \"std/web/storage\"\npub effect fn main -> Unit with Console, storage: st.Storage fails ConsoleError = do {\n  let _ = st.keys st.Local\n  println \"ok\"\n}\n",
+        ),
+        (
+            "file.ssrg",
+            "std/web/file",
+            "import * as wf from \"std/web/file\"\nimport * as bytes from \"std/bytes\"\npub effect fn main -> Unit with Console fails ConsoleError = do {\n  let _ = wf.fromBytes Nothing (bytes.empty ())\n  println \"ok\"\n}\n",
+        ),
+        (
+            "dom.ssrg",
+            "std/web/dom",
+            "import * as dom from \"std/web/dom\"\npub effect fn main -> Unit with Console, dom: dom.Dom fails ConsoleError = println \"ok\"\n",
+        ),
+    ] {
+        let path = root.join(name);
+        fs::write(&path, source).unwrap();
+        assert_browser_only(&run_native(&path), module);
+    }
+
+    // Package with an unused browser-only import and no service requirements.
+    let pkg = root.join("unused-pkg");
+    package(&pkg);
+    fs::write(
+        pkg.join("src/main.ssrg"),
+        "import * as nav from \"std/web/navigation\"\npub fn main -> Int = 1\n",
+    )
+    .unwrap();
+    successful(bounded(cli().args(["lock", "update"]).arg(&pkg), &pkg));
+    assert_browser_only(&run_native(&pkg), "std/web/navigation");
+
+    // Package where only a dependency imports a browser-only module.
+    let dep_pkg = root.join("dep-root");
+    let dep = dep_pkg.join("vendor/browser-dep");
+    fs::create_dir_all(dep_pkg.join("src")).unwrap();
+    fs::create_dir_all(dep.join("src")).unwrap();
+    fs::write(
+        dep_pkg.join("seseragi.toml"),
+        concat!(
+            "[package]\n",
+            "name = \"fixture/dep-root\"\n",
+            "version = \"0.0.0\"\n",
+            "language = \">=0.1.0 <0.2.0\"\n\n",
+            "[run]\n",
+            "entry = \"main\"\n",
+            "target = \"process\"\n\n",
+            "[dependencies]\n",
+            "browserdep = { package = \"fixture/browser-dep\", path = \"vendor/browser-dep\" }\n",
+        ),
+    )
+    .unwrap();
+    fs::write(
+        dep_pkg.join("src/main.ssrg"),
+        "import { value } from \"browserdep\"\npub fn main -> Int = value ()\n",
+    )
+    .unwrap();
+    fs::write(
+        dep.join("seseragi.toml"),
+        concat!(
+            "[package]\n",
+            "name = \"fixture/browser-dep\"\n",
+            "version = \"1.0.0\"\n",
+            "language = \">=0.1.0 <0.2.0\"\n\n",
+            "[exports]\n",
+            "\".\" = \"lib\"\n",
+        ),
+    )
+    .unwrap();
+    fs::write(
+        dep.join("src/lib.ssrg"),
+        "import * as st from \"std/web/storage\"\npub fn value -> Int = 42\n",
+    )
+    .unwrap();
+    successful(bounded(
+        cli().args(["lock", "update"]).arg(&dep_pkg),
+        &dep_pkg,
+    ));
+    assert_browser_only(&run_native(&dep_pkg), "std/web/storage");
+
+    // Portable web modules (std/web/html and std/web/svg) still run on native.
+    let portable = root.join("portable-web.ssrg");
+    fs::write(
+        &portable,
+        concat!(
+            "import * as html from \"std/web/html\"\n",
+            "import * as svg from \"std/web/svg\"\n",
+            "pub effect fn main = do {\n",
+            "  let empty: Array<svg.Svg<Unit>> = []\n",
+            "  println (html.renderToString<Unit> (html.p { children: \"ok\" }))\n",
+            "  println (html.renderToString (svg.toHtml (svg.g { children: empty })))\n",
+            "}\n",
+        ),
+    )
+    .unwrap();
+    let output = run_native(&portable);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("<p>ok</p>"), "{stdout}");
+    assert!(stdout.contains("<g"), "{stdout}");
 }
 
 fn assert_missing(error: &Output, source: &Path) {
