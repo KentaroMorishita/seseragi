@@ -1,6 +1,7 @@
 const fs = require("node:fs")
 const path = require("node:path")
 const { execFile, spawn } = require("node:child_process")
+const { StringDecoder } = require("node:string_decoder")
 const { version: EXPECTED_TOOLCHAIN_VERSION } = require("./package.json")
 
 const DEV_URL_PATTERN = /^Dev server: (https?:\/\/\S+)$/m
@@ -107,6 +108,28 @@ function resolveProjectRoot({
   throw new Error("Focus a .ssrg file to choose one Seseragi package.")
 }
 
+/**
+ * Stops a command and the program it runs. `seseragi run` leaves a signal to
+ * its program, as a terminal sends Ctrl-C to both, so one for the command alone
+ * would stop neither.
+ */
+function killProcessTree(child, platform, force) {
+  if (platform === "win32") {
+    execFile(
+      "taskkill",
+      ["/pid", String(child.pid), "/T", "/F"],
+      { windowsHide: true },
+      () => {}
+    )
+    return
+  }
+  try {
+    process.kill(-child.pid, force ? "SIGKILL" : "SIGINT")
+  } catch {
+    child.kill(force ? "SIGKILL" : "SIGINT")
+  }
+}
+
 function createProjectCommandController({
   vscode,
   processSpawner = spawn,
@@ -114,6 +137,8 @@ function createProjectCommandController({
   expectedTarget,
   existsSync = fs.existsSync,
   platform = process.platform,
+  rebuildTimeout = 5000,
+  killTree = killProcessTree,
 }) {
   let output
   let status
@@ -121,12 +146,20 @@ function createProjectCommandController({
   let devProcess
   let devRoot
   let devUrl
+  let runProcess
+  let runKind
+  let runRoot
+  let shown
+  let beforeRebuild
+  let rebuildTimer
+  const stopped = new WeakSet()
   let runSequence = Promise.resolve()
 
   const log = (message) => output?.appendLine(`[Seseragi Project] ${message}`)
 
   function updateStatus(state, detail) {
     if (!status) return
+    shown = { state, detail }
     const states = {
       idle: ["$(circle-outline) Seseragi Dev", "stopped"],
       starting: ["$(sync~spin) Seseragi Dev", "starting"],
@@ -187,54 +220,92 @@ function createProjectCommandController({
     })
   }
 
-  function appendChunk(stream, prefix, onText) {
+  function appendChunk(stream, onText) {
     if (!stream?.on) return
+    // A chunk can end inside a character.
+    const decoder = new StringDecoder("utf8")
     stream.on("data", (chunk) => {
-      const text = String(chunk)
+      const text = decoder.write(chunk)
       output?.append(text)
       onText?.(text)
-      if (prefix && !text.endsWith("\n")) output?.append("\n")
     })
   }
 
-  function spawnCli(command, arguments_, root) {
+  function spawnCli(command, arguments_, root, options) {
     log(`command: ${command} ${arguments_.join(" ")}`)
     log(`project: ${root}`)
     return processSpawner(command, arguments_, {
       cwd: root,
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
+      ...options,
     })
   }
 
+  function stopSignal() {
+    return platform === "win32" ? undefined : "SIGINT"
+  }
+
+  /** Starts a command that ends by itself. The queue does not wait for it. */
   async function runOnce(kind, arguments_, resource) {
+    if (runProcess) {
+      void offerToStopRun()
+      return
+    }
     const root = projectRoot(resource)
     const command = await checkedCli()
-    const child = spawnCli(command, arguments_(root), root)
+    // Its own process group on macOS and Linux, for `killProcessTree`.
+    const child = spawnCli(command, arguments_(root), root, {
+      detached: platform !== "win32",
+    })
+    runProcess = child
+    runKind = kind
+    runRoot = root
     appendChunk(child.stdout)
     appendChunk(child.stderr)
     output.show(true)
-    await new Promise((resolve, reject) => {
-      child.once("error", reject)
-      child.once("close", (code, signal) => {
-        if (code === 0) {
-          log(`${kind} completed`)
-          resolve()
-        } else {
-          reject(
-            new Error(
-              `${kind} failed${signal ? ` with signal ${signal}` : ` with exit code ${code}`}`
-            )
+    const ended = (error) => {
+      if (runProcess !== child) return
+      runProcess = undefined
+      if (error) void reportFailure(error)
+      else log(`${kind} completed`)
+    }
+    child.once("error", ended)
+    child.once("close", (code, signal) => {
+      if (stopped.has(child)) {
+        if (runProcess === child) runProcess = undefined
+        log(`${kind} stopped`)
+      } else if (code === 0) {
+        ended()
+      } else {
+        ended(
+          new Error(
+            `${kind} failed${signal ? ` with signal ${signal}` : ` with exit code ${code}`}`
           )
-        }
-      })
+        )
+      }
     })
   }
 
+  async function offerToStopRun() {
+    const child = runProcess
+    const action = await vscode.window.showInformationMessage(
+      `Seseragi ${runKind} is still running for ${runRoot}.`,
+      "Stop"
+    )
+    if (action === "Stop" && runProcess === child) stopRun()
+  }
+
+  function stopRun() {
+    log(`stopping ${runKind}`)
+    stopped.add(runProcess)
+    killTree(runProcess, platform, false)
+  }
+
+  /** Shows an error. Do not wait for it: it ends when the user closes it. */
   async function reportFailure(error) {
     const message = error instanceof Error ? error.message : String(error)
     log(`ERROR ${message}`)
-    updateStatus("failed", message)
     const action = await vscode.window.showErrorMessage(
       `Seseragi project command failed. ${message}`,
       "Show Output",
@@ -249,14 +320,34 @@ function createProjectCommandController({
     }
   }
 
+  function reportDevFailure(error) {
+    updateStatus("failed", error.message)
+    void reportFailure(error)
+  }
+
   function queue(action) {
-    runSequence = runSequence.then(action, action).catch(reportFailure)
+    runSequence = runSequence.then(action).catch((error) => {
+      void reportFailure(error)
+    })
     return runSequence
+  }
+
+  /** A save that changes nothing starts no build, and `dev` prints nothing. */
+  function showRebuilding() {
+    clearTimeout(rebuildTimer)
+    if (shown?.state !== "rebuilding") beforeRebuild = shown
+    updateStatus("rebuilding", path.basename(devRoot))
+    rebuildTimer = setTimeout(() => {
+      if (devProcess && shown?.state === "rebuilding") {
+        updateStatus(beforeRebuild.state, beforeRebuild.detail)
+      }
+    }, rebuildTimeout)
+    rebuildTimer.unref?.()
   }
 
   async function startDev(resource) {
     if (devProcess) {
-      await vscode.window.showInformationMessage(
+      void vscode.window.showInformationMessage(
         `Seseragi development server is already running for ${devRoot}.`
       )
       return
@@ -269,7 +360,7 @@ function createProjectCommandController({
     const child = spawnCli(command, ["dev", root], root)
     devProcess = child
     let stdout = ""
-    appendChunk(child.stdout, undefined, (text) => {
+    appendChunk(child.stdout, (text) => {
       stdout = `${stdout}${text}`.slice(-8192)
       const match = stdout.match(DEV_URL_PATTERN)
       if (match) {
@@ -280,7 +371,7 @@ function createProjectCommandController({
         updateStatus("running", `${path.basename(root)} at ${devUrl}`)
       }
     })
-    appendChunk(child.stderr, undefined, (text) => {
+    appendChunk(child.stderr, (text) => {
       if (text.includes("Build failed") || text.includes("error[")) {
         updateStatus("failed", `compiler diagnostics in ${path.basename(root)}`)
       }
@@ -291,7 +382,7 @@ function createProjectCommandController({
         devRoot = undefined
         devUrl = undefined
       }
-      void reportFailure(error)
+      reportDevFailure(error)
     })
     child.once("close", (code, signal) => {
       if (devProcess !== child) return
@@ -306,7 +397,7 @@ function createProjectCommandController({
         )
         log("development server stopped")
       } else {
-        void reportFailure(
+        reportDevFailure(
           new Error(`development server exited with code ${code}`)
         )
       }
@@ -324,7 +415,7 @@ function createProjectCommandController({
       return
     }
     log("stopping development server")
-    child.kill(platform === "win32" ? undefined : "SIGINT")
+    child.kill(stopSignal())
   }
 
   async function openInBrowser() {
@@ -351,17 +442,17 @@ function createProjectCommandController({
       const watcher = vscode.workspace.createFileSystemWatcher(pattern)
       watcher.onDidChange?.((uri) => {
         if (devProcess && devRoot && isInside(uri.fsPath, devRoot)) {
-          updateStatus("rebuilding", path.basename(devRoot))
+          showRebuilding()
         }
       })
       watcher.onDidCreate?.((uri) => {
         if (devProcess && devRoot && isInside(uri.fsPath, devRoot)) {
-          updateStatus("rebuilding", path.basename(devRoot))
+          showRebuilding()
         }
       })
       watcher.onDidDelete?.((uri) => {
         if (devProcess && devRoot && isInside(uri.fsPath, devRoot)) {
-          updateStatus("rebuilding", path.basename(devRoot))
+          showRebuilding()
         }
       })
       context.subscriptions.push(watcher)
@@ -376,7 +467,15 @@ function createProjectCommandController({
           )
         ) {
           log("owning workspace closed; stopping development server")
-          devProcess.kill(platform === "win32" ? undefined : "SIGINT")
+          devProcess.kill(stopSignal())
+        }
+        if (
+          runProcess &&
+          !(vscode.workspace.workspaceFolders || []).some((folder) =>
+            isInside(runRoot, folder.uri.fsPath)
+          )
+        ) {
+          stopRun()
         }
       }) || { dispose() {} }
     )
@@ -409,22 +508,33 @@ function createProjectCommandController({
     )
   }
 
-  async function deactivate() {
-    if (devProcess) {
-      const child = devProcess
-      child.kill(platform === "win32" ? undefined : "SIGINT")
-      await new Promise((resolve) => {
-        const timeout = setTimeout(resolve, 2000)
-        child.once("close", () => {
-          clearTimeout(timeout)
-          resolve()
-        })
+  async function endChild(child, stop, force) {
+    const closed = new Promise((resolve) => {
+      const timeout = setTimeout(() => resolve(false), 2000)
+      child.once("close", () => {
+        clearTimeout(timeout)
+        resolve(true)
       })
-      if (devProcess === child) {
-        child.kill()
-        devProcess = undefined
-      }
-    }
+    })
+    stop()
+    if (!(await closed)) force()
+  }
+
+  async function deactivate() {
+    clearTimeout(rebuildTimer)
+    const dev = devProcess
+    const run = runProcess
+    await Promise.all([
+      dev &&
+        endChild(
+          dev,
+          () => dev.kill(stopSignal()),
+          () => dev.kill()
+        ),
+      run && endChild(run, stopRun, () => killTree(run, platform, true)),
+    ])
+    devProcess = undefined
+    runProcess = undefined
   }
 
   return { activate, deactivate }
@@ -434,6 +544,7 @@ module.exports = {
   DEV_URL_PATTERN,
   EXPECTED_TOOLCHAIN_VERSION,
   createProjectCommandController,
+  killProcessTree,
   readCliVersion,
   resolveProjectRoot,
   validateCliVersion,

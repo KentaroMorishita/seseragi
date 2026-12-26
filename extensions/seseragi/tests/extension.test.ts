@@ -47,6 +47,8 @@ function extensionHarness(
     versionReader?: () => Promise<typeof version>
     initializeVersion?: string
     startHook?: () => Promise<void>
+    /** The user does not close the messages. */
+    messagesStayOpen?: boolean
   } = {}
 ) {
   const lines: string[] = []
@@ -58,7 +60,8 @@ function extensionHarness(
     overrideInLanguage: boolean
   }> = []
   const information: string[] = []
-  const outputChannels: Array<{ name: string; options?: { log?: boolean } }> = []
+  const outputChannels: Array<{ name: string; options?: { log?: boolean } }> =
+    []
   const commands = new Map<string, () => unknown>()
   const status = { text: "", tooltip: "", command: "", show() {} }
   const output = {
@@ -132,10 +135,12 @@ function extensionHarness(
       },
       async showErrorMessage(message: string) {
         errors.push(message)
+        if (options.messagesStayOpen) await new Promise(() => {})
         return undefined
       },
       async showInformationMessage(message: string) {
         information.push(message)
+        if (options.messagesStayOpen) await new Promise(() => {})
         return undefined
       },
       async showWarningMessage(message: string) {
@@ -453,6 +458,32 @@ describe("official VS Code extension contract", () => {
     })
     await harness.controller.activate(harness.context)
 
+    expect(harness.MockLanguageClient.instances).toHaveLength(1)
+  })
+
+  test("restarts while the message about a failed start is open", async () => {
+    let attempts = 0
+    const harness = extensionHarness({
+      messagesStayOpen: true,
+      versionReader: async () => {
+        attempts += 1
+        if (attempts === 1) throw new Error("broken")
+        return version
+      },
+    })
+    await harness.controller.activate(harness.context)
+    expect(harness.errors).toHaveLength(1)
+    await harness.commands.get("seseragi.restartLanguageServer")?.()
+    expect(harness.MockLanguageClient.instances).toHaveLength(1)
+  })
+
+  test("starts the server before the user answers the formatter migration", async () => {
+    const harness = extensionHarness({
+      messagesStayOpen: true,
+      legacyFormatterValues: { globalLanguageValue: LEGACY_EXTENSION_ID },
+    })
+    await harness.controller.activate(harness.context)
+    expect(harness.information.join("\n")).toContain("Migrate the existing")
     expect(harness.MockLanguageClient.instances).toHaveLength(1)
   })
 

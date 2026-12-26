@@ -464,7 +464,8 @@ function createExtensionController({
       try {
         await startClient()
       } catch (error) {
-        if (active) await reportFailure(error)
+        // The message ends when the user closes it: a restart must not wait.
+        if (active) void reportFailure(error)
       }
     }
     startSequence = startSequence.then(start, start)
@@ -515,7 +516,9 @@ function createExtensionController({
         }
       )
     )
-    await offerLegacyFormatterMigration(vscode, log)
+    void offerLegacyFormatterMigration(vscode, log).catch((error) =>
+      log(`formatter migration failed: ${error.message || error}`)
+    )
     if (!(await allowOfficialServer(vscode, log))) {
       updateStatus("stopped", "legacy extension needs migration")
       return

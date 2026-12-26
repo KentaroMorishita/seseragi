@@ -91,7 +91,9 @@ version / platformを確認します。
 active fileからworkspace内の最も近い`seseragi.toml`をproject rootとし、stdout /
 stderrは`Seseragi Projects` Output Channelへ送ります。Dev status barはstarting /
 rebuilding / running / failed / stoppedとbrowser URLを表示し、二重起動を拒否します。
-workspace closeやextension deactivate時はchild processを停止します。VSIXはLSPのみを
+workspace closeやextension deactivate時はchild processを停止します。
+`Run Project`で起動したprogramの実行中にもう一度`Run Project`か`Build Web App`を選ぶと、
+実行中であることを知らせます。その通知の`Stop`でprogramを停止できます。VSIXはLSPのみを
 同梱し、CLIはCLI / LSPの両方を含むnative release archiveからinstallします。
 
 ## Formatting
