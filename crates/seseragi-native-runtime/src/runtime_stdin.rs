@@ -202,9 +202,7 @@ impl NativeStdinTask {
                 Some(("offset", self.start + error.valid_up_to() as u64)),
             )
         })?;
-        Ok(stream_item(V::text(
-            text.strip_prefix('\u{feff}').unwrap_or(text),
-        )))
+        Ok(stream_item(V::text(text)))
     }
 }
 impl Drop for NativeStdinTask {
@@ -657,14 +655,14 @@ mod stdin_tests {
     }
 
     #[test]
-    fn line_limit_counts_bytes_before_bom_removal_and_only_strips_cr_before_lf() {
+    fn line_limit_counts_bom_bytes_and_only_strips_cr_before_lf() {
         for size in [1, 2, 64] {
             for (bytes, limit, expected) in [
                 ("雪\r\n", 3, Some("雪")),
                 ("雪\n", 2, None),
                 ("x\r", 1, None),
                 ("x\r\n", 1, Some("x")),
-                ("\u{feff}x\n", 4, Some("x")),
+                ("\u{feff}x\n", 4, Some("\u{feff}x")),
                 ("\u{feff}x\n", 3, None),
                 ("\r\r\n", 1, Some("\r")),
                 ("\n", 1, Some("")),

@@ -370,7 +370,7 @@ fn stdin_configuration_chunks_lines_and_streams_match_typescript_at_boundaries()
     compare(&programs, scratch, b"chunks\n\x00\x80\xff\r\n\xc3\x28", "created\nRight Just [0, 128, 255]\nRight Just [13, 10, 195]\nRight Just [40]\nRight Nothing\nRight Nothing\nRight Nothing\n");
     compare(&programs, scratch, b"chunks\n", "created\nRight Nothing\nRight Nothing\nRight Nothing\nRight Nothing\nRight Nothing\nRight Nothing\n");
     compare(&programs, scratch, b"mixed\n\xff\0abcd\r\nxyremaining\nlast\r", "Right Just [255, 0]\nRight Just abcd\nRight Just [120, 121]\nRight Just remaining\nRight Just last\r\nRight Nothing\n");
-    compare(&programs, scratch, "limited\n雪\r\n\n\u{feff}x\nlastx\r\nx\r".as_bytes(), "Right Just 雪\nRight Just \nRight Just x\nLeft StdinLineTooLong { limitBytes: 4 }\nRight Just x\r\nRight Nothing\n");
+    compare(&programs, scratch, "limited\n雪\r\n\n\u{feff}x\nlastx\r\nx\r".as_bytes(), "Right Just 雪\nRight Just \nRight Just \u{feff}x\nLeft StdinLineTooLong { limitBytes: 4 }\nRight Just x\r\nRight Nothing\n");
     compare(
         &programs,
         scratch,
