@@ -1564,6 +1564,11 @@ parseとdecodeはfailure位置より後を検証する必要がある規則を�
 同期callbackの中ではEffectを実行できないので、そこでは使えません。
 
 - 写せるのは、`null`、真偽値、有限の数、unpaired surrogateのないstring、array、plain objectです。
+- TypeScript 版では、`Array.isArray` が真なら、`Array` の派生クラスのインスタンスも配列として扱います。写すのは配列の要素だけです。
+- TypeScript 版では、直接のプロトタイプが `null` または各実行環境の `Object.prototype` なら、通常のオブジェクトとして扱います。
+  辞書に使われる `Object.create(Object.create(null))` のように、直接のプロトタイプの親が `null` で、
+  そのプロトタイプ自身にプロパティが一つもない場合も受け入れます。列挙できないプロパティや `Symbol` のキーも数えます。
+  `extends null` で定義したクラスのプロトタイプには `constructor` があるため、この条件を満たしません。
 - 値が `undefined` のfieldは、ないものとして扱います。`Symbol` のkeyは無視します。`__proto__` は普通のfieldです。
 - ほかの値は、その場所の `InvalidJsonValue` になります。関数、BigInt、classのinstance、getter、arrayの中の `undefined` と穴、
   自分自身を含む値、1024段を超える入れ子が当たります。

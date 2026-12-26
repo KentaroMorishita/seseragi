@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { runInNewContext } from "node:vm"
 import { run } from "../src/effect"
 import {
   maybeToNullOr,
@@ -41,6 +42,84 @@ test("json.fromUnknown copies the values that JSON can hold", async () => {
   const shared = { x: 1 }
   expect(await read([shared, shared])).toBe('[{"x":1},{"x":1}]')
   expect(await read(nested(1024))).toBeString()
+})
+
+test("json.fromUnknown accepts foreign objects and derived arrays", async () => {
+  const foreign = runInNewContext("({ a: [1] })")
+  expect(Object.getPrototypeOf(foreign)).not.toBe(Object.prototype)
+  expect(await read(foreign)).toBe('{"a":[1]}')
+  class Numbers extends Array<number> {
+    extra = true
+  }
+  expect(await read(new Numbers(1, 2))).toBe("[1,2]")
+})
+
+test("json.fromUnknown accepts dictionaries with an empty root prototype", async () => {
+  const dictionary = runInNewContext(`
+    function NullObject() {}
+    NullObject.prototype = Object.create(null)
+    new NullObject()
+  `)
+  dictionary.name = "Seseragi"
+  expect(await read(dictionary)).toBe('{"name":"Seseragi"}')
+  expect(await read(Object.create(Object.create(null)))).toBe("{}")
+})
+
+test("json.fromUnknown ignores the local Object.prototype constructor", async () => {
+  const original = Object.getOwnPropertyDescriptor(
+    Object.prototype,
+    "constructor"
+  )
+  if (!original) throw new Error("missing constructor")
+  let calls = 0
+  try {
+    Object.defineProperty(Object.prototype, "constructor", {
+      configurable: true,
+      get() {
+        calls++
+        return undefined
+      },
+    })
+    expect(await read({ a: 1 })).toBe('{"a":1}')
+  } finally {
+    Object.defineProperty(Object.prototype, "constructor", original)
+  }
+  expect(calls).toBe(0)
+})
+
+test("json.fromUnknown rejects custom root prototypes without calling getters", async () => {
+  const root = runInNewContext(`
+    new (class extends null {
+      constructor() { return Object.create(new.target.prototype) }
+      hasOwnProperty() { return true }
+    })()
+  `)
+  let calls = 0
+  const accessor = Object.defineProperty(Object.create(null), "constructor", {
+    get() {
+      calls++
+      return Object
+    },
+  })
+  const borrowed = Object.assign(Object.create(null), { constructor: Object })
+  for (const value of [
+    root,
+    Object.create(Object.assign(Object.create(null), { [Symbol()]: true })),
+    Object.create(
+      Object.defineProperty(Object.create(null), "x", { value: 1 })
+    ),
+    Object.create(accessor),
+    Object.create(borrowed),
+  ]) {
+    expect(await read({ a: [value] })).toEqual({
+      path: [
+        { tag: "JsonField", value: "a" },
+        { tag: "JsonIndex", value: 0 },
+      ],
+      kind: { tag: "InvalidJsonValue", value: "object must be a plain object" },
+    })
+  }
+  expect(calls).toBe(0)
 })
 
 test("json.fromUnknown reports where a value is not JSON", async () => {
