@@ -44,6 +44,9 @@ pub(crate) fn format(arguments: &[String]) -> Result<i32, String> {
     while index < arguments.len() {
         let argument = &arguments[index];
         match argument.as_str() {
+            "--check" if mode == FormatMode::Check => {
+                return Err("--check may only be specified once".to_owned());
+            }
             "--check" => mode = FormatMode::Check,
             "--diagnostic-format" => {
                 if diagnostic_format.is_some() {

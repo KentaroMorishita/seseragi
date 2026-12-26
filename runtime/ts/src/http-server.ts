@@ -168,6 +168,7 @@ export function requestHeaderValues(
   name: string,
   request: HttpServerRequest
 ): ReadonlyArray<string> {
+  if (!HTTP_TOKEN.test(name)) return Object.freeze([])
   const normalized = name.toLowerCase()
   return Object.freeze(
     request.headers

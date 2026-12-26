@@ -1963,7 +1963,7 @@ describe("Playground project compiler boundary", () => {
     expect(response.diagnostics.diagnostics[0]).toMatchObject({
       code: "SES-P0001",
       messageKey: "parser.expected-expression",
-      primary: { start: 84, end: 159 },
+      primary: { start: 135, end: 137 },
     })
   })
 

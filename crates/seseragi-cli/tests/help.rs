@@ -100,3 +100,14 @@ fn an_unknown_command_names_the_closest_one() {
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stderr).contains("did you mean `test`?"));
 }
+
+#[test]
+fn help_rejects_unknown_options_after_the_topic() {
+    for flag in ["--bogus", "-x"] {
+        let output = seseragi(&["help", "run", flag]);
+        assert_eq!(output.status.code(), Some(2));
+        assert!(output.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&output.stderr).contains(flag));
+    }
+    assert!(seseragi(&["help", "lock", "update"]).status.success());
+}

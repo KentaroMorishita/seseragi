@@ -5,10 +5,21 @@ import {
   parseQuery,
   parseUrl,
   pathSegments,
+  renderQuery,
   renderUrl,
   resolveUrl,
   urlFragment,
 } from "../src/navigation"
+
+test("location reads replace only invalid UTF-8 and preserve the URL", () => {
+  const href =
+    "https://a.test/%FF/%E3%81%82%FF/%E3%81/a%2Fb/%EF%BB%BFa?q=%FF#+%FF%2F%E3%81%82"
+  const url = locationUrl(locationFromHref(href))
+  expect(pathSegments(url)).toEqual(["�", "あ�", "�", "a/b", "\uFEFFa"])
+  expect(urlFragment(url)).toEqual({ tag: "Just", value: "+�/あ" })
+  expect(renderUrl(url)).toBe(href)
+  expect(parseUrl(href).tag).toBe("Left")
+})
 
 describe("navigation percent-encoding UTF-8 validation", () => {
   test("rejects invalid UTF-8 percent sequences in parseUrl and resolveUrl", () => {
@@ -76,4 +87,23 @@ describe("navigation percent-encoding UTF-8 validation", () => {
     const query = parseQuery("k=%E3%81%84")
     expect(query.tag).toBe("Right")
   })
+})
+
+test("parseQuery consumes at most one leading question mark", () => {
+  for (const input of ["key=v&key=w", "?key=v&key=w", "??key=v&?key=w"]) {
+    const parsed = parseQuery(input)
+    if (parsed.tag !== "Right") throw new Error("parseQuery")
+    expect(renderQuery(parsed.value)).toBe(
+      input.startsWith("??") ? "%3Fkey=v&%3Fkey=w" : "key=v&key=w"
+    )
+  }
+})
+
+test("parseQuery counts the optional prefix in percent error offsets", () => {
+  for (const input of ["?a=%FF", "?a=%", "?a=%ZZ"]) {
+    expect(parseQuery(input)).toEqual({
+      tag: "Left",
+      value: { tag: "InvalidPercentEncoding", value: { offset: 3 } },
+    })
+  }
 })

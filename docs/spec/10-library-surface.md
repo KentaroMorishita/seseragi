@@ -955,10 +955,17 @@ fn clamp lower: Int -> upper: Int -> value: Int -> Int
 fn sign value: Int -> Int
 ```
 
-`parse` はASCIIの `[+-]?(0|[1-9][0-9]*)` だけを受理します。`parseRadix` は2以上36以下のradixと
-`[+-]?[0-9A-Za-z]+` を受け、radixを超えるdigitを拒否します。どちらも空白、`_`、`0x` などの
-literal prefixを受理しません。InvalidIntDigitのoffsetは最初の不正UTF-8 byteです。構文が正しくても
-safe integer範囲外ならIntOutsideRangeです。formatはprefixもseparatorも持たないcanonical表記を返し、
+`parse` は ASCII の `[+-]?(0|[1-9][0-9]*)` だけを受理します。
+`parseRadix` は 2 以上 36 以下の基数と `[+-]?[0-9A-Za-z]+` を受け取り、各桁の値が基数未満であることを確かめます。
+どちらも空白や `_` を受け付けず、`0x` などを基数を表す接頭辞として扱いません。
+たとえば `parseRadix 16 "0x"` は `x` が使えないため失敗します。
+`parseRadix 36 "0x"` では `x` が 33 を表すので、結果は `Right 33` です。
+
+桁は左から順に読み、最初のエラーで止まります。不正な桁があれば、その先頭の UTF-8 バイト位置を
+0 から数えて `InvalidIntDigit` の `offset` に入れます。値が `Int` の範囲を超えた時点で `IntOutsideRange` を返します。
+たとえば `parse "9007199254740992z"` は末尾の `z` を読む前に範囲を超えるため、`Left IntOutsideRange` になります。
+
+formatはprefixもseparatorも持たないcanonical表記を返し、
 formatRadixの10以上のdigitはlowercaseです。zeroは常に `"0"` で、`"-0"` を生成しません。
 
 checkedAddなどoverflowだけが失敗原因のoperationはNothingを返します。safe integer範囲は0を中心に対称なので、
@@ -3464,7 +3471,10 @@ effect fn locationSignal -> Signal<Location>
 `Url`はuserinfoを持たないabsoluteなHTTP(S) URLです。authorityに `@` があれば、その前が空でもuserinfoとみなして`UrlContainsUserInfo`にします。WHATWG URLと同じ基準でscheme / host / default port、
 dot segment、percent encodingを正規化します。`parseUrl`、`resolveUrl`、`parseQuery`は、16進数2桁を伴わない `%` と、
 decodeした結果がUTF-8にならないpercent escapeを`InvalidPercentEncoding`にします。`offset`は該当する `%` の位置です。
-ブラウザーの現在地を表す`Location`は、UTF-8にならないpercent escapeを含むURLも受け入れます。`resolveUrl`だけがrelative referenceを受け、baseを明示します。
+ブラウザーの現在地を表す`Location`は、UTF-8にならないpercent escapeを含むURLも受け入れます。
+現在地のURLから `pathSegments` と `urlFragment` で文字列を取り出すときは、`std/text.decodeUtf8Lossy` と同じ規則で
+不正なバイト列を U+FFFD に置き換えます。`renderUrl` は元の表記を保ちますが、取り出した文字列からURLを組み立て直すと元のバイト列には戻りません。
+`resolveUrl`だけがrelative referenceを受け、baseを明示します。
 `pathSegments`はdecoded segmentを返し、root pathは空Arrayです。`withPathSegments`は各segmentの`/`や`%`をescapeしますが、
 `.`と`..`はURLの規則でdot segmentとして解決するため、結果のpathには残りません。`Query`はimmutableなordered multi-mapで、
 同名keyの順序と重複を保ちます。`appendQuery`は末尾へ追加し、`setQuery`は同名entryを一件へ置換、

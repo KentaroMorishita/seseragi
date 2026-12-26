@@ -6,6 +6,7 @@ mod array;
 mod block;
 mod do_block;
 mod effectful_for;
+pub(crate) mod failure;
 mod match_expression;
 mod parenthesized;
 mod record;
@@ -21,34 +22,37 @@ thread_local! { static PREFIX_PARSES: std::cell::Cell<usize> = const { std::cell
 impl SurfaceParser<'_> {
     pub(super) fn parse_expression(&self, start: usize, end: usize) -> Option<SurfaceExpr> {
         parse_expression_range(self.tokens, start, end).or_else(|| {
-            let significant = self
+            let offset = self
                 .tokens
-                .get(start..end)
-                .unwrap_or(&[])
-                .iter()
-                .filter(|token| {
-                    !matches!(
-                        token.kind,
-                        TokenKind::TriviaSpace
-                            | TokenKind::TriviaNewline
-                            | TokenKind::TriviaComment
-                    )
-                })
-                .collect::<Vec<_>>();
-            let first = significant.first().copied();
-            let last = significant.last().copied();
-            let offset = first
+                .get(start)
                 .map(|token| token.start)
-                .or_else(|| self.tokens.get(start).map(|token| token.start))
                 .or_else(|| self.tokens.last().map(|token| token.end))
                 .unwrap_or(0);
-            Some(SurfaceExpr::Error {
-                span: ByteSpan {
-                    start: offset,
-                    end: last.map_or(offset, |token| token.end).max(offset),
-                },
-            })
+            Some(error_over(self.tokens, start, end, offset))
         })
+    }
+}
+
+/// The error for a range that is no expression: all that it holds, or the
+/// empty place `at` when it holds nothing.
+fn error_over(tokens: &[Token], start: usize, end: usize, at: usize) -> SurfaceExpr {
+    let mut significant = tokens
+        .get(start..end)
+        .unwrap_or(&[])
+        .iter()
+        .filter(|token| {
+            !matches!(
+                token.kind,
+                TokenKind::TriviaSpace | TokenKind::TriviaNewline | TokenKind::TriviaComment
+            )
+        });
+    let first = significant.next();
+    let last = significant.next_back().or(first);
+    SurfaceExpr::Error {
+        span: ByteSpan {
+            start: first.map_or(at, |token| token.start),
+            end: last.map_or(at, |token| token.end),
+        },
     }
 }
 
@@ -62,7 +66,10 @@ pub(super) fn parse_expression_range(
         cursor: start,
         end,
     };
-    let expression = parser.parse_expr_bp(0, &[])?;
+    let Some(expression) = parser.parse_expr_bp(0, &[]) else {
+        failure::record(tokens, start, end, parser.cursor);
+        return None;
+    };
     parser.skip_trivia();
     if parser.cursor < end
         && parser
@@ -70,6 +77,7 @@ pub(super) fn parse_expression_range(
             .get(parser.cursor)
             .is_some_and(|token| token.kind != TokenKind::PunctuationSemicolon)
     {
+        failure::record(tokens, start, end, parser.cursor);
         return None;
     }
     Some(expression)
@@ -393,6 +401,7 @@ impl ExpressionParser<'_> {
                 if let Some(record) = record::parse(self, token) {
                     Some(record)
                 } else {
+                    failure::record(self.tokens, contents, self.end, self.cursor);
                     self.cursor = contents;
                     block::parse(self, token)
                 }
@@ -403,7 +412,10 @@ impl ExpressionParser<'_> {
             TokenKind::Unknown => Some(SurfaceExpr::Error {
                 span: token_span(token),
             }),
-            _ => None,
+            _ => {
+                self.cursor = index;
+                None
+            }
         }
     }
 

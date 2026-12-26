@@ -21,6 +21,15 @@ use blocks::{Block, Mode};
 
 const SYNTHETIC_SPECIFIER: &str = "__documented";
 
+fn validate_target(selected: &str) -> Result<(), String> {
+    if !crate::target::DOC_TARGETS.contains(&selected) {
+        return Err(format!(
+            "doc target `{selected}` is unsupported; expected `node`"
+        ));
+    }
+    Ok(())
+}
+
 pub(crate) fn doc(arguments: &[String]) -> Result<i32, String> {
     let invocation = Invocation::parse(arguments)?;
     let root = crate::local_project::containing_package(&invocation.path)
@@ -78,11 +87,7 @@ pub(crate) fn doc(arguments: &[String]) -> Result<i32, String> {
                 "doc run target is required; pass `--target node` or set test.target/run.target"
                     .to_owned()
             })?;
-            if !matches!(selected, "node" | "process" | "test-js") {
-                return Err(format!(
-                    "doc target `{selected}` is unsupported; expected `node`"
-                ));
-            }
+            validate_target(selected)?;
         }
 
         let mut passed = 0;
@@ -518,14 +523,23 @@ impl Invocation {
         while index < arguments.len() {
             match arguments[index].as_str() {
                 "--test" => {
+                    if result.test {
+                        return Err(format!("{} may only be specified once", arguments[index]));
+                    }
                     result.test = true;
                     index += 1;
                 }
                 "--include-private" => {
+                    if result.include_private {
+                        return Err(format!("{} may only be specified once", arguments[index]));
+                    }
                     result.include_private = true;
                     index += 1;
                 }
                 "--target" => {
+                    if result.target.is_some() {
+                        return Err(format!("{} may only be specified once", arguments[index]));
+                    }
                     result.target = Some(
                         arguments
                             .get(index + 1)
@@ -555,6 +569,9 @@ impl Invocation {
                 }
                 value => return Err(format!("unexpected doc argument `{value}`")),
             }
+        }
+        if let Some(target) = result.target.as_deref() {
+            validate_target(target)?;
         }
         Ok(result)
     }

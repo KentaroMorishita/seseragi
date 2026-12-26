@@ -201,7 +201,7 @@ fn saved_functions_and_reused_effects_preserve_stdin_results_and_errors() {
     for (input, expected) in [
         (b"first\nsecond\nthird\nfourth".as_slice(), "saved\nRight (Just first)\nRight (Just second)\nRight (Just third)\nRight (Just fourth)\n"),
         (b"", "saved\nRight Nothing\nRight Nothing\nRight Nothing\nRight Nothing\n"),
-        ("\r\n雪🙂\n\u{feff}last\r".as_bytes(), "saved\nRight (Just )\nRight (Just 雪🙂)\nRight (Just last\r)\nRight Nothing\n"),
+        ("\r\n雪🙂\n\u{feff}last\r".as_bytes(), "saved\nRight (Just )\nRight (Just 雪🙂)\nRight (Just \u{feff}last\r)\nRight Nothing\n"),
         (b"\xff\nok\n\xc3\x28\nlast\n", "saved\nLeft (InvalidStdinUtf8 { offset: 0 })\nRight (Just ok)\nLeft (InvalidStdinUtf8 { offset: 5 })\nRight (Just last)\n"),
     ] {
         for program in &programs {

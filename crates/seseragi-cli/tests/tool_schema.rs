@@ -46,6 +46,17 @@ fn options_describes_every_command() {
     assert!(schema["languageVersion"].is_string());
     assert!(schema["unicodeVersion"].is_string());
     assert_eq!(
+        option(&schema, "build", "emit")["enumValues"],
+        json!([
+            "javascript",
+            "library",
+            "embedding",
+            "declarations",
+            "interface",
+            "none"
+        ])
+    );
+    assert_eq!(
         option(&schema, "build", "target"),
         &json!({
             "id": "target",
@@ -254,4 +265,58 @@ fn locked_exits_with_status_1_and_never_updates_the_lockfile() {
     let single = seseragi(root, &["run", "missing.ssrg", "--locked"]);
     assert_eq!(single.status.code(), Some(2));
     assert!(stderr(&single).contains("--locked requires a package"));
+}
+
+#[test]
+fn rejects_non_repeatable_options_before_reading_inputs() {
+    for args in [
+        "format --check --check -",
+        "doc --test --test",
+        "doc --include-private --include-private",
+        "doc --target node --target native",
+        "test --filter one --filter two",
+        "test --exact one --exact two",
+        "test --jobs 1 --jobs 2",
+        "test --seed -1 --seed 2",
+        "test --target native --target node",
+        "test --timeout 1 --timeout-ms 2",
+        "test --timeout-ms 1 --timeout 2",
+    ] {
+        let args = args.split_whitespace().collect::<Vec<_>>();
+        let output = seseragi(Path::new("."), &args);
+        assert_eq!(output.status.code(), Some(2), "{args:?}: {output:?}");
+        assert!(
+            stderr(&output).contains("may only be specified once"),
+            "{args:?}: {output:?}"
+        );
+    }
+}
+
+#[test]
+fn tool_targets_are_checked_before_loading_the_package() {
+    let schema = answer(&["options", "--json"]);
+    for command in ["doc", "test", "benchmark"] {
+        let values = &option(&schema, command, "target")["enumValues"];
+        for target in ["node", "process", "test-js", "native", "invalid"] {
+            let valid = target != "invalid" && !(command == "doc" && target == "native");
+            assert_eq!(
+                values.as_array().unwrap().iter().any(|item| item == target),
+                valid
+            );
+            let output = seseragi(
+                Path::new("."),
+                &[command, "missing-package", "--target", target],
+            );
+            assert_eq!(output.status.code(), Some(2));
+            let message = stderr(&output);
+            if valid {
+                assert!(message.contains("expects a package"), "{message}");
+            } else {
+                assert!(
+                    message.contains(&format!("{command} target `{target}` is unsupported")),
+                    "{message}"
+                );
+            }
+        }
+    }
 }

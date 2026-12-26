@@ -1173,3 +1173,23 @@ fn artifact_manifest_tracks_outputs_and_is_independent_of_build_location() {
     }
     fs::remove_dir_all(directory).unwrap();
 }
+
+#[test]
+fn rejects_duplicate_build_options_before_reading_input() {
+    for (flag, first, second) in [
+        ("--out-dir", "a", "b"),
+        ("--out-dir", "dist", "dist"),
+        ("--target", "process", "web"),
+        ("--target", "process", "process"),
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .args(["build", "missing.ssrg", flag, first, flag, second])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        assert_eq!(
+            String::from_utf8(output.stderr).unwrap().trim(),
+            format!("seseragi: {flag} may only be specified once")
+        );
+    }
+}

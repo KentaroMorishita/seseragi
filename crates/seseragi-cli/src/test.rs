@@ -5,6 +5,15 @@ use seseragi_driver::{
 use seseragi_runtime::{run_local_tests_in_directory, TestRunOptions};
 use std::path::{Path, PathBuf};
 
+fn validate_target(target: &str) -> Result<(), String> {
+    if !crate::target::TEST_TARGETS.contains(&target) {
+        return Err(format!(
+            "test target `{target}` is unsupported; expected `node` or `native`"
+        ));
+    }
+    Ok(())
+}
+
 pub(crate) fn test(arguments: &[String]) -> Result<i32, String> {
     let invocation = Invocation::parse(arguments)?;
     let root = crate::local_project::containing_package(&invocation.path)
@@ -53,11 +62,7 @@ pub(crate) fn test(arguments: &[String]) -> Result<i32, String> {
         .ok_or_else(|| {
             "test target is required; pass `--target node` or set test.target/run.target".to_owned()
         })?;
-    if !matches!(target, "node" | "process" | "test-js" | "native") {
-        return Err(format!(
-            "test target `{target}` is unsupported; expected `node` or `native`"
-        ));
-    }
+    validate_target(target)?;
     let compiled = match compile_local_tests(&project) {
         Ok(compiled) => compiled,
         Err(error) => return render_compile_error(&project, error),
@@ -251,23 +256,38 @@ impl Invocation {
             };
             let consumed = match argument.as_str() {
                 "--filter" => {
+                    if invocation.filter.is_some() {
+                        return Err(format!("{argument} may only be specified once"));
+                    }
                     invocation.filter = Some(value("--filter")?.to_owned());
                     2
                 }
                 "--exact" => {
+                    if invocation.exact.is_some() {
+                        return Err(format!("{argument} may only be specified once"));
+                    }
                     invocation.exact = Some(value("--exact")?.to_owned());
                     2
                 }
                 "--jobs" => {
+                    if invocation.jobs.is_some() {
+                        return Err(format!("{argument} may only be specified once"));
+                    }
                     invocation.jobs = Some(parse_positive(value("--jobs")?, "--jobs")?);
                     2
                 }
                 "--timeout" | "--timeout-ms" => {
+                    if invocation.timeout_ms.is_some() {
+                        return Err(format!("{argument} may only be specified once"));
+                    }
                     invocation.timeout_ms =
                         Some(parse_positive(value(argument)?, argument)? as u64);
                     2
                 }
                 "--seed" => {
+                    if invocation.seed.is_some() {
+                        return Err(format!("{argument} may only be specified once"));
+                    }
                     invocation.seed = Some(
                         value("--seed")?
                             .parse::<i64>()
@@ -276,6 +296,9 @@ impl Invocation {
                     2
                 }
                 "--target" => {
+                    if invocation.target.is_some() {
+                        return Err(format!("{argument} may only be specified once"));
+                    }
                     invocation.target = Some(value("--target")?.to_owned());
                     2
                 }
@@ -293,6 +316,9 @@ impl Invocation {
         }
         if invocation.filter.is_some() && invocation.exact.is_some() {
             return Err("--filter and --exact are mutually exclusive".to_owned());
+        }
+        if let Some(target) = invocation.target.as_deref() {
+            validate_target(target)?;
         }
         Ok(invocation)
     }
@@ -320,6 +346,15 @@ mod tests {
         let arguments = vec![root.to_string_lossy().into_owned()];
 
         assert_eq!(test(&arguments).unwrap(), 0);
+    }
+
+    #[test]
+    fn option_values_do_not_count_as_flags() {
+        let args = ["--filter", "--jobs", "--jobs", "2", "--timeout", "3"].map(String::from);
+        let parsed = Invocation::parse(&args).unwrap();
+        assert_eq!(parsed.filter.as_deref(), Some("--jobs"));
+        assert_eq!(parsed.jobs, Some(2));
+        assert_eq!(parsed.timeout_ms, Some(3));
     }
 
     #[test]

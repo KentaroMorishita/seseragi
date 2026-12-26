@@ -113,6 +113,23 @@ describe("std/http/sse", () => {
     expect(split.value).toEqual(whole.value)
   })
 
+  test("delivers a final blank CR line once, but discards an unfinished block", async () => {
+    for (const chunks of [
+      ["data: first\n\ndata: last\r\r"],
+      ["data: first\n\ndata: last\r", "\r"],
+    ]) {
+      const result = await decodeChunks(chunks.map((s) => encoder.encode(s)))
+      expect(result).toEqual({
+        kind: "success",
+        value: [event("first"), event("last")],
+      })
+    }
+    expect(await decodeChunks([encoder.encode("data: unfinished\r")])).toEqual({
+      kind: "success",
+      value: [],
+    })
+  })
+
   test("enforces exact UTF-8 byte decode limit and rejects malformed id/retry", async () => {
     // "data: あ🚀\n\n" = 6 + 3 + 4 + 2 = 15 UTF-8 bytes
     const payload = encoder.encode("data: あ🚀\n\n")

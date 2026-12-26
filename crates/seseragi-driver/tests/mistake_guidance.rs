@@ -364,3 +364,46 @@ pub effect fn main = do {
 ";
     assert_eq!(errors(source), []);
 }
+
+/// The parser drops the whole expression, but the error points at the token
+/// where it stopped. `^` marks that place, just before the token.
+#[test]
+fn a_general_error_points_at_the_place_inside_the_expression() {
+    for marked in [
+        "let a = 1 + (2 * ^)\n",
+        "let a = [1, 2 +^, 3]\n",
+        "let a = show (\\x: Int -> x +^)\n",
+        "let a = `x ${1 + (2 * ^)}`\n",
+        "let a = if True then ^else 3\n",
+        "let a = 1 +^\nlet b = 2\n",
+        "fn f x: Int -> Int = {\n  let a = 1 +^\n  let b = 2\n  x\n}\n",
+        "fn f x: Int -> Int = {\n  let r = { a: 1, b: (2 +^) }\n  x\n}\n",
+        "fn f x: Int -> Int = match x {\n  1 -> (2 * ^)\n  _ -> 3\n}\n",
+        "effect fn f = do {\n  x <- show (1 + ^)\n  println x\n}\n",
+    ] {
+        let place = marked.find('^').expect("a marked place");
+        let source = marked.replacen('^', "", 1);
+        let errors = errors(&source);
+        assert_eq!(errors.len(), 1, "{source}\n{errors:#?}");
+        assert_eq!(errors[0].message_key, "parser.expected-expression");
+        assert_eq!(errors[0].primary.start, place, "{source}\n{errors:#?}");
+    }
+}
+
+#[test]
+fn a_pattern_as_a_lambda_parameter_is_named() {
+    for (source, text) in [
+        ("let a = \\(x, y) -> x\n", "("),
+        ("let a = map (\\n (x, y) -> x) [1]\n", "("),
+        (
+            "effect fn f = do {\n  let a = map (\\{ x } -> x) []\n  println a\n}\n",
+            "{",
+        ),
+    ] {
+        let errors = errors(source);
+        assert_eq!(errors.len(), 1, "{source}\n{errors:#?}");
+        assert_eq!(errors[0].message_key, "parser.lambda-parameter");
+        let primary = errors[0].primary;
+        assert_eq!(&source[primary.start..primary.end], text);
+    }
+}

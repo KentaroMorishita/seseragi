@@ -1,4 +1,4 @@
-use super::parse_expression_range;
+use super::{error_over, parse_expression_range};
 use crate::line_continuation::starts_with_operator;
 use crate::surface::pattern::parse_pattern_range;
 use crate::surface::SurfaceParser;
@@ -95,12 +95,8 @@ fn parse_segment(tokens: &[Token], start: usize, end: usize) -> Option<ParsedSeg
 }
 
 fn expression_or_error(tokens: &[Token], start: usize, end: usize, error_at: usize) -> SurfaceExpr {
-    parse_expression_range(tokens, start, end).unwrap_or(SurfaceExpr::Error {
-        span: ByteSpan {
-            start: error_at,
-            end: error_at,
-        },
-    })
+    parse_expression_range(tokens, start, end)
+        .unwrap_or_else(|| error_over(tokens, start, end, error_at))
 }
 
 pub(in crate::surface) fn split_segments(
