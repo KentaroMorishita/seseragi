@@ -21,6 +21,7 @@ mod imported_types;
 mod imports;
 mod inherent_methods;
 mod module_dependencies;
+mod scheme_names;
 mod source_facts;
 mod stdin;
 mod type_bindings;
@@ -1297,6 +1298,7 @@ fn collect_callables(
             }
         }
     }
+    scheme_names::keep_apart_from_module_types(resolved, &mut callables);
     // Preserve explicitly quantified callable schemes through simple aliases.
     // Captured monomorphic values are not generalized here.
     for _ in 0..resolved.symbols.len() {
