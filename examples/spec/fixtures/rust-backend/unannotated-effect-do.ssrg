@@ -36,10 +36,12 @@ let nested = do {
   pure (first.x + second.x)
 }
 
-let pair = (do {
+let pair = (
+  do {
     println "in a tuple"
     pure 1
-  }, 2
+  },
+  2
 )
 
 let shown = \n: Int -> do {
@@ -97,10 +99,9 @@ pub effect fn main = do {
   joined <- both (succeed 1) (succeed "x")
   println (show joined)
   forEach (\action -> action) [do {
-      println "in a list"
-      println "twice"
-    }
-  ]
+    println "in a list"
+    println "twice"
+  }]
   // The first action after the `let` is a Maybe, so the block is one too.
   let justs = [1, 2] |> map (\a -> do { let b = a + 1; Just b })
   println (show justs)

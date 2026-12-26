@@ -31,8 +31,10 @@ instance Applicative<Audit> {
 instance Monad<Audit> {
   fn flatMap<A, B> f: (A -> Audit<B>) -> value: Audit<A> -> Audit<B> = match value {
     Audit (first, item) -> match f item {
-      Audit (second, result) -> { let observed = mark 800;
-        Audit (first + second, result) }
+      Audit (second, result) -> {
+        let observed = mark 800;
+        Audit (first + second, result)
+      }
     }
   }
 }
