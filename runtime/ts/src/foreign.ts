@@ -1430,11 +1430,10 @@ function convertValue(
   if (codec === "opaque") {
     // A registration crosses back as the value its host function returned.
     if (value instanceof ForeignRegistration) return value.token
-    if (
-      (typeof value !== "object" && typeof value !== "function") ||
-      value === null
-    ) {
-      invalid(path, "opaque host object")
+    // A host type can stand for a string or a number, as an enum does, so any
+    // value is one. An absent value is spelled in the type (spec 7.10).
+    if (value === null || value === undefined) {
+      invalid(path, "opaque host value")
     }
     return value
   }

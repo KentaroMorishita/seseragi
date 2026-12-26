@@ -1430,3 +1430,161 @@ fn a_codec_name_that_is_taken_is_an_error() {
         );
     }
 }
+
+fn converted(source: &str) -> String {
+    source_of(&convert(source, TASK, None)).to_owned()
+}
+
+fn assert_lines(source: &str, lines: &[&str]) {
+    for line in lines {
+        assert!(source.contains(line), "missing `{line}` in\n{source}");
+    }
+}
+
+#[test]
+fn an_alias_is_converted_as_the_type_it_stands_for() {
+    let source = converted(
+        "export type Url = string;\n\
+         export type Again = Url;\n\
+         export type Reply = Promise<string>;\n\
+         export type Names = readonly string[];\n\
+         export type Pair = readonly [Url, number];\n\
+         export type Handler = (event: Url) => void;\n\
+         export type Maybe = Url | null;\n\
+         export declare class Client { close(): void; }\n\
+         export type Handle = Client;\n\
+         export declare function a(x: Url, y: Again): Reply;\n\
+         export declare function b(x: Names, y: Pair, z: Maybe): Handle;\n\
+         export declare function c(x: Reply, on: Handler): void;\n",
+    );
+    assert_lines(
+        &source,
+        &[
+            // A Task awaits the Promise that a function returns, and only that.
+            "task fn a x: String -> y: String -> String\n",
+            "task fn b x: Array<String> -> y: (String, Float) -> z: Js.NullOr<String> -> Client\n",
+            "task fn c x: Js.Promise<String> -> on: Js.Callback<String, Unit> -> Unit\n",
+        ],
+    );
+    assert_eq!(source.matches("opaque type").count(), 1, "{source}");
+}
+
+#[test]
+fn a_generic_alias_takes_its_arguments() {
+    let source = converted(
+        "export type Reply<T> = Promise<T>;\n\
+         export type List<T> = readonly T[];\n\
+         export type Same<T> = T;\n\
+         export type Swap<A, B> = readonly [B, A];\n\
+         export type Text<T = string> = List<T>;\n\
+         export declare function a(x: List<List<string>>): Reply<List<number>>;\n\
+         export declare function b<T, U>(x: Swap<T, U>, y: Same<U>): T;\n\
+         export declare function c(x: Text, y: Text<number>): void;\n",
+    );
+    assert_lines(
+        &source,
+        &[
+            "task fn a x: Array<Array<String>> -> Array<Float>\n",
+            "task fn b<A, B> x: (B, A) -> y: B -> A\n",
+            "task fn c x: Array<String> -> y: Array<Float> -> Unit\n",
+        ],
+    );
+    assert!(!source.contains("opaque type"), "{source}");
+}
+
+#[test]
+fn an_alias_without_a_type_to_write_keeps_an_opaque_type() {
+    let source = converted(
+        "export type Mode = \"on\" | \"off\";\n\
+         export type Shape = { name: string };\n\
+         export type Any = any;\n\
+         export type Id = string | number;\n\
+         export type Loop = readonly Loop[];\n\
+         export type Left = readonly Right[];\n\
+         export type Right = readonly Left[];\n\
+         export type Modes = readonly Mode[];\n\
+         export declare enum Level { Low, High }\n\
+         export type Levels = readonly Level[];\n\
+         export declare function a(m: Mode, s: Shape, x: Any, i: Id): Loop;\n\
+         export declare function b(x: Left, y: Modes): Levels;\n",
+    );
+    for name in [
+        "Mode", "Shape", "Any", "Id", "Loop", "Left", "Right", "Level",
+    ] {
+        assert_lines(&source, &[&format!("opaque type {name}\n")]);
+    }
+    assert_lines(
+        &source,
+        &[
+            "task fn a m: Mode -> s: Shape -> x: Any -> i: Id -> Loop\n",
+            "task fn b x: Left -> y: Array<Mode> -> Array<Level>\n",
+        ],
+    );
+}
+
+#[test]
+fn an_alias_may_go_through_a_type_that_names_it() {
+    let source = converted(
+        "export type Listener = (node: Node2) => void;\n\
+         export interface Node2 { listen(on: Listener): void; }\n\
+         export declare function a(on: Listener): Node2;\n",
+    );
+    assert_lines(
+        &source,
+        &[
+            "opaque type Node2\n",
+            "task fn a on: Js.Callback<Node2, Unit> -> Node2\n",
+        ],
+    );
+}
+
+#[test]
+fn settings_for_an_alias_keep_its_type() {
+    let settings = format!("{TASK}[entries.api.symbols.\"Url\"]\nlocal = 'Address'\n");
+    let result = convert(
+        "export type Url = string;\nexport declare function a(x: Url): void;\n",
+        &settings,
+        None,
+    );
+    assert_lines(
+        source_of(&result),
+        &["opaque type Address\n", "task fn a x: Address -> Unit\n"],
+    );
+}
+
+#[test]
+fn a_written_out_alias_stays_in_the_report() {
+    let result = convert("export type Url = string;\n", TASK, None);
+    let report = report_of(&result).to_string();
+
+    assert!(errors(&result).is_empty());
+    assert!(report.contains("written-out-type-alias"), "{report}");
+}
+
+#[test]
+fn an_alias_that_grows_without_bound_keeps_an_opaque_type() {
+    let mut declaration = "export type T0<T> = readonly [T, T];\n".to_owned();
+    for index in 1..40 {
+        declaration.push_str(&format!(
+            "export type T{index}<T> = T{}<readonly [T, T]>;\n",
+            index - 1
+        ));
+    }
+    declaration.push_str("export declare function a(x: T39<string>): void;\n");
+    let source = converted(&declaration);
+
+    assert_lines(&source, &["task fn a x: "]);
+    assert!(source.contains("opaque type"), "{source}");
+}
+
+#[test]
+fn an_alias_of_a_generic_function_has_no_type_parameters() {
+    let source = converted(
+        "export type Same = <T>(x: T) => T;\n\
+         export declare function a(x: Same): Same;\n",
+    );
+    assert_lines(
+        &source,
+        &["opaque type Same\n", "task fn a x: Same -> Same\n"],
+    );
+}

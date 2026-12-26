@@ -184,6 +184,36 @@ export declare function first<T>(values: readonly T[]): T | undefined;
 task fn first<A> values: Array<A> -> Js.UndefinedOr<A>
 ```
 
+### 型の別名
+
+別名が次のどれかを表すとき、別名そのものの型は生成しません。別名を使う場所には、その中身を直接書いたときと同じ型を
+生成します。型引数を取る別名には、渡された型を当てはめます。
+
+- `string` や `number` などの基本の型
+- `Promise`、配列、tuple、function、nullish union
+- ほかの型や別名の名前
+
+```typescript
+export type Url = string;
+export type Reply<T> = Promise<T>;
+export declare function load(url: Url): Reply<string>;
+```
+
+```seseragi
+task fn load url: String -> String
+```
+
+次の別名には `opaque type` を生成します。
+
+- オブジェクト、literalのunionなど、上に挙げていないものを表す別名
+- 中身に8.12などの変換できない型を含む別名
+- 自分自身を参照する別名
+- 設定fileの `symbols` に項目がある別名。設定は、生成する型に対して働きます
+
+中身に置き換えた別名は、reportに残します。
+
+### 型parameterの名前とconstraint
+
 型parameterの名前は `A` から順に付けます。生成する型と同じ名前は、その型を隠すので飛ばします。
 
 parameter順、arity、出現位置を保ちます。default type argumentは自動適用せず、defaultを
@@ -200,14 +230,14 @@ classはforeign opaque typeを生成し、公開constructor、method、property�
 
 TypeScript enumはforeign opaque typeとして生成します。module evaluationがpureなら各memberをforeign valueとして
 bindできます。task-load moduleではmember取得がmodule loadを必要とするため自動value bindingを生成せず、task getterの
-hand adapter requiredとしてreportします。数値enumをInt、文字列enumをStringへ弱めません。
+hand adapter requiredとしてreportします。enumの値は、hostの数や文字列のまま受け渡します（7.10）。数値enumをInt、文字列enumをStringへ弱めません。
 
 ## 8.11 unionとintersection
 
 自動変換するunionはnullish unionだけです。それ以外は次の扱いです。
 
 - string/number literal union: opaque foreign typeを生成する。module evaluationがpureなら、存在するexported constantも
-  foreign valueとして生成できる。
+  foreign valueとして生成できる。hostの値は文字列や数のまま受け渡す（7.10）。
 - discriminated object union: opt-in時だけdecoder付きSeseragi ADT adapterを生成する。
 - その他のunion: `Js.Unknown` への明示fallbackを要求し、既定ではerror。
 

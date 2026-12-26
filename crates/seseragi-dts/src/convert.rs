@@ -13,6 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::Path;
 
+mod aliases;
 #[cfg(feature = "filesystem")]
 pub(crate) mod filesystem;
 
@@ -321,6 +322,14 @@ fn projection_report(
             .iter()
             .filter(|generated| generated.public_path == *key)
             .collect::<Vec<_>>();
+        if rendered.aliases.contains(key) {
+            add(
+                SemanticClassification::Normalized,
+                "written-out-type-alias",
+                "the alias has no type of its own; every use is converted as the type it stands for".to_owned(),
+            );
+            continue;
+        }
         if generated.is_empty() {
             add(
                 SemanticClassification::PolicyRequired,
@@ -438,6 +447,8 @@ struct RenderedEntry {
     symbols: Vec<GeneratedSymbol>,
     diagnostics: Vec<ConversionDiagnostic>,
     generated_class_members: BTreeSet<String>,
+    /// The type aliases that every use writes out (8.9).
+    aliases: BTreeSet<String>,
 }
 
 fn render_entry(
@@ -446,26 +457,11 @@ fn render_entry(
     graph: &SemanticGraph,
     file: &str,
 ) -> RenderedEntry {
-    let mut context = RenderContext {
-        entry,
-        file,
-        graph,
-        diagnostics: Vec::new(),
-        symbols: Vec::new(),
-        uses_big_int: false,
-        uses_bytes: false,
-        uses_json: false,
-        union_items: Vec::new(),
-        in_union_payload: false,
-        active_types: BTreeSet::new(),
-        included: projection_subset(graph, entry),
-        generated_class_members: BTreeSet::new(),
-        fallback_names: BTreeMap::new(),
-        type_names: BTreeSet::new(),
-        awaited: BTreeSet::new(),
-        variant_names: BTreeMap::new(),
-    };
-    validate_symbol_settings(graph, &mut context);
+    let declared = graph;
+    let (graph, aliases) = aliases::write_out(declared, entry, file);
+    let graph = &graph;
+    let mut context = RenderContext::new(entry, file, graph);
+    validate_symbol_settings(declared, &mut context);
     let owned = graph
         .types
         .values()
@@ -525,6 +521,7 @@ fn render_entry(
         symbols: context.symbols,
         diagnostics: context.diagnostics,
         generated_class_members: context.generated_class_members,
+        aliases,
     }
 }
 
@@ -557,6 +554,30 @@ struct RenderContext<'a> {
     /// that own them and whether the settings chose the name. All of them are
     /// constructors of one module.
     variant_names: BTreeMap<String, (String, String, bool)>,
+}
+
+impl<'a> RenderContext<'a> {
+    fn new(entry: &'a EntryConfig, file: &'a str, graph: &'a SemanticGraph) -> Self {
+        Self {
+            entry,
+            file,
+            graph,
+            diagnostics: Vec::new(),
+            symbols: Vec::new(),
+            uses_big_int: false,
+            uses_bytes: false,
+            uses_json: false,
+            union_items: Vec::new(),
+            in_union_payload: false,
+            active_types: BTreeSet::new(),
+            included: projection_subset(graph, entry),
+            generated_class_members: BTreeSet::new(),
+            fallback_names: BTreeMap::new(),
+            type_names: BTreeSet::new(),
+            awaited: BTreeSet::new(),
+            variant_names: BTreeMap::new(),
+        }
+    }
 }
 
 /// Reports a decoder or encoder of 8.13 that shares its name with another
@@ -1086,10 +1107,14 @@ fn render_scope(
                     continue;
                 }
                 let parameters = match &context.graph.types[&symbol.type_ref] {
-                    SemanticType::Generic { parameters, .. } => parameters
-                        .iter()
-                        .map(|p| p.name.clone())
-                        .collect::<Vec<_>>(),
+                    SemanticType::Generic { parameters, .. }
+                        if !aliases::is_generic_function(context.graph, symbol.type_ref) =>
+                    {
+                        parameters
+                            .iter()
+                            .map(|p| p.name.clone())
+                            .collect::<Vec<_>>()
+                    }
                     _ => Vec::new(),
                 };
                 let generic = render_type_parameter_names(&parameters, context);

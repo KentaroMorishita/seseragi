@@ -947,3 +947,94 @@ pub effect fn main -> Unit with Console fails ConsoleError = do {
         String::from_utf8_lossy(&output.stderr)
     );
 }
+
+/// An enum or a union of literals is a string or a number at run time.
+#[test]
+fn a_converted_binding_passes_host_values_that_are_not_objects() {
+    let directory = tempfile::tempdir().unwrap();
+    let package = directory.path().join("package");
+    copy_directory(&fixture("dts-namespace-runtime"), &package);
+    fs::write(
+        package.join("host/index.d.ts"),
+        "export type Mode = \"on\" | \"off\";\n\
+         export declare enum Level { Low, High }\n\
+         export type Reply<T> = Promise<T>;\n\
+         export type Watch = (mode: Mode) => Mode;\n\
+         export declare function mode(name: string): Mode;\n\
+         export declare function levels(): Reply<readonly Level[]>;\n\
+         export declare function flip(mode: Mode, watch: Watch): Reply<string>;\n\
+         export declare function sum(levels: readonly Level[]): number;\n\
+         export declare function absent(): Mode;\n",
+    )
+    .unwrap();
+    fs::write(
+        package.join("host/node_modules/analytics/index.mjs"),
+        "export const mode = (name) => name;\n\
+         export const levels = async () => [0, 1];\n\
+         export const flip = async (mode, watch) => `${typeof mode} ${watch(mode)}`;\n\
+         export const sum = (levels) => levels.reduce((a, b) => a + b, 0);\n\
+         export const absent = () => null;\n",
+    )
+    .unwrap();
+    let settings = package.join("seseragi.bindings.toml");
+    let mut text = fs::read_to_string(&settings).unwrap();
+    let entry = text
+        .lines()
+        .find_map(|line| line.strip_prefix("[entries."))
+        .and_then(|line| line.split([']', '.']).next())
+        .unwrap()
+        .to_owned();
+    // The setting names a parameter whose type is an alias of a function.
+    text.push_str(&format!(
+        "\n[entries.{entry}.symbols.\"flip\".callbacks.\"watch\"]\n\
+         lifetime = \"during-call\"\ninvocation = \"sync\"\nconcurrency = \"serialized\"\n"
+    ));
+    fs::write(&settings, text).unwrap();
+    let converted = run(&["dts", "convert", package.to_str().unwrap()]);
+    assert!(
+        converted.status.success(),
+        "{}",
+        String::from_utf8_lossy(&converted.stderr)
+    );
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as api from "gen/analytics"
+import * as effects from "std/effect"
+
+effect fn lines -> Array<String> fails Js.Error = do {
+  on <- api.mode "on"
+  flipped <- api.flip on (\mode -> mode)
+  levels <- api.levels ()
+  total <- api.sum levels
+  missing <- effects.attempt (api.absent ())
+  let refused = match missing {
+    Left _ -> "refused"
+    Right _ -> "accepted"
+  }
+  succeed [flipped, show total, refused]
+}
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  result <- effects.attempt (lines ())
+  match result {
+    Right values -> println (join "\n" values)
+    Left error -> println (show error)
+  }
+}
+"#,
+    )
+    .unwrap();
+    let updated = run(&["lock", "update", package.to_str().unwrap()]);
+    assert!(
+        updated.status.success(),
+        "{}",
+        String::from_utf8_lossy(&updated.stderr)
+    );
+    let output = run(&["run", package.to_str().unwrap()]);
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "string on\n1.0\nrefused\n",
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}

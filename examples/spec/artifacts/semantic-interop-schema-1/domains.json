@@ -8,18 +8,19 @@
       },
       {
         "classification": "normalized",
-        "count": 0,
-        "symbols": []
-      },
-      {
-        "classification": "opaque-preserved",
-        "count": 8,
+        "count": 4,
         "symbols": [
           "Mutable",
           "NullOrUndefined",
-          "PrimitiveDomains",
           "Readonly",
-          "ReadonlyTuple",
+          "ReadonlyTuple"
+        ]
+      },
+      {
+        "classification": "opaque-preserved",
+        "count": 4,
+        "symbols": [
+          "PrimitiveDomains",
           "RoundedNegative",
           "RoundedPositive",
           "Tuple"
@@ -197,7 +198,7 @@
         ]
       },
       "Mutable": {
-        "classification": "opaque-preserved",
+        "classification": "normalized",
         "origins": [
           {
             "end": 211,
@@ -224,7 +225,7 @@
             "start": 202
           }
         ],
-        "projectionClassification": "opaque-preserved",
+        "projectionClassification": "normalized",
         "publicName": "Mutable",
         "reasons": [
           {
@@ -242,13 +243,13 @@
             "typeRef": 16
           },
           {
-            "classification": "opaque-preserved",
+            "classification": "normalized",
             "policy": {
               "name": "seseragi-binding-settings",
               "version": "sha256:9422c0391c1ed097939f15107bd74f2b389f642603c81830410406cf6c503ff5"
             },
-            "reason": "emitted raw opaque identity; interpreted structure is not a generated canonical structural adapter",
-            "rule": "opaque-foreign-type",
+            "reason": "the alias has no type of its own; every use is converted as the type it stands for",
+            "rule": "written-out-type-alias",
             "typeRef": 16
           }
         ],
@@ -262,7 +263,7 @@
         ]
       },
       "NullOrUndefined": {
-        "classification": "opaque-preserved",
+        "classification": "normalized",
         "origins": [
           {
             "end": 152,
@@ -301,7 +302,7 @@
             "start": 142
           }
         ],
-        "projectionClassification": "opaque-preserved",
+        "projectionClassification": "normalized",
         "publicName": "NullOrUndefined",
         "reasons": [
           {
@@ -333,13 +334,13 @@
             "typeRef": 13
           },
           {
-            "classification": "opaque-preserved",
+            "classification": "normalized",
             "policy": {
               "name": "seseragi-binding-settings",
               "version": "sha256:9422c0391c1ed097939f15107bd74f2b389f642603c81830410406cf6c503ff5"
             },
-            "reason": "emitted raw opaque identity; interpreted structure is not a generated canonical structural adapter",
-            "rule": "opaque-foreign-type",
+            "reason": "the alias has no type of its own; every use is converted as the type it stands for",
+            "rule": "written-out-type-alias",
             "typeRef": 13
           }
         ],
@@ -576,7 +577,7 @@
         ]
       },
       "Readonly": {
-        "classification": "opaque-preserved",
+        "classification": "normalized",
         "origins": [
           {
             "end": 257,
@@ -603,7 +604,7 @@
             "start": 249
           }
         ],
-        "projectionClassification": "opaque-preserved",
+        "projectionClassification": "normalized",
         "publicName": "Readonly",
         "reasons": [
           {
@@ -621,13 +622,13 @@
             "typeRef": 18
           },
           {
-            "classification": "opaque-preserved",
+            "classification": "normalized",
             "policy": {
               "name": "seseragi-binding-settings",
               "version": "sha256:9422c0391c1ed097939f15107bd74f2b389f642603c81830410406cf6c503ff5"
             },
-            "reason": "emitted raw opaque identity; interpreted structure is not a generated canonical structural adapter",
-            "rule": "opaque-foreign-type",
+            "reason": "the alias has no type of its own; every use is converted as the type it stands for",
+            "rule": "written-out-type-alias",
             "typeRef": 18
           }
         ],
@@ -641,7 +642,7 @@
         ]
       },
       "ReadonlyTuple": {
-        "classification": "opaque-preserved",
+        "classification": "normalized",
         "origins": [
           {
             "end": 350,
@@ -674,7 +675,7 @@
             "start": 342
           }
         ],
-        "projectionClassification": "opaque-preserved",
+        "projectionClassification": "normalized",
         "publicName": "ReadonlyTuple",
         "reasons": [
           {
@@ -699,13 +700,13 @@
             "typeRef": 24
           },
           {
-            "classification": "opaque-preserved",
+            "classification": "normalized",
             "policy": {
               "name": "seseragi-binding-settings",
               "version": "sha256:9422c0391c1ed097939f15107bd74f2b389f642603c81830410406cf6c503ff5"
             },
-            "reason": "emitted raw opaque identity; interpreted structure is not a generated canonical structural adapter",
-            "rule": "opaque-foreign-type",
+            "reason": "the alias has no type of its own; every use is converted as the type it stands for",
+            "rule": "written-out-type-alias",
             "typeRef": 24
           }
         ],
@@ -2996,7 +2997,7 @@
   },
   "projection": {
     "diagnostics": [],
-    "source": "pub foreign \"typescript\" from \"./api.js\" {\n  opaque type Dynamic\n  opaque type Fraction\n  opaque type Mutable\n  opaque type NullOrUndefined\n  opaque type OutsideInt64\n  opaque type PrimitiveDomains\n  opaque type Readonly\n  opaque type ReadonlyTuple\n  opaque type RoundedNegative\n  opaque type RoundedPositive\n  opaque type Tuple\n}\n"
+    "source": "pub foreign \"typescript\" from \"./api.js\" {\n  opaque type Dynamic\n  opaque type Fraction\n  opaque type OutsideInt64\n  opaque type PrimitiveDomains\n  opaque type RoundedNegative\n  opaque type RoundedPositive\n  opaque type Tuple\n}\n"
   },
   "semantic": {
     "identity": {
