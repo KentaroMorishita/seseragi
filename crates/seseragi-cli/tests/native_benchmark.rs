@@ -489,6 +489,7 @@ effect fn randomFailure -> Unit with Random fails b.BenchmarkFailure = do {
 effect fn leak -> Unit = do { e.acquireRelease (e.succeed ()) release; e.succeed () }
 effect fn timeoutLeak -> Unit = do { e.acquireRelease (e.succeed ()) release; wait () }
 effect fn defectLeak -> Unit = do { e.acquireRelease (e.succeed ()) release; e.die "broken" }
+effect fn childLeak -> Unit = do { _child <- e.fork (e.ensuring (wait ()) (wait ())); e.yieldNow () }
 effect fn cleanupDefect -> Unit fails b.BenchmarkFailure = do {
   e.acquireRelease (e.succeed ()) cleanupBroken
   b.fail "original"
@@ -502,7 +503,8 @@ pub let benchmarks:b.Benchmark = b.suite "failures" [
   b.benchmark "timeout" (wait ()),
   b.benchmark "leak" (leak ()),
   b.benchmark "timeout-leak" (timeoutLeak ()),
-  b.benchmark "defect-leak" (defectLeak ())
+  b.benchmark "defect-leak" (defectLeak ()),
+  b.benchmark "child-leak" (childLeak ())
 ]
 "#,
     )
@@ -534,6 +536,7 @@ pub let benchmarks:b.Benchmark = b.suite "failures" [
                 "defect",
                 "typed-failure",
                 "timeout",
+                "resource-leak",
                 "resource-leak",
                 "resource-leak",
                 "resource-leak"

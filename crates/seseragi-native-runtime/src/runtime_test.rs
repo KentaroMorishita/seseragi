@@ -635,9 +635,11 @@ fn native_test_run(modules: Vec<(String, V)>, options: &NativeTestOptions) -> i3
                 ));
                 scheduler.cancel(*root);
             }
-            if environment
-                .cleanup
-                .is_some_and(|(deadline, _)| now >= deadline)
+            // Nor does the timer of its cleanup fire while a Fiber can go on.
+            if timers
+                && environment
+                    .cleanup
+                    .is_some_and(|(deadline, _)| now >= deadline)
             {
                 expired.push(*root);
             }
