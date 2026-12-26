@@ -41,6 +41,15 @@ fn method_module(symbol: &str) -> Option<&str> {
     owner.rsplit_once("::").map(|(module, _)| module)
 }
 
+/// Whether a function of the module has a type parameter called `name`.
+fn is_type_parameter(module: &CoreModule, name: &str) -> bool {
+    module
+        .functions
+        .iter()
+        .flat_map(|function| &function.type_parameters)
+        .any(|parameter| parameter.name == name)
+}
+
 pub(super) fn lower_module_imports(
     module: &CoreModule,
     plan: &TypeScriptOutputPlan,
@@ -193,6 +202,11 @@ pub(super) fn lower_module_imports(
                         },
                     );
                 }
+                // A type that shares its name with a type parameter carries its
+                // canonical name, so the bare name is the type parameter.
+                "type"
+                    if referenced_types.names.contains(&import.local)
+                        && is_type_parameter(module, &import.local) => {}
                 "type" if referenced_types.names.contains(&import.local) => {
                     let local = safe_identifier(&import.local);
                     if !used_types.insert(local.clone())

@@ -703,7 +703,11 @@ fn collect_nested_hash_eq(
                 TypedType::ExternalNamed { canonical, .. } => canonical == declared,
                 _ => {
                     parts.0 == *name
-                        && !crate::typed::semantic_types::is_shadowing_builtin(name, declared)
+                        && !crate::typed::semantic_types::carries_its_owner(
+                            resolution.resolved(),
+                            name,
+                            declared,
+                        )
                 }
             };
             (named && parts.3.iter().any(|trait_name| trait_name == "Hash")).then_some(parts)

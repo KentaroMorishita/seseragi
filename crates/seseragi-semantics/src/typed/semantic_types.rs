@@ -113,7 +113,7 @@ impl SemanticValueType {
     }
 }
 
-pub(super) fn is_shadowing_builtin(name: &str, canonical: &str) -> bool {
+fn is_shadowing_builtin(name: &str, canonical: &str) -> bool {
     crate::prelude::type_constructor_arity(name).is_some()
         && canonical != format!("std/prelude::{name}")
         && !crate::prelude::SUM_TYPES
@@ -121,12 +121,23 @@ pub(super) fn is_shadowing_builtin(name: &str, canonical: &str) -> bool {
             .any(|sum| sum.name == name && sum.canonical == canonical)
 }
 
+/// Whether the declared or imported type `canonical` always carries its owner
+/// where the module calls it `name`, because the bare name means something else:
+/// a builtin type, or a type parameter of the module.
+pub(super) fn carries_its_owner(resolved: &ResolvedModule, name: &str, canonical: &str) -> bool {
+    is_shadowing_builtin(name, canonical)
+        || resolved.symbols.iter().any(|symbol| {
+            symbol.kind == SymbolKind::TypeParameter
+                && symbol.canonical.is_none()
+                && symbol.spelling == name
+        })
+}
+
 /// Whether a typed `name` without a canonical owner can mean `symbol`.
 ///
-/// A declared or imported type that reuses a builtin spelling always carries
-/// its canonical owner (see [`nominal_type_ref`]). The bare spelling is then
-/// the builtin type of a literal or a standard function, whatever the module
-/// declares under that name.
+/// It cannot when such a type carries its owner (see [`carries_its_owner`]). The
+/// bare spelling is then the builtin type of a literal or a standard function,
+/// or a type parameter, whatever the module declares under that name.
 fn bare_name_means(resolved: &ResolvedModule, name: &str, symbol: &crate::ResolvedSymbol) -> bool {
     (symbol.spelling == name
         || resolved.imports.iter().any(|import| {
@@ -135,7 +146,7 @@ fn bare_name_means(resolved: &ResolvedModule, name: &str, symbol: &crate::Resolv
         && !symbol
             .canonical
             .as_deref()
-            .is_some_and(|canonical| is_shadowing_builtin(name, canonical))
+            .is_some_and(|canonical| carries_its_owner(resolved, name, canonical))
 }
 
 /// The type that a typed `name` without a canonical owner means, among the types
@@ -322,7 +333,7 @@ pub(crate) fn nominal_type_ref(
         symbol.is_some_and(|symbol| primitive_name_is_reused(resolved, symbol));
     if nominal || selected_primitive {
         if let Some(canonical) = symbol.and_then(|symbol| symbol.canonical.clone()) {
-            if selected_primitive || is_shadowing_builtin(name, &canonical) {
+            if selected_primitive || carries_its_owner(resolved, name, &canonical) {
                 return TypedType::ExternalNamed {
                     name: name.into(),
                     canonical,

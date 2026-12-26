@@ -957,7 +957,11 @@ fn contextual_standard_type_ref(
                 import.in_scope
                     && import.export.namespace == "type"
                     && import.local_name == name
-                    && !super::semantic_types::is_shadowing_builtin(&name, &import.export.symbol)
+                    && !super::semantic_types::carries_its_owner(
+                        resolution.resolved(),
+                        &name,
+                        &import.export.symbol,
+                    )
             })
             .map(|import| import.export.symbol.clone())
     });
