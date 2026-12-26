@@ -5,7 +5,8 @@ use seseragi_semantics::{
     diagnostics_only_analysis, AnalysisDocument, AnalyzedModule,
 };
 use seseragi_syntax::{
-    parse_diagnostics, parse_unlinked_module_interface, DiagnosticArtifact, DiagnosticSeverity,
+    parse_diagnostics, parse_unlinked_module_interface, parse_unlinked_module_interface_recovering,
+    DiagnosticArtifact, DiagnosticSeverity,
 };
 use std::collections::BTreeMap;
 
@@ -41,8 +42,12 @@ fn analyze_module_frontend_with(
         return Err(diagnostics);
     }
 
-    let unlinked =
-        parse_unlinked_module_interface(input.source_name(), input.module_id(), input.source());
+    let parse = if retain_semantic_recovery {
+        parse_unlinked_module_interface_recovering
+    } else {
+        parse_unlinked_module_interface
+    };
+    let unlinked = parse(input.source_name(), input.module_id(), input.source());
     let targets = unlinked
         .imports
         .iter()

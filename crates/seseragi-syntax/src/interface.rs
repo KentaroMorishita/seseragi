@@ -57,9 +57,18 @@ pub fn parse_unlinked_module_interface(
     module_id: impl Into<String>,
     source: &str,
 ) -> UnlinkedModuleInterface {
-    let source_name = source_name.into();
-    let module_id = module_id.into();
-    parse_unlinked_module_interface_inner(source_name, module_id, source)
+    parse_unlinked_module_interface_inner(source_name.into(), module_id.into(), source, false)
+}
+
+/// Parses a module that is being edited. Unlike
+/// [`parse_unlinked_module_interface`], it keeps the imports of a source with a
+/// syntax error, so that the names they bring stay known.
+pub fn parse_unlinked_module_interface_recovering(
+    source_name: impl Into<String>,
+    module_id: impl Into<String>,
+    source: &str,
+) -> UnlinkedModuleInterface {
+    parse_unlinked_module_interface_inner(source_name.into(), module_id.into(), source, true)
 }
 
 /// Parses an import-free module with a caller-provided logical identity.
@@ -91,18 +100,20 @@ fn parse_unlinked_module_interface_inner(
     source_name: String,
     module_name: String,
     source: &str,
+    recovering: bool,
 ) -> UnlinkedModuleInterface {
     let source_file = source_file_from_source_name(&source_name);
     let cst = parse_cst(source_file.clone(), source);
     let mut surface_module = parse_surface_ast(source_file.clone(), source);
+    // The module exports nothing until it parses. Its syntax error comes before
+    // any error about its imports, so only an editor gets them.
+    let without_exports = |imports: Vec<crate::SurfaceImport>| UnlinkedModuleInterface {
+        header: empty_module_header(module_name.clone(), cst.source.clone()),
+        interface: empty_interface(module_name.clone(), cst.source.clone()),
+        imports: if recovering { imports } else { Vec::new() },
+    };
     if !cst.errors.is_empty() {
-        // The module exports nothing until it parses. An editor still needs the
-        // names that it imports.
-        return UnlinkedModuleInterface {
-            header: empty_module_header(module_name.clone(), cst.source.clone()),
-            interface: empty_interface(module_name, cst.source),
-            imports: surface_module.imports,
-        };
+        return without_exports(surface_module.imports);
     }
     // Interface/source labels retain their stable short form. A related
     // declaration location must nevertheless identify its original document.
@@ -116,11 +127,7 @@ fn parse_unlinked_module_interface_inner(
             .filter(|declaration| matches!(declaration, crate::SurfaceDecl::Type { .. }))
             .count()
     {
-        return UnlinkedModuleInterface {
-            header: empty_module_header(module_name.clone(), cst.source.clone()),
-            interface: empty_interface(module_name, cst.source),
-            imports: Vec::new(),
-        };
+        return without_exports(surface_module.imports);
     }
 
     let header = module_header_from_surface(&module_name, &surface_module);
