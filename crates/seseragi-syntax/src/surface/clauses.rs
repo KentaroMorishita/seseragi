@@ -5,7 +5,8 @@ use crate::{Diagnostic, TokenKind};
 
 /// What reports a whole header that did not parse. A finding inside the header
 /// says more, so it replaces these.
-const WHOLE_HEADER: [&str; 5] = [
+const WHOLE_HEADER: [&str; 6] = [
+    "parser.invalid-effect-function-header",
     "parser.function-annotations-required",
     "parser.operator-signature-required",
     "parser.custom-operator-signature-required",

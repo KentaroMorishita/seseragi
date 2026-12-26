@@ -301,6 +301,9 @@ impl Diagnostic {
             "parser.function-annotations-required" => {
                 "Ordinary functions require parameter and result type annotations".to_owned()
             }
+            "parser.invalid-effect-function-header" => {
+                "The first line of this effect function is not complete".to_owned()
+            }
             "parser.operator-self-annotation" => {
                 "The `self` of an operator takes no type annotation".to_owned()
             }
@@ -746,6 +749,9 @@ impl Diagnostic {
                 "Name the type that instances give, as in `trait Name<A> { ... }`."
             }
             "parser.empty-type-parameters" => "Remove `<>`, or name a type parameter in it.",
+            "parser.invalid-effect-function-header" => {
+                "Write `effect fn name x: Type -> Result with Need fails Error = ...`. Join parameters with `->`, as in `x: Int -> y: Int`. Everything from the arrow before `Result` to the `=` can be left out."
+            }
             "parser.invalid-type-parameters" => {
                 "Write the names of the type parameters between `<` and `>`, separated by `,`."
             }

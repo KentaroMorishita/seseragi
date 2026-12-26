@@ -257,6 +257,7 @@ fn type_parameters_are_names_between_commas() {
         for source in [
             format!("trait T{parameters} {{}}\n"),
             format!("fn f{parameters} x: Int -> Int = x\n"),
+            format!("effect fn f{parameters} x: Int = g x\n"),
         ] {
             assert_eq!(
                 findings(&source),
@@ -272,5 +273,43 @@ fn type_parameters_are_names_between_commas() {
         "operator<A, F<_>> infixl 5 <+> a: F<A> -> b: F<A> -> F<A> = a\n",
     ] {
         assert_eq!(findings(source), [], "{source}");
+    }
+}
+
+#[test]
+fn an_effect_function_header_drops_nothing() {
+    for header in [
+        "f<<A>> x: Int",
+        "f 1",
+        "f , x: Int",
+        "f x",
+        "f x: Int,",
+        "f x: Int y: Int",
+        "f + x: Int",
+        "f x: Int ->",
+        "f x: Int Int -> Int",
+        "f 1 -> Int with Console",
+        "f x: Int y: Int -> Int fails String",
+    ] {
+        let source = format!("effect fn {header} = g ()\n");
+        assert_eq!(
+            findings(&source),
+            [(
+                "parser.invalid-effect-function-header".to_owned(),
+                format!("effect fn {header}").as_str()
+            )],
+            "{source}"
+        );
+    }
+    for header in [
+        "f",
+        "f x: Int",
+        "f x: Int -> y: Array<Int>",
+        "f<A> x: A -> g: (A -> Int)",
+        "f -> Int with Console fails String",
+        "f x: Int -> (Int -> Int) with g: (Int -> Int)",
+    ] {
+        let source = format!("effect fn {header} = g ()\n");
+        assert_eq!(findings(&source), [], "{source}");
     }
 }

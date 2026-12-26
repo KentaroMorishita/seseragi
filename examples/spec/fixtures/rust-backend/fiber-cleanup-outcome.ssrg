@@ -2,7 +2,7 @@ import * as deferred from "std/deferred"
 import * as effects from "std/effect"
 
 effect fn finish ready: deferred.Deferred<Never, Int>
-  gate: deferred.Deferred<Never, Int> _value: Unit -> Unit =
+  -> gate: deferred.Deferred<Never, Int> -> _value: Unit -> Unit =
   do {
     deferred.succeed 1 ready
     deferred.await gate
