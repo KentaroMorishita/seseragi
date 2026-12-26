@@ -565,6 +565,10 @@ fn native_sse_pull(c: &[V]) -> V {
         c[3].write_reference(native_sse_queue(events.clone(), next + 1));
         return stream_pure(stream_item(event.clone()));
     }
+    // Once EOF has flushed the queue, never pull the source again.
+    if matches!(c[1].read_reference(), V::Unit) {
+        return stream_pure(stream_done());
+    }
     V::bind(
         V::effect(
             Instruction::MapError,
@@ -573,10 +577,10 @@ fn native_sse_pull(c: &[V]) -> V {
         V::fun(c.to_vec(), |c, next| {
             let limit = native_sse_limit(&c[0]);
             let mut parser = NativeSseParser::load(&c[1].read_reference());
-            if next.tagged("std/prelude::Nothing") {
-                // Events completed by the end of the body are not emitted, as
-                // on the TS target.
-                let result = parser.finish(limit).and_then(|()| {
+            let finished = next.tagged("std/prelude::Nothing");
+            let result = if finished {
+                // EOF may resolve a pending CR as a blank line.
+                parser.finish(limit).and_then(|()| {
                     if parser.started {
                         Ok(())
                     } else {
@@ -585,17 +589,12 @@ fn native_sse_pull(c: &[V]) -> V {
                             V::text("response did not start"),
                         ))
                     }
-                });
-                c[1].write_reference(parser.store());
-                return match result {
-                    Ok(()) => stream_pure(stream_done()),
-                    Err(error) => native_sse_fail(error),
-                };
-            }
-            // A failing chunk emits none of its events, as on the TS target.
-            let result = parser.http_event(limit, &next.payload());
+                })
+            } else {
+                parser.http_event(limit, &next.payload())
+            };
             let events = std::mem::take(&mut parser.events);
-            c[1].write_reference(parser.store());
+            c[1].write_reference(if finished { V::Unit } else { parser.store() });
             match result {
                 Ok(()) => {
                     c[3].write_reference(native_sse_queue(
@@ -781,6 +780,7 @@ mod sse_tests {
             events.extend(parser.events.drain(..));
         }
         parser.finish(limit).map_err(|error| error.render())?;
+        events.extend(parser.events);
         Ok(events
             .iter()
             .map(|event| native_text(&native_sse_event_field(event, "data")).to_owned())
@@ -789,6 +789,7 @@ mod sse_tests {
 
     #[test]
     fn a_body_reads_the_same_in_any_pieces() {
+        assert_eq!(parse(1024, &[b"data: x\r", b"\r"]).unwrap(), ["x"]);
         let body = "\u{feff}: c\r\ndata: 雪\r\ndata: b\r\rdata: c\n\nid: 1\r\n\r\ndata: tail";
         let whole = parse(1024, &[body.as_bytes()]).unwrap();
         assert_eq!(whole, ["雪\nb", "c", ""]);
