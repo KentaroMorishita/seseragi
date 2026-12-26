@@ -283,7 +283,7 @@ impl SurfaceParser<'_> {
                         && !matches!(declaration, Some(SurfaceDecl::EffectFn { .. }))
                     {
                         diagnostics.push(error(
-                            "parser.function-annotations-required",
+                            "parser.invalid-effect-function-header",
                             self.declaration_span(keyword, header_end)
                                 .expect("effect function header"),
                         ));
@@ -824,103 +824,129 @@ impl SurfaceParser<'_> {
         }
     }
 
-    /// `rec { fn ...; effect fn ... }` takes no modifiers and holds only
-    /// function declarations, each checked as a module function.
+    /// Checks everything between `import` and `from` against `import-items` of
+    /// Appendix A. Parsing keeps only the names it finds there.
     fn validate_import(&self, start: usize, end: usize, diagnostics: &mut Vec<Diagnostic>) {
-        let Some(first) = self.next_significant_token(start, end) else {
+        let Some(import_index) = (start..end).find(|index| self.raw_at(*index) == Some("import"))
+        else {
             return;
         };
-        let import_index = if self.raw_at(first) == Some("pub") {
-            let Some(next) = self.next_significant_token(first + 1, end) else {
-                return;
-            };
-            next
-        } else {
-            first
-        };
-        if self.raw_at(import_index) != Some("import") {
-            return;
-        }
         let Some((from_index, _)) = self.find_import_from(import_index + 1, end) else {
             return;
         };
-        let Some(clause_start) = self.next_significant_token(import_index + 1, from_index) else {
+        let next = |index: usize| self.next_significant_token(index + 1, from_index);
+        let invalid = |first: usize, last: usize| {
+            let span = ByteSpan {
+                start: self.tokens[first].start,
+                end: self.tokens[last].end,
+            };
+            error("parser.invalid-import-declaration", span)
+        };
+        let Some(clause) = next(import_index) else {
+            diagnostics.push(invalid(import_index, from_index));
             return;
         };
-        if self.raw_at(clause_start) == Some("*") {
-            let Some(as_index) = self.next_significant_token(clause_start + 1, from_index) else {
-                return;
-            };
-            if self.raw_at(as_index) != Some("as") {
-                return;
-            }
-            let mut alias_tokens = Vec::new();
-            let mut cursor = as_index + 1;
-            while let Some(index) = self.next_significant_token(cursor, from_index) {
-                alias_tokens.push(index);
-                cursor = index + 1;
-            }
-            let valid = alias_tokens.len() == 1 && {
-                let token = &self.tokens[alias_tokens[0]];
-                token.kind == TokenKind::IdentifierLower && !is_reserved(&token.raw)
-            };
-            if !valid {
-                let span = match (alias_tokens.first(), alias_tokens.last()) {
-                    (Some(&first), Some(&last)) => ByteSpan {
-                        start: self.tokens[first].start,
-                        end: self.tokens[last].end,
-                    },
-                    _ => ByteSpan {
-                        start: self.tokens[as_index].start,
-                        end: self.tokens[as_index].end,
-                    },
-                };
-                diagnostics.push(error("parser.invalid-declaration-name", span));
+        if self.raw_at(clause) == Some("*") {
+            match next(clause) {
+                Some(as_index) if self.raw_at(as_index) == Some("as") => {
+                    self.validate_import_alias(as_index, from_index, true, diagnostics);
+                }
+                Some(other) => diagnostics.push(invalid(other, other)),
+                None => diagnostics.push(invalid(clause, clause)),
             }
             return;
         }
-        if self.kind_at(clause_start) == Some(TokenKind::PunctuationBraceLeft) {
-            let close = self
-                .find_matching_brace(clause_start, from_index)
-                .unwrap_or(from_index);
-            let mut cursor = clause_start + 1;
-            while let Some(index) = self.next_significant_token(cursor, close) {
-                if self.raw_at(index) == Some("as") {
-                    let mut alias_tokens = Vec::new();
-                    let mut scan = index + 1;
-                    while let Some(next) = self.next_significant_token(scan, close) {
-                        if self.kind_at(next) == Some(TokenKind::PunctuationComma) {
-                            break;
-                        }
-                        alias_tokens.push(next);
-                        scan = next + 1;
-                    }
-                    let valid = alias_tokens.len() == 1 && {
-                        let token = &self.tokens[alias_tokens[0]];
-                        matches!(
-                            token.kind,
-                            TokenKind::IdentifierLower | TokenKind::IdentifierUpper
-                        ) && !is_reserved(&token.raw)
-                    };
-                    if !valid {
-                        let span = match (alias_tokens.first(), alias_tokens.last()) {
-                            (Some(&first), Some(&last)) => ByteSpan {
-                                start: self.tokens[first].start,
-                                end: self.tokens[last].end,
-                            },
-                            _ => ByteSpan {
-                                start: self.tokens[index].start,
-                                end: self.tokens[index].end,
-                            },
-                        };
-                        diagnostics.push(error("parser.invalid-declaration-name", span));
-                    }
-                    cursor = alias_tokens.last().map_or(index + 1, |last| last + 1);
-                    continue;
+        let close = (self.kind_at(clause) == Some(TokenKind::PunctuationBraceLeft))
+            .then(|| self.find_matching_brace(clause, from_index))
+            .flatten();
+        let Some(close) = close else {
+            diagnostics.push(invalid(clause, clause));
+            return;
+        };
+        let mut cursor = clause + 1;
+        while let Some(item) = self.next_significant_token(cursor, close) {
+            let after_name = if self.raw_at(item) == Some("operator") {
+                self.next_significant_token(item + 1, close)
+                    .and_then(|operator| self.operator_spelling(operator))
+                    .map(|(_, after)| after)
+            } else {
+                self.identifier_name_at(item).map(|_| item + 1)
+            };
+            let Some(after_name) = after_name else {
+                diagnostics.push(invalid(item, item));
+                return;
+            };
+            let mut separator = self.next_significant_token(after_name, close);
+            if let Some(as_index) = separator.filter(|index| {
+                self.raw_at(*index) == Some("as") && self.raw_at(item) != Some("operator")
+            }) {
+                let after_alias = self.validate_import_alias(as_index, close, false, diagnostics);
+                separator = self.next_significant_token(after_alias, close);
+            }
+            match separator {
+                None => break,
+                Some(comma) if self.kind_at(comma) == Some(TokenKind::PunctuationComma) => {
+                    cursor = comma + 1;
                 }
-                cursor = index + 1;
+                Some(as_index)
+                    if self.raw_at(item) == Some("operator")
+                        && self.raw_at(as_index) == Some("as") =>
+                {
+                    let last = self
+                        .next_significant_token(as_index + 1, close)
+                        .and_then(|operator| self.operator_spelling(operator))
+                        .map_or(as_index, |(_, after)| after - 1);
+                    let span = ByteSpan {
+                        start: self.tokens[as_index].start,
+                        end: self.tokens[last].end,
+                    };
+                    diagnostics.push(error("parser.operator-import-alias", span));
+                    return;
+                }
+                Some(other) => {
+                    diagnostics.push(invalid(other, other));
+                    return;
+                }
             }
         }
+        if let Some(extra) = next(close) {
+            diagnostics.push(invalid(extra, extra));
+        }
+    }
+
+    /// Checks the one name after `as`, and returns the index after the alias.
+    fn validate_import_alias(
+        &self,
+        as_index: usize,
+        end: usize,
+        namespace: bool,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) -> usize {
+        let mut alias_tokens = Vec::new();
+        let mut cursor = as_index + 1;
+        while let Some(index) = self.next_significant_token(cursor, end) {
+            if !namespace && self.kind_at(index) == Some(TokenKind::PunctuationComma) {
+                break;
+            }
+            alias_tokens.push(index);
+            cursor = index + 1;
+        }
+        let valid = alias_tokens.len() == 1 && {
+            let token = &self.tokens[alias_tokens[0]];
+            let kind = token.kind == TokenKind::IdentifierLower
+                || (!namespace && token.kind == TokenKind::IdentifierUpper);
+            kind && !is_reserved(&token.raw)
+        };
+        if !valid {
+            let first = alias_tokens.first().copied().unwrap_or(as_index);
+            let last = alias_tokens.last().copied().unwrap_or(as_index);
+            let span = ByteSpan {
+                start: self.tokens[first].start,
+                end: self.tokens[last].end,
+            };
+            diagnostics.push(error("parser.invalid-declaration-name", span));
+        }
+        cursor
     }
 
     /// The `{` of a block body written without the `=` before it, as in
@@ -1005,6 +1031,8 @@ impl SurfaceParser<'_> {
         )
     }
 
+    /// `rec { fn ...; effect fn ... }` takes no modifiers and holds only
+    /// function declarations, each checked as a module function.
     fn validate_rec_group(
         &self,
         start: usize,

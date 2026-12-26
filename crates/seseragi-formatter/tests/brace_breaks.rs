@@ -128,8 +128,10 @@ fn an_inline_do_past_the_width_by_its_indent_settles_in_one_pass() {
     assert_eq!(
         format(source, 88),
         "fn pick a: Int -> Int = {
-  let r = boxed $ do { first;
-    second xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx }
+  let r = boxed $ do {
+    first;
+    second xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+  }
   r
 }
 "
@@ -234,11 +236,14 @@ fn inline_match_arms_after_a_split_arm_keep_the_indent_of_the_first() {
     assert_eq!(
         format(source, 88),
         "fn pick a: Int -> Int = match a {
-  0 -> do { firstStep aaaaaaaaaaaaaaaaaa;
-    secondStep bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
-      |> effects.mapError showTheFailure };
-  _ -> do { third;
-    fourth }
+  0 -> do {
+    firstStep aaaaaaaaaaaaaaaaaa;
+    secondStep bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb |> effects.mapError showTheFailure
+  };
+  _ -> do {
+    third;
+    fourth
+  }
 }
 "
     );
@@ -391,8 +396,10 @@ fn a_one_line_instance_settles_in_one_pass() {
     assert_eq!(
         format(source, 88),
         "instance Render<Mode> {
-  fn render value: Mode -> String = match value { Compact -> \"compact\"
-    Wide -> \"wide\" }
+  fn render value: Mode -> String = match value {
+    Compact -> \"compact\"
+    Wide -> \"wide\"
+  }
 }
 "
     );

@@ -161,3 +161,155 @@ fn the_forms_of_the_appendix_parse() {
         assert!(!diagnostics.is_empty(), "{source}");
     }
 }
+
+#[test]
+fn an_import_holds_only_what_the_grammar_has() {
+    let key = "parser.invalid-import-declaration";
+    for (clause, text) in [
+        ("", "import  from"),
+        ("*", "*"),
+        ("* map", "map"),
+        ("map", "map"),
+        ("map, { filter }", "map"),
+        ("{ map } { filter }", "{"),
+        ("{ map filter }", "filter"),
+        ("{ map,, filter }", ","),
+        ("{ (map) }", "("),
+        ("{ map: m }", ":"),
+        ("{ list.map }", "."),
+        ("{ \"map\" }", "\"map\""),
+        ("{ * as m }", "*"),
+        ("{ operator }", "operator"),
+    ] {
+        for visibility in ["", "pub "] {
+            let source = format!("{visibility}import {clause} from \"a\"\n");
+            assert_eq!(findings(&source), [(key.to_owned(), text)], "{source}");
+        }
+    }
+    for clause in [
+        "{}",
+        "{ map }",
+        "{ map, }",
+        "{ map as m, Maybe as M, operator <+>, operator <*, }",
+        "{\n  map, // one\n  filter\n}",
+        "* as array",
+    ] {
+        let source = format!("import {clause} from \"a\"\n");
+        assert_eq!(findings(&source), [], "{source}");
+    }
+}
+
+#[test]
+fn a_constructor_parameter_takes_only_holes() {
+    let key = "parser.invalid-constructor-parameter";
+    for (source, text) in [
+        ("trait T<F<>> {}\n", "<>"),
+        ("trait T<F<Int>> {}\n", "Int"),
+        ("trait T<A, F<_, Int>> {}\n", "Int"),
+        ("fn f<F<>, A> x: Int -> Int = x\n", "<>"),
+        ("type T<F<A>> = | A\n", "A"),
+        ("impl<F<Int>> S<F> {}\n", "Int"),
+        ("trait T<F<_ _>> {}\n", "_"),
+        ("trait T<F<_,,_>> {}\n", ","),
+        ("trait T<F<,_>> {}\n", ","),
+        (
+            "operator<A, F<>> infixl 5 <+> a: A -> b: A -> A = a\n",
+            "<>",
+        ),
+    ] {
+        assert_eq!(findings(source), [(key.to_owned(), text)], "{source}");
+    }
+    for source in [
+        "trait T<F<_>> {}\n",
+        "trait T<F<_, _>, A> {}\n",
+        "trait T<F<_,>,> {}\n",
+        "impl<A> S<Box<A>> {}\n",
+    ] {
+        assert_eq!(findings(source), [], "{source}");
+    }
+}
+
+#[test]
+fn an_imported_operator_keeps_its_name() {
+    for (alias, text) in [("as <-+>", "as <-+>"), ("as plus", "as"), ("as", "as")] {
+        let source = format!("import {{ operator <+> {alias} }} from \"a\"\n");
+        assert_eq!(
+            findings(&source),
+            [("parser.operator-import-alias".to_owned(), text)],
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn type_parameters_are_names_between_commas() {
+    for (parameters, text) in [
+        ("<,>", ","),
+        ("<, A>", ","),
+        ("<A,, B>", ","),
+        ("<A B>", "B"),
+        ("<A _>", "_"),
+        ("<_>", "_"),
+        ("<1>", "1"),
+        ("<A: Int>", ":"),
+        ("<F<_> A>", "A"),
+    ] {
+        for source in [
+            format!("trait T{parameters} {{}}\n"),
+            format!("fn f{parameters} x: Int -> Int = x\n"),
+            format!("effect fn f{parameters} x: Int = g x\n"),
+        ] {
+            assert_eq!(
+                findings(&source),
+                [("parser.invalid-type-parameters".to_owned(), text)],
+                "{source}"
+            );
+        }
+    }
+    for source in [
+        "trait T<A, B,> {}\n",
+        "trait T<\n  A, // one\n  F<_>\n> {}\n",
+        "import { operator <+>, operator <*, operator < } from \"a\"\n",
+        "operator<A, F<_>> infixl 5 <+> a: F<A> -> b: F<A> -> F<A> = a\n",
+    ] {
+        assert_eq!(findings(source), [], "{source}");
+    }
+}
+
+#[test]
+fn an_effect_function_header_drops_nothing() {
+    for header in [
+        "f<<A>> x: Int",
+        "f 1",
+        "f , x: Int",
+        "f x",
+        "f x: Int,",
+        "f x: Int y: Int",
+        "f + x: Int",
+        "f x: Int ->",
+        "f x: Int Int -> Int",
+        "f 1 -> Int with Console",
+        "f x: Int y: Int -> Int fails String",
+    ] {
+        let source = format!("effect fn {header} = g ()\n");
+        assert_eq!(
+            findings(&source),
+            [(
+                "parser.invalid-effect-function-header".to_owned(),
+                format!("effect fn {header}").as_str()
+            )],
+            "{source}"
+        );
+    }
+    for header in [
+        "f",
+        "f x: Int",
+        "f x: Int -> y: Array<Int>",
+        "f<A> x: A -> g: (A -> Int)",
+        "f -> Int with Console fails String",
+        "f x: Int -> (Int -> Int) with g: (Int -> Int)",
+    ] {
+        let source = format!("effect fn {header} = g ()\n");
+        assert_eq!(findings(&source), [], "{source}");
+    }
+}

@@ -301,6 +301,9 @@ impl Diagnostic {
             "parser.function-annotations-required" => {
                 "Ordinary functions require parameter and result type annotations".to_owned()
             }
+            "parser.invalid-effect-function-header" => {
+                "The first line of this effect function is not complete".to_owned()
+            }
             "parser.operator-self-annotation" => {
                 "The `self` of an operator takes no type annotation".to_owned()
             }
@@ -315,6 +318,12 @@ impl Diagnostic {
             }
             "parser.trait-type-parameter-required" => "A trait needs a type parameter".to_owned(),
             "parser.empty-type-parameters" => "This type parameter list is empty".to_owned(),
+            "parser.invalid-type-parameters" => {
+                "This is not part of a type parameter list".to_owned()
+            }
+            "parser.invalid-constructor-parameter" => {
+                "The arguments of a type constructor parameter are written as `_`".to_owned()
+            }
             "parser.duplicate-clause" => "This clause is written twice".to_owned(),
             "parser.empty-clause" => "This clause has nothing after it".to_owned(),
             "parser.trait-method-body-forbidden" => {
@@ -326,6 +335,7 @@ impl Diagnostic {
             "parser.invalid-import-declaration" => {
                 "This is not a complete import declaration".to_owned()
             }
+            "parser.operator-import-alias" => "An imported operator takes no other name".to_owned(),
             "parser.invalid-foreign-declaration" => {
                 "This is not a complete foreign declaration".to_owned()
             }
@@ -739,6 +749,15 @@ impl Diagnostic {
                 "Name the type that instances give, as in `trait Name<A> { ... }`."
             }
             "parser.empty-type-parameters" => "Remove `<>`, or name a type parameter in it.",
+            "parser.invalid-effect-function-header" => {
+                "Write `effect fn name x: Type -> Result with Need fails Error = ...`. Join parameters with `->`, as in `x: Int -> y: Int`. Everything from the arrow before `Result` to the `=` can be left out."
+            }
+            "parser.invalid-type-parameters" => {
+                "Write the names of the type parameters between `<` and `>`, separated by `,`."
+            }
+            "parser.invalid-constructor-parameter" => {
+                "Write one `_` for each type argument, as in `F<_>` or `F<_, _>`."
+            }
             "parser.duplicate-clause" => "Join both into one clause, separated by `,`.",
             "parser.empty-clause" => "Remove the clause, or complete it.",
             "parser.trait-method-body-forbidden" => {
@@ -749,6 +768,9 @@ impl Diagnostic {
             }
             "parser.invalid-import-declaration" => {
                 "Write `import { name } from \"./module\"` or `import * as module from \"./module\"`."
+            }
+            "parser.operator-import-alias" => {
+                "Remove `as` and the name after it. To use another symbol, define a new operator in a module between them, and import that."
             }
             "parser.invalid-foreign-declaration" => {
                 "Write `foreign \"typescript\" from \"./host.ts\" { ... }`."

@@ -247,7 +247,8 @@ tagを別SHAへ付け替えません。
 `install.sh` を取得し、`SESERAGI_VERSION` と、自分が置かれている場所を `SESERAGI_INSTALL` に
 指定して実行します。更新の手順はスクリプトと同じなので、リリースの手順に作業は増えません。
 スクリプトで入れた場所（`<root>/bin` に `seseragi` と `seseragi-lsp` がある）でなければ、
-置き換えずにインストールのコマンドを表示します。Windows では実行中の `seseragi.exe` を
+置き換えずにインストールのコマンドを表示します。`cargo install` で入れた場所は、`<root>/.crates.toml` の記録で
+見分けて、cargo のコマンドを表示します。`--check` も、置き場所に合わせて同じ案内を出します。Windows では実行中の `seseragi.exe` を
 置き換えられないため、コマンドの表示だけにします。
 
 ## Homebrew の tap

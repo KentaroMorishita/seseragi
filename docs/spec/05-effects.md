@@ -73,7 +73,8 @@ Effectはcoldです。作っただけでは実行しません。同じEffectを�
 
 #### contract form
 
-`->` でsignature clauseを書き始めた `effect fn` はcontract formです。contract formでは、
+最後のparameterの後に`-> 型`でsuccess型を書いた `effect fn` はcontract formです。parameterが
+なければ、名前の直後に`-> 型`を書きます。contract formでは、
 sourceに書かれたsignatureをpublic contractとして扱います。`with`、`fails`、`where` は
 contract formの中でだけ書けます。このversionでは、`with` や `fails` だけを書いてsuccess型を
 推論する中間形はありません。
@@ -108,12 +109,16 @@ body operation / resultの両spanを持つcompile errorです。
 
 #### compact inferred form
 
-`->`、`with`、`fails`、`where` を一切書かず、parameter listの直後にbodyを書く `effect fn` は
-compact inferred formです。
+success型、`with`、`fails`、`where` を一切書かず、parameter listの直後にbodyを書く `effect fn` は
+compact inferred formです。どちらのformでも、parameterどうしは`->`でつなぎます。`->`の次が
+`名前: 型`ならparameterの続き、型だけならsuccess型です。
 
 ```seseragi
 pub effect fn greet name: String =
   println $ `hello ${name}`
+
+effect fn greetFrom name: String -> place: String =
+  println $ `hello ${name} from ${place}`
 ```
 
 compact inferred formは、sourceを軽くするための表記です。このformではcontract formの
@@ -162,7 +167,7 @@ interface上の正規Effect型をAPI review対象にします。
 推奨するdiagnosticは次の通りです。
 
 - `effect fn` compact bodyがEffect型でない: Effectを返す式が必要であることを示す。
-- `with`、`fails`、`where` が `->` なしで現れた: contract formではsuccess型から書くか、
+- `with`、`fails`、`where` がsuccess型なしで現れた: contract formではsuccess型から書くか、
   compact inferred formではsignature clauseをすべて消すよう案内する。
 - environment field衝突: field名、両方の型、発生元spanを示し、明示field名またはcontract formを提案する。
 - failure型が複数ある: 各failure型と発生元spanを示し、ADT + `mapError` / `recover` で寄せることを提案する。

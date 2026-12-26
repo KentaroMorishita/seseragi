@@ -40,6 +40,17 @@ pub(super) fn format_valid_module(
     };
     let mut statement_blocks = HashSet::new();
     collect_statement_blocks(&cst.root, &tokens.tokens, &mut statement_blocks);
+    collect_rec_groups(&tokens.tokens, &mut statement_blocks);
+    let mut blocks = HashSet::new();
+    collect_blocks(&cst.root, &tokens.tokens, &mut blocks);
+    collect_rec_groups(&tokens.tokens, &mut blocks);
+    blocks.extend((0..tokens.tokens.len()).filter(|open| {
+        tokens.tokens[*open].kind == TokenKind::PunctuationBraceLeft
+            && member_body_for_open(*open, &tokens.tokens, &angles).is_some()
+    }));
+    blocks.retain(|open| delimiters.contains_line_break(*open, &tokens.tokens));
+    collect_broken_matches(&cst.root, &tokens.tokens, &delimiters, &mut blocks);
+    delimiters.start_lines_at_braces(&blocks, &tokens.tokens);
     // Breaking a line inside a block opens the groups around the block, which
     // changes the lines before it too. Lay out again after opening them, so
     // that the result is the one a later run finds.
@@ -151,10 +162,23 @@ pub(super) fn format_valid_module(
                     .unwrap_or(indices.len());
                 vec![open + 1, close]
             } else if !splits.starts.is_empty() {
+                // Items that no longer share a line put the braces of their
+                // block on lines of their own too.
+                let braces = splits
+                    .starts
+                    .iter()
+                    .filter_map(|start| delimiters.enclosing(*start))
+                    .filter(|open| is_block_brace(*open, &tokens.tokens, &delimiters))
+                    .filter_map(|open| {
+                        let close = delimiters.matching(open).and_then(position);
+                        Some([position(open)? + 1, close.unwrap_or(indices.len())])
+                    })
+                    .flatten();
                 splits
                     .starts
                     .iter()
                     .map(|start| position(*start).expect("split start in its line"))
+                    .chain(braces)
                     .collect()
             } else {
                 Vec::new()
@@ -392,20 +416,137 @@ fn split_long_line(
 }
 
 fn collect_statement_blocks(node: &CstNode, tokens: &[Token], blocks: &mut HashSet<usize>) {
-    if node.kind == "complete-expression"
-        && tokens
-            .get(node.start_token)
-            .is_some_and(|token| token.kind == TokenKind::PunctuationBraceLeft)
-        && node
-            .children
-            .iter()
-            .any(|child| child.kind == "complete-block-item")
-    {
-        blocks.insert(node.start_token);
-    }
+    blocks.extend(statement_block_open(node, tokens));
     for child in &node.children {
         collect_statement_blocks(child, tokens, blocks);
     }
+}
+
+/// The opening brace of the block that `node` is or, for a `for`, has.
+fn block_open(node: &CstNode, tokens: &[Token]) -> Option<usize> {
+    statement_block_open(node, tokens)
+        .or_else(|| for_body_open(node, tokens))
+        .or_else(|| result_block_open(node, tokens))
+}
+
+/// The opening brace of a block or `do` expression with items. A record, and an
+/// operator whose left side is a block, start with a brace too.
+fn statement_block_open(node: &CstNode, tokens: &[Token]) -> Option<usize> {
+    let has = |kind: &str| node.children.iter().any(|child| child.kind == kind);
+    if node.kind != "complete-expression" || !has("complete-block-item") && !has("complete-do-item")
+    {
+        return None;
+    }
+    let mut content = (node.start_token..node.end_token).filter(|index| is_content(tokens, *index));
+    let first = content.next()?;
+    let open = match tokens[first].kind {
+        TokenKind::KeywordDo => content.next()?,
+        _ => first,
+    };
+    (tokens[open].kind == TokenKind::PunctuationBraceLeft).then_some(open)
+}
+
+/// The opening brace of a block or `do` expression that holds only its result.
+/// The result starts after the brace, unlike the left side of an operator.
+fn result_block_open(node: &CstNode, tokens: &[Token]) -> Option<usize> {
+    let [result] = node.children.as_slice() else {
+        return None;
+    };
+    if node.kind != "complete-expression" || result.kind != "complete-expression" {
+        return None;
+    }
+    let mut content =
+        (node.start_token..result.start_token).filter(|index| !is_trivia(tokens[*index].kind));
+    let first = content.next()?;
+    let open = match tokens[first].kind {
+        TokenKind::KeywordDo => content.next()?,
+        _ => first,
+    };
+    (tokens[open].kind == TokenKind::PunctuationBraceLeft).then_some(open)
+}
+
+/// The opening brace of a `for` body, which follows the source of the values.
+fn for_body_open(node: &CstNode, tokens: &[Token]) -> Option<usize> {
+    let mut content =
+        (node.start_token..node.end_token).filter(|index| !is_trivia(tokens[*index].kind));
+    let is_for =
+        node.kind == "complete-expression" && tokens[content.next()?].kind == TokenKind::KeywordFor;
+    let [source, _] = node.children.as_slice() else {
+        return None;
+    };
+    (source.end_token..node.end_token)
+        .find(|index| is_for && tokens[*index].kind == TokenKind::PunctuationBraceLeft)
+}
+
+fn collect_blocks(node: &CstNode, tokens: &[Token], blocks: &mut HashSet<usize>) {
+    blocks.extend(block_open(node, tokens));
+    for child in &node.children {
+        collect_blocks(child, tokens, blocks);
+    }
+}
+
+/// Collects the match bodies on several lines. A line break after a `;` only
+/// folds a body on one line, and one before the `}` can come from a block in
+/// the last arm, so they do not count.
+fn collect_broken_matches(
+    node: &CstNode,
+    tokens: &[Token],
+    delimiters: &Delimiters,
+    bodies: &mut HashSet<usize>,
+) {
+    let arms = node
+        .children
+        .iter()
+        .filter(|child| child.kind == "complete-arm");
+    let mut starts = arms
+        .filter_map(|arm| (arm.start_token..arm.end_token).find(|i| is_content(tokens, *i)))
+        .peekable();
+    if let Some(open) = starts.peek().and_then(|first| delimiters.enclosing(*first)) {
+        let breaks_before = |index: usize| {
+            let previous = tokens[..index].iter().rev().find(|token| {
+                !matches!(
+                    token.kind,
+                    TokenKind::TriviaSpace | TokenKind::TriviaNewline
+                )
+            });
+            previous.is_some_and(|token| token.kind != TokenKind::PunctuationSemicolon)
+                && follows_line_break(tokens, index)
+        };
+        if starts.any(breaks_before) {
+            bodies.insert(open);
+        }
+    }
+    for child in &node.children {
+        collect_broken_matches(child, tokens, delimiters, bodies);
+    }
+}
+
+fn collect_rec_groups(tokens: &[Token], blocks: &mut HashSet<usize>) {
+    blocks.extend((0..tokens.len()).filter_map(|rec| {
+        let open = (rec + 1..tokens.len()).find(|index| !is_trivia(tokens[*index].kind))?;
+        (tokens[rec].raw == "rec" && tokens[open].kind == TokenKind::PunctuationBraceLeft)
+            .then_some(open)
+    }));
+}
+
+fn is_content(tokens: &[Token], index: usize) -> bool {
+    !matches!(
+        tokens[index].kind,
+        TokenKind::TriviaSpace | TokenKind::TriviaNewline
+    )
+}
+
+fn follows_line_break(tokens: &[Token], index: usize) -> bool {
+    tokens[..index]
+        .iter()
+        .rev()
+        .take_while(|token| {
+            matches!(
+                token.kind,
+                TokenKind::TriviaSpace | TokenKind::TriviaNewline
+            )
+        })
+        .any(|token| token.kind == TokenKind::TriviaNewline)
 }
 
 /// Maps each match body's opening brace to its `match` keyword.
@@ -1202,7 +1343,7 @@ fn format_logical_line(
 /// as separate logical lines, so laying them out together would not last.
 #[derive(Default)]
 struct Splits {
-    /// Block braces a line break fell directly inside.
+    /// Block braces a line break fell inside.
     blocks: Vec<usize>,
     /// Tokens that start a written line and a logical line of their own.
     starts: Vec<usize>,
@@ -1939,7 +2080,7 @@ struct LineWriter<'a> {
     open_delimiters: Vec<(usize, bool)>,
     /// Where a later run reads the written lines as separate logical lines.
     splits: &'a mut Splits,
-    /// The block brace the last line break fell directly inside, recorded
+    /// The innermost block brace the last line break fell inside, recorded
     /// once a token follows the break.
     pending_block: Option<usize>,
 }
@@ -1992,12 +2133,16 @@ impl<'a> LineWriter<'a> {
         }
         // A later run joins the lines of a group back into one line, and a
         // `;` ends a statement anyway. Directly inside a block, though, the
-        // break would end a statement that goes on.
-        if let Some((open, true)) = self.open_delimiters.last().copied() {
-            if self.previous.is_none_or(|previous| {
-                self.tokens[previous].kind != TokenKind::PunctuationSemicolon
-            }) {
-                self.pending_block = Some(open);
+        // break would end a statement that goes on. Deeper inside, it puts the
+        // block on several lines, so its braces need lines of their own.
+        let block = self.open_delimiters.iter().rposition(|(_, block)| *block);
+        if let Some(position) = block {
+            let directly_inside = position + 1 == self.open_delimiters.len();
+            let after_semicolon = self.previous.is_some_and(|previous| {
+                self.tokens[previous].kind == TokenKind::PunctuationSemicolon
+            });
+            if !(directly_inside && after_semicolon) {
+                self.pending_block = Some(self.open_delimiters[position].0);
             }
         }
         let line = std::mem::replace(&mut self.current, "  ".repeat(indent));
@@ -2398,6 +2543,9 @@ pub(super) struct Delimiters {
     /// The first token of each item, and the closer, of the groups that hold a
     /// block on several lines.
     group_line_starts: HashSet<usize>,
+    /// The first items and the closing braces of the statement blocks that are
+    /// on several lines.
+    block_line_starts: HashSet<usize>,
 }
 
 impl Delimiters {
@@ -2494,6 +2642,7 @@ impl Delimiters {
             commented,
             type_argument_commas,
             group_line_starts: HashSet::new(),
+            block_line_starts: HashSet::new(),
         }
     }
 
@@ -2560,9 +2709,33 @@ impl Delimiters {
             .is_some_and(|close| self.group_line_starts.contains(&close))
     }
 
+    /// A block with a line break anywhere between its braces is on several
+    /// lines.
+    fn contains_line_break(&self, open: usize, tokens: &[Token]) -> bool {
+        self.matching(open).is_some_and(|close| {
+            tokens[open..close]
+                .iter()
+                .any(|token| token.kind == TokenKind::TriviaNewline)
+        })
+    }
+
+    /// Starts a line at the first item and at the closing brace of each body,
+    /// wherever the source broke the line.
+    fn start_lines_at_braces(&mut self, bodies: &HashSet<usize>, tokens: &[Token]) {
+        for open in bodies.iter().copied() {
+            if let Some(close) = self.matching(open) {
+                let first = (open + 1..close)
+                    .find(|index| is_content(tokens, *index))
+                    .filter(|first| tokens[*first].kind != TokenKind::TriviaComment);
+                self.block_line_starts.extend(first);
+                self.block_line_starts.insert(close);
+            }
+        }
+    }
+
     /// Whether `index` starts a line of an opened group.
     fn starts_group_line(&self, index: usize) -> bool {
-        self.group_line_starts.contains(&index)
+        self.group_line_starts.contains(&index) || self.block_line_starts.contains(&index)
     }
 
     fn separates_type_arguments(&self, comma: usize) -> bool {

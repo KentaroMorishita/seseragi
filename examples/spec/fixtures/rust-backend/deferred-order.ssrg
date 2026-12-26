@@ -2,7 +2,7 @@ import * as deferred from "std/deferred"
 import * as effects from "std/effect"
 import * as refs from "std/ref"
 
-effect fn reader digit: Int gate: deferred.Deferred<Never, Int> log: refs.Ref<Int>
+effect fn reader digit: Int -> gate: deferred.Deferred<Never, Int> -> log: refs.Ref<Int>
   -> Int =
   do {
     value <- deferred.await gate
