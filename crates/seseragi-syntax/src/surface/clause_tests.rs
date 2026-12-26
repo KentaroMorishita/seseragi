@@ -161,3 +161,75 @@ fn the_forms_of_the_appendix_parse() {
         assert!(!diagnostics.is_empty(), "{source}");
     }
 }
+
+#[test]
+fn an_import_holds_only_what_the_grammar_has() {
+    let key = "parser.invalid-import-declaration";
+    for (clause, text) in [
+        ("", "import  from"),
+        ("*", "*"),
+        ("* map", "map"),
+        ("map", "map"),
+        ("map, { filter }", "map"),
+        ("{ map } { filter }", "{"),
+        ("{ map filter }", "filter"),
+        ("{ map,, filter }", ","),
+        ("{ (map) }", "("),
+        ("{ map: m }", ":"),
+        ("{ list.map }", "."),
+        ("{ \"map\" }", "\"map\""),
+        ("{ * as m }", "*"),
+        ("{ operator }", "operator"),
+    ] {
+        for visibility in ["", "pub "] {
+            let source = format!("{visibility}import {clause} from \"a\"\n");
+            assert_eq!(findings(&source), [(key.to_owned(), text)], "{source}");
+        }
+    }
+    for clause in [
+        "{}",
+        "{ map }",
+        "{ map, }",
+        "{ map as m, Maybe as M, operator <+>, operator <*, }",
+        "{\n  map, // one\n  filter\n}",
+        "* as array",
+    ] {
+        let source = format!("import {clause} from \"a\"\n");
+        assert_eq!(findings(&source), [], "{source}");
+    }
+}
+
+#[test]
+fn a_constructor_parameter_takes_only_holes() {
+    let key = "parser.invalid-constructor-parameter";
+    for (source, text) in [
+        ("trait T<F<>> {}\n", "<>"),
+        ("trait T<F<Int>> {}\n", "Int"),
+        ("trait T<A, F<_, Int>> {}\n", "Int"),
+        ("fn f<F<>, A> x: Int -> Int = x\n", "<>"),
+        ("type T<F<A>> = | A\n", "A"),
+        ("impl<F<Int>> S<F> {}\n", "Int"),
+    ] {
+        assert_eq!(findings(source), [(key.to_owned(), text)], "{source}");
+    }
+    for source in [
+        "trait T<F<_>> {}\n",
+        "trait T<F<_, _>, A> {}\n",
+        "trait T<F<_,>,> {}\n",
+        "impl<A> S<Box<A>> {}\n",
+    ] {
+        assert_eq!(findings(source), [], "{source}");
+    }
+}
+
+#[test]
+fn an_imported_operator_keeps_its_name() {
+    for (alias, text) in [("as <-+>", "as <-+>"), ("as plus", "as"), ("as", "as")] {
+        let source = format!("import {{ operator <+> {alias} }} from \"a\"\n");
+        assert_eq!(
+            findings(&source),
+            [("parser.operator-import-alias".to_owned(), text)],
+            "{source}"
+        );
+    }
+}

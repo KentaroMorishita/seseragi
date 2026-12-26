@@ -23,7 +23,6 @@ impl SurfaceParser<'_> {
                     raw @ ("fn" | "type" | "alias" | "newtype" | "struct" | "trait" | "operator"
                     | "impl" | "instance"),
                 ) => self.header_parts(keyword, raw, &mut found),
-                Some("import") => self.leading_import_comma(keyword, &mut found),
                 _ => {}
             }
         }
@@ -64,6 +63,7 @@ impl SurfaceParser<'_> {
             Some((open, close)) if self.raw_at(close) == Some(">") => {
                 found.extend(self.part("parser.empty-type-parameters", open, close));
             }
+            Some((open, _)) => self.constructor_parameters(open, found),
             None if raw == "trait" => found.extend(self.part(
                 "parser.trait-type-parameter-required",
                 before_parameters,
@@ -127,17 +127,46 @@ impl SurfaceParser<'_> {
         }
     }
 
-    fn leading_import_comma(&self, keyword: usize, found: &mut Vec<Diagnostic>) {
+    /// A parameter with its own list takes a type constructor, and that list
+    /// holds one `_` for each type argument: `F<_>` or `F<_, _>`.
+    fn constructor_parameters(&self, open: usize, found: &mut Vec<Diagnostic>) {
         let end = self.non_eof_token_count;
-        let open = self
-            .next_significant_token(keyword + 1, end)
-            .filter(|open| self.kind_at(*open) == Some(TokenKind::PunctuationBraceLeft));
-        if let Some(comma) = open
-            .and_then(|open| self.next_significant_token(open + 1, end))
-            .filter(|comma| self.kind_at(*comma) == Some(TokenKind::PunctuationComma))
+        let next = |index: usize| self.next_significant_token(index + 1, end);
+        let mut cursor = open;
+        while let Some(name) = next(cursor).filter(|name| self.identifier_name_at(*name).is_some())
         {
-            found.extend(self.part("parser.invalid-import-declaration", comma, comma));
+            let mut separator = next(name);
+            if let Some(inner) = separator.filter(|inner| self.is_angle_left(*inner)) {
+                let mut slot = next(inner);
+                if let Some(close) = slot.filter(|close| self.is_angle_right(*close)) {
+                    found.extend(self.part("parser.invalid-constructor-parameter", inner, close));
+                    return;
+                }
+                while let Some(index) = slot.filter(|index| !self.is_angle_right(*index)) {
+                    if self.raw_at(index) != Some("_") {
+                        found.extend(self.part(
+                            "parser.invalid-constructor-parameter",
+                            index,
+                            index,
+                        ));
+                        return;
+                    }
+                    slot = next(index);
+                    if slot.is_some_and(|comma| self.is_comma(comma)) {
+                        slot = slot.and_then(next);
+                    }
+                }
+                separator = slot.and_then(next);
+            }
+            match separator.filter(|comma| self.is_comma(*comma)) {
+                Some(comma) => cursor = comma,
+                None => return,
+            }
         }
+    }
+
+    fn is_comma(&self, index: usize) -> bool {
+        self.kind_at(index) == Some(TokenKind::PunctuationComma)
     }
 
     fn part(&self, message_key: &str, first: usize, last: usize) -> Option<Diagnostic> {

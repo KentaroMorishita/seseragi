@@ -116,6 +116,7 @@ import formの意味は次のとおりです。
 
 - named importは指定した公開名だけをlocal scopeへ導入する。
 - alias importはlocal名だけを変更する。
+- operatorには別名を付けられない。別の記号で使うときは、間に置いたmoduleで新しいoperatorを定義する。
 - namespace importは `text.trim` のようなqualified accessだけを許可する。
 - wildcardで全名をunqualifiedに導入する構文はない。
 
