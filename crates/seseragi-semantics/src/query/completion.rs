@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn collect_completion_contexts(
     typed: &TypedModule,
-    callables: &BTreeMap<String, AnalysisCallable>,
+    callables: &BTreeMap<&str, &AnalysisCallable>,
 ) -> Vec<AnalysisCompletionContext> {
     let mut collector = CompletionCollector {
         callables,
@@ -51,7 +51,7 @@ pub(super) fn collect_completion_contexts(
 }
 
 struct CompletionCollector<'analysis> {
-    callables: &'analysis BTreeMap<String, AnalysisCallable>,
+    callables: &'analysis BTreeMap<&'analysis str, &'analysis AnalysisCallable>,
     contexts: Vec<AnalysisCompletionContext>,
 }
 

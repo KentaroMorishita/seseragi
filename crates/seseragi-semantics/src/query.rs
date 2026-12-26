@@ -12,6 +12,7 @@ use seseragi_syntax::{
     InterfaceType, RelatedDiagnostic,
 };
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::LazyLock;
 
 mod completion;
 mod deprecation;
@@ -221,7 +222,7 @@ pub struct AnalysisDocument {
     pub completion_contexts: Vec<AnalysisCompletionContext>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub nominal_bindings: Vec<crate::AnalysisNominalBinding>,
-    pub standard_library: Vec<AnalysisReferenceItem>,
+    pub standard_library: &'static [AnalysisReferenceItem],
     #[serde(skip)]
     scopes: Vec<crate::ResolvedScope>,
     #[serde(skip)]
@@ -574,7 +575,7 @@ impl AnalysisDocument {
     }
 
     pub fn standard_library_catalog(&self) -> &[AnalysisReferenceItem] {
-        &self.standard_library
+        self.standard_library
     }
 
     fn innermost_scope(&self, position: usize) -> Option<ScopeId> {
@@ -645,7 +646,7 @@ pub fn analysis_document_with_source(
     let selected_members = deprecation::members::selected_references(&resolved, typed, &members);
     let implementations = deprecation::members::implementations(&resolved, &members);
     let catalog = standard_library_catalog();
-    let catalog_callables = catalog_callables(&catalog);
+    let catalog_callables = &*CATALOG_CALLABLES;
     let (symbol_types, symbol_type_documents, local_callables) =
         collect_symbol_metadata(&resolved, typed);
     let import_callables = imported_callables(&resolved);
@@ -824,8 +825,12 @@ pub fn analysis_document_with_source(
 
     let callable_by_identity = symbols
         .iter()
-        .filter_map(|symbol| Some((symbol.identity.clone(), symbol.callable.as_ref()?.clone())))
-        .chain(catalog_callables)
+        .filter_map(|symbol| Some((symbol.identity.as_str(), symbol.callable.as_ref()?)))
+        .chain(
+            catalog_callables
+                .iter()
+                .map(|(identity, callable)| (identity.as_str(), callable)),
+        )
         .collect::<BTreeMap<_, _>>();
     let completion_contexts = collect_completion_contexts(typed, &callable_by_identity);
     let mut callable_occurrences = symbol_occurrences
@@ -848,7 +853,7 @@ pub fn analysis_document_with_source(
             Some(AnalysisCallableOccurrence {
                 range,
                 callable: callable_by_identity
-                    .get(&identity)?
+                    .get(identity.as_str())?
                     .with_remaining(argument_ranges.len()),
                 argument_ranges,
             })
@@ -1466,7 +1471,18 @@ fn local_symbol_in_range(
         .map(|symbol| symbol.id)
 }
 
-pub fn standard_library_catalog() -> Vec<AnalysisReferenceItem> {
+/// The catalog is the same for every module, and building it takes longer than
+/// checking a small one, so it is built once.
+static CATALOG: LazyLock<Vec<AnalysisReferenceItem>> =
+    LazyLock::new(build_standard_library_catalog);
+static CATALOG_CALLABLES: LazyLock<BTreeMap<String, AnalysisCallable>> =
+    LazyLock::new(|| catalog_callables(&CATALOG));
+
+pub fn standard_library_catalog() -> &'static [AnalysisReferenceItem] {
+    &CATALOG
+}
+
+fn build_standard_library_catalog() -> Vec<AnalysisReferenceItem> {
     let mut items = Vec::new();
 
     items.push(AnalysisReferenceItem {
@@ -1773,7 +1789,10 @@ pub fn standard_reference_surface() -> Result<StandardReferenceSurface, String> 
                 item.identity, item.kind, item.module
             ));
         }
-        by_module.entry(item.module.clone()).or_default().push(item);
+        by_module
+            .entry(item.module.clone())
+            .or_default()
+            .push(item.clone());
     }
 
     let prelude = by_module
