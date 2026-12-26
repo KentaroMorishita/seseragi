@@ -3464,7 +3464,10 @@ effect fn locationSignal -> Signal<Location>
 `Url`はuserinfoを持たないabsoluteなHTTP(S) URLです。authorityに `@` があれば、その前が空でもuserinfoとみなして`UrlContainsUserInfo`にします。WHATWG URLと同じ基準でscheme / host / default port、
 dot segment、percent encodingを正規化します。`parseUrl`、`resolveUrl`、`parseQuery`は、16進数2桁を伴わない `%` と、
 decodeした結果がUTF-8にならないpercent escapeを`InvalidPercentEncoding`にします。`offset`は該当する `%` の位置です。
-ブラウザーの現在地を表す`Location`は、UTF-8にならないpercent escapeを含むURLも受け入れます。`resolveUrl`だけがrelative referenceを受け、baseを明示します。
+ブラウザーの現在地を表す`Location`は、UTF-8にならないpercent escapeを含むURLも受け入れます。
+現在地のURLから `pathSegments` と `urlFragment` で文字列を取り出すときは、`std/text.decodeUtf8Lossy` と同じ規則で
+不正なバイト列を U+FFFD に置き換えます。`renderUrl` は元の表記を保ちますが、取り出した文字列からURLを組み立て直すと元のバイト列には戻りません。
+`resolveUrl`だけがrelative referenceを受け、baseを明示します。
 `pathSegments`はdecoded segmentを返し、root pathは空Arrayです。`withPathSegments`は各segmentの`/`や`%`をescapeしますが、
 `.`と`..`はURLの規則でdot segmentとして解決するため、結果のpathには残りません。`Query`はimmutableなordered multi-mapで、
 同名keyの順序と重複を保ちます。`appendQuery`は末尾へ追加し、`setQuery`は同名entryを一件へ置換、

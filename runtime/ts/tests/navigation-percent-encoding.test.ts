@@ -11,6 +11,16 @@ import {
   urlFragment,
 } from "../src/navigation"
 
+test("location reads replace only invalid UTF-8 and preserve the URL", () => {
+  const href =
+    "https://a.test/%FF/%E3%81%82%FF/%E3%81/a%2Fb/%EF%BB%BFa?q=%FF#+%FF%2F%E3%81%82"
+  const url = locationUrl(locationFromHref(href))
+  expect(pathSegments(url)).toEqual(["�", "あ�", "�", "a/b", "\uFEFFa"])
+  expect(urlFragment(url)).toEqual({ tag: "Just", value: "+�/あ" })
+  expect(renderUrl(url)).toBe(href)
+  expect(parseUrl(href).tag).toBe("Left")
+})
+
 describe("navigation percent-encoding UTF-8 validation", () => {
   test("rejects invalid UTF-8 percent sequences in parseUrl and resolveUrl", () => {
     for (const bad of [

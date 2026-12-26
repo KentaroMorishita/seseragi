@@ -125,15 +125,23 @@ export function urlOrigin(value: Url): string {
   return new URL(value.href).origin
 }
 
+// A browser location can contain escaped bytes that are not valid UTF-8.
+function decodeUrlPart(part: string): string {
+  if (!part.includes("%")) return part
+  const decoder = new TextDecoder("utf-8", { ignoreBOM: true })
+  return part.replace(/(?:%[0-9A-Fa-f]{2})+/g, (run) => {
+    const bytes = new Uint8Array(run.length / 3)
+    for (let i = 0; i < bytes.length; i += 1) {
+      bytes[i] = Number.parseInt(run.slice(i * 3 + 1, i * 3 + 3), 16)
+    }
+    return decoder.decode(bytes)
+  })
+}
+
 export function pathSegments(value: Url): ReadonlyArray<string> {
   const pathname = new URL(value.href).pathname
   if (pathname === "/") return Object.freeze([])
-  return Object.freeze(
-    pathname
-      .slice(1)
-      .split("/")
-      .map((segment) => decodeURIComponent(segment))
-  )
+  return Object.freeze(pathname.slice(1).split("/").map(decodeUrlPart))
 }
 
 export function withPathSegments(
@@ -163,7 +171,7 @@ export function urlFragment(value: Url): Maybe<string> {
   const fragment = new URL(value.href).hash
   return fragment.length === 0
     ? Nothing
-    : Just(decodeURIComponent(fragment.slice(1)))
+    : Just(decodeUrlPart(fragment.slice(1)))
 }
 
 export function withFragment(fragment: string, value: Url): Url {
