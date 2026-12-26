@@ -35,6 +35,26 @@ pub fn render_terminal_diagnostics_with_sources(
             diagnostic.code,
             diagnostic.message(),
         ));
+        let mut primary_label = None;
+        for (index, label) in diagnostic.labels().iter().enumerate() {
+            if label
+                .source
+                .as_ref()
+                .is_some_and(|path| path != &artifact.source)
+            {
+                continue;
+            }
+            if label.primary == diagnostic.primary {
+                primary_label = Some(index);
+                break;
+            }
+            // Some diagnostics label the whole expression around the error.
+            if label.primary.start <= diagnostic.primary.start
+                && label.primary.end >= diagnostic.primary.end
+            {
+                primary_label.get_or_insert(index);
+            }
+        }
         if let Some(line) = source.split('\n').nth(location.line.saturating_sub(1)) {
             rendered.push_str(&format!("  | {line}\n  | "));
             rendered.push_str(&" ".repeat(location.column.saturating_sub(1)));
@@ -45,7 +65,8 @@ pub fn render_terminal_diagnostics_with_sources(
                 1
             };
             rendered.push_str(&"^".repeat(width));
-            if let Some(label) = diagnostic.labels().first() {
+            if let Some(index) = primary_label {
+                let label = &diagnostic.labels()[index];
                 rendered.push_str(&format!(" {}", label.message));
             }
             rendered.push('\n');
@@ -66,38 +87,31 @@ pub fn render_terminal_diagnostics_with_sources(
             rendered.push_str(&format!("  = note: {note}\n"));
         }
         for (index, related) in diagnostic.related.iter().enumerate() {
-            if related.source.is_none() && index > 0 {
-                // The first entry labels the primary span above. Later entries
-                // in the same document point at other places in this source.
+            if Some(index) == primary_label {
+                continue;
+            }
+            let related_source = related.source.as_ref().unwrap_or(&artifact.source);
+            if related_source == &artifact.source {
                 let location = lines.locate(related.primary.start.min(source.len()));
                 rendered.push_str(&format!(
-                    "  = related: {}:{}:{}: {}\n",
-                    artifact.source, location.line, location.column, related.message,
+                    "  = related: {related_source}:{}:{}: {}\n",
+                    location.line, location.column, related.message,
                 ));
-            }
-            if let Some(related_source) = &related.source {
-                if related_source == &artifact.source {
-                    let location = lines.locate(related.primary.start.min(source.len()));
-                    rendered.push_str(&format!(
-                        "  = related: {related_source}:{}:{}: {}\n",
-                        location.line, location.column, related.message,
-                    ));
-                } else if let Some(text) =
-                    read(related_source).filter(|text| text.is_char_boundary(related.primary.start))
-                {
-                    let location = LineIndex::new(&text).locate(related.primary.start);
-                    rendered.push_str(&format!(
-                        "  = related: {related_source}:{}:{}: {}\n",
-                        location.line, location.column, related.message,
-                    ));
-                } else {
-                    // Without the text, keep the byte range rather than
-                    // inventing a line.
-                    rendered.push_str(&format!(
-                        "  = related: {related_source}:bytes {}..{}: {}\n",
-                        related.primary.start, related.primary.end, related.message,
-                    ));
-                }
+            } else if let Some(text) =
+                read(related_source).filter(|text| text.is_char_boundary(related.primary.start))
+            {
+                let location = LineIndex::new(&text).locate(related.primary.start);
+                rendered.push_str(&format!(
+                    "  = related: {related_source}:{}:{}: {}\n",
+                    location.line, location.column, related.message,
+                ));
+            } else {
+                // Without the text, keep the byte range rather than
+                // inventing a line.
+                rendered.push_str(&format!(
+                    "  = related: {related_source}:bytes {}..{}: {}\n",
+                    related.primary.start, related.primary.end, related.message,
+                ));
             }
         }
         for help in diagnostic.helps() {
@@ -128,8 +142,7 @@ mod tests {
 
     #[test]
     fn renders_structured_function_types_without_collapsing_them() {
-        let source =
-            "fn add left: Int -> right: Int -> Int = left + right\nfn use value: Int -> Int = add value\n";
+        let source = "fn add left: Int -> right: Int -> Int = left + right\nfn use value: Int -> Int = add value\n";
         let diagnostics = seseragi_semantics::semantic_diagnostics("app.ssrg", source);
         let rendered = render_terminal_diagnostics(&diagnostics, source);
 
@@ -149,6 +162,66 @@ mod tests {
 
         assert!(rendered.contains("= diff: score is missing; expected Int"));
         assert!(rendered.contains("= diff: extra is extra; actual type is Bool"));
+    }
+
+    #[test]
+    fn labels_each_if_branch_at_its_own_expression() {
+        let source = "let a = if True then 2 else False";
+        let diagnostics = seseragi_semantics::semantic_diagnostics("app.ssrg", source);
+        let rendered = render_terminal_diagnostics(&diagnostics, source);
+
+        assert!(
+            rendered.contains("^^^^^ else branch has type Bool"),
+            "{rendered}"
+        );
+        assert!(
+            rendered.contains("= related: app.ssrg:1:22: then branch has type Int"),
+            "{rendered}"
+        );
+        assert_eq!(rendered.matches("branch has type").count(), 2);
+    }
+
+    #[test]
+    fn prefers_an_exact_label_then_the_first_enclosing_label() {
+        let source = "let a = if True then 2 else False";
+        let mut diagnostics = seseragi_semantics::semantic_diagnostics("app.ssrg", source);
+        let mut outer = diagnostics.diagnostics[0].related[0].clone();
+        outer.primary.start = 0;
+        outer.primary.end = source.len();
+        outer.message = "whole expression".into();
+        diagnostics.diagnostics[0].related.insert(0, outer);
+        let rendered = render_terminal_diagnostics(&diagnostics, source);
+        assert!(
+            rendered.contains("^^^^^ else branch has type Bool"),
+            "{rendered}"
+        );
+
+        diagnostics.diagnostics[0].related[2].primary.start = 8;
+        let rendered = render_terminal_diagnostics(&diagnostics, source);
+        assert!(rendered.contains("^^^^^ whole expression"), "{rendered}");
+        assert_eq!(rendered.matches("whole expression").count(), 1);
+        assert!(
+            rendered.contains("= related: app.ssrg:1:9: else branch has type Bool"),
+            "{rendered}"
+        );
+    }
+
+    #[test]
+    fn keeps_related_locations_when_no_label_matches_the_primary_span() {
+        let source = "let a = if True then 2 else False";
+        let mut diagnostics = seseragi_semantics::semantic_diagnostics("app.ssrg", source);
+        diagnostics.diagnostics[0].related[1].source = Some("other.ssrg".into());
+        let rendered = render_terminal_diagnostics(&diagnostics, source);
+
+        assert!(rendered.contains("^^^^^\n"), "{rendered}");
+        assert!(
+            rendered.contains("= related: app.ssrg:1:22: then branch has type Int"),
+            "{rendered}"
+        );
+        assert!(
+            rendered.contains("= related: other.ssrg:bytes 28..33: else branch has type Bool"),
+            "{rendered}"
+        );
     }
 
     #[test]
