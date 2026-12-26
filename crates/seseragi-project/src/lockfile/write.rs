@@ -1,3 +1,5 @@
+use std::fmt::Write;
+
 use super::Lockfile;
 
 pub fn write_lockfile(lockfile: &Lockfile) -> String {
@@ -171,9 +173,28 @@ fn quoted(value: &str) -> String {
             '\n' => output.push_str("\\n"),
             '\r' => output.push_str("\\r"),
             '\t' => output.push_str("\\t"),
+            '\x00'..='\x1f' | '\x7f' => {
+                write!(output, "\\u{:04X}", character as u32).unwrap();
+            }
             character => output.push(character),
         }
     }
     output.push('"');
     output
+}
+
+#[cfg(test)]
+mod tests {
+    use super::quoted;
+
+    #[test]
+    fn quoted_round_trips_toml_control_characters() {
+        for code in (0u8..=31).chain([127]) {
+            let path = format!("../lib{}末尾", char::from(code));
+            let document = format!("path = {}", quoted(&path));
+            let parsed: toml::Table = toml::from_str(&document).unwrap();
+            assert_eq!(parsed["path"].as_str(), Some(path.as_str()));
+        }
+        assert_eq!(quoted("\"\\\t\n\r"), r#""\"\\\t\n\r""#);
+    }
 }
