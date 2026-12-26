@@ -2374,6 +2374,14 @@ fn workspace_operations_preserve_namespaces_reexports_scopes_traits_and_operator
                 .as_str()
                 .unwrap()
                 .contains("shadow"));
+        } else if uri == &main_uri {
+            // Nothing in main refers to `evidence` or selects its instance.
+            assert_eq!(facts.len(), 1, "{uri}: {diagnostics:#?}");
+            assert_eq!(facts[0]["code"], "SES-L0302");
+            assert_eq!(
+                facts[0]["range"]["start"],
+                json!({"line": 3, "character": 12})
+            );
         } else {
             assert!(facts.is_empty(), "{uri}: {diagnostics:#?}");
         }
