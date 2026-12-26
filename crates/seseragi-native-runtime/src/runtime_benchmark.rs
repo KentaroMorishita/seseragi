@@ -208,8 +208,10 @@ fn native_benchmark_invoke(
             scheduler.cancel(root);
         }
         // As for tests, a timer fires only when no Fiber can take a turn.
-        let timers = !scheduler.microtask_pending();
-        if timers && environment.borrow().cleanup.is_none() && now >= deadline {
+        if !scheduler.microtask_pending()
+            && environment.borrow().cleanup.is_none()
+            && now >= deadline
+        {
             timed_out = true;
             environment.borrow_mut().cleanup = Some((
                 now + native_test_cleanup_delay(options.cleanup, true),
@@ -217,7 +219,8 @@ fn native_benchmark_invoke(
             ));
             scheduler.cancel(root);
         }
-        if timers
+        // The cancellation above lets the cleanup go on first.
+        if !scheduler.microtask_pending()
             && environment
                 .borrow()
                 .cleanup

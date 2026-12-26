@@ -627,3 +627,84 @@ pub let benchmarks:b.Benchmark = b.suite "s" [
         "benchmark: benchmarks/basic.ssrg:3:26: Seseragi Int division by zero\n"
     );
 }
+
+#[test]
+fn cleanup_grace_zero_matches_timeout_deadline_rules_like_ts() {
+    let scratch = tempfile::tempdir().unwrap();
+    let directory = scratch.path();
+    let package = package(directory);
+    fs::write(
+        package.join("benchmarks/basic.ssrg"),
+        r#"
+import * as b from "std/benchmark"
+import * as e from "std/effect"
+import * as d from "std/deferred"
+effect fn wait -> Unit = do { gate <- d.make<Never,Unit> (); d.await gate }
+effect fn yieldLoop -> Unit = do { e.yieldNow (); yieldLoop () }
+effect fn okChild -> Unit = do {
+  _ <- e.fork (e.ensuring (e.succeed ()) (wait ()))
+  e.yieldNow ()
+}
+effect fn ensuringYieldLoop -> Unit = e.ensuring (yieldLoop ()) (wait ())
+pub let benchmarks:b.Benchmark = b.suite "grace-zero" [
+  b.benchmark "ok-child" (okChild ()),
+  b.benchmark "waits" (wait ()),
+  b.benchmark "yield-loop" (yieldLoop ()),
+  b.benchmark "cleanup-yield-loop" (ensuringYieldLoop ())
+]
+"#,
+    )
+    .unwrap();
+    successful(bounded(
+        cli().args(["lock", "update"]).arg(&package),
+        directory,
+    ));
+    let compare_case = |exact: &str, code: i32, expected_failure: Option<&str>| {
+        let args = [
+            "--json",
+            "--warmup",
+            "0",
+            "--samples",
+            "3",
+            "--timeout-ms",
+            "200",
+            "--cleanup-grace-ms",
+            "0",
+            "--exact",
+            exact,
+        ];
+        let ts = run(&package, directory, "node", &args);
+        let native = run(&package, directory, "native", &args);
+        assert_eq!(ts.status.code(), Some(code), "{exact} ts: {ts:?}");
+        assert_eq!(
+            native.status.code(),
+            Some(code),
+            "{exact} native: {native:?}"
+        );
+        if let Some(kind) = expected_failure {
+            let ts_json: Value = serde_json::from_slice(&ts.stdout).unwrap();
+            let native_json: Value = serde_json::from_slice(&native.stdout).unwrap();
+            assert_eq!(ts_json["cases"][0]["failure"]["kind"], kind, "{ts_json}");
+            assert_eq!(
+                native_json["cases"][0]["failure"]["kind"], kind,
+                "{native_json}"
+            );
+        } else {
+            let ts_json: Value = serde_json::from_slice(&ts.stdout).unwrap();
+            let native_json: Value = serde_json::from_slice(&native.stdout).unwrap();
+            assert!(ts_json["cases"][0]["failure"].is_null(), "{ts_json}");
+            assert!(
+                native_json["cases"][0]["failure"].is_null(),
+                "{native_json}"
+            );
+        }
+    };
+    compare_case("basic::grace-zero::ok-child", 0, None);
+    compare_case("basic::grace-zero::waits", 1, Some("timeout"));
+    compare_case("basic::grace-zero::yield-loop", 1, Some("timeout"));
+    compare_case(
+        "basic::grace-zero::cleanup-yield-loop",
+        1,
+        Some("resource-leak"),
+    );
+}

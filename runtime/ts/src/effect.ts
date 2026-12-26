@@ -381,6 +381,11 @@ export function awaitsHost(context: EffectContext): boolean {
 // began before they were set.
 let internalTimers = 0
 
+/** Internal: whether a timer of the runtime itself is still pending. */
+export function hasInternalTimer(): boolean {
+  return internalTimers > 0
+}
+
 function nextTimerTurn(): Promise<void> {
   internalTimers += 1
   return new Promise((resolve) =>

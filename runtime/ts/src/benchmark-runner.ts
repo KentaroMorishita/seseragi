@@ -1,5 +1,10 @@
 import type { Benchmark, BenchmarkEnvironment } from "./benchmark"
-import { createEffectExecution, isEffectCancellation, run } from "./effect"
+import {
+  createEffectExecution,
+  hasInternalTimer,
+  isEffectCancellation,
+  run,
+} from "./effect"
 import { locatedDefectMessage } from "./runtime-diagnostic"
 import { testEnvironment, validateName as validateTestName } from "./test"
 
@@ -182,6 +187,7 @@ async function cleanup(
   work: Promise<void>,
   milliseconds: number
 ): Promise<"done" | "timeout" | { error: unknown }> {
+  const deadline = Date.now() + milliseconds
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     return await Promise.race([
@@ -190,7 +196,17 @@ async function cleanup(
         (error: unknown) => ({ error })
       ),
       new Promise<"timeout">((resolve) => {
-        timer = setTimeout(() => resolve("timeout"), milliseconds)
+        const check = (): void => {
+          // Wait behind internal drain timers so cleanup that neither waits nor
+          // yields finishes even when cleanup_grace_ms is 0 (spec 10.18).
+          const remaining = deadline - Date.now()
+          if (remaining > 0 || hasInternalTimer()) {
+            timer = setTimeout(check, Math.max(0, remaining))
+            return
+          }
+          resolve("timeout")
+        }
+        timer = setTimeout(check, milliseconds)
       }),
     ])
   } finally {

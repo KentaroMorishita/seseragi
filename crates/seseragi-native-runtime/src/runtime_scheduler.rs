@@ -771,7 +771,10 @@ impl NativeScheduler {
         // The cancellation ends the wait, so the task stays in its turn.
         task.checkpoint = false;
         if task.yielding {
+            task.yielding = false;
             task.machine.resume(Err(NativeExit::Cancelled));
+            self.yielded.retain(|queued| *queued != id);
+            self.ready.push_back(id);
         }
         if task.timer.take().is_some() {
             task.machine.resume(Err(NativeExit::Cancelled));
