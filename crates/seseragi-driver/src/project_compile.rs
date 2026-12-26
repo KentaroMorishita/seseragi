@@ -317,6 +317,11 @@ fn compile_project_inner(
         .transpose()
         .map_err(|diagnostic| ProjectCompileError::Provider { diagnostic })?;
 
+    let source_modules = crate::generated_metadata::source_modules(
+        inputs
+            .values()
+            .map(|input| (input.source_name.as_str(), input.module_id.as_str())),
+    );
     let mut compiled: BTreeMap<String, CompiledModule> = BTreeMap::new();
     let mut initialization_requirements = BTreeMap::new();
     let mut scalar_globals = seseragi_lowering::CoreScalarGlobals::default();
@@ -346,7 +351,7 @@ fn compile_project_inner(
             .analyzed
             .remove(module)
             .expect("error-free frontend analyzed every module");
-        let compiled_module = compile_analyzed_module_with_output_paths(
+        let mut compiled_module = compile_analyzed_module_with_output_paths(
             analyzed,
             &input.runtime_source_path,
             &input.source,
@@ -359,6 +364,11 @@ fn compile_project_inner(
             module: module.clone(),
             error,
         })?;
+        crate::generated_metadata::retain_deprecations(
+            &compiled_module.typed_interface,
+            &mut compiled_module.generated,
+            &source_modules,
+        );
         initialization_requirements.insert(
             module.clone(),
             seseragi_lowering::core_module_requires_initialization(

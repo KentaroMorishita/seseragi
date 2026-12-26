@@ -47,7 +47,7 @@ fn public_notices_survive_both_artifacts_without_changing_standard_mappings() {
             .any(|entry| entry.identity == "artifact/api::Box::old"
                 && entry.owner.as_deref() == Some("artifact/api::Box")));
         for notice in notices {
-            assert_eq!(notice.deprecation.source, "λ/api.ssrg");
+            assert_eq!(notice.deprecation.source, "seseragi://artifact/api");
             assert!(
                 source[notice.deprecation.origin.start..notice.deprecation.origin.end]
                     .starts_with("deprecated \"")
@@ -94,6 +94,8 @@ fn path_package_reexports_keep_canonical_provider_notice_in_both_artifacts() {
         "/../../examples/spec/fixtures/rust-backend-projects/deprecation"
     ))
     .unwrap();
+    let root = loaded.packages().package(loaded.packages().root());
+    let root = root.unwrap().root().to_str().unwrap();
     for profile in [BuildProfile::Development, BuildProfile::Release] {
         let project =
             seseragi_driver::compile_local_project_with_profile(&loaded, Some(profile)).unwrap();
@@ -104,11 +106,17 @@ fn path_package_reexports_keep_canonical_provider_notice_in_both_artifacts() {
                 compiled.generated.metadata.deprecations,
                 compiled.generated.source_map.deprecations
             );
+            // No artifact names a directory of the machine that built it.
+            let artifacts = serde_json::to_string(&compiled.generated).unwrap();
+            assert!(!artifacts.contains(root), "{module}");
             for notice in &compiled.generated.metadata.deprecations {
                 if notice.identity.ends_with("::historical") {
                     assert!(notice.identity.contains("deprecation-model"));
                     assert_eq!(notice.deprecation.message, "Use modern");
-                    assert!(notice.deprecation.source.ends_with("lib.ssrg"));
+                    assert_eq!(
+                        notice.deprecation.source,
+                        "seseragi://fixture/deprecation-model/lib"
+                    );
                     provider_sources.insert(notice.deprecation.source.clone());
                     if module.ends_with("facade") {
                         facade_notices += 1;
