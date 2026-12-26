@@ -116,3 +116,41 @@ fn a_loop_that_fits_after_the_equals_sign_stays_on_one_line() {
     let source = "pub effect fn main -> Unit with Console fails ConsoleError =\n  for line <- exercise () { println line }\n";
     assert_formats(&[], source);
 }
+
+#[test]
+fn a_match_body_and_a_rec_group_follow_the_same_rule() {
+    assert_formats(
+        &[
+            "fn f m: Maybe<Int> -> Int = match m { Nothing -> 0\n  Just x -> x }\n",
+            "fn f m: Maybe<Int> -> Int = match m {\n  Nothing -> 0\n  Just x -> x }\n",
+            "fn f m: Maybe<Int> -> Int = match m { Nothing -> 0\n  Just x -> x\n}\n",
+        ],
+        "fn f m: Maybe<Int> -> Int = match m {\n  Nothing -> 0\n  Just x -> x\n}\n",
+    );
+    assert_formats(
+        &[
+            "rec { fn a n: Int -> Int = b n\n  fn b n: Int -> Int = a n }\n",
+            "rec {\n  fn a n: Int -> Int = b n\n  fn b n: Int -> Int = a n }\n",
+        ],
+        "rec {\n  fn a n: Int -> Int = b n\n  fn b n: Int -> Int = a n\n}\n",
+    );
+    for source in [
+        "fn f m: Maybe<Int> -> Int = match m { Nothing -> 0; Just x -> x }\n",
+        "rec { fn a n: Int -> Int = b n; fn b n: Int -> Int = a n }\n",
+        "fn f m: Maybe<Int> -> Int = match m { // first\n  Nothing -> 0\n  Just x -> x\n}\n",
+    ] {
+        assert_eq!(format(source), source);
+    }
+}
+
+#[test]
+fn a_member_after_the_opening_brace_keeps_its_body() {
+    assert_formats(
+        &["instance Eq<Value> { fn eq left: Value -> right: Value -> Bool =\n    match left { A a -> match right { A b -> a == b } }\n}\n"],
+        "instance Eq<Value> {\n  fn eq left: Value -> right: Value -> Bool =\n    match left { A a -> match right { A b -> a == b } }\n}\n",
+    );
+    assert_formats(
+        &["trait Foo<A> { fn foo a: A\n  -> Int }\n"],
+        "trait Foo<A> {\n  fn foo a: A -> Int\n}\n",
+    );
+}

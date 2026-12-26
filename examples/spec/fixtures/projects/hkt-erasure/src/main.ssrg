@@ -5,8 +5,10 @@ let applied = throughApplicative (\n: Int -> n + 2) (Box 2)
 let bound = throughMonad (\n: Int -> Box (n + 3)) (Box 3)
 
 pub effect fn main = do {
-  println $ show (match traversed { Just (Box n) -> n
-    Nothing -> 0 })
+  println $ show (match traversed {
+    Just (Box n) -> n
+    Nothing -> 0
+  })
   println $ show (unbox applied)
   println $ show (unbox (retain bound))
 }

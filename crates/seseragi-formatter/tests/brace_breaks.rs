@@ -396,8 +396,10 @@ fn a_one_line_instance_settles_in_one_pass() {
     assert_eq!(
         format(source, 88),
         "instance Render<Mode> {
-  fn render value: Mode -> String = match value { Compact -> \"compact\"
-    Wide -> \"wide\" }
+  fn render value: Mode -> String = match value {
+    Compact -> \"compact\"
+    Wide -> \"wide\"
+  }
 }
 "
     );
