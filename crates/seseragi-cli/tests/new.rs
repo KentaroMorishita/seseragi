@@ -276,3 +276,29 @@ fn documents_the_web_scaffold_in_cli_help() {
     assert!(output.status.success());
     assert!(String::from_utf8_lossy(&output.stdout).contains("seseragi new web path/to/my-app"));
 }
+
+#[test]
+fn unknown_options_cannot_create_a_project_or_overwrite_its_lockfile() {
+    let directory = test_directory("options");
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .current_dir(&directory)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let path = "--bogus/demo";
+    let explicit = "./--bogus/demo";
+    let output = run(&["new", "cli", path]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(!directory.join("--bogus").exists());
+
+    assert!(run(&["new", "cli", explicit]).status.success());
+    let lock = directory.join(path).join("seseragi.lock");
+    fs::write(&lock, "unchanged").unwrap();
+    let output = run(&["lock", "update", path]);
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(fs::read_to_string(&lock).unwrap(), "unchanged");
+    assert!(run(&["lock", "update", explicit]).status.success());
+    fs::remove_dir_all(directory).unwrap();
+}
