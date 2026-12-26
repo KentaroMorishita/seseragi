@@ -1,5 +1,31 @@
 # Change Log
 
+## [0.90.0] - 2026-12-26
+
+### Changed
+
+- On the TypeScript targets, a cancelled scope closes in the same order as one that ends by itself: first the finalizers of `ensuring`, `bracket` and `onCancel`, from the inside out, then the Fibers that it started, then the resources of `acquireRelease`. Before, a cancellation could use another order, and released a resource acquired inside the `use` of a `bracket` before the `release` of that `bracket`. A resource or a Fiber that is started inside the `use` of a `bracket` therefore closes after its `release`, as it already did on success and with `--target native`. To migrate, wrap the body of `use` in `scoped` if it needs the value of the `bracket`. That form closes in the right order in earlier versions too, so a program can change before it upgrades (#2318).
+- The commands refuse, with exit status 2, an option that is given twice, such as `seseragi test --filter one --filter two`. This covers `--host`, `--port` and `--open` of `dev`, `--out-dir` and `--target` of `build`, `--check` of `format`, and the options of `test` and `doc`. They used to take the last value, or to ignore the repeated flag. `--timeout` and `--timeout-ms` count as the same option. To migrate, keep only the one that you need (#2319, #2322, #2324).
+- `seseragi new`, `seseragi lock update` and `seseragi help` refuse an unknown option with exit status 2. They could read it as a path, and create a project there or overwrite a lockfile. To migrate, remove the option, or write a directory whose name starts with a hyphen as `./--name` (#2314).
+
+### Fixed
+
+- On the TypeScript targets, a scope no longer hangs when the cleanup of one of its Fibers waits for the end of an older one. The scope now cancels all of them before it waits (#2318).
+- In `seseragi test` on the TypeScript targets, the test clock stands still while another Fiber can go on, also when one of the two is in a cleanup (#2318).
+- With `--target native`, `seseragi test` and `seseragi benchmark` report a case whose child Fiber does not finish its cleanup as a resource leak and go on. They used to stop with `registered native waiter` and no results (#2311).
+- With `--target native`, a test or benchmark case whose cleanup is still computing is no longer reported as a resource leak when `cleanup_grace_ms` runs out while a Fiber can go on (#2311).
+- With `--target native`, concurrency operations that return an `Effect`, such as `std/effect::fork` and `std/deferred::await`, compile inside a `do` block with a broader environment or failure type, such as `std/test`'s `t.test` (#2317).
+- A syntax error inside an expression points at the place where the expression goes wrong, as at the `)` in `1 + (2 * )`. It used to cover the whole expression or the place after `=` (#2308).
+- A pattern written as a lambda parameter, as in `\(x, y) -> x`, is named in the error, with how to take the value apart in the body (#2308).
+- In browsers and Workers, `std/entropy` can return more than 65,536 secure random bytes at once. Such a request used to fail (#2309).
+- `std/stdin` keeps a U+FEFF at the start of a line. It used to remove it from every line (#2323).
+- `std/sse` delivers the last event of a response whose final blank line ends with a CR. It used to drop the event (#2329).
+- On the TypeScript targets, looking up or removing an HTTP header ignores case only for ASCII letters, so a name with a Kelvin sign no longer matches `X-Key` (#2326).
+- `parseQuery` of `std/web/navigation` removes only one leading `?`, and counts the place of an invalid percent escape in the text that it was given (#2333).
+- Reading the path segments and the fragment of the browser location replaces invalid UTF-8 with U+FFFD instead of ending in a defect. `renderUrl` keeps the original escapes (#2337).
+- `seseragi doc`, `seseragi test` and `seseragi benchmark` refuse an unknown `--target` before they read the package, so `doc` no longer writes documents first (#2330).
+- `seseragi options --json` lists `library` for `--emit` of `build`, and `process` and `test-js` for `--target` of `doc`, `test` and `benchmark` (#2327, #2330).
+
 ## [0.89.2] - 2026-12-26
 
 ### Security
