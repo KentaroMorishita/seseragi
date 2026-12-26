@@ -669,6 +669,21 @@ impl Builder {
                 },
             },
             TypeKind::Named(name) => return self.named(name, value.span, namespace, parameters),
+            // `Bytes` is copied at the boundary, so the buffer below the view
+            // does not matter. A shared buffer does, as the host can expect the
+            // two sides to see the same memory.
+            TypeKind::Generic { name, arguments }
+                if name == "Uint8Array"
+                    && self.declared(name, namespace).is_none()
+                    && matches!(arguments.as_slice(), [TypeRef { kind: TypeKind::Named(buffer), .. }]
+                        if matches!(buffer.as_str(), "ArrayBuffer" | "ArrayBufferLike")
+                            && !parameters.contains_key(buffer)
+                            && self.declared(buffer, namespace).is_none()) =>
+            {
+                SemanticType::Primitive {
+                    domain: PrimitiveDomain::Binary,
+                }
+            }
             TypeKind::Generic { name, arguments } => {
                 let args = arguments
                     .iter()

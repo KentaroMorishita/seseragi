@@ -965,7 +965,9 @@ fn a_converted_binding_returns_types_that_can_be_null() {
          export declare function word(key: string): Maybe<string>;\n\
          export declare function either(key: string): Maybe<Promise<string>>;\n\
          export declare function later(): Later;\n\
-         export declare function count(): Later<number>;\n",
+         export declare function count(): Later<number>;\n\
+         export declare function raw(): Uint8Array<ArrayBuffer>;\n\
+         export declare function sum(bytes: Uint8Array<ArrayBufferLike>): number;\n",
     )
     .unwrap();
     fs::write(
@@ -976,7 +978,9 @@ fn a_converted_binding_returns_types_that_can_be_null() {
          export const word = (key) => key === \"a\" ? \"word\" : null;\n\
          export const either = (key) => key === \"a\" ? Promise.resolve(\"slow\") : null;\n\
          export const later = async () => \"later\";\n\
-         export const count = async () => 3;\n",
+         export const count = async () => 3;\n\
+         export const raw = () => new Uint8Array([1, 2, 4]);\n\
+         export const sum = (bytes) => bytes.reduce((a, b) => a + b, 0);\n",
     )
     .unwrap();
     let converted = run(&["dts", "convert", package.to_str().unwrap()]);
@@ -1003,6 +1007,8 @@ effect fn lines -> Array<String> fails Js.Error = do {
   none <- api.either "b"
   later <- api.later ()
   count <- api.count ()
+  raw <- api.raw ()
+  sum <- api.sum raw
   succeed [
     annName,
     nobodyName,
@@ -1013,7 +1019,8 @@ effect fn lines -> Array<String> fails Js.Error = do {
     show (Js.nullOrToMaybe slow),
     show (Js.nullOrToMaybe none),
     later,
-    show count
+    show count,
+    show sum
   ]
 }
 
@@ -1041,7 +1048,7 @@ pub effect fn main -> Unit with Console fails ConsoleError = do {
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        "Ann\nnobody\nJust [x, y]\nNothing\nJust word\nNothing\nJust slow\nNothing\nlater\n3.0\n"
+        "Ann\nnobody\nJust [x, y]\nNothing\nJust word\nNothing\nJust slow\nNothing\nlater\n3.0\n7.0\n"
     );
 }
 

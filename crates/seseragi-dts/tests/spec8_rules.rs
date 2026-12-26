@@ -1641,3 +1641,40 @@ fn readonly_belongs_to_the_array_and_not_to_the_union() {
     );
     assert!(!errors(&refused).is_empty());
 }
+
+#[test]
+fn a_byte_array_may_name_the_buffer_below_it() {
+    let result = convert(
+        "export declare function a(s: string): Uint8Array<ArrayBuffer>;\n\
+         export declare function b(x: Uint8Array<ArrayBufferLike>): Promise<Uint8Array<ArrayBuffer> | null>;\n",
+        TASK,
+        None,
+    );
+    let source = source_of(&result);
+    assert!(source.contains("task fn a s: String -> Bytes"), "{source}");
+    assert!(
+        source.contains("task fn b x: Bytes -> Js.NullOr<Bytes>"),
+        "{source}"
+    );
+
+    for buffer in ["SharedArrayBuffer", "Other"] {
+        let refused = convert(
+            &format!("export declare function a(x: Uint8Array<{buffer}>): void;\n"),
+            TASK,
+            None,
+        );
+        assert!(!errors(&refused).is_empty(), "{buffer}");
+    }
+
+    let own = convert(
+        "export interface Uint8Array<T> { v: T }\n\
+         export declare function a(x: Uint8Array<string>): void;\n",
+        TASK,
+        None,
+    );
+    assert!(
+        source_of(&own).contains("task fn a x: Uint8Array<String> -> Unit"),
+        "{}",
+        source_of(&own)
+    );
+}

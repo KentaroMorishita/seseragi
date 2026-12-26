@@ -99,6 +99,8 @@ readonly T[] / ReadonlyArray<T> -> Array<T>
 readonly [A, B]                 -> (A, B)
 T[] / Array<T>                  -> Js.MutableArray<T>
 Uint8Array                      -> Bytes
+Uint8Array<ArrayBuffer>         -> Bytes
+Uint8Array<ArrayBufferLike>     -> Bytes
 ```
 
 mutable arrayを不変Arrayとして参照共有しません。`Js.MutableArray<T>` からsnapshotを取る
