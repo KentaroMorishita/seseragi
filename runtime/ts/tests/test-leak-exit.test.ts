@@ -97,10 +97,19 @@ test("runTestModules flushes piped output larger than 64 KiB when a cleanup leak
     )
     process.exitCode = code
   `
-  const proc = Bun.spawn([process.execPath, "-e", script], {
-    stdout: "pipe",
-    stderr: "pipe",
-  })
+  const proc = Bun.spawn(
+    [
+      "sh",
+      "-c",
+      '{ "$0" -e "$1"; echo "exit $?" >&2; } | (sleep 1; cat)',
+      process.execPath,
+      script,
+    ],
+    {
+      stdout: "pipe",
+      stderr: "pipe",
+    }
+  )
   const timer = setTimeout(() => proc.kill(), 10000)
   const [exitCode, stdout, stderr] = await Promise.all([
     proc.exited,
@@ -108,7 +117,8 @@ test("runTestModules flushes piped output larger than 64 KiB when a cleanup leak
     new Response(proc.stderr).text(),
   ])
   clearTimeout(timer)
-  expect(exitCode).toBe(1)
+  expect(exitCode).toBe(0)
+  expect(stderr).toContain("exit 1\n")
   expect(stderr).toContain("basic::loop: resource leak after timeout\n")
   expect(stdout.length).toBeGreaterThan(65536)
   expect(stdout).toContain("PASS bulk::many::case-04999\n")
