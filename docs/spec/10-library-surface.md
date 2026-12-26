@@ -1495,7 +1495,16 @@ DecodeErrorKindを保持します。
 
 parseはRFC 8259のUTF-8 JSONを受理し、numberをexact Decimalとして読みます。NaN、infinity、comment、trailing
 commaを受理しません。arrayとobjectの入れ子は1024段までで、超えたときは、超えた `[` または `{` の位置の
-InvalidJsonSyntaxです。objectの重複fieldは後勝ちにせずDuplicateJsonFieldです。offsetは0-based UTF-8 byteです。
+InvalidJsonSyntaxです。`offset` は入力の先頭を 0 とする UTF-8 のバイト位置です。
+
+同じオブジェクト内で、エスケープを解いた項目名が重複すると、`parse` は二度目の名前を読み終えた時点で
+`DuplicateJsonField` を返します。`path` はルートからそのオブジェクトまでの経路で、ルートなら `[]` です。
+重複した名前は `field` に入ります。
+
+たとえば `{"root":[{"雪":1,"\u96EA":}]}` では、`\u96EA` は「雪」を表します。二つ目の値が欠けていますが、
+値を読む前に重複が分かるため、`DuplicateJsonField { path: [JsonField "root", JsonIndex 0], field: "雪" }` を返します。
+
+
 stringifyは空白なし、objectのMap挿入順、array順、canonical Decimal表記、必要最小限のJSON escapeで出力します。
 同じJson valueから同じbytesを生成しますが、MapのEqが順序を無視するためEqなobject同士のcanonical hashを
 保証するものではありません。
