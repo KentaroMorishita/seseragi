@@ -190,7 +190,14 @@ impl NativeWsShared {
     // and must close the socket.
     fn emit(&mut self, event: NativeWsEvent) -> bool {
         if let Some(observer) = &mut self.observer {
+            let had_failure = matches!(observer.terminal, Some(Some(_)));
             observer.next(event, self.capacity);
+            if !had_failure {
+                if let Some(Some(failure)) = observer.terminal.clone() {
+                    self.fail(failure);
+                    return true;
+                }
+            }
             return false;
         }
         if self.queue.len() >= self.capacity {
@@ -230,6 +237,57 @@ impl NativeWsShared {
         self.terminal = true;
         if let Some(observer) = &mut self.observer {
             observer.terminate(None);
+        }
+    }
+
+    fn attach_observer(&mut self) -> i64 {
+        self.subscriptions += 1;
+        let mut observer = NativeWsSubscription {
+            id: self.subscriptions,
+            queue: Default::default(),
+            terminal: None,
+            demand: false,
+            answered: false,
+        };
+        if let Some(failure) = &self.failure {
+            observer.terminate(Some(failure.clone()));
+        } else {
+            // Events already accepted by the connection or a prior Stream stay
+            // queued without re-checking capacity (a cancelled pull may have
+            // returned one `answered` event above `capacity`).
+            observer.queue = self.queue.drain(..).collect();
+            if self.terminal {
+                observer.terminate(None);
+            }
+        }
+        let subscription = observer.id;
+        self.observer = Some(observer);
+        subscription
+    }
+
+    fn detach_observer(&mut self, subscription: i64) {
+        if !self
+            .observer
+            .as_ref()
+            .is_some_and(|observer| observer.id == subscription)
+        {
+            return;
+        }
+        if let Some(observer) = self.observer.take() {
+            if self.failure.is_none() {
+                if let Some(Some(failure)) = observer.terminal {
+                    self.fail(failure);
+                } else {
+                    // Preserve events that arrived before this Stream closed
+                    // so the next `messages` Stream receives them in order.
+                    let mut remaining = observer.queue;
+                    remaining.extend(self.queue.drain(..));
+                    self.queue = remaining;
+                    if matches!(observer.terminal, Some(None)) {
+                        self.terminal = true;
+                    }
+                }
+            }
         }
     }
 }
@@ -735,27 +793,7 @@ fn native_ws_subscribe(connection: &V) -> NativeOutcome {
                 "WebSocket connection already has an active receiver".into(),
             ]));
         }
-        shared.subscriptions += 1;
-        let mut observer = NativeWsSubscription {
-            id: shared.subscriptions,
-            queue: Default::default(),
-            terminal: None,
-            demand: false,
-            answered: false,
-        };
-        if let Some(failure) = &shared.failure {
-            observer.terminate(Some(failure.clone()));
-        } else {
-            for event in shared.queue.drain(..) {
-                observer.next(event, shared.capacity);
-            }
-            if shared.terminal {
-                observer.terminate(None);
-            }
-        }
-        let subscription = observer.id;
-        shared.observer = Some(observer);
-        Ok(subscription)
+        Ok(shared.attach_observer())
     })?;
     let captures = vec![V::Int(id), V::Int(subscription)];
     Ok(stream_cursor(
@@ -770,13 +808,7 @@ fn native_ws_subscribe(connection: &V) -> NativeOutcome {
                 let (id, subscription) = (native_http_int(&c[0]), native_http_int(&c[1]));
                 native_ws_by_id(id, |connection| {
                     let mut shared = native_ws_lock(&connection.state);
-                    if shared
-                        .observer
-                        .as_ref()
-                        .is_some_and(|observer| observer.id == subscription)
-                    {
-                        shared.observer = None;
-                    }
+                    shared.detach_observer(subscription);
                 });
                 Ok(V::Unit)
             })
@@ -1097,6 +1129,79 @@ mod websocket_tests {
         assert!(observer.terminal.is_none() && observer.queue.len() == 3);
         observer.next(NativeWsEvent::Text("d".into()), 2);
         assert!(matches!(observer.terminal, Some(Some(_))) && observer.queue.is_empty());
+    }
+
+    #[test]
+    fn closing_a_subscription_preserves_unconsumed_events_in_order() {
+        let mut shared = NativeWsShared::new(4);
+        shared.subscriptions = 1;
+        shared.observer = Some(NativeWsSubscription {
+            id: 1,
+            queue: Default::default(),
+            terminal: None,
+            demand: true,
+            answered: false,
+        });
+        assert!(!shared.message(NativeWsEvent::Text("one".into())));
+        assert!(!shared.message(NativeWsEvent::Text("two".into())));
+        shared.remote_closed(1000, "bye".into(), true);
+        let first = shared.observer.as_mut().unwrap().take();
+        assert!(matches!(first, Some(NativeWsEvent::Text(ref text)) if text == "one"));
+        shared.detach_observer(1);
+        assert!(shared.observer.is_none());
+        assert!(shared.terminal);
+        assert!(matches!(
+            shared.queue.pop_front(),
+            Some(NativeWsEvent::Text(ref text)) if text == "two"
+        ));
+        assert!(matches!(
+            shared.queue.pop_front(),
+            Some(NativeWsEvent::Closed(1000, ref reason, true)) if reason == "bye"
+        ));
+        assert!(shared.queue.is_empty());
+
+        // An overflow inside the observer signals close(1008) immediately and
+        // propagates as the connection failure.
+        let mut overflow = NativeWsShared::new(1);
+        overflow.subscriptions = 1;
+        overflow.observer = Some(NativeWsSubscription {
+            id: 1,
+            queue: Default::default(),
+            terminal: None,
+            demand: false,
+            answered: false,
+        });
+        assert!(!overflow.message(NativeWsEvent::Text("a".into())));
+        assert!(overflow.message(NativeWsEvent::Text("b".into())));
+        assert!(overflow.failure.is_some());
+        assert!(overflow.terminal && overflow.queue.is_empty());
+        overflow.detach_observer(1);
+        assert!(overflow.failure.is_some());
+        assert!(overflow.terminal && overflow.queue.is_empty());
+    }
+
+    #[test]
+    fn cancelling_a_waiting_pull_does_not_overflow_the_next_subscription() {
+        let mut shared = NativeWsShared::new(2);
+        let first = shared.attach_observer();
+        shared.observer.as_mut().unwrap().demand = true;
+        for text in ["a", "b", "c"] {
+            assert!(!shared.message(NativeWsEvent::Text(text.into())));
+        }
+        assert!(shared.observer.as_ref().unwrap().terminal.is_none());
+        assert_eq!(shared.observer.as_ref().unwrap().queue.len(), 3);
+        shared.detach_observer(first);
+        let _second = shared.attach_observer();
+        let next = shared.observer.as_mut().unwrap();
+        assert!(next.terminal.is_none());
+        assert_eq!(next.queue.len(), 3);
+        for expected in ["a", "b", "c"] {
+            assert!(matches!(
+                next.take(),
+                Some(NativeWsEvent::Text(ref text)) if text == expected
+            ));
+        }
+        assert!(next.take().is_none());
     }
 
     #[test]
