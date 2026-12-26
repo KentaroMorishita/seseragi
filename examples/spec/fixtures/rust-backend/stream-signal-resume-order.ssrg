@@ -20,12 +20,12 @@ effect fn follow capacity: streams.BufferCapacity -> Array<String> with Clock = 
     streams.fromSignalBuffered streams.EmitCurrent capacity source
     |> streams.take 3
   reader <- effects.fork (streams.runForEach (\n -> do {
-        note `read ${show n}`
-        wait ()
-    }) values)
+    note `read ${show n}`
+    wait ()
+  }) values)
   effects.forEach (\n -> do {
-      signals.set n source
-      note `set ${show n}`
+    signals.set n source
+    note `set ${show n}`
   }) [1, 2, 3]
   _ <- effects.await reader
   refs.get log

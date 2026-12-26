@@ -100,7 +100,7 @@ mod tests {
     }
 
     #[test]
-    fn nested_do_closers_remove_one_indent_level_per_closing_token() {
+    fn nested_do_closers_stay_with_their_blocks() {
         assert_safe_and_converged_fixture(
             include_str!("../tests/fixtures/nested-do-closers.input.ssrg"),
             include_str!("../tests/fixtures/nested-do-closers.expected.ssrg"),
@@ -855,7 +855,7 @@ let result=(account','\u{03BB}','\'','\\')
         let expected = concat!(
             "pub effect fn main = do {\n",
             "  fromEither bad |> effects.recover (\\message: String -> do { say message;\n",
-            "      effects.succeed 0 })\n",
+            "    effects.succeed 0 })\n",
             "  effects.succeed ()\n",
             "}\n",
         );

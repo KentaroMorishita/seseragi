@@ -48,8 +48,7 @@ pub effect fn main -> Unit with Console, Dom fails AppError = do {
     |> effects.recover (\failure -> match failure {
       dom.DispatchFailure StopRequested -> effects.succeed ()
       dom.DomFailure error -> effects.fail $ DomFailure error
-    }
-  )
+    })
 
   finalCount <- *count
   println `count: ${finalCount}` |> effects.mapError ConsoleFailure

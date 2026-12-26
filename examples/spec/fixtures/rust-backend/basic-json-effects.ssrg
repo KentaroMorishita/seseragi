@@ -30,14 +30,13 @@ pub effect fn main = do {
   }
   say "created"
   effects.scoped (do {
-      effects.acquireRelease (say "acquired") (\_: Unit -> do {
-          refs.update (\n -> n + 1) released
-          say "released"
-        }
-      )
-      cold
-      cold
-      failBody ()
+    effects.acquireRelease (say "acquired") (\_: Unit -> do {
+      refs.update (\n -> n + 1) released
+      say "released"
+    })
+    cold
+    cold
+    failBody ()
   }) |> effects.recover (\message: String -> say ("recovered: " + message))
   count <- refs.get released
   say ("released: " + show count)

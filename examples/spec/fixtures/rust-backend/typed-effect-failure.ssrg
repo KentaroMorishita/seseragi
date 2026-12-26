@@ -12,7 +12,7 @@ effect fn failing cell: Ref<Int> -> Unit fails AppError = effects.fail (Failed (
 pub effect fn main = do {
   cell <- refs.make 0
   effects.recover (\error: AppError -> match error {
-      Failed (same, value) -> refs.set value same
+    Failed (same, value) -> refs.set value same
   }) (failing cell)
   value <- refs.get cell
   println $ `typed payload: ${value}`

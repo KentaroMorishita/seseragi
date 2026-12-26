@@ -12,10 +12,9 @@ pub effect fn main = do {
   println (3 |> (\n -> n * 2) |> (\n -> [n, n]) |> (\ns -> show ns))
   println $ show ({ x: 1, y: 2 } |> \point -> point.x + point.y)
   println (Just 3 |> \found -> match found {
-      Just n -> show n
-      Nothing -> "none"
-    }
-  )
+    Just n -> show n
+    Nothing -> "none"
+  })
   println $ show (pair "a")
   println $ show (inc |> \f -> f (f 1))
   let add: Int -> Int = (\a b -> a + b) 1
