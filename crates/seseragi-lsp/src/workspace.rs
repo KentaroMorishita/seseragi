@@ -7,7 +7,7 @@ use seseragi_project::{
     LoadedLocalProject, LoadedWorkspaceProject, ModuleGraph, ModuleIdentity, ModulePath,
     ModuleRoot, SourceOverlay,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use url::Url;
@@ -23,6 +23,10 @@ impl ProjectKey {
         match self {
             Self::LocalPackage { root } | Self::WorkspaceSource { root, .. } => root,
         }
+    }
+
+    pub(crate) fn is_package(&self) -> bool {
+        matches!(self, Self::LocalPackage { .. })
     }
 
     pub(crate) fn contains_path(&self, path: &Path) -> bool {
@@ -47,8 +51,18 @@ pub(crate) struct OpenDocument {
 #[derive(Clone, Default)]
 pub(crate) struct ProjectSnapshot {
     pub(crate) documents: BTreeMap<String, DocumentState>,
+    /// The directories of the packages that the last analysis read, the
+    /// dependencies included.
+    pub(crate) packages: BTreeSet<PathBuf>,
     /// What the next analysis of the project can take over.
     pub(crate) cache: AnalysisCache,
+}
+
+impl ProjectSnapshot {
+    /// Whether the last analysis read the package around `path`.
+    pub(crate) fn reads_package_of(&self, path: &Path) -> bool {
+        self.packages.iter().any(|root| path.starts_with(root))
+    }
 }
 
 pub(crate) fn file_path(uri: &str) -> Option<PathBuf> {
@@ -102,6 +116,7 @@ pub(crate) fn analyze(
     key: &ProjectKey,
     open_documents: &BTreeMap<String, OpenDocument>,
     cache: &mut AnalysisCache,
+    packages: &mut BTreeSet<PathBuf>,
 ) -> Result<BTreeMap<String, DocumentState>, String> {
     match key {
         ProjectKey::LocalPackage { root } => {
@@ -109,13 +124,19 @@ pub(crate) fn analyze(
                 .values()
                 .filter_map(|document| {
                     let path = document.path.as_ref()?;
-                    path.starts_with(root)
+                    // A dependency can be outside the package.
+                    (path.starts_with(root) || path.is_file())
                         .then(|| SourceOverlay::new(path, &document.source))
                 })
                 .collect::<Vec<_>>();
             let analysis = load_local_project_for_analysis(root, overlays)
                 .map_err(|error| error.to_string())?;
             let project = analysis.project();
+            *packages = project
+                .packages()
+                .packages()
+                .map(|(_, package)| package.root().to_owned())
+                .collect();
             let mut documents = analyze_local_package(project, open_documents, cache)?;
             // Keep the ordinary project and all other successful programs when
             // a selected program cannot link. Failing roots still get the
