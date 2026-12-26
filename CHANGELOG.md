@@ -8,12 +8,13 @@
 - A type parameter such as `F<>` or `F<Int>` is a syntax error. To migrate, write one `_` for each type argument, as in `F<_>` (#2418).
 - A `trait` whose type parameters are not names separated by `,`, such as `trait T<A B>` or `trait T<,>`, is a syntax error, as it already was for other declarations (#2418).
 - An imported operator takes no other name, and `import { operator <+> as <-+> }` says so. The grammar in the specification no longer has this form, which was never implemented (#2419).
-- `seseragi format` puts the first item and the closing brace of a block or `do` on lines of their own when its items are on several lines, wherever the source broke the line. A long inline `do` now breaks at its braces like other blocks. `seseragi format --check` can fail on sources that passed before. To migrate, run `seseragi format` once (#2411).
+- `seseragi format` puts the first item and the closing brace of a body on several lines on lines of their own, wherever the source broke the line. This covers a block, `do`, `for`, `rec`, `trait`, `instance`, `impl` and `foreign`, and a `match` whose arms are on lines of their own. A long inline `do` now breaks at its braces like other blocks. `seseragi format --check` can fail on sources that passed before. To migrate, run `seseragi format` once (#2411, #2421).
 - `seseragi upgrade` no longer replaces a CLI that Cargo installed next to the LSP. It shows the Cargo command and ends with exit status 2 (#2415).
 
 ### Fixed
 
 - `seseragi upgrade --check` gives the advice that fits how the CLI was installed: the install script, Homebrew, Cargo or another way. A release selected with `SESERAGI_VERSION` is not called available, and a version that is not three numbers is an error (#2415).
+- `seseragi format` indents a method right after the `{` of an `instance` correctly on the first run. A second run used to change it (#2421).
 - On the native target, the defect for invalid options of `listen` in `std/websocket/server` has the `file:line:column` of the call, as on the TypeScript targets (#2414).
 
 ## [0.92.0] - 2026-12-26
