@@ -3464,9 +3464,13 @@ effect fn locationSignal -> Signal<Location>
 `Url`はuserinfoを持たないabsoluteなHTTP(S) URLです。authorityに `@` があれば、その前が空でもuserinfoとみなして`UrlContainsUserInfo`にします。WHATWG URLと同じ基準でscheme / host / default port、
 dot segment、percent encodingを正規化します。`parseUrl`、`resolveUrl`、`parseQuery`は、16進数2桁を伴わない `%` と、
 decodeした結果がUTF-8にならないpercent escapeを`InvalidPercentEncoding`にします。`offset`は該当する `%` の位置です。
-ブラウザーの現在地を表す`Location`は、UTF-8にならないpercent escapeを含むURLも受け入れます。
-現在地のURLから `pathSegments` と `urlFragment` で文字列を取り出すときは、`std/text.decodeUtf8Lossy` と同じ規則で
-不正なバイト列を U+FFFD に置き換えます。`renderUrl` は元の表記を保ちますが、取り出した文字列からURLを組み立て直すと元のバイト列には戻りません。
+ブラウザーの現在地を表す `Location` は、16進数2桁を伴わない `%` や、UTF-8にならないバイト列を含むURLも受け入れます。
+`pathSegments` は先にパスを `/` で分けます。`pathSegments`、`urlQuery`、`urlFragment` は、16進数2桁を伴う
+`%` 表記だけをバイトに戻し、それ以外の `%` は文字として残します。不正なバイト列は `std/text.decodeUtf8Lossy`
+と同じ規則で U+FFFD に置き換えます。
+たとえば `%zz` と `%25zz` はどちらも `"%zz"` と読めます。`renderUrl` は元の表記を保ちますが、
+読み取ったパスを `withPathSegments` で設定し直すと、どちらも `%25zz` になります。
+`%zz` を含む現在地を `renderUrl` で文字列にして `parseUrl` に渡すと `InvalidPercentEncoding` になります。
 `resolveUrl`だけがrelative referenceを受け、baseを明示します。
 `pathSegments`はdecoded segmentを返し、root pathは空Arrayです。`withPathSegments`は各segmentの`/`や`%`をescapeしますが、
 `.`と`..`はURLの規則でdot segmentとして解決するため、結果のpathには残りません。`Query`はimmutableなordered multi-mapで、
