@@ -1,6 +1,6 @@
 use crate::features::DocumentState;
 use seseragi_driver::{
-    analyze_project_recovering as analyze_project, test_aware_module_id, ProjectModuleInput,
+    analyze_project_reusing, test_aware_module_id, AnalysisCache, ProjectModuleInput,
 };
 use seseragi_project::{
     load_local_project_for_analysis, load_workspace_project, logical_package_scope,
@@ -47,6 +47,8 @@ pub(crate) struct OpenDocument {
 #[derive(Clone, Default)]
 pub(crate) struct ProjectSnapshot {
     pub(crate) documents: BTreeMap<String, DocumentState>,
+    /// What the next analysis of the project can take over.
+    pub(crate) cache: AnalysisCache,
 }
 
 pub(crate) fn file_path(uri: &str) -> Option<PathBuf> {
@@ -99,7 +101,8 @@ pub(crate) fn project_key_for(path: &Path, workspace_folders: &[PathBuf]) -> Opt
 pub(crate) fn analyze(
     key: &ProjectKey,
     open_documents: &BTreeMap<String, OpenDocument>,
-) -> Result<ProjectSnapshot, String> {
+    cache: &mut AnalysisCache,
+) -> Result<BTreeMap<String, DocumentState>, String> {
     match key {
         ProjectKey::LocalPackage { root } => {
             let overlays = open_documents
@@ -113,14 +116,14 @@ pub(crate) fn analyze(
             let analysis = load_local_project_for_analysis(root, overlays)
                 .map_err(|error| error.to_string())?;
             let project = analysis.project();
-            let mut snapshot = analyze_local_package(project, open_documents)?;
+            let mut documents = analyze_local_package(project, open_documents, cache)?;
             // Keep the ordinary project and all other successful programs when
             // a selected program cannot link. Failing roots still get the
             // existing standalone driver diagnostics, rather than silence.
             for source in analysis.failed_program_sources().values() {
                 let (uri, version) = uri_and_version(source.source_path(), open_documents)?;
-                if !snapshot.documents.contains_key(&uri) {
-                    snapshot.documents.insert(
+                if !documents.contains_key(&uri) {
+                    documents.insert(
                         uri.clone(),
                         DocumentState::analyze_with_version(
                             &uri,
@@ -137,14 +140,14 @@ pub(crate) fn analyze(
                     .path
                     .as_deref()
                     .is_some_and(|path| manifest_root(path, root).as_deref() == Some(root));
-                if in_package && !snapshot.documents.contains_key(uri) {
-                    snapshot.documents.insert(
+                if in_package && !documents.contains_key(uri) {
+                    documents.insert(
                         uri.clone(),
                         DocumentState::analyze(uri, document.version, document.source.clone()),
                     );
                 }
             }
-            Ok(snapshot)
+            Ok(documents)
         }
         ProjectKey::WorkspaceSource { root, entry } => {
             let overlays = open_documents
@@ -157,7 +160,7 @@ pub(crate) fn analyze(
                 .collect::<Vec<_>>();
             let project =
                 load_workspace_project(root, entry, overlays).map_err(|error| error.to_string())?;
-            analyze_workspace_source(&project, open_documents)
+            analyze_workspace_source(&project, open_documents, cache)
         }
     }
 }
@@ -181,7 +184,8 @@ fn manifest_root(path: &Path, workspace_root: &Path) -> Option<PathBuf> {
 fn analyze_workspace_source(
     project: &LoadedWorkspaceProject,
     open_documents: &BTreeMap<String, OpenDocument>,
-) -> Result<ProjectSnapshot, String> {
+    cache: &mut AnalysisCache,
+) -> Result<BTreeMap<String, DocumentState>, String> {
     let mut graph = ModuleGraph::new();
     for (path, _) in project.modules() {
         let dependencies = project
@@ -202,11 +206,11 @@ fn analyze_workspace_source(
             format!("lsp/{}.js", path.as_str()),
         )
     });
-    let mut analyzed = analyze_project(graph, inputs).map_err(|error| format!("{error:?}"))?;
+    let mut analyzed =
+        analyze_project_reusing(graph, inputs, cache).map_err(|error| format!("{error:?}"))?;
     let mut documents = BTreeMap::new();
     for (path, module) in project.modules() {
         let analysis = analyzed
-            .documents
             .remove(&workspace_module_id(path))
             .expect("project analysis contains every workspace module");
         let (uri, version) = uri_and_version(module.source_path(), open_documents)?;
@@ -215,13 +219,14 @@ fn analyze_workspace_source(
             DocumentState::from_analysis(version, module.source().to_owned(), analysis, true),
         );
     }
-    Ok(ProjectSnapshot { documents })
+    Ok(documents)
 }
 
 fn analyze_local_package(
     project: &LoadedLocalProject,
     open_documents: &BTreeMap<String, OpenDocument>,
-) -> Result<ProjectSnapshot, String> {
+    cache: &mut AnalysisCache,
+) -> Result<BTreeMap<String, DocumentState>, String> {
     let mut graph = ModuleGraph::new();
     for (identity, _) in project.modules() {
         let dependencies = project
@@ -246,12 +251,11 @@ fn analyze_local_package(
             .with_package_scope(logical_package_scope(identity.package()))
         })
         .collect::<Vec<_>>();
-    let mut analyzed =
-        analyze_project(graph.clone(), inputs.clone()).map_err(|error| format!("{error:?}"))?;
+    let mut analyzed = analyze_project_reusing(graph.clone(), inputs.clone(), cache)
+        .map_err(|error| format!("{error:?}"))?;
     let mut documents = BTreeMap::new();
     for (identity, module) in project.modules() {
         let analysis = analyzed
-            .documents
             .remove(&test_aware_module_id(identity))
             .expect("project analysis contains every local source module");
         let (uri, version) = uri_and_version(module.source_path(), open_documents)?;
@@ -266,7 +270,7 @@ fn analyze_local_package(
         );
     }
     crate::target_diagnostics::append(project, &graph, &inputs, &mut documents);
-    Ok(ProjectSnapshot { documents })
+    Ok(documents)
 }
 
 fn uri_and_version(

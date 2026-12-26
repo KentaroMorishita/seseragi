@@ -476,9 +476,15 @@ impl State {
     }
 
     fn refresh_project(&mut self, key: ProjectKey, preferred_uri: &str) {
-        match workspace::analyze(&key, &self.open_documents) {
-            Ok(snapshot) => {
-                self.projects.insert(key, snapshot);
+        let mut cache = self
+            .projects
+            .get_mut(&key)
+            .map(|snapshot| std::mem::take(&mut snapshot.cache))
+            .unwrap_or_default();
+        match workspace::analyze(&key, &self.open_documents, &mut cache) {
+            Ok(documents) => {
+                self.projects
+                    .insert(key, ProjectSnapshot { documents, cache });
             }
             Err(_) => {
                 let fallback_uri = self
@@ -511,7 +517,8 @@ impl State {
                                 ),
                             );
                         }
-                        self.projects.insert(key, ProjectSnapshot { documents });
+                        self.projects
+                            .insert(key, ProjectSnapshot { documents, cache });
                     }
                     None => {
                         self.projects.remove(&key);
@@ -1759,7 +1766,7 @@ pub fn view -> html.Html<Never> =
             .unwrap();
         let key =
             project_key_for(&file_path(&main_uri).unwrap(), &state.workspace_folders).unwrap();
-        let analyzed = workspace::analyze(&key, &state.open_documents);
+        let analyzed = workspace::analyze(&key, &state.open_documents, &mut Default::default());
         assert!(analyzed.is_ok(), "{:?}", analyzed.err());
         let notifications = state
             .handle(json!({

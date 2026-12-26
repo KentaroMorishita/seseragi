@@ -9,16 +9,21 @@ use seseragi_project::{
 };
 use seseragi_semantics::{
     analysis_document_with_source, analyze_linked_module, analyze_linked_module_recovering,
-    AnalysisDocument, AnalyzedModule,
+    AnalysisDocument, AnalyzedModule, TypedModuleInterface,
 };
 use seseragi_syntax::{
     parse_diagnostics, parse_unlinked_module_interface, parse_unlinked_module_interface_recovering,
-    DiagnosticArtifact, DiagnosticSeverity,
+    DiagnosticArtifact, DiagnosticSeverity, ModuleHeader, UnlinkedModuleInterface,
 };
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 mod outputs;
+mod reuse;
 mod validation;
+
+pub use reuse::{analyze_project_reusing, AnalysisCache};
+use reuse::{CachedModule, Offer};
 
 #[cfg(test)]
 mod initialization_tests;
@@ -26,6 +31,8 @@ mod initialization_tests;
 mod package_scope_tests;
 #[cfg(test)]
 mod provider_resolution_tests;
+#[cfg(test)]
+mod reuse_tests;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ProjectModuleInput {
@@ -99,7 +106,7 @@ pub fn compile_core_project(
         .topological_order()
         .map_err(ProjectCompileError::Graph)?;
     let inputs = validation::index_project_inputs(&order, input_iter)?;
-    let frontend = analyze_project_frontend(&graph, &order, &inputs, FrontendRecovery::None)?;
+    let frontend = analyze_project_frontend(&graph, &order, &inputs, FrontendRecovery::None, None)?;
     if !frontend.diagnostics.is_empty() {
         return Err(ProjectCompileError::Diagnostics {
             modules: frontend.diagnostics,
@@ -290,7 +297,8 @@ fn compile_project_inner(
         .topological_order()
         .map_err(ProjectCompileError::Graph)?;
     let inputs = validation::index_project_inputs(&order, input_iter)?;
-    let mut frontend = analyze_project_frontend(&graph, &order, &inputs, FrontendRecovery::None)?;
+    let mut frontend =
+        analyze_project_frontend(&graph, &order, &inputs, FrontendRecovery::None, None)?;
     let project_newtypes = frontend
         .analyzed
         .values()
@@ -444,7 +452,7 @@ fn analyze_project_inner(
         .topological_order()
         .map_err(ProjectCompileError::Graph)?;
     let inputs = validation::index_project_inputs(&order, input_iter)?;
-    let frontend = analyze_project_frontend(&graph, &order, &inputs, recovery)?;
+    let frontend = analyze_project_frontend(&graph, &order, &inputs, recovery, None)?;
     if frontend.has_link_errors
         || (frontend.has_parse_errors && recovery != FrontendRecovery::SyntaxAndSemantic)
     {
@@ -484,6 +492,10 @@ fn analyze_project_inner(
 }
 
 struct ProjectFrontend {
+    // With a cache, the modules in `reused` are not in `analyzed`.
+    reused: BTreeMap<String, Arc<CachedModule>>,
+    headers: BTreeMap<String, ModuleHeader>,
+    incomplete: BTreeSet<String>,
     analyzed: BTreeMap<String, AnalyzedModule>,
     diagnostics: Vec<ProjectModuleDiagnostics>,
     has_parse_errors: bool,
@@ -491,11 +503,59 @@ struct ProjectFrontend {
     has_link_errors: bool,
 }
 
+fn parse_checked_interface(
+    input: &ProjectModuleInput,
+    graph: &ModuleGraph<String>,
+    recovery: FrontendRecovery,
+) -> Result<UnlinkedModuleInterface, ProjectCompileError> {
+    let parse = if recovery == FrontendRecovery::SyntaxAndSemantic {
+        parse_unlinked_module_interface_recovering
+    } else {
+        parse_unlinked_module_interface
+    };
+    let unlinked = parse(
+        input.source_name.clone(),
+        input.module_id.clone(),
+        &input.source,
+    );
+    validation::ensure_graph_imports_match(
+        &input.module_id,
+        graph
+            .dependencies_for(&input.module_id)
+            .expect("graph order contains only registered modules"),
+        &unlinked,
+        // An editor's graph has no edge for an import without a source.
+        recovery == FrontendRecovery::SyntaxAndSemantic,
+    )?;
+    Ok(unlinked)
+}
+
+fn module_header(input: &ProjectModuleInput) -> ModuleHeader {
+    parse_unlinked_module_interface(
+        input.source_name.clone(),
+        input.module_id.clone(),
+        &input.source,
+    )
+    .header
+}
+
+fn typed_interface<'a>(
+    analyzed: &'a BTreeMap<String, AnalyzedModule>,
+    reused: &'a BTreeMap<String, Arc<CachedModule>>,
+    module: &str,
+) -> Option<&'a TypedModuleInterface> {
+    analyzed
+        .get(module)
+        .map(|module| &module.typed_interface)
+        .or_else(|| reused.get(module).map(|module| &module.offer.interface))
+}
+
 fn analyze_project_frontend(
     graph: &ModuleGraph<String>,
     order: &[String],
     inputs: &BTreeMap<String, ProjectModuleInput>,
     recovery: FrontendRecovery,
+    cache: Option<&AnalysisCache>,
 ) -> Result<ProjectFrontend, ProjectCompileError> {
     let mut parsed = BTreeMap::new();
     let mut diagnostics_by_module = BTreeMap::new();
@@ -504,6 +564,10 @@ fn analyze_project_frontend(
 
     for module in order {
         let input = inputs.get(module).expect("graph input was validated");
+        if cache.is_some_and(|cache| cache.candidate(input, graph).is_some()) {
+            // Parsed below, unless its last analysis is still right.
+            continue;
+        }
         let diagnostics = parse_diagnostics(input.source_name.clone(), &input.source);
         if has_errors(&diagnostics) {
             has_parse_errors = true;
@@ -512,46 +576,48 @@ fn analyze_project_frontend(
                 continue;
             }
         }
-        let parse = if recovery == FrontendRecovery::SyntaxAndSemantic {
-            parse_unlinked_module_interface_recovering
-        } else {
-            parse_unlinked_module_interface
-        };
-        let unlinked = parse(
-            input.source_name.clone(),
-            input.module_id.clone(),
-            &input.source,
-        );
-        validation::ensure_graph_imports_match(
-            module,
-            graph
-                .dependencies_for(module)
-                .expect("graph order contains only registered modules"),
-            &unlinked,
-            // An editor's graph has no edge for an import without a source.
-            recovery == FrontendRecovery::SyntaxAndSemantic,
-        )?;
+        let unlinked = parse_checked_interface(input, graph, recovery)?;
         parsed.insert(module.clone(), (diagnostics, unlinked));
     }
 
     let mut analyzed: BTreeMap<String, AnalyzedModule> = BTreeMap::new();
+    let mut reused: BTreeMap<String, Arc<CachedModule>> = BTreeMap::new();
+    // The modules that offer the same to their users as in the last analysis.
+    let mut unchanged = BTreeSet::new();
+    let mut headers: BTreeMap<String, ModuleHeader> = BTreeMap::new();
     // The modules with an import that does not link, and those that import them.
     let mut incomplete = BTreeSet::new();
     for module in order {
-        let Some((mut diagnostics, unlinked)) = parsed.remove(module) else {
+        let input = inputs.get(module).expect("graph input was validated");
+        if let Some(cached) = cache.and_then(|cache| cache.reusable(input, graph, &unchanged)) {
+            if has_errors(&cached.document.diagnostics) {
+                diagnostics_by_module.insert(module.clone(), cached.document.diagnostics.clone());
+            }
+            if cached.offer.incomplete {
+                incomplete.insert(module.clone());
+            }
+            headers.insert(module.clone(), cached.offer.header.clone());
+            unchanged.insert(module.clone());
+            reused.insert(module.clone(), Arc::clone(cached));
             continue;
+        }
+        let (mut diagnostics, unlinked) = match parsed.remove(module) {
+            Some(parsed) => parsed,
+            None if cache.is_some_and(|cache| cache.candidate(input, graph).is_some()) => (
+                parse_diagnostics(input.source_name.clone(), &input.source),
+                parse_checked_interface(input, graph, recovery)?,
+            ),
+            None => continue,
         };
         let dependencies = graph
             .dependencies_for(module)
             .expect("graph order contains only registered modules");
-        if dependencies
-            .iter()
-            .any(|(_, dependency)| !analyzed.contains_key(dependency))
-        {
+        if dependencies.iter().any(|(_, dependency)| {
+            !analyzed.contains_key(dependency) && !reused.contains_key(dependency)
+        }) {
             continue;
         }
 
-        let input = inputs.get(module).expect("graph input was validated");
         let mut targets = unlinked
             .imports
             .iter()
@@ -562,16 +628,8 @@ fn analyze_project_frontend(
             .collect::<BTreeMap<_, _>>();
         for (specifier, dependency) in dependencies {
             let dependency_input = inputs.get(&dependency).expect("graph input was validated");
-            let dependency_analyzed = analyzed
-                .get(&dependency)
-                .expect("invalid dependencies were filtered before linking");
-            let dependency_unlinked = parse_unlinked_module_interface(
-                dependency_input.source_name.clone(),
-                dependency_input.module_id.clone(),
-                &dependency_input.source,
-            );
-            let dependency_interface = dependency_analyzed
-                .typed_interface
+            let dependency_interface = typed_interface(&analyzed, &reused, &dependency)
+                .expect("invalid dependencies were filtered before linking")
                 .clone()
                 .into_link_interface();
             let same_package = match (&input.package_scope, &dependency_input.package_scope) {
@@ -580,11 +638,11 @@ fn analyze_project_frontend(
                 _ => false,
             };
             let target = if same_package {
-                ModuleLinkTarget::same_package(dependency_unlinked.header, dependency_interface)
+                ModuleLinkTarget::same_package(headers[&dependency].clone(), dependency_interface)
                     .map_err(|error| ProjectCompileError::LinkTarget {
-                        module: module.clone(),
-                        error,
-                    })?
+                    module: module.clone(),
+                    error,
+                })?
             } else {
                 ModuleLinkTarget::external(dependency_interface)
             };
@@ -592,8 +650,8 @@ fn analyze_project_frontend(
         }
         let type_providers = outputs::reachable_modules(module, graph)
             .iter()
-            .filter_map(|provider| analyzed.get(provider))
-            .map(|provider| provider.typed_interface.clone().into_link_interface())
+            .filter_map(|provider| typed_interface(&analyzed, &reused, provider))
+            .map(|interface| interface.clone().into_link_interface())
             .collect::<Vec<_>>();
         let incomplete_dependencies = graph
             .dependencies_for(module)
@@ -638,6 +696,21 @@ fn analyze_project_frontend(
                 if has_errors(&document.diagnostics) {
                     diagnostics_by_module.insert(module.clone(), document.diagnostics.clone());
                 }
+                let header = module_header(input);
+                if cache.is_some_and(|cache| {
+                    cache.offers(
+                        module,
+                        &Offer {
+                            package_scope: input.package_scope.clone(),
+                            header: header.clone(),
+                            interface: document.typed_interface.clone(),
+                            incomplete: incomplete.contains(module),
+                        },
+                    )
+                }) {
+                    unchanged.insert(module.clone());
+                }
+                headers.insert(module.clone(), header);
                 analyzed.insert(module.clone(), document);
             }
             Err(diagnostics) => {
@@ -659,6 +732,9 @@ fn analyze_project_frontend(
         .collect();
     Ok(ProjectFrontend {
         analyzed,
+        reused,
+        headers,
+        incomplete,
         diagnostics,
         has_parse_errors,
         has_link_errors,
