@@ -4,9 +4,15 @@ use std::collections::BTreeMap;
 
 /// Attach checked public metadata at the orchestration boundary. Deprecation
 /// never participates in Core IR, runtime ABI, evidence or generated code.
+///
+/// `modules` maps a source name to its module. A notice names its source like
+/// the source map does, so that an artifact never holds a path of the machine
+/// that built it (spec 7.15). A reexported notice names the module that has
+/// the declaration.
 pub(crate) fn retain_deprecations(
     interface: &TypedModuleInterface,
     generated: &mut GeneratedBundle,
+    modules: &BTreeMap<String, String>,
 ) {
     let mut entries = BTreeMap::new();
     for operator in &interface.operator_deprecations {
@@ -84,7 +90,29 @@ pub(crate) fn retain_deprecations(
             }
         }
     }
-    let entries = entries.into_values().collect::<Vec<_>>();
+    let mut entries = entries.into_values().collect::<Vec<_>>();
+    for entry in &mut entries {
+        let source = &mut entry.deprecation.source;
+        *source = modules.get(&source_key(source)).map_or_else(
+            || seseragi_project::runtime_source_path(source),
+            |module| seseragi_lowering::source_uri(module),
+        );
+    }
     generated.metadata.deprecations.clone_from(&entries);
     generated.source_map.deprecations = entries;
+}
+
+/// The entries of `retain_deprecations`'s `modules`.
+pub(crate) fn source_modules<'a>(
+    modules: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> BTreeMap<String, String> {
+    modules
+        .into_iter()
+        .map(|(source, module)| (source_key(source), module.to_owned()))
+        .collect()
+}
+
+/// The frontend can spell the separators of a source name in its own way.
+fn source_key(source: &str) -> String {
+    source.replace('\\', "/")
 }
