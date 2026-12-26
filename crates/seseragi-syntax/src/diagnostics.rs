@@ -315,6 +315,9 @@ impl Diagnostic {
             }
             "parser.trait-type-parameter-required" => "A trait needs a type parameter".to_owned(),
             "parser.empty-type-parameters" => "This type parameter list is empty".to_owned(),
+            "parser.invalid-type-parameters" => {
+                "This is not part of a type parameter list".to_owned()
+            }
             "parser.invalid-constructor-parameter" => {
                 "The arguments of a type constructor parameter are written as `_`".to_owned()
             }
@@ -743,6 +746,9 @@ impl Diagnostic {
                 "Name the type that instances give, as in `trait Name<A> { ... }`."
             }
             "parser.empty-type-parameters" => "Remove `<>`, or name a type parameter in it.",
+            "parser.invalid-type-parameters" => {
+                "Write the names of the type parameters between `<` and `>`, separated by `,`."
+            }
             "parser.invalid-constructor-parameter" => {
                 "Write one `_` for each type argument, as in `F<_>` or `F<_, _>`."
             }

@@ -209,6 +209,9 @@ fn a_constructor_parameter_takes_only_holes() {
         ("fn f<F<>, A> x: Int -> Int = x\n", "<>"),
         ("type T<F<A>> = | A\n", "A"),
         ("impl<F<Int>> S<F> {}\n", "Int"),
+        ("trait T<F<_ _>> {}\n", "_"),
+        ("trait T<F<_,,_>> {}\n", ","),
+        ("trait T<F<,_>> {}\n", ","),
     ] {
         assert_eq!(findings(source), [(key.to_owned(), text)], "{source}");
     }
@@ -231,5 +234,39 @@ fn an_imported_operator_keeps_its_name() {
             [("parser.operator-import-alias".to_owned(), text)],
             "{source}"
         );
+    }
+}
+
+#[test]
+fn type_parameters_are_names_between_commas() {
+    for (parameters, text) in [
+        ("<,>", ","),
+        ("<, A>", ","),
+        ("<A,, B>", ","),
+        ("<A B>", "B"),
+        ("<A _>", "_"),
+        ("<_>", "_"),
+        ("<1>", "1"),
+        ("<A: Int>", ":"),
+        ("<F<_> A>", "A"),
+    ] {
+        for source in [
+            format!("trait T{parameters} {{}}\n"),
+            format!("fn f{parameters} x: Int -> Int = x\n"),
+        ] {
+            assert_eq!(
+                findings(&source),
+                [("parser.invalid-type-parameters".to_owned(), text)],
+                "{source}"
+            );
+        }
+    }
+    for source in [
+        "trait T<A, B,> {}\n",
+        "trait T<\n  A, // one\n  F<_>\n> {}\n",
+        "import { operator <+>, operator <*, operator < } from \"a\"\n",
+        "operator<A, F<_>> infixl 5 <+> a: F<A> -> b: F<A> -> F<A> = a\n",
+    ] {
+        assert_eq!(findings(source), [], "{source}");
     }
 }

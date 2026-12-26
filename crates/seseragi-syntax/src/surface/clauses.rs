@@ -63,7 +63,11 @@ impl SurfaceParser<'_> {
             Some((open, close)) if self.raw_at(close) == Some(">") => {
                 found.extend(self.part("parser.empty-type-parameters", open, close));
             }
-            Some((open, _)) => self.constructor_parameters(open, found),
+            // After `operator`, `<` can also start the name of the operator.
+            Some((_, first))
+                if raw == "operator" && self.kind_at(first) != Some(TokenKind::IdentifierUpper) => {
+            }
+            Some((open, _)) => found.extend(self.type_parameter_list(open)),
             None if raw == "trait" => found.extend(self.part(
                 "parser.trait-type-parameter-required",
                 before_parameters,
@@ -127,40 +131,52 @@ impl SurfaceParser<'_> {
         }
     }
 
-    /// A parameter with its own list takes a type constructor, and that list
-    /// holds one `_` for each type argument: `F<_>` or `F<_, _>`.
-    fn constructor_parameters(&self, open: usize, found: &mut Vec<Diagnostic>) {
+    /// Checks `type-params` of Appendix A from its `<`, and reports the first
+    /// token that does not belong there. A parameter with its own list takes a
+    /// type constructor: `F<_>`, or `F<_, _>` for two type arguments.
+    fn type_parameter_list(&self, open: usize) -> Option<Diagnostic> {
         let end = self.non_eof_token_count;
         let next = |index: usize| self.next_significant_token(index + 1, end);
-        let mut cursor = open;
-        while let Some(name) = next(cursor).filter(|name| self.identifier_name_at(*name).is_some())
-        {
+        let invalid = |key: &str, index: Option<usize>| {
+            let index = index.unwrap_or(open);
+            self.part(key, index, index)
+        };
+        let list = "parser.invalid-type-parameters";
+        let holes = "parser.invalid-constructor-parameter";
+        let mut last = open;
+        loop {
+            let item = next(last);
+            if last != open && item.is_some_and(|close| self.is_angle_right(close)) {
+                return None;
+            }
+            let Some(name) = item.filter(|name| self.identifier_name_at(*name).is_some()) else {
+                return invalid(list, item);
+            };
             let mut separator = next(name);
             if let Some(inner) = separator.filter(|inner| self.is_angle_left(*inner)) {
-                let mut slot = next(inner);
-                if let Some(close) = slot.filter(|close| self.is_angle_right(*close)) {
-                    found.extend(self.part("parser.invalid-constructor-parameter", inner, close));
-                    return;
-                }
-                while let Some(index) = slot.filter(|index| !self.is_angle_right(*index)) {
-                    if self.raw_at(index) != Some("_") {
-                        found.extend(self.part(
-                            "parser.invalid-constructor-parameter",
-                            index,
-                            index,
-                        ));
-                        return;
+                let mut last_hole = inner;
+                separator = loop {
+                    let hole = next(last_hole);
+                    if let Some(close) = hole.filter(|close| self.is_angle_right(*close)) {
+                        if last_hole == inner {
+                            return self.part(holes, inner, close);
+                        }
+                        break next(close);
                     }
-                    slot = next(index);
-                    if slot.is_some_and(|comma| self.is_comma(comma)) {
-                        slot = slot.and_then(next);
+                    let Some(hole) = hole.filter(|hole| self.raw_at(*hole) == Some("_")) else {
+                        return invalid(holes, hole);
+                    };
+                    match next(hole) {
+                        Some(comma) if self.is_comma(comma) => last_hole = comma,
+                        Some(close) if self.is_angle_right(close) => break next(close),
+                        other => return invalid(holes, other),
                     }
-                }
-                separator = slot.and_then(next);
+                };
             }
-            match separator.filter(|comma| self.is_comma(*comma)) {
-                Some(comma) => cursor = comma,
-                None => return,
+            match separator {
+                Some(comma) if self.is_comma(comma) => last = comma,
+                Some(close) if self.is_angle_right(close) => return None,
+                other => return invalid(list, other),
             }
         }
     }
