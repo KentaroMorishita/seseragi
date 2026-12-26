@@ -62,7 +62,16 @@ impl SurfaceParser<'_> {
                 Some(TokenKind::TriviaSpace | TokenKind::TriviaComment)
             )
         });
+        // Inside braces, only an `impl` has a declaration of these: `operator`.
+        let depth = |keyword: usize| {
+            (0..keyword).fold(0usize, |depth, index| match self.kind_at(index) {
+                Some(TokenKind::PunctuationBraceLeft) => depth + 1,
+                Some(TokenKind::PunctuationBraceRight) => depth.saturating_sub(1),
+                _ => depth,
+            })
+        };
         names_a_part
+            && (self.raw_at(keyword) == Some("operator") || depth(keyword) == 0)
             && previous.is_none_or(|previous| {
                 matches!(
                     self.kind_at(previous),

@@ -376,6 +376,24 @@ fn a_contextual_word_is_a_name_wherever_a_name_can_be() {
 }
 
 #[test]
+fn a_contextual_word_starts_no_declaration_inside_braces() {
+    for word in CONTEXTUAL {
+        for rest in ["Nothing", "< 2", "<Int> 1", "|> f", "+ 1"] {
+            let source =
+                format!("fn g x: Int -> Int = {{\n  let {word} = x\n  {word} {rest}\n}}\n");
+            assert_eq!(all_findings(&source), [], "{source}");
+        }
+    }
+    assert_eq!(
+        all_findings("trait T {\n  fn f a: Int -> Int\n}\n"),
+        [(
+            "parser.trait-type-parameter-required".to_owned(),
+            "T".to_owned()
+        )]
+    );
+}
+
+#[test]
 fn a_reserved_word_is_a_name_nowhere() {
     for position in NAME_POSITIONS {
         let source = position.replace('K', "where");
