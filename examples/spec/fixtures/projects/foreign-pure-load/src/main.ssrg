@@ -25,9 +25,12 @@ foreign "typescript" from "../host/math.mjs" {
   pure fn invokeRawCallback callback: Js.Callback<String, String> -> String
 
   namespace operations = "Operations" {
+    pure value version: Int = "REVISION"
+
     pure fn multiply left: Int -> right: Int -> Int
 
     namespace format = "Format" {
+      pure value version: String = "STYLE"
       pure fn label value: String -> String
     }
   }
@@ -48,4 +51,4 @@ let rawCallbackResult = invokeRawCallback rawCallback
 
 pub effect fn main -> Unit with Console fails ConsoleError =
   println $
-  `${version}: ${counterValue counter}; ${incremented}; ${values}; ${total}; ${called}; ${product}; ${label}; ${boundariesOk}; ${mutableLength}; ${rawCallbackResult}`
+  `${version}: ${counterValue counter}; ${incremented}; ${values}; ${total}; ${called}; ${product}; ${label}; ${boundariesOk}; ${mutableLength}; ${rawCallbackResult}; ${operations.version}; ${operations.format.version}`

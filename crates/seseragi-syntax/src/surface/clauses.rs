@@ -71,9 +71,11 @@ impl SurfaceParser<'_> {
                 Some(TokenKind::TriviaSpace | TokenKind::TriviaComment)
             )
         });
-        // Inside braces, only an `impl` has a declaration of these: `operator`.
+        let opaque = previous.is_some_and(|previous| self.raw_at(previous) == Some("opaque"));
+        // Inside braces, the declarations of these are the `operator` of an
+        // `impl` and the `opaque type` of a `foreign` block.
         names_a_part
-            && (top_level || self.raw_at(keyword) == Some("operator"))
+            && (top_level || opaque || self.raw_at(keyword) == Some("operator"))
             && previous.is_none_or(|previous| {
                 matches!(
                     self.kind_at(previous),
@@ -85,7 +87,7 @@ impl SurfaceParser<'_> {
                             | TokenKind::KeywordPub
                             | TokenKind::LiteralString
                     )
-                ) || self.raw_at(previous) == Some("opaque")
+                ) || opaque
             })
     }
 
