@@ -2782,7 +2782,7 @@ describe("Playground sample catalog", () => {
 
     expect(main).toContain("renderWorkspaceDiagnosticCards(")
     expect(main).toContain("activateWorkspaceFile(workspaceState, path)")
-    expect(main).toContain("utf8RangeToUtf16(")
+    expect(main).toContain("utf8RangeToEditorRange(")
     expect(main).toContain('mobilePanels.show("code")')
     expect(cards).toContain("diagnostic.message")
     expect(cards).not.toContain("diagnostic.messageKey")

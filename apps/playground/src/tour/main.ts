@@ -12,7 +12,7 @@ import {
 } from "../compiler/wasm-driver"
 import { renderDiagnosticCards } from "../diagnostics/diagnostic-cards"
 import { toEditorDiagnostics } from "../diagnostics/editor-diagnostics"
-import { utf8RangeToUtf16 } from "../diagnostics/source-range"
+import { utf8RangeToEditorRange } from "../diagnostics/source-range"
 import {
   createEditor,
   replaceEditorSource,
@@ -1568,7 +1568,7 @@ function showDiagnostics(
   renderOutputMode("text")
   output.dataset.liveDiagnostics = "true"
   renderDiagnosticCards(output, diagnostics, analyzedSource, (byteRange) => {
-    const range = utf8RangeToUtf16(analyzedSource, byteRange)
+    const range = utf8RangeToEditorRange(analyzedSource, byteRange)
     editor.dispatch({
       selection: { anchor: range.from, head: range.to },
       scrollIntoView: true,

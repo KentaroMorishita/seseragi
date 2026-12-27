@@ -85,3 +85,23 @@ export function describeSourceLocation(location: SourceLocation): string {
     ? `Line ${location.start.line}, columns ${location.start.column}–${location.end.column}`
     : `Line ${location.start.line}, column ${location.start.column} to line ${location.end.line}, column ${location.end.column}`
 }
+
+// CodeMirror stores each CRLF as one line break. Byte offsets still
+// refer to the original source, including both bytes of each CRLF.
+export function utf8RangeToEditorRange(
+  source: string,
+  range: { readonly start: number; readonly end: number }
+): { readonly from: number; readonly to: number } {
+  const { from, to } = utf8RangeToUtf16(source, range)
+  let before = 0
+  let total = 0
+  for (
+    let i = source.indexOf("\r\n");
+    i >= 0 && i + 1 < to;
+    i = source.indexOf("\r\n", i + 2)
+  ) {
+    if (i + 1 < from) before++
+    total++
+  }
+  return { from: from - before, to: to - total }
+}
