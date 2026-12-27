@@ -75,11 +75,15 @@ pub struct TypeOverride {
 pub struct CallbackConfig {
     pub lifetime: CallbackLifetime,
     pub invocation: CallbackInvocation,
-    pub concurrency: CallbackConcurrency,
+    /// Read so that older settings files keep working. It changes nothing: a
+    /// callback is an ordinary function, so no call waits for another.
+    #[serde(default)]
+    pub concurrency: Option<CallbackConcurrency>,
     #[serde(default)]
     pub release: Option<String>,
+    /// Read for the same reason as `concurrency`, and changes nothing either.
     #[serde(default)]
-    pub reentrant: bool,
+    pub reentrant: Option<bool>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]

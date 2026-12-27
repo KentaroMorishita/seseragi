@@ -669,12 +669,33 @@ impl Builder {
                 },
             },
             TypeKind::Named(name) => return self.named(name, value.span, namespace, parameters),
+            // `Bytes` is copied at the boundary, so the buffer below the view
+            // does not matter. A shared buffer does, as the host can expect the
+            // two sides to see the same memory.
+            TypeKind::Generic { name, arguments }
+                if name == "Uint8Array"
+                    && self.declared(name, namespace).is_none()
+                    && matches!(arguments.as_slice(), [TypeRef { kind: TypeKind::Named(buffer), .. }]
+                        if matches!(buffer.as_str(), "ArrayBuffer" | "ArrayBufferLike")
+                            && !parameters.contains_key(buffer)
+                            && self.declared(buffer, namespace).is_none()) =>
+            {
+                SemanticType::Primitive {
+                    domain: PrimitiveDomain::Binary,
+                }
+            }
             TypeKind::Generic { name, arguments } => {
                 let args = arguments
                     .iter()
                     .map(|ty| self.ty(ty, namespace, parameters))
                     .collect::<Vec<_>>();
-                match (name.as_str(), args.as_slice()) {
+                // A type that the file declares itself is not the global one.
+                let global = if self.declared(name, namespace).is_none() {
+                    name.as_str()
+                } else {
+                    ""
+                };
+                match (global, args.as_slice()) {
                     ("Promise" | "PromiseLike", [value]) => SemanticType::Async { value: *value },
                     ("ReadonlyArray", [element]) => SemanticType::Collection {
                         element: *element,
@@ -1085,6 +1106,19 @@ impl Builder {
         let converted = replace_inferred(value);
         self.ty(&converted, namespace, parameters)
     }
+    /// The declaration that `name` means in `namespace`, innermost first.
+    fn declared(&self, name: &str, namespace: &str) -> Option<String> {
+        let mut owner = namespace;
+        loop {
+            if let Some(symbol) = self.names.get(&path(owner, name)) {
+                return Some(symbol.clone());
+            }
+            if owner.is_empty() {
+                return None;
+            }
+            owner = owner.rsplit_once('.').map_or("", |(parent, _)| parent);
+        }
+    }
     fn named(
         &mut self,
         name: &str,
@@ -1107,6 +1141,13 @@ impl Builder {
             self.decision(id, SemanticClassification::PolicyRequired, "contextual receiver identity is retained; it cannot be replaced by a plain class or function result");
             return id;
         }
+        if let Some(symbol) = self.declared(name, namespace) {
+            return self.node(
+                SemanticType::Reference { symbol },
+                span,
+                "declaration-reference",
+            );
+        }
         if name == "Uint8Array" {
             return self.node(
                 SemanticType::Primitive {
@@ -1118,20 +1159,6 @@ impl Builder {
         }
         if let Some(domain) = primitive(name) {
             return self.node(SemanticType::Primitive { domain }, span, "primitive-domain");
-        }
-        let mut owner = namespace;
-        loop {
-            if let Some(symbol) = self.names.get(&path(owner, name)).cloned() {
-                return self.node(
-                    SemanticType::Reference { symbol },
-                    span,
-                    "declaration-reference",
-                );
-            }
-            if owner.is_empty() {
-                break;
-            }
-            owner = owner.rsplit_once('.').map_or("", |(parent, _)| parent);
         }
         let id = self.node(
             SemanticType::Opaque {

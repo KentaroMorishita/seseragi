@@ -499,7 +499,7 @@ impl Backend<'_> {
             .ok_or("Rust backend: missing HTML argument type")?;
         let renders = matches!(name, "renderToString" | "renderDocument");
         let converts = name == "std/web/svg::toHtml";
-        if argument == CoreType::Hole && (renders || converts) {
+        if renders || converts {
             if let CoreExpr::Variable { name, evidence, .. } = &arguments[0] {
                 if evidence.is_empty() && !scope.contains(name) {
                     let symbol = if name.contains("::") {
@@ -516,9 +516,9 @@ impl Backend<'_> {
                         let ty = local::method_argument_type(&binding.value)
                             .ok_or("Rust backend: missing global Html initializer type")?;
                         let owner = symbol.rsplit_once("::").unwrap().0;
-                        // A global use can lack a type even when its checked initializer has one.
-                        // Recover only that declared value; never infer from rendered contents.
-                        argument = display::canonical_type(
+                        // Recover or verify the global binding's checked initializer type
+                        // rather than trusting only the call-site annotation.
+                        let initializer = display::canonical_type(
                             &ty,
                             owner,
                             &BTreeMap::new(),
@@ -527,14 +527,17 @@ impl Backend<'_> {
                         )
                         .ok_or("Rust backend: unproven global Html initializer type")?;
                         if converts {
-                            if !matches!(&argument, CoreType::Named { name, .. } if name == "std/web/svg::Svg")
+                            if !matches!(&initializer, CoreType::Named { name, .. } if name == "std/web/svg::Svg")
                             {
                                 return Err(
                                     "Rust backend: unproven global Svg initializer type".into()
                                 );
                             }
                         } else {
-                            html_action(&argument)?;
+                            html_action(&initializer)?;
+                        }
+                        if argument == CoreType::Hole {
+                            argument = initializer;
                         }
                     }
                 }

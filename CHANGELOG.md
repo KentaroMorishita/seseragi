@@ -1,5 +1,25 @@
 # Change Log
 
+## [0.95.0] - 2026-12-27
+
+### Changed
+
+- `seseragi dts convert` expands transparent type aliases at use sites instead of emitting `opaque type`, and rejects 1-element or empty tuples with `SES-F0101`. `Promise<T>` is unwrapped only in a `Task` return position; in arguments, array/tuple elements, and callback parameters it stays `Js.Promise<T>` (#2440, #2447).
+- `seseragi dts convert` makes callback `concurrency` optional and documents that `concurrency` and `reentrant` have no effect on synchronous callbacks; existing configuration files containing those fields are still accepted (spec 8.16) (#2456).
+- Spec 2.9 clarifies when a recursive `effect fn` requires a result type annotation (#2459).
+
+### Added
+
+- `seseragi dts convert` converts nullable named types (`User | null`, `Cat | undefined`, `readonly string[] | null`) to `Js.NullOr<T>` / `Js.UndefinedOr<T>` and links generic nullish aliases properly (#2451).
+- `seseragi dts convert` converts `Uint8Array<ArrayBuffer>` and `Uint8Array<ArrayBufferLike>` (emitted by TypeScript 5.9) to `Bytes`. `Uint8Array<SharedArrayBuffer>`, user-declared `Uint8Array<T>`, and standalone `ArrayBuffer` remain rejected (#2454).
+
+### Fixed
+
+- `seseragi dts convert` keeps namespaces, avoids colliding generated type parameters with declared types, and reports omitted exports explicitly (#2440).
+- `seseragi dts convert` allows opaque values that are not objects or functions (such as enums or primitive aliases) to cross the foreign boundary (#2447).
+- Standard library and Prelude type parameters (`E`, `A`, etc.) are kept separate from a module type with the same name, avoiding spurious `SES-T0101` / `SES-T0201` errors (#2442).
+- A type parameter hides a module type (including an imported type) of the same name within its scope, fixing `SES-T0101` and internal TypeScript emit errors in `operator<A>` and nested functions (#2448).
+
 ## [0.94.0] - 2026-12-27
 
 ### Changed

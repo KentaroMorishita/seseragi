@@ -394,7 +394,11 @@ fn match_derived_display(
             name: actual,
             arguments,
         } if actual == name
-            && !super::super::semantic_types::is_shadowing_builtin(name, canonical) =>
+            && !super::super::semantic_types::carries_its_owner(
+                resolution.resolved(),
+                name,
+                canonical,
+            ) =>
         {
             arguments
         }

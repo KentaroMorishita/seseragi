@@ -27,6 +27,9 @@ augmentationをTypeScriptの名前解決後のsymbolとして読みます。
 生成対象はentry moduleがexportするsymbolだけです。transitive dependencyの内部symbolは、
 公開signatureから参照される場合だけopaque foreign typeとして取り込みます。
 
+読むのはentryのfile 1つです。`export * from` や `export { v } from` のようにほかのfileから公開するもの、
+`export =`、`declare module "m"` の中身は変換せず、Warningを出してreportに残します。
+
 ambient global declarationは既定で無視します。global bindingを生成するには対象symbolを
 明示選択しなければなりません。
 
@@ -96,6 +99,8 @@ readonly T[] / ReadonlyArray<T> -> Array<T>
 readonly [A, B]                 -> (A, B)
 T[] / Array<T>                  -> Js.MutableArray<T>
 Uint8Array                      -> Bytes
+Uint8Array<ArrayBuffer>         -> Bytes
+Uint8Array<ArrayBufferLike>     -> Bytes
 ```
 
 mutable arrayを不変Arrayとして参照共有しません。`Js.MutableArray<T>` からsnapshotを取る
@@ -104,6 +109,8 @@ mutable arrayを不変Arrayとして参照共有しません。`Js.MutableArray<
 Uint8Arrayはgenerated wrapperが呼び出しの両方向でcopyするBytes bindingを生成します。Node Bufferや
 ArrayBuffer、DataView、ほかのtyped arrayを名前の類似だけでBytesへ変換しません。設定で明示選択した
 adapterがない場合は未解決の外部型として `SES-F0110` Error で変換を止めます。
+
+要素が1つ以下のtupleは `SES-F0101` Errorです。Seseragiのtupleは要素を2つ以上持つためです。
 
 mutable tuple `[A, B]` は不変の `(A, B)` へ自動変換しません（`readonly [A, B]` だけを対象にします）。
 明示 adapter または `Js.Unknown` への承認済み fallback が必要です。
@@ -142,7 +149,9 @@ parameter名は、Seseragiの名前として使えるなら、そのまま使い
 元の名前を使います。
 
 戻り型が `Promise<T>` または `PromiseLike<T>` なら必ずtask modeとし、success型を `T` に
-します。同期throwとrejectionはどちらも `Js.Error` です。
+します。同期throwとrejectionはどちらも `Js.Error` です。`Promise<T> | undefined` のようなnullish unionも、
+同じようにawaitした後の型にします。戻り型以外のPromise（parameter、配列やtupleの要素、callbackのparameter）は、
+誰もawaitしないので `Js.Promise<T>` です。
 
 function型のparameterは既定で `Js.Callback<Args, Result>` にします。callbackがPromiseLikeを返すなら `Result` を
 `Js.Promise<A>` に、callbackのparameterが省略可能ならその型を `Js.UndefinedOr<A>` にします。rest parameterを持つcallbackは、hostが
@@ -177,6 +186,38 @@ export declare function first<T>(values: readonly T[]): T | undefined;
 task fn first<A> values: Array<A> -> Js.UndefinedOr<A>
 ```
 
+### 型の別名
+
+別名が次のどれかを表すとき、別名そのものの型は生成しません。別名を使う場所には、その中身を直接書いたときと同じ型を
+生成します。型引数を取る別名には、渡された型を当てはめます。
+
+- `string` や `number` などの基本の型
+- `Promise`、配列、tuple、function、nullish union
+- ほかの型や別名の名前
+
+```typescript
+export type Url = string;
+export type Reply<T> = Promise<T>;
+export declare function load(url: Url): Reply<string>;
+```
+
+```seseragi
+task fn load url: String -> String
+```
+
+次の別名には `opaque type` を生成します。
+
+- オブジェクト、literalのunionなど、上に挙げていないものを表す別名
+- 中身に8.12などの変換できない型を含む別名
+- 自分自身を参照する別名
+- 設定fileの `symbols` に項目がある別名。設定は、生成する型に対して働きます
+
+中身に置き換えた別名は、reportに残します。
+
+### 型parameterの名前とconstraint
+
+型parameterの名前は `A` から順に付けます。生成する型と同じ名前は、その型を隠すので飛ばします。
+
 parameter順、arity、出現位置を保ちます。default type argumentは自動適用せず、defaultを
 展開したbindingか全引数を持つbindingのどちらを生成したかmetadataへ記録します。
 
@@ -191,14 +232,14 @@ classはforeign opaque typeを生成し、公開constructor、method、property�
 
 TypeScript enumはforeign opaque typeとして生成します。module evaluationがpureなら各memberをforeign valueとして
 bindできます。task-load moduleではmember取得がmodule loadを必要とするため自動value bindingを生成せず、task getterの
-hand adapter requiredとしてreportします。数値enumをInt、文字列enumをStringへ弱めません。
+hand adapter requiredとしてreportします。enumの値は、hostの数や文字列のまま受け渡します（7.10）。数値enumをInt、文字列enumをStringへ弱めません。
 
 ## 8.11 unionとintersection
 
 自動変換するunionはnullish unionだけです。それ以外は次の扱いです。
 
 - string/number literal union: opaque foreign typeを生成する。module evaluationがpureなら、存在するexported constantも
-  foreign valueとして生成できる。
+  foreign valueとして生成できる。hostの値は文字列や数のまま受け渡す（7.10）。
 - discriminated object union: opt-in時だけdecoder付きSeseragi ADT adapterを生成する。
 - その他のunion: `Js.Unknown` への明示fallbackを要求し、既定ではerror。
 
@@ -282,7 +323,6 @@ evaluation = "task"
 [entries.watcher.symbols."watch".callbacks."listener"]
 lifetime = "retained"
 invocation = "sync"
-concurrency = "serialized"
 release = "return-disposer"
 
 [entries.watcher.symbols."Event".union]
@@ -327,10 +367,13 @@ callback parameterは設定なしではJs.Callbackのraw bindingだけを生成�
 - `until-settled`: taskが返すPromiseLikeのsettleまで保持できる。
 - `retained`: settle後も保持でき、明示release contractが必須。
 
-invocationは `sync` または `promise` で、sync callbackはpure result、promise callbackはTask resultをhost Promiseへ
-変換します。concurrencyは `serialized` または `parallel` です。serializedは前回callback Taskの完了まで次callを
-queueし、parallelは同じresource scopeのchild Fiberとして並行実行します。`reentrant = false` がdefaultで、callback
-実行中の同一registrationへの再入はhost側へCallbackReentrancyErrorを返します。
+invocationは `sync` または `promise` です。`sync` のcallbackは結果の値をそのまま返し、`promise` のcallbackは
+`Js.Promise<A>` を返します。
+
+callbackに渡せるのは通常の関数で、Taskではありません。呼び出しの途中で待つことがないため、呼び出しどうしの順番を
+決める設定はありません。callbackの実行中にhostが同じcallbackを呼ぶと、通常の関数と同じように実行して値を返します。
+以前の設定ファイルのために `concurrency`（`serialized` または `parallel`）と `reentrant` も読みますが、省略でき、
+書いても効果はありません。
 
 retained callbackのreleaseは `return-disposer`、`method:<name>`、`function:<export>` のいずれかです。converterは
 symbol名に基づくopaque registration型、登録Task、idempotentなrelease Taskを生成し、手書きadapterが
@@ -378,6 +421,9 @@ spaceとlowercase-to-uppercase transitionだけを使います。
 
 変換結果が空、先頭規則違反、予約語、または同じSeseragi namespaceでcollisionする場合、generatorは
 `<readableStem>__<hash8>` を候補にします。stemが空ならtype系は `TsType`、value系は `tsValue` です。
+stemが数字で始まるときは、その前に同じ語を付けます（例: `TsType1__<hash8>`）。生成する型の名前が、converterの書く
+標準の型（`Array`、`BigInt`、`Bool`、`Bytes`、`Either`、`Float`、`Int`、`Maybe`、`Never`、`String`、`Unit`）と
+同じときも、この候補を使います。
 canonical symbol identityは
 `<resolved-host-module-identity>::<TypeScript-checker-qualified-original-name>::<type|value|namespace>` です。
 hash8は `utf8(symbol-identity) || 0x00 || utf8(public-export-path) || 0x00 || utf8(original-spelling)` を
@@ -393,13 +439,18 @@ discriminated unionのvariant名はdiscriminator literalをUpperCamelCase化し�
 literalはfallback hash名または `[symbols.<path>.union.variants]` の明示名を使います。field名も同じ規則で、encoderは
 metadataに保存した元property keyへ戻します。renameしてもwire keyを変更しません。
 
+variantは1つのmoduleのconstructorなので、ほかのunionのvariantと同じ名前にもできません。decoderとencoderが使う
+標準のconstructor（`True`、`False`、`Left`、`Right`、省略可能なfieldがあれば `Just` と `Nothing`）と同じ名前も
+使えません。どちらもfallback名にします。設定で指定した名前ならErrorです。`decode<型名>` か `encode<型名>` が
+ほかの生成名、`decodeJson`、`encodeJson` と重なるときもErrorです。
+
 ## 8.18 declaration mergeとnamespace export
 
 converterは個々のdeclaration nodeではなくTypeScript checkerのmerged symbolを単位にします。interface mergeは
 merge後のproperty / signature、function mergeは公開overload set、namespace augmentationは最終export tableを入力に
 します。merge元file順をgenerated identityに使いません。
 
-TypeScript namespaceは7.2のnested foreign `namespace` blockへ変換します。host keyは元export spellingをexact stringで
+TypeScript namespaceは7.2のnested foreign `namespace` blockへ変換します。`namespace A.B` は、`A` の中の `B` です。host keyは元export spellingをexact stringで
 残し、local aliasは8.17のlowerCamelCase規則を使います。namespaceの最終export tableを再帰的に変換し、type-only memberと
 runtime memberを同じblock内へ置けます。source file配置やdirectory名からSeseragi module pathを捏造しません。
 
