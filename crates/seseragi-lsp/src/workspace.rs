@@ -101,13 +101,13 @@ pub(crate) fn project_key_for(path: &Path, workspace_folders: &[PathBuf]) -> Opt
     let root = workspace_folders
         .iter()
         .filter(|root| path.starts_with(root))
-        .max_by_key(|root| root.components().count())?
-        .clone();
-    if let Some(package_root) = manifest_root(path, &root) {
+        .max_by_key(|root| root.components().count())?;
+    // Workspace folders select eligible files. A package can span several folders.
+    if let Some(package_root) = manifest_root(path) {
         return Some(ProjectKey::LocalPackage { root: package_root });
     }
     Some(ProjectKey::WorkspaceSource {
-        root,
+        root: root.clone(),
         entry: path.to_owned(),
     })
 }
@@ -157,10 +157,9 @@ pub(crate) fn analyze(
             // An open file of the package is never left without an answer, even
             // when it is outside the directories of the manifest.
             for (uri, document) in open_documents {
-                let in_package = document
-                    .path
-                    .as_deref()
-                    .is_some_and(|path| manifest_root(path, root).as_deref() == Some(root));
+                let in_package = document.path.as_deref().is_some_and(|path| {
+                    path.starts_with(root) && manifest_root(path).as_deref() == Some(root)
+                });
                 if in_package && !documents.contains_key(uri) {
                     documents.insert(
                         uri.clone(),
@@ -186,20 +185,12 @@ pub(crate) fn analyze(
     }
 }
 
-fn manifest_root(path: &Path, workspace_root: &Path) -> Option<PathBuf> {
-    let mut current = path.parent()?.to_owned();
-    loop {
-        if current.join("seseragi.toml").is_file() {
-            return Some(fs::canonicalize(current).ok()?);
-        }
-        if current == workspace_root {
-            return None;
-        }
-        current = current.parent()?.to_owned();
-        if !current.starts_with(workspace_root) {
-            return None;
-        }
-    }
+fn manifest_root(path: &Path) -> Option<PathBuf> {
+    let root = path
+        .parent()?
+        .ancestors()
+        .find(|dir| dir.join("seseragi.toml").is_file())?;
+    fs::canonicalize(root).ok()
 }
 
 fn analyze_workspace_source(
