@@ -22,6 +22,8 @@ missing TS public root marks the package `partially-interpreted-public-surface`;
 zero interpreted roots never claim compatibility. Generated opaque type declarations
 are not proof of executable constructor/method support. Snapshot updates require
 explicit `--write` after reviewing classification and reason changes.
+The records hold fixed text in place of the converter version and `graphDigest`,
+so a release that only raises the version does not change them.
 
 Remaining semantic/runtime policy requirements are routed to their existing #552
 leaf (generic/structural/receiver/callback/async/export/binding/target), with package,

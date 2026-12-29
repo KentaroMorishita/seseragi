@@ -81,11 +81,11 @@
           "isIgnoredByIgnoreFilesSync"
         ]
       },
-      "graphDigest": "32f38b1b55dbe3b84cdd5911fcd9c505218b78b73af50fe68e1bb3c6968bb491",
+      "graphDigest": "<graph digest>",
       "identity": {
         "frontend": {
           "name": "seseragi-dts",
-          "version": "0.95.0"
+          "version": "<converter version>"
         },
         "runtimeContractDigest": null,
         "settingsDigest": "859a20f2e71e6713cef19f5f76e620aa835d3a9ba35f9e28a845d254d3cdcea0",
@@ -7601,7 +7601,7 @@
       "identity": {
         "frontend": {
           "name": "seseragi-dts",
-          "version": "0.95.0"
+          "version": "<converter version>"
         },
         "runtimeContractDigest": null,
         "settingsDigest": "859a20f2e71e6713cef19f5f76e620aa835d3a9ba35f9e28a845d254d3cdcea0",
@@ -10482,11 +10482,11 @@
         "isIgnoredByIgnoreFilesSync"
       ]
     },
-    "graphDigest": "32f38b1b55dbe3b84cdd5911fcd9c505218b78b73af50fe68e1bb3c6968bb491",
+    "graphDigest": "<graph digest>",
     "identity": {
       "frontend": {
         "name": "seseragi-dts",
-        "version": "0.95.0"
+        "version": "<converter version>"
       },
       "runtimeContractDigest": null,
       "settingsDigest": "859a20f2e71e6713cef19f5f76e620aa835d3a9ba35f9e28a845d254d3cdcea0",

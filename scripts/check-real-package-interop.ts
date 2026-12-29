@@ -72,6 +72,19 @@ const destination = path.join(
   "examples/spec/artifacts/semantic-interop-schema-1/npm"
 )
 mkdirSync(destination, { recursive: true })
+/**
+ * A release changes the converter version, and with it the graph digest, while
+ * the conversion stays the same. The records hold fixed text in their place.
+ * Both also occur inside embedded JSON text, where quotes are escaped.
+ */
+function withoutConverterVersion(record: string): string {
+  return record
+    .replace(
+      /(\\?"name\\?": \\?"seseragi-dts\\?",(?:\\n|\s)*\\?"version\\?": \\?")[^"\\]+/g,
+      "$1<converter version>"
+    )
+    .replace(/(\\?"graphDigest\\?": \\?")[0-9a-f]{64}/g, "$1<graph digest>")
+}
 const drifted: string[] = []
 for (const item of cases) {
   const packageRoot = path.join(modules, item.package)
@@ -147,7 +160,7 @@ for (const item of cases) {
     targets: item.targets,
   }
   const expected = path.join(destination, `${item.package}.json`)
-  const actual = `${JSON.stringify(data, null, 2)}\n`
+  const actual = withoutConverterVersion(`${JSON.stringify(data, null, 2)}\n`)
   if (write) writeFileSync(expected, actual)
   if (!existsSync(expected) || readFileSync(expected, "utf8") !== actual)
     drifted.push(item.package)
