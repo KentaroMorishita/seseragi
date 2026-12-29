@@ -1,28 +1,28 @@
 import { expect, test } from "bun:test"
 import * as http from "node:http"
 import type { AddressInfo } from "node:net"
-import { createBunHttp1Exchange } from "../../providers/http1-stream"
 import {
   absoluteFormRequestTarget,
   originFormRequestTarget,
 } from "../../providers/http-request-url"
+import { createBunHttp1Exchange } from "../../providers/http1-stream"
 import { requestQuery, requestUrl } from "../src/http-server"
 
 test("request target helpers preserve an empty trailing question mark", () => {
-  expect(
-    originFormRequestTarget(new URL("http://127.0.0.1:8080/q?"))
-  ).toBe("/q?")
+  expect(originFormRequestTarget(new URL("http://127.0.0.1:8080/q?"))).toBe(
+    "/q?"
+  )
   expect(originFormRequestTarget(new URL("http://127.0.0.1:8080/q"))).toBe("/q")
-  expect(
-    originFormRequestTarget(new URL("http://127.0.0.1:8080/q?a=1"))
-  ).toBe("/q?a=1")
+  expect(originFormRequestTarget(new URL("http://127.0.0.1:8080/q?a=1"))).toBe(
+    "/q?a=1"
+  )
   expect(originFormRequestTarget(new URL("http://127.0.0.1:8080/?"))).toBe("/?")
   expect(
     originFormRequestTarget(new URL("http://127.0.0.1:8080/q?#frag"))
   ).toBe("/q?")
-  expect(
-    absoluteFormRequestTarget(new URL("http://127.0.0.1:8080/q?"))
-  ).toBe("http://127.0.0.1:8080/q?")
+  expect(absoluteFormRequestTarget(new URL("http://127.0.0.1:8080/q?"))).toBe(
+    "http://127.0.0.1:8080/q?"
+  )
   expect(absoluteFormRequestTarget(new URL("http://127.0.0.1:8080/q"))).toBe(
     "http://127.0.0.1:8080/q"
   )
