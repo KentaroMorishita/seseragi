@@ -1158,7 +1158,7 @@ fn native_cli_and_ts_backend_agree_on_canonical_fixtures() {
                 .unwrap();
         assert_eq!(metadata["backend"], "rust");
         assert_eq!(metadata["stability"], "experimental");
-        assert_eq!(metadata["module"], "experimental/main");
+        assert_eq!(metadata["module"], "single-file/main");
         let source = fs::read_to_string(&path).unwrap();
         // A fixture may already provide the same oracle through its Effect main.
         let source = if source.contains("pub effect fn main") {

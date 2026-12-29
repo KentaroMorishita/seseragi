@@ -177,7 +177,7 @@ fn output_hardlinks_do_not_modify_input_or_the_other_output() {
         assert!(fs::read_to_string(&rust).unwrap().contains("fn main("));
         let metadata: serde_json::Value =
             serde_json::from_slice(&fs::read(&report).unwrap()).unwrap();
-        assert_eq!(metadata["entry"], "experimental/main::answer");
+        assert_eq!(metadata["entry"], "single-file/main::answer");
         assert_no_staging(root.path());
     }
     let (root, source) = fixture();
@@ -476,4 +476,53 @@ printf '{"reason":"compiler-artifact","target":{"name":"program"},"executable":"
             assert!(!fixture_path.exists());
         }
     }
+}
+
+#[test]
+fn single_file_duplicate_trait_diagnostic_uses_same_module_name_across_targets() {
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("repro_t0202.ssrg");
+    fs::write(
+        &source,
+        r#"trait Describe<A> {
+  fn describe x: A -> String
+}
+
+type Shape deriving Eq, Show =
+  | Circle Int
+
+instance Describe Shape {
+  fn describe s: Shape -> String = "c"
+}
+
+instance Describe Int {
+  fn describe n: Int -> String = "i"
+}
+
+pub effect fn main -> Unit with Console fails ConsoleError = println "ok"
+"#,
+    )
+    .unwrap();
+    let run_target = |target: &str| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_seseragi"));
+        cmd.current_dir(root.path())
+            .args(["run", "--target", target])
+            .arg(&source);
+        cmd.output().unwrap()
+    };
+    let process = run_target("process");
+    let native = run_target("native");
+    assert_eq!(process.status.code(), Some(2));
+    assert_eq!(native.status.code(), Some(2));
+    let process_stderr = String::from_utf8_lossy(&process.stderr);
+    let native_stderr = String::from_utf8_lossy(&native.stderr);
+    assert!(
+        process_stderr.contains("single-file/main::trait(Describe)<>"),
+        "{process_stderr}"
+    );
+    assert!(
+        native_stderr.contains("single-file/main::trait(Describe)<>"),
+        "{native_stderr}"
+    );
+    assert_eq!(process_stderr, native_stderr);
 }
