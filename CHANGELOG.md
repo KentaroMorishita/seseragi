@@ -1,5 +1,15 @@
 # Change Log
 
+## [0.95.1] - 2026-12-30
+
+### Fixed
+
+- `std/time.atTimeZone` keeps the previous UTC offset through the last fraction of a second before a time zone transition earlier than 1970, in the TypeScript and native runtimes (#2437).
+- SemVer ranges with `^` and `~` no longer reach past the next major, minor or patch version when a component is at its maximum value (#2467).
+- Run entries, export names and export targets of a manifest reject a path that starts with a Windows drive prefix after Unicode NFC normalization, such as `K:/lib` with the Kelvin sign, on every platform (#2460).
+- The language server resolves `self/` imports when the editor opens only a subfolder of a package. It looks for the nearest `seseragi.toml` above the opened folder too (#2471).
+- Playground tooltips show `unknown` for a declaration whose type cannot be inferred, as the expression tooltip does (#2439).
+
 ## [0.95.0] - 2026-12-27
 
 ### Changed
