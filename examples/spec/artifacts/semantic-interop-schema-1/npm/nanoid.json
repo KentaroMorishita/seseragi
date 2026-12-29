@@ -47,11 +47,11 @@
           "nanoid"
         ]
       },
-      "graphDigest": "047ef5e7f894b47769d19c48b04d6118a7d90ca2e76e623f0b6a379ff59ac04e",
+      "graphDigest": "<graph digest>",
       "identity": {
         "frontend": {
           "name": "seseragi-dts",
-          "version": "0.95.0"
+          "version": "<converter version>"
         },
         "runtimeContractDigest": null,
         "settingsDigest": "b7a531f7beb0a54e03fef99072c80deb52e99f54fcb3a8d0abbbba536783df54",
@@ -653,7 +653,7 @@
       "identity": {
         "frontend": {
           "name": "seseragi-dts",
-          "version": "0.95.0"
+          "version": "<converter version>"
         },
         "runtimeContractDigest": null,
         "settingsDigest": "b7a531f7beb0a54e03fef99072c80deb52e99f54fcb3a8d0abbbba536783df54",
@@ -1017,11 +1017,11 @@
         "nanoid"
       ]
     },
-    "graphDigest": "047ef5e7f894b47769d19c48b04d6118a7d90ca2e76e623f0b6a379ff59ac04e",
+    "graphDigest": "<graph digest>",
     "identity": {
       "frontend": {
         "name": "seseragi-dts",
-        "version": "0.95.0"
+        "version": "<converter version>"
       },
       "runtimeContractDigest": null,
       "settingsDigest": "b7a531f7beb0a54e03fef99072c80deb52e99f54fcb3a8d0abbbba536783df54",

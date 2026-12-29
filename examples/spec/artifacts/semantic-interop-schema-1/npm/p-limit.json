@@ -51,11 +51,11 @@
           "limitFunction"
         ]
       },
-      "graphDigest": "44a741aa7ba79ce164aadaa26e512ea7f9b44b61599ff71fedd68b60af16e67c",
+      "graphDigest": "<graph digest>",
       "identity": {
         "frontend": {
           "name": "seseragi-dts",
-          "version": "0.95.0"
+          "version": "<converter version>"
         },
         "runtimeContractDigest": null,
         "settingsDigest": "d7720c6e031fa674329bf2842a712b7b7dbf96fff2deb7758032eeb4680e5e02",
@@ -1044,7 +1044,7 @@
       "identity": {
         "frontend": {
           "name": "seseragi-dts",
-          "version": "0.95.0"
+          "version": "<converter version>"
         },
         "runtimeContractDigest": null,
         "settingsDigest": "d7720c6e031fa674329bf2842a712b7b7dbf96fff2deb7758032eeb4680e5e02",
@@ -1589,11 +1589,11 @@
         "limitFunction"
       ]
     },
-    "graphDigest": "44a741aa7ba79ce164aadaa26e512ea7f9b44b61599ff71fedd68b60af16e67c",
+    "graphDigest": "<graph digest>",
     "identity": {
       "frontend": {
         "name": "seseragi-dts",
-        "version": "0.95.0"
+        "version": "<converter version>"
       },
       "runtimeContractDigest": null,
       "settingsDigest": "d7720c6e031fa674329bf2842a712b7b7dbf96fff2deb7758032eeb4680e5e02",
