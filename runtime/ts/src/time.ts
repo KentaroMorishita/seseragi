@@ -712,10 +712,7 @@ function zoneOffsetAtInstant(zone: TimeZone, nanoseconds: bigint): number {
     epochSecond >= FIRST_BUNDLED_EPOCH_SECOND &&
     epochSecond <= LAST_BUNDLED_EPOCH_SECOND
   ) {
-    return timeZoneOffsetAtEpochSecond(
-      timeZoneId(zone),
-      Number(nanoseconds / NANOS_PER_SECOND)
-    )
+    return timeZoneOffsetAtEpochSecond(timeZoneId(zone), Number(epochSecond))
   }
   if (epochSecond < FIRST_BUNDLED_EPOCH_SECOND) {
     return initialZoneOffset(zone)
