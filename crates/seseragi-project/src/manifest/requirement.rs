@@ -47,8 +47,8 @@ fn comparator_matches(value: &str, candidate: &Version) -> bool {
         ">=" => precedence.is_ge(),
         "<" => precedence.is_lt(),
         "<=" => precedence.is_le(),
-        "^" => precedence.is_ge() && below_upper(candidate, caret_upper(&version)),
-        "~" => precedence.is_ge() && below_upper(candidate, tilde_upper(&version)),
+        "^" => precedence.is_ge() && below_caret_upper(candidate, &version),
+        "~" => precedence.is_ge() && below_minor_upper(candidate, &version),
         _ => false,
     }
 }
@@ -67,34 +67,29 @@ fn prerelease_allowed(comparators: &[&str], candidate: &Version) -> bool {
         })
 }
 
-fn caret_upper(version: &Version) -> Option<Version> {
+fn below_caret_upper(candidate: &Version, version: &Version) -> bool {
     if version.major > 0 {
         version
             .major
             .checked_add(1)
-            .map(|major| Version::new(major, 0, 0))
+            .is_none_or(|major| candidate.cmp_precedence(&Version::new(major, 0, 0)).is_lt())
     } else if version.minor > 0 {
-        version
-            .minor
-            .checked_add(1)
-            .map(|minor| Version::new(0, minor, 0))
+        below_minor_upper(candidate, version)
     } else {
-        version
-            .patch
-            .checked_add(1)
-            .map(|patch| Version::new(0, 0, patch))
+        match version.patch.checked_add(1) {
+            Some(patch) => candidate.cmp_precedence(&Version::new(0, 0, patch)).is_lt(),
+            None => candidate.major == 0 && candidate.minor == 0,
+        }
     }
 }
 
-fn tilde_upper(version: &Version) -> Option<Version> {
-    version
-        .minor
-        .checked_add(1)
-        .map(|minor| Version::new(version.major, minor, 0))
-}
-
-fn below_upper(candidate: &Version, upper: Option<Version>) -> bool {
-    upper.is_none_or(|upper| candidate.cmp_precedence(&upper).is_lt())
+fn below_minor_upper(candidate: &Version, version: &Version) -> bool {
+    match version.minor.checked_add(1) {
+        Some(minor) => candidate
+            .cmp_precedence(&Version::new(version.major, minor, 0))
+            .is_lt(),
+        None => candidate.major == version.major,
+    }
 }
 
 #[cfg(test)]
@@ -143,6 +138,19 @@ mod tests {
         let candidate = version("1.2.3+ci");
         assert!(matches("1.2.3+ci", &candidate));
         assert!(!matches("1.2.3+local", &candidate));
+    }
+
+    #[test]
+    fn explicit_prereleases_can_precede_the_exclusive_upper_bound() {
+        for (range, upper) in [
+            ("^1.2.3", "2.0.0"),
+            ("^0.0.1", "0.0.2"),
+            ("~1.2.3", "1.3.0"),
+        ] {
+            let candidate = version(&format!("{upper}-beta"));
+            assert!(!matches(range, &candidate));
+            assert!(matches(&format!("{range} >={upper}-alpha"), &candidate));
+        }
     }
 
     #[test]
