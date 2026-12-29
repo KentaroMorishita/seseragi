@@ -9,6 +9,7 @@
 - Run entries, export names and export targets of a manifest reject a path that starts with a Windows drive prefix after Unicode NFC normalization, such as `K:/lib` with the Kelvin sign, on every platform (#2460).
 - The language server resolves `self/` imports when the editor opens only a subfolder of a package. It looks for the nearest `seseragi.toml` above the opened folder too (#2471).
 - Playground tooltips show `unknown` for a declaration whose type cannot be inferred, as the expression tooltip does (#2439).
+- Diagnostics that name the module of a single file, such as `SES-T0202`, read the same for the process and native targets. The native target used to call the module `experimental/main` (#2473).
 
 ## [0.95.0] - 2026-12-27
 
