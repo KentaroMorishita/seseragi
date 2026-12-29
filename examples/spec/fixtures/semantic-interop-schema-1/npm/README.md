@@ -6,14 +6,14 @@ nanoid (function/optional/generic), mitt (generic/callback/structure), p-limit
 (generic/union/Promise) and Node-only globby (host/async). The case list selects
 published declaration files, not handwritten wrappers or invented replacement APIs.
 
-Install explicitly into this fixture or an isolated temporary directory:
+Install the pinned packages into this fixture and compare them with the snapshots:
 
 ```
-bun install --frozen-lockfile --ignore-scripts --cwd examples/spec/fixtures/semantic-interop-schema-1/npm
-bun scripts/check-real-package-interop.ts
+bun run check:dts:npm
 ```
 
-Use `--node-modules /absolute/path/to/node_modules` to inspect the same locked
+CI runs the same command when a file that the conversion depends on changes. Use
+`--node-modules /absolute/path/to/node_modules` to inspect the same locked
 versions from an isolated install. The script builds the source-neutral report
 example once, then runs the normal declaration frontend and projection for every
 package. It records registry SHA-512, actual declaration SHA-256, version, exported
