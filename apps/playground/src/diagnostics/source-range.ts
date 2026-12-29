@@ -36,6 +36,21 @@ export function utf16OffsetToUtf8Byte(
   return encoder.encode(source.slice(0, target)).length
 }
 
+export function editorOffsetToUtf8Byte(
+  source: string,
+  editorOffset: number
+): number {
+  let offset = editorOffset
+  for (
+    let i = source.indexOf("\r\n");
+    i >= 0 && i < offset;
+    i = source.indexOf("\r\n", i + 2)
+  ) {
+    offset++
+  }
+  return utf16OffsetToUtf8Byte(source, offset)
+}
+
 export type SourcePosition = {
   readonly line: number
   readonly column: number

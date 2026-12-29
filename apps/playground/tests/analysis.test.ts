@@ -134,6 +134,31 @@ describe("live analysis scheduling", () => {
 })
 
 describe("hover", () => {
+  test("maps editor hover positions and ranges across CRLF", () => {
+    for (const prefix of [
+      "// 1\r\n// 2\r\n// 3\r\n",
+      "// 日本🌊\r\n\r\n// x\n",
+    ]) {
+      const before = `${prefix}let `
+      const source = `${before}alpha = 1`
+      const start = new TextEncoder().encode(before).length
+      const from = before.replaceAll("\r\n", "\n").length
+      const analysis: AnalysisDocument = {
+        ...document(source),
+        typeOccurrences: [{ range: { start, end: start + 5 }, type: "Int" }],
+      }
+      for (let position = from; position < from + 5; position++) {
+        expect(analysisHoverAt(analysis, source, position)).toMatchObject({
+          from,
+          to: from + 5,
+          type: "Int",
+        })
+      }
+      expect(analysisHoverAt(analysis, source, from - 1)).toBeUndefined()
+      expect(analysisHoverAt(analysis, source, from + 5)).toBeUndefined()
+    }
+  })
+
   test("shows an argument, not the call around it", () => {
     const source = "show n 1 + 2"
     const show = {
