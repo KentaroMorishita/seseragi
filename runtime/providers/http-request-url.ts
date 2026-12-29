@@ -21,3 +21,23 @@ function parsed(text: string): string | undefined {
     return undefined
   }
 }
+
+/**
+ * Origin-form request target (`path` plus optional raw `?query`), preserving
+ * an empty trailing `?` that `URL.prototype.search` strips.
+ */
+export function originFormRequestTarget(url: URL): string {
+  const hash = url.href.indexOf("#")
+  const withoutHash = hash < 0 ? url.href : url.href.slice(0, hash)
+  const schemeEnd = withoutHash.indexOf("://")
+  const pathStart = withoutHash.indexOf("/", schemeEnd + 3)
+  return pathStart < 0 ? "/" : withoutHash.slice(pathStart)
+}
+
+/**
+ * Absolute-form request target for forward HTTP proxies, preserving an empty
+ * trailing `?` that `URL.prototype.search` strips.
+ */
+export function absoluteFormRequestTarget(url: URL): string {
+  return `${url.origin}${originFormRequestTarget(url)}`
+}
