@@ -137,7 +137,7 @@ fn compile_native(
         }
         let source = seseragi_source::read_source(path).map_err(|e| e.to_string())?;
         let checked = compile_core_module(
-            CompileInput::new(path, "experimental/main", &source).with_profile(profile),
+            CompileInput::new(path, "single-file/main", &source).with_profile(profile),
         )
         .map_err(|diagnostics| {
             report(seseragi_driver::render_terminal_diagnostics(
