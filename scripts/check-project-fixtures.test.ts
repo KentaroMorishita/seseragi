@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test"
 import { spawnSync } from "node:child_process"
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
+import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
 const root = resolve(import.meta.dir, "..")
@@ -37,4 +45,53 @@ describe("project fixture inventory", () => {
           }
     )
   })
+})
+
+test("rejects non-test evidence and partial fixture names before generation", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "fixture-evidence-"))
+  try {
+    const projects = "examples/spec/fixtures/projects"
+    const inventory = join(projects, "inventory.json")
+    const checker = "scripts/check-project-fixtures.ts"
+    mkdirSync(join(cwd, projects, "modules-cycle"), { recursive: true })
+    mkdirSync(join(cwd, "scripts"))
+    copyFileSync(join(root, checker), join(cwd, checker))
+    writeFileSync(join(cwd, "README.md"), '"modules-cycle"')
+    writeFileSync(
+      join(cwd, "other.rs"),
+      '#[test]\nfn check() { load("projects/modules-cycle-extra"); }'
+    )
+    writeFileSync(
+      join(cwd, "helper.rs"),
+      'fn helper() { load("modules-cycle"); }'
+    )
+    for (const path of [inventory, "README.md", "other.rs", "helper.rs"]) {
+      writeFileSync(
+        join(cwd, inventory),
+        JSON.stringify({
+          schema: 1,
+          kind: "project-fixture-inventory",
+          fixtures: {
+            "modules-cycle": {
+              availability: "current",
+              phase: "diagnostic",
+              runners: ["cli-lint"],
+              evidence: [path],
+            },
+          },
+        })
+      )
+      for (const args of [[], ["--write"]]) {
+        const result = spawnSync("bun", [checker, ...args], {
+          cwd,
+          encoding: "utf8",
+        })
+        expect(result.status).toBe(1)
+        expect(result.stderr).toContain("modules-cycle evidence")
+        expect(result.stderr).toContain(path)
+      }
+    }
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
 })
