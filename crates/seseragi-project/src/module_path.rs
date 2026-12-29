@@ -14,17 +14,17 @@ impl ModulePath {
         if value.is_empty() {
             return Err(ModulePathError::Empty);
         }
-        if value.starts_with('/') || has_drive_prefix(value) {
+        let normalized = value.nfc().collect::<String>();
+        if normalized.starts_with('/') || has_drive_prefix(&normalized) {
             return Err(ModulePathError::Absolute);
         }
-        if value.contains('\\') {
+        if normalized.contains('\\') {
             return Err(ModulePathError::Backslash);
         }
-        if value.ends_with(".ssrg") {
+        if normalized.ends_with(".ssrg") {
             return Err(ModulePathError::ExtensionSuffix);
         }
 
-        let normalized = value.nfc().collect::<String>();
         for (index, segment) in normalized.split('/').enumerate() {
             match segment {
                 "" => return Err(ModulePathError::EmptySegment { index }),
@@ -91,6 +91,14 @@ mod tests {
 
         assert_eq!(decomposed, composed);
         assert_eq!(decomposed.as_str(), "model/café");
+    }
+
+    #[test]
+    fn checks_drive_prefixes_after_nfc_normalization() {
+        for path in ["K:/lib", "K:lib", "\u{212A}:/lib", "\u{212A}:lib"] {
+            assert_eq!(ModulePath::parse(path), Err(ModulePathError::Absolute));
+        }
+        assert_eq!(ModulePath::parse("\u{212A}/lib").unwrap().as_str(), "K/lib");
     }
 
     #[test]

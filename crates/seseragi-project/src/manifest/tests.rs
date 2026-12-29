@@ -442,6 +442,27 @@ fn benchmark_settings_have_validated_defaults_and_safe_integers() {
 }
 
 #[test]
+fn rejects_module_drive_prefixes_created_by_nfc() {
+    let header = "[package]\nname='acme/app'\nversion='1.0.0'\nlanguage='^0.1.0'\n";
+    for path in ["\u{212A}:/lib", "\u{212A}:lib"] {
+        for field in [
+            format!("[run]\nentry='{path}'"),
+            format!("[exports]\n'.'='{path}'"),
+            format!("[exports]\n'{path}'='lib'"),
+        ] {
+            let error = parse_manifest(&format!("{header}{field}")).unwrap_err();
+            assert_eq!(error.code(), "SES-K0101", "{field}");
+            assert!(
+                error
+                    .to_string()
+                    .contains("module path must be relative to its root"),
+                "{error}"
+            );
+        }
+    }
+}
+
+#[test]
 fn package_paths_reject_windows_drive_prefixes_on_every_host() {
     let header = "[package]\nname='acme/app'\nversion='1.0.0'\nlanguage='^0.1.0'\n";
     for path in ["C:/dir", "d:dir", "E:"] {
