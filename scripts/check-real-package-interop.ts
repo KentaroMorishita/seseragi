@@ -72,6 +72,7 @@ const destination = path.join(
   "examples/spec/artifacts/semantic-interop-schema-1/npm"
 )
 mkdirSync(destination, { recursive: true })
+const drifted: string[] = []
 for (const item of cases) {
   const packageRoot = path.join(modules, item.package)
   const declaration = path.join(packageRoot, item.declaration)
@@ -149,10 +150,12 @@ for (const item of cases) {
   const actual = `${JSON.stringify(data, null, 2)}\n`
   if (write) writeFileSync(expected, actual)
   if (!existsSync(expected) || readFileSync(expected, "utf8") !== actual)
-    throw new Error(
-      `Real package semantic/projection drift in ${item.package}; inspect reasons and registry provenance before --write`
-    )
+    drifted.push(item.package)
   console.log(
     `${metadata.name}@${metadata.version}: ${data.surfaceStatus}; ${Object.keys(data.interpretation?.symbols ?? {}).length} interpreted public symbols; generated=${data.conversion.generated !== null}`
   )
 }
+if (drifted.length > 0)
+  throw new Error(
+    `Real package semantic/projection drift in ${drifted.join(", ")}; run \`bun run check:dts:npm --write\`, then inspect reasons and registry provenance in the diff before committing`
+  )

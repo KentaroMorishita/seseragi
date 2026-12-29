@@ -20,7 +20,7 @@
 | コンパイラーの中間成果物の形 | 下の[各チェックの中身](#各チェックの中身)の「コンパイラーの成果物」 |
 | fixture（`examples/spec/fixtures/`） | `bun run check:conformance`。対象のフォルダーを引数で絞れる |
 | コンパイラー、実行時の約束、WASM のアダプター | `bun run build:playground:wasm` で WASM を作り直し、`bun run check:wasm` |
-| `.d.ts` の変換 | `bun run check:dts:wasm` |
+| `.d.ts` の変換 | `bun run check:dts:wasm`、`bun run check:dts:npm` |
 | native の標準 API | [native の標準 API のテスト](#native-の標準-api-のテスト)の該当する行 |
 | プログラムの WASM | `cargo test -p seseragi-cli --test program_wasm` |
 | VS Code の拡張機能 | `bun run check:extension` |
@@ -103,6 +103,7 @@ SESERAGI_TEST_BROWSER_PATH=/path/to/google/chrome bun test tests
 | fixture | `bun run check:conformance` | 適合を確かめる fixture を実行する。対象のフォルダーを引数で絞れる |
 | コンパイラーの成果物（PR の CI） | `cargo run -p seseragi-conformance -- . --only=tokenStream,losslessCst,surfaceAst,diagnostics,semanticDiagnostics,analysis,moduleInterface,resolvedAst,typedHir,typedInterface,coreIr,typescriptIr,standardLibrary` | `examples/spec/artifacts` のトークン、構文木、診断、モジュールの公開情報、型つきの中間表現、Core IR、TypeScript IR と、`stdlib-schema-1` の標準ライブラリの一覧（`prelude`・`registry`・`parity`・`reference`）を、今のコンパイラーの出力と比べる。tsc、Node、provider は使わない。出力を変えたのに成果物を作り直していないと、`conformance-artifacts.yml` で失敗する。作り直しは `cargo run -p seseragi-conformance --bin write_schema1_artifact -- <case>`。標準ライブラリの一覧は `cargo run -p seseragi-conformance --bin write_stdlib_schema1_artifact -- examples/spec/artifacts/stdlib-schema-1/<prelude|registry|parity|reference>` で作り直す。標準ライブラリの公開関数を足すと、`reference` だけでなく `registry` と `parity` も変わる |
 | 生成したモジュールと複数モジュールの成果物（PR の CI） | `cargo run -p seseragi-conformance -- . --only=generatedModule,projectCompile` | 生成した TypeScript と、複数のモジュールからなる `examples/spec/artifacts/project-schema-1` の成果物を、今のコンパイラーの出力と比べ、`tsc --strict` で型検査する。先に `bun install --cwd apps/playground --frozen-lockfile` が必要。食い違うと `conformance-artifacts.yml` で失敗する。`schema-1` などの単独モジュールの成果物（`generatedModule`）は、`cargo run -p seseragi-conformance --bin write_schema1_artifact -- <case>` で作り直す。`project-schema-1` の成果物（`projectCompile`）は、`cargo run -p seseragi-conformance --bin write_project_schema1_artifact -- <case>` で作り直す。公開する型やモジュールの公開情報を変えると、両方が変わることがある |
+| `.d.ts` の変換（npm の package） | `bun run check:dts:npm` | 版を固定した6つの npm package を変換し、`examples/spec/artifacts/semantic-interop-schema-1/npm/` の記録と比べる。変換を直して記録が変わるときは `--write` を付けて作り直し、差分の理由を確かめてからコミットする |
 | `.d.ts` の変換（WASM） | `bun run check:dts:wasm` | ファイル操作を外した変換器を `wasm32-unknown-unknown` 向けにビルドし、ホストの機能を使わずに変換、情報、作り直しの報告、診断を実行する。WASI SDK 25.0 と Rust の WASM のターゲットが必要 |
 | コミットした WASM | `bun run check:wasm` | Playground の WASM を作り直し、差分がないことを確かめる。WASI SDK 25.0 が必要 |
 | 純粋なプログラムの WASM | `cargo test -p seseragi-cli --test program_wasm` | プログラムの WASM を Bun と Node で実行し、TypeScript（両方のビルド）と native の結果と比べる。生成した型宣言の strict な型検査、標準パッケージのモジュールと素材のビルドと失敗したときに前の出力を残すこと、生成した仮のパッケージの持ち主、パスの依存と初期化、コールバックとインスタンスの寿命、trap の後に使えなくすること。`rustup target add wasm32-unknown-unknown` が必要。全体のチェックでも省かない |
@@ -242,6 +243,7 @@ cargo test --locked -p seseragi-dts --no-default-features
 cargo test --locked -p seseragi-cli --test dts
 cargo test --locked -p seseragi-wasm
 cargo test --locked -p seseragi-conformance --bin seseragi-conformance runtime_package::http_server::tests
+bun run check:dts:npm
 bun run check:dts:wasm
 builds="$(mktemp -d)"
 SESERAGI_WASM_BUILD_EVIDENCE="$builds/evidence-first" CARGO_TARGET_DIR="$builds/target-first" \
