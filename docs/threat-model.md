@@ -23,7 +23,12 @@ analysis; execution requires Run or its keyboard shortcut.
   function bodies. Foreign runtime JavaScript with DOM is refused because it
   could evade those checkpoints and block the editor event loop.
 - Output is bounded before accumulation. Text is rendered with textContent;
-  HTML output is rendered only when Preview is selected, with scripts denied.
+  HTML output is rendered only when Preview is selected, in a separate
+  document that blocks scripts in the program's output. Without a link token,
+  `script-src 'none'` blocks all scripts. Playground and Tour generate a fresh
+  token for each render and use it as a CSP nonce to allow only the script
+  they insert to report HTTP and HTTPS link clicks and unhandled Escape key
+  presses to the parent frame.
 
 ## Local execution staging
 
