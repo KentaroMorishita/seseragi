@@ -5,6 +5,7 @@
 ### Fixed
 
 - `std/time.atTimeZone` keeps the previous UTC offset through the last fraction of a second before a time zone transition earlier than 1970, in the TypeScript and native runtimes (#2437).
+- HTTP clients keep an empty query at the end of a URL. A request to `/q?` used to reach the server as `/q`, so `requestQuery` returned `Nothing` instead of `Just ""` (#2476).
 - SemVer ranges with `^` and `~` no longer reach past the next major, minor or patch version when a component is at its maximum value (#2467).
 - Run entries, export names and export targets of a manifest reject a path that starts with a Windows drive prefix after Unicode NFC normalization, such as `K:/lib` with the Kelvin sign, on every platform (#2460).
 - The language server resolves `self/` imports when the editor opens only a subfolder of a package. It looks for the nearest `seseragi.toml` above the opened folder too (#2471).
