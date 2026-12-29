@@ -1,5 +1,9 @@
 import * as net from "node:net"
 import * as tls from "node:tls"
+import {
+  absoluteFormRequestTarget,
+  originFormRequestTarget,
+} from "./http-request-url"
 
 type Header = Readonly<{ name: string; value: string }>
 type ConnectedProxy = Readonly<{
@@ -124,11 +128,7 @@ export function createHttpProxyConnection(
       socket.once(
         proxy.protocol === "https:" ? "secureConnect" : "connect",
         () => {
-          accept(
-            socket,
-            `${target.origin}${target.pathname}${target.search}`,
-            outgoing
-          )
+          accept(socket, absoluteFormRequestTarget(target), outgoing)
         }
       )
     } else if (target.protocol === "https:") {
@@ -223,7 +223,7 @@ export function createHttpProxyConnection(
             inner.once("secureConnect", () =>
               accept(
                 inner,
-                `${target.pathname}${target.search}`,
+                originFormRequestTarget(target),
                 headers.filter(
                   (header) =>
                     header.name.toLowerCase() !== "proxy-authorization"

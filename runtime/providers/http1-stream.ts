@@ -10,6 +10,7 @@ import type {
 } from "@seseragi/runtime/provider"
 import { createHttpProxyConnection } from "./http-proxy-connection"
 import { selectHttpProxy } from "./http-proxy-environment"
+import { originFormRequestTarget } from "./http-request-url"
 
 type Header = Readonly<{ name: string; value: string }>
 type RequestValue = Readonly<{
@@ -503,7 +504,7 @@ function requestHead(
   headers: ReadonlyArray<Header>,
   requestTarget?: string
 ) {
-  const target = requestTarget ?? `${url.pathname}${url.search}`
+  const target = requestTarget ?? originFormRequestTarget(url)
   const defaultPort = url.protocol === "https:" ? "443" : "80"
   const host =
     url.port !== "" && url.port !== defaultPort
