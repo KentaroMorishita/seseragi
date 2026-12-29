@@ -106,6 +106,15 @@ fn native_http_validate_header<'a>(
     name: &'a str,
     value: &str,
 ) -> Result<std::borrow::Cow<'a, str>, V> {
+    if let Some(rest) = name.strip_prefix(':') {
+        if !rest.is_empty() && native_http_token(rest) {
+            return Err(V::adt(
+                "std/http::ManagedHttpHeader",
+                V::text(&name.to_ascii_lowercase()),
+            ));
+        }
+        return Err(V::adt("std/http::InvalidHeaderName", V::text(name)));
+    }
     if !native_http_token(name) {
         return Err(V::adt("std/http::InvalidHeaderName", V::text(name)));
     }
@@ -114,7 +123,7 @@ fn native_http_validate_header<'a>(
     } else {
         std::borrow::Cow::Borrowed(name)
     };
-    if NATIVE_HTTP_MANAGED_HEADERS.contains(&normalized.as_ref()) || normalized.starts_with(':') {
+    if NATIVE_HTTP_MANAGED_HEADERS.contains(&normalized.as_ref()) {
         return Err(V::adt("std/http::ManagedHttpHeader", V::text(&normalized)));
     }
     // Fast path for pure ASCII header values without CTLs (other than HTAB).
@@ -511,6 +520,11 @@ mod http_tests {
             ("", "v", "InvalidHeaderName"),
             ("a b", "v", "InvalidHeaderName"),
             ("Host", "v", "ManagedHttpHeader"),
+            (":method", "GET", "ManagedHttpHeader"),
+            (":PATH", "/", "ManagedHttpHeader"),
+            (":", "v", "InvalidHeaderName"),
+            ("a:b", "v", "InvalidHeaderName"),
+            (":bad name", "v", "InvalidHeaderName"),
             ("x", "a\u{100}", "InvalidHeaderValue"),
             ("x", "a\r", "InvalidHeaderValue"),
             ("x", "a\x01b", "InvalidHeaderValue"),

@@ -1083,9 +1083,16 @@ function validateHeaderNameAndValue(
   name: string,
   value: string
 ): string | HttpBuildError {
+  if (
+    name.length > 1 &&
+    name.charCodeAt(0) === 0x3a &&
+    isHttpToken(name.slice(1))
+  ) {
+    return ManagedHttpHeader(name.toLowerCase())
+  }
   if (!isHttpToken(name)) return InvalidHeaderName(name)
   const normalized = name.toLowerCase()
-  if (managedHeaders.has(normalized) || normalized.charCodeAt(0) === 0x3a) {
+  if (managedHeaders.has(normalized)) {
     return ManagedHttpHeader(normalized)
   }
   const length = value.length

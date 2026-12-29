@@ -173,6 +173,26 @@ describe("HTTP client URL parsing and header operations", () => {
         value: http.ManagedHttpHeader("host"),
       }
     )
+    expect(http.appendHeader(":method", "GET", http.emptyHeaders)).toEqual({
+      tag: "Left",
+      value: http.ManagedHttpHeader(":method"),
+    })
+    expect(http.appendHeader(":PATH", "/", http.emptyHeaders)).toEqual({
+      tag: "Left",
+      value: http.ManagedHttpHeader(":path"),
+    })
+    expect(http.appendHeader(":", "v", http.emptyHeaders)).toEqual({
+      tag: "Left",
+      value: http.InvalidHeaderName(":"),
+    })
+    expect(http.appendHeader("a:b", "v", http.emptyHeaders)).toEqual({
+      tag: "Left",
+      value: http.InvalidHeaderName("a:b"),
+    })
+    expect(http.appendHeader(":bad name", "v", http.emptyHeaders)).toEqual({
+      tag: "Left",
+      value: http.InvalidHeaderName(":bad name"),
+    })
     expect(http.appendHeader("Bad Name", "v", http.emptyHeaders)).toEqual({
       tag: "Left",
       value: http.InvalidHeaderName("Bad Name"),
