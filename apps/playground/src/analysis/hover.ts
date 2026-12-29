@@ -40,7 +40,7 @@ export function analysisHoverAt(
     callable?.signature ??
     (query.symbol?.namespace === "module"
       ? fallbackName
-      : `${fallbackName}: ${query.symbol?.typeName ?? query.type ?? "_"}`)
+      : `${fallbackName}: ${query.symbol?.typeName ?? query.type ?? "unknown"}`)
   return {
     from: range.from,
     to: Math.max(range.from + 1, range.to),

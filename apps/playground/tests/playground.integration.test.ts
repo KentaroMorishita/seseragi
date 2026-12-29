@@ -2864,6 +2864,16 @@ describe("Playground sample catalog", () => {
     )
   })
 
+  test("shows unknown on both the declaration and the unresolved expression", async () => {
+    const source = "let x = missing"
+    const analysis = await analyze(source)
+    expect(analysis.diagnostics.diagnostics).toHaveLength(1)
+    expect(analysisHoverAt(analysis, source, 4)?.title).toBe("x: unknown")
+    expect(analysisHoverAt(analysis, source, 8)?.title).toBe(
+      "expression: unknown"
+    )
+  })
+
   test("shares generic and nested expected record completion metadata", async () => {
     const source = await Bun.file(
       new URL(
