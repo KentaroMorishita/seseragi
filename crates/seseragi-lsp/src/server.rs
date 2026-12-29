@@ -1785,6 +1785,54 @@ pub fn view -> html.Html<Never> =
     }
 
     #[test]
+    fn self_import_uses_nearest_package_above_workspace_folder() {
+        let workspace = TempWorkspace::new();
+        workspace.write("seseragi.toml", "invalid outer manifest");
+        workspace.write(
+            "inner/seseragi.toml",
+            "[package]\nname = \"fixture/demo\"\nversion = \"0.1.0\"\nlanguage = \"^0.1.0\"\n[run]\nentry = \"sub/main\"\ntarget = \"web\"\n",
+        );
+        workspace.write("inner/src/shared.ssrg", "pub let base: Int = 42\n");
+        let source = "import { base } from \"self/shared\"\npub fn main -> Int = base\n";
+        workspace.write("inner/src/sub/main.ssrg", source);
+        let package = workspace.path().join("inner");
+        let sub = package.join("src/sub");
+        let uri = file_uri(&sub.join("main.ssrg"));
+        assert!(
+            project_key_for(&package.join("src/shared.ssrg"), std::slice::from_ref(&sub)).is_none()
+        );
+        for params in [
+            json!({"capabilities": {}, "rootUri": file_uri(&package)}),
+            json!({"capabilities": {}, "rootUri": file_uri(&sub)}),
+            json!({"capabilities": {}, "workspaceFolders": [
+                {"uri": file_uri(workspace.path()), "name": "outer"},
+                {"uri": file_uri(&sub), "name": "sub"}
+            ]}),
+        ] {
+            let mut state = State::default();
+            state
+                .handle(json!({
+                    "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": params
+                }))
+                .unwrap();
+            let notifications = state
+                .handle(json!({
+                    "jsonrpc": "2.0", "method": "textDocument/didOpen",
+                    "params": {"textDocument": {
+                        "uri": uri, "languageId": "seseragi", "version": 1, "text": source
+                    }}
+                }))
+                .unwrap();
+            assert!(
+                notifications
+                    .iter()
+                    .any(|n| n["params"]["uri"] == uri && n["params"]["diagnostics"] == json!([])),
+                "{params}: {notifications:?}"
+            );
+        }
+    }
+
+    #[test]
     fn package_lint_excludes_dependency_warnings() {
         let workspace = TempWorkspace::new();
         workspace.write(
