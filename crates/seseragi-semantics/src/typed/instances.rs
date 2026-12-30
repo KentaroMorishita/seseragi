@@ -18,7 +18,7 @@ pub(crate) use contracts::{
     dependency_head, has_trait_operator_contract, CoherenceHead, HeadRelation,
     InstanceContractIssue,
 };
-pub(crate) use show::derived_display_requirements;
+pub(crate) use show::{derived_display_requirements, DerivedParameterNeeds};
 pub(crate) use user::canonical_type_ref;
 
 pub(crate) struct InstanceAnalysis {
@@ -202,9 +202,8 @@ fn owns_instance_head(resolved: &ResolvedModule, instance: &TypedInstance) -> bo
             crate::SymbolNamespace::Type
         };
         let Some(owner) = resolved
-            .symbols
-            .iter()
-            .find(|symbol| symbol.namespace == namespace && symbol.origin == origin)
+            .symbols_at(origin)
+            .find(|symbol| symbol.namespace == namespace)
             .and_then(|symbol| symbol.canonical.as_deref())
         else {
             return false;

@@ -155,9 +155,9 @@ fn inferred_functions(resolved: &ResolvedModule) -> BTreeMap<SymbolId, Inferred>
     top_level
         .chain(local.0)
         .filter_map(|function| {
-            let symbol = resolved.symbols.iter().find(|symbol| {
-                symbol.namespace == SymbolNamespace::Value && symbol.origin == function.name
-            })?;
+            let symbol = resolved
+                .symbols_at(function.name)
+                .find(|symbol| symbol.namespace == SymbolNamespace::Value)?;
             Some((symbol.id, function))
         })
         .collect()

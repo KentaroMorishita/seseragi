@@ -58,9 +58,8 @@ pub(crate) fn local_head(
             _ => return None,
         };
         let owner = resolved
-            .symbols
-            .iter()
-            .find(|symbol| symbol.namespace == SymbolNamespace::Type && symbol.origin == name_span)?
+            .symbols_at(name_span)
+            .find(|symbol| symbol.namespace == SymbolNamespace::Type)?
             .canonical
             .clone()?;
         let constructor = ContractType::Named(TypeIdentity::Canonical(owner));

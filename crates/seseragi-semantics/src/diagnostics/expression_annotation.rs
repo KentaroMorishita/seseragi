@@ -82,9 +82,8 @@ fn names_a_type(resolved: &ResolvedModule, name: &str) -> bool {
         && (STANDALONE_TYPE_NAMES.contains(&name)
             || SUM_TYPES.iter().any(|sum_type| sum_type.name == name)
             || resolved
-                .symbols
-                .iter()
-                .any(|symbol| symbol.namespace == SymbolNamespace::Type && symbol.spelling == name))
+                .symbols_spelled(name)
+                .any(|symbol| symbol.namespace == SymbolNamespace::Type))
 }
 
 fn names_a_value(resolved: &ResolvedModule, name: &str) -> bool {
@@ -92,9 +91,8 @@ fn names_a_value(resolved: &ResolvedModule, name: &str) -> bool {
         .iter()
         .any(|sum_type| sum_type.variants.iter().any(|variant| variant.name == name))
         || resolved
-            .symbols
-            .iter()
-            .any(|symbol| symbol.namespace == SymbolNamespace::Value && symbol.spelling == name)
+            .symbols_spelled(name)
+            .any(|symbol| symbol.namespace == SymbolNamespace::Value)
 }
 
 #[cfg(test)]

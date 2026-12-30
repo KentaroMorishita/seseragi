@@ -200,6 +200,7 @@ fn finish_resolved_module(
         field_shorthands: resolver.field_shorthands,
         scoped_names,
         namespace_exports,
+        index: Default::default(),
     }
 }
 

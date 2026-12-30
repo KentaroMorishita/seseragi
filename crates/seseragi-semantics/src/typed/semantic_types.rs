@@ -126,11 +126,9 @@ fn is_shadowing_builtin(name: &str, canonical: &str) -> bool {
 /// a builtin type, or a type parameter of the module.
 pub(super) fn carries_its_owner(resolved: &ResolvedModule, name: &str, canonical: &str) -> bool {
     is_shadowing_builtin(name, canonical)
-        || resolved.symbols.iter().any(|symbol| {
-            symbol.kind == SymbolKind::TypeParameter
-                && symbol.canonical.is_none()
-                && symbol.spelling == name
-        })
+        || resolved
+            .symbols_spelled(name)
+            .any(|symbol| symbol.kind == SymbolKind::TypeParameter && symbol.canonical.is_none())
 }
 
 /// Whether a typed `name` without a canonical owner can mean `symbol`.
@@ -165,11 +163,20 @@ fn bare_name_owner(
         [symbol] if is_registered(symbol.id) => Some(symbol.id),
         _ => None,
     };
-    let named = resolved
-        .symbols
-        .iter()
+    // `bare_name_means` accepts no other symbol.
+    let mut named = resolved
+        .symbols_spelled(name)
+        .chain(
+            resolved
+                .imports
+                .iter()
+                .filter(|import| import.local_name == name)
+                .filter_map(|import| resolved.symbol(import.symbol)),
+        )
         .filter(|symbol| symbol.kind == SymbolKind::Type && bare_name_means(resolved, name, symbol))
         .collect::<Vec<_>>();
+    named.sort_by_key(|symbol| symbol.id);
+    named.dedup_by_key(|symbol| symbol.id);
     let written = named
         .iter()
         .copied()
@@ -222,8 +229,7 @@ pub(super) fn lexical_type_parameters(
     span: seseragi_syntax::ByteSpan,
 ) -> BTreeMap<String, SymbolId> {
     let mut scopes = resolved
-        .scopes
-        .iter()
+        .type_parameter_scopes()
         .filter(|scope| scope.origin.start <= span.start && span.end <= scope.origin.end)
         .collect::<Vec<_>>();
     scopes.sort_by_key(|scope| {
@@ -234,12 +240,10 @@ pub(super) fn lexical_type_parameters(
     });
     let mut parameters = BTreeMap::new();
     for scope in scopes {
-        for symbol in resolved.symbols.iter().filter(|symbol| {
-            symbol.scope == scope.id
-                && symbol.kind == SymbolKind::TypeParameter
-                && symbol.canonical.is_none()
-        }) {
-            parameters.insert(symbol.spelling.clone(), symbol.id);
+        for symbol in resolved.type_parameters_in(scope.id) {
+            if symbol.canonical.is_none() {
+                parameters.insert(symbol.spelling.clone(), symbol.id);
+            }
         }
     }
     parameters
@@ -264,9 +268,9 @@ pub(super) fn primitive_name_is_reused(
                     | "std/prelude::String"
             )
         )
-        && resolved.symbols.iter().any(|candidate| {
-            candidate.kind == SymbolKind::TypeParameter && candidate.spelling == symbol.spelling
-        })
+        && resolved
+            .symbols_spelled(&symbol.spelling)
+            .any(|candidate| candidate.kind == SymbolKind::TypeParameter)
 }
 
 /// Disambiguate an actual nominal declaration or checked import whose spelling
@@ -301,7 +305,7 @@ pub(crate) fn nominal_type_ref(
             _ => false,
         })
     }
-    let symbol = resolved.symbols.iter().find(|symbol| symbol.id == owner);
+    let symbol = resolved.symbol(owner);
     let nominal = symbol.is_some_and(|symbol| {
         symbol.kind == SymbolKind::Type
             && symbol.spelling == name
@@ -1353,22 +1357,16 @@ impl SemanticTypeCatalog {
                     } => (name_span, type_parameters, span),
                     _ => return None,
                 };
-                let symbol = resolved.symbols.iter().find(|symbol| {
-                    symbol.kind == SymbolKind::Type && symbol.origin == *name_span
-                })?;
+                let symbol = resolved
+                    .symbols_at(*name_span)
+                    .find(|symbol| symbol.kind == SymbolKind::Type)?;
                 let scope = resolved
-                    .scopes
-                    .iter()
-                    .find(|scope| scope.kind == ScopeKind::Declaration && scope.origin == *span);
+                    .scopes_at(*span)
+                    .find(|scope| scope.kind == ScopeKind::Declaration);
                 let parameters = scope
                     .map(|scope| {
                         resolved
-                            .symbols
-                            .iter()
-                            .filter(|candidate| {
-                                candidate.kind == SymbolKind::TypeParameter
-                                    && candidate.scope == scope.id
-                            })
+                            .type_parameters_in(scope.id)
                             .map(|candidate| candidate.id)
                             .take(type_parameters.len())
                             .collect::<Vec<_>>()
@@ -1412,22 +1410,16 @@ impl SemanticTypeCatalog {
                 else {
                     return None;
                 };
-                let symbol = resolved.symbols.iter().find(|symbol| {
-                    symbol.kind == SymbolKind::Type && symbol.origin == *name_span
-                })?;
+                let symbol = resolved
+                    .symbols_at(*name_span)
+                    .find(|symbol| symbol.kind == SymbolKind::Type)?;
                 let scope = resolved
-                    .scopes
-                    .iter()
-                    .find(|scope| scope.kind == ScopeKind::Declaration && scope.origin == *span);
+                    .scopes_at(*span)
+                    .find(|scope| scope.kind == ScopeKind::Declaration);
                 let parameters = scope
                     .map(|scope| {
                         resolved
-                            .symbols
-                            .iter()
-                            .filter(|candidate| {
-                                candidate.kind == SymbolKind::TypeParameter
-                                    && candidate.scope == scope.id
-                            })
+                            .type_parameters_in(scope.id)
                             .map(|candidate| candidate.id)
                             .take(type_parameters.len())
                             .collect::<Vec<_>>()
@@ -1549,9 +1541,10 @@ impl SemanticTypeCatalog {
             let owner = *owner;
             let mut semantic_variants = Vec::new();
             for (variant_span, payload) in variants {
-                let Some(symbol) = resolved.symbols.iter().find(|symbol| {
-                    symbol.kind == SymbolKind::Constructor && symbol.origin == variant_span
-                }) else {
+                let Some(symbol) = resolved
+                    .symbols_at(variant_span)
+                    .find(|symbol| symbol.kind == SymbolKind::Constructor)
+                else {
                     continue;
                 };
                 let Some(canonical) = symbol.canonical.clone() else {
@@ -1713,12 +1706,9 @@ impl SemanticTypeCatalog {
                     _ => {}
                 }
                 let mut owners = resolved
-                    .symbols
-                    .iter()
+                    .symbols_named(canonical)
                     .filter(|symbol| {
-                        symbol.kind == SymbolKind::Type
-                            && symbol.canonical.as_deref() == Some(canonical.as_str())
-                            && self.adts.contains_key(&symbol.id)
+                        symbol.kind == SymbolKind::Type && self.adts.contains_key(&symbol.id)
                     })
                     .map(|symbol| symbol.id);
                 let owner = owners.next().filter(|_| owners.next().is_none());
@@ -1726,11 +1716,9 @@ impl SemanticTypeCatalog {
                     Some(owner) => SemanticTypeKey::Adt { owner, arguments },
                     None => {
                         let mut owners = resolved
-                            .symbols
-                            .iter()
+                            .symbols_named(canonical)
                             .filter(|symbol| {
                                 symbol.kind == SymbolKind::Type
-                                    && symbol.canonical.as_deref() == Some(canonical.as_str())
                                     && self.structs.contains_key(&symbol.id)
                             })
                             .map(|symbol| symbol.id);
@@ -1933,17 +1921,12 @@ fn semantic_key_from_type_ref(
             span,
         } => {
             let target = resolved
-                .references
-                .iter()
-                .find(|reference| {
-                    reference.namespace == SymbolNamespace::Type && reference.origin == *span
-                })
+                .references_at(*span)
+                .find(|reference| reference.namespace == SymbolNamespace::Type)
                 .and_then(|reference| reference.target);
             match target.and_then(|target| {
                 resolved
-                    .symbols
-                    .iter()
-                    .find(|symbol| symbol.id == target)
+                    .symbol(target)
                     .map(|symbol| (target, symbol.kind, symbol.canonical.as_deref()))
             }) {
                 Some((owner, SymbolKind::Type, _)) if owners.contains(&owner) => {
@@ -2187,9 +2170,8 @@ fn semantic_key_from_expanded_type(
             // Alias expansion has already selected a canonical owner. Recover
             // only a registered closed family; an opaque representation with
             // no visible constructor remains an external nominal.
-            let mut candidates = resolved.symbols.iter().filter(|symbol| {
+            let mut candidates = resolved.symbols_named(canonical).filter(|symbol| {
                 symbol.kind == SymbolKind::Type
-                    && symbol.canonical.as_deref() == Some(canonical.as_str())
                     && (owners.contains(&symbol.id) || struct_owners.contains(&symbol.id))
             });
             let owner = candidates

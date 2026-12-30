@@ -7,10 +7,10 @@ use super::{
 impl SemanticTypeCatalog {
     pub(super) fn collect_prelude_sum_types(&mut self, resolved: &ResolvedModule) {
         for contract in SUM_TYPES {
-            let Some(owner) = resolved.symbols.iter().find(|symbol| {
-                symbol.kind == SymbolKind::Type
-                    && symbol.canonical.as_deref() == Some(contract.canonical)
-            }) else {
+            let Some(owner) = resolved
+                .symbols_named(contract.canonical)
+                .find(|symbol| symbol.kind == SymbolKind::Type)
+            else {
                 continue;
             };
             let parameters = contract
@@ -18,10 +18,9 @@ impl SemanticTypeCatalog {
                 .iter()
                 .filter_map(|parameter| {
                     let canonical = format!("{}::{parameter}", contract.canonical);
-                    resolved.symbols.iter().find(|symbol| {
-                        symbol.kind == SymbolKind::TypeParameter
-                            && symbol.canonical.as_deref() == Some(canonical.as_str())
-                    })
+                    resolved
+                        .symbols_named(canonical.as_str())
+                        .find(|symbol| symbol.kind == SymbolKind::TypeParameter)
                 })
                 .collect::<Vec<_>>();
             if parameters.len() != contract.type_parameters.len() {
@@ -31,10 +30,9 @@ impl SemanticTypeCatalog {
                 .variants
                 .iter()
                 .filter_map(|variant| {
-                    let constructor = resolved.symbols.iter().find(|symbol| {
-                        symbol.kind == SymbolKind::Constructor
-                            && symbol.canonical.as_deref() == Some(variant.canonical)
-                    })?;
+                    let constructor = resolved
+                        .symbols_named(variant.canonical)
+                        .find(|symbol| symbol.kind == SymbolKind::Constructor)?;
                     let payload = variant.payload_parameter.map(|index| SemanticValueType {
                         type_ref: TypedType::Named {
                             name: contract.type_parameters[index].to_owned(),

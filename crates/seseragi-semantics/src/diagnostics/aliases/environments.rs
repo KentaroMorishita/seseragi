@@ -47,14 +47,12 @@ impl EnvironmentCheck<'_, '_> {
     fn type_arguments(&mut self, name: ByteSpan, arguments: &[TypeRef]) {
         let Some(target) = self
             .resolved
-            .references
-            .iter()
+            .references_at(name)
             .find(|reference| {
-                reference.origin == name
-                    && matches!(
-                        reference.namespace,
-                        SymbolNamespace::Type | SymbolNamespace::Value
-                    )
+                matches!(
+                    reference.namespace,
+                    SymbolNamespace::Type | SymbolNamespace::Value
+                )
             })
             .and_then(|reference| reference.target)
         else {

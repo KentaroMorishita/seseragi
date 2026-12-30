@@ -8,6 +8,9 @@ use crate::{
 };
 
 pub(crate) fn declaration_diagnostics(tokens: &[Token], module: &SurfaceModule) -> Vec<Diagnostic> {
+    debug_assert!(module
+        .declarations
+        .is_sorted_by_key(|declaration| declaration.span().start));
     let end = tokens
         .iter()
         .position(|token| token.kind == TokenKind::Eof)
@@ -149,10 +152,16 @@ impl SurfaceParser<'_> {
             self.validate_rec_group(start, keyword, end, module, diagnostics);
             return;
         }
+        // The parser adds the declarations in the order of the source.
+        let origin = self.tokens[start].start;
         let declaration = module
             .declarations
-            .iter()
-            .find(|declaration| declaration.span().start == self.tokens[start].start);
+            .get(
+                module
+                    .declarations
+                    .partition_point(|declaration| declaration.span().start < origin),
+            )
+            .filter(|declaration| declaration.span().start == origin);
         if let Some(deprecation) = prefix.deprecation.as_ref().filter(|_| {
             matches!(
                 declaration,
@@ -179,8 +188,9 @@ impl SurfaceParser<'_> {
             for parameter in parameters {
                 let token = self
                     .tokens
-                    .iter()
-                    .find(|token| token.start == parameter.name_span.start);
+                    .binary_search_by_key(&parameter.name_span.start, |token| token.start)
+                    .ok()
+                    .map(|index| &self.tokens[index]);
                 if token.is_some_and(|token| {
                     token.kind != TokenKind::IdentifierLower || is_reserved(&token.raw)
                 }) {

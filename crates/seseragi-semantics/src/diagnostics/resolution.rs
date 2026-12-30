@@ -60,11 +60,7 @@ pub(super) fn collect_resolution_diagnostics(
 /// spaces or comments around its dots, so the range follows the source.
 fn name_range(resolved: &ResolvedModule, issue: &ResolveIssue, source: &str) -> Option<ByteRange> {
     let primary = byte_range(issue.primary);
-    let Some(reference) = resolved
-        .references
-        .iter()
-        .find(|reference| reference.origin == issue.primary)
-    else {
+    let Some(reference) = resolved.references_at(issue.primary).next() else {
         return Some(primary);
     };
     let written = source.get(primary.start..primary.end)?;
@@ -147,13 +143,8 @@ fn unresolved_reference(
     namespace: SymbolNamespace,
 ) -> Option<&str> {
     resolved
-        .references
-        .iter()
-        .find(|reference| {
-            reference.origin == primary
-                && reference.namespace == namespace
-                && reference.target.is_none()
-        })
+        .references_at(primary)
+        .find(|reference| reference.namespace == namespace && reference.target.is_none())
         .map(|reference| reference.spelling.as_str())
 }
 
@@ -163,10 +154,8 @@ fn unresolved_value_reference<'a>(
 ) -> Option<&'a str> {
     (issue.message_key == "name.unresolved")
         .then(|| {
-            resolved.references.iter().find(|reference| {
-                reference.origin == issue.primary
-                    && reference.namespace == SymbolNamespace::Value
-                    && reference.target.is_none()
+            resolved.references_at(issue.primary).find(|reference| {
+                reference.namespace == SymbolNamespace::Value && reference.target.is_none()
             })
         })
         .flatten()
