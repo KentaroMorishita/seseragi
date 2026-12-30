@@ -320,7 +320,8 @@ fn native_time_take_shape(bytes: &[u8], index: &mut usize, shape: NativeTimeShap
             let negative = bytes[*index - 1] == b'-';
             let start = *index;
             (native_time_take_digits(bytes, index, usize::MAX) >= 6).then_some(())?;
-            if native_time_invalid_signed_year(negative, &bytes[start..*index]) {
+            let has_dash = bytes.get(*index) == Some(&b'-');
+            if native_time_invalid_signed_year(negative, &bytes[start..*index], has_dash) {
                 *index = 0;
                 return None;
             }
@@ -369,14 +370,13 @@ fn native_time_take_digits(bytes: &[u8], index: &mut usize, most: usize) -> usiz
     *index - start
 }
 
-fn native_time_invalid_signed_year(negative: bool, digits: &[u8]) -> bool {
+fn native_time_invalid_signed_year(negative: bool, digits: &[u8], has_dash: bool) -> bool {
     let first_non_zero = digits
         .iter()
         .position(|&byte| byte != b'0')
         .unwrap_or(digits.len());
     let significant = &digits[first_non_zero..];
-    significant.is_empty()
-        || (!negative && significant.len() <= 4)
+    (has_dash && (significant.is_empty() || (!negative && significant.len() <= 4)))
         || significant.len() > 16
         || (significant.len() == 16 && significant > b"9007199254740991")
 }
@@ -1007,6 +1007,17 @@ mod time_calendar_tests {
                 error_text(&parse(&bad_year_char)),
                 "InvalidDateTimeText { offset: 3 }",
                 "{bad_year_char}"
+            );
+            for incomplete in ["+000001", "+000001雪", "-000000"] {
+                assert_eq!(
+                    error_text(&parse(incomplete)),
+                    "InvalidDateTimeText { offset: 7 }",
+                    "{incomplete}"
+                );
+            }
+            assert_eq!(
+                error_text(&parse("+9007199254740992")),
+                "InvalidDateTimeText { offset: 0 }"
             );
         }
         assert_eq!(LIVE.with(Cell::get), 0);

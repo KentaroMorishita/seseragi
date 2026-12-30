@@ -67,6 +67,16 @@ test("an invalid signed year reports offset 0 even with trailing syntax errors",
       tag: "Left",
       value: time.InvalidDateTimeText({ offset: 3 }),
     })
+    for (const incomplete of ["+000001", "+000001雪", "-000000"]) {
+      expect(parse(incomplete)).toEqual({
+        tag: "Left",
+        value: time.InvalidDateTimeText({ offset: 7 }),
+      })
+    }
+    expect(parse("+9007199254740992")).toEqual({
+      tag: "Left",
+      value: time.InvalidDateTimeText({ offset: 0 }),
+    })
   }
 })
 
