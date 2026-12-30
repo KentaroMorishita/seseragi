@@ -987,19 +987,13 @@ mod time_calendar_tests {
             let valid_trailing = format!("+000010000-01-01{suffix}x");
             assert_eq!(
                 error_text(&parse(&valid_trailing)),
-                format!(
-                    "InvalidDateTimeText {{ offset: {} }}",
-                    16 + suffix.len()
-                ),
+                format!("InvalidDateTimeText {{ offset: {} }}", 16 + suffix.len()),
                 "{valid_trailing}"
             );
             let valid_negative = format!("-000001-01-01{suffix}x");
             assert_eq!(
                 error_text(&parse(&valid_negative)),
-                format!(
-                    "InvalidDateTimeText {{ offset: {} }}",
-                    13 + suffix.len()
-                ),
+                format!("InvalidDateTimeText {{ offset: {} }}", 13 + suffix.len()),
                 "{valid_negative}"
             );
             let bad_year_char = format!("+01雪000-01-01{suffix}");
