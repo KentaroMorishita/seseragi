@@ -16,10 +16,12 @@ import {
   fail as failEffect,
   forkTurn,
   handOverExecution,
+  isEffectCancellation,
   isTypedFailureSignal,
   mapError as mapEffectError,
   mapErrorWithoutRace,
   passCheckpoint,
+  registerBodyExit,
   settleTurn,
   shareTurn,
   throwIfCancelled,
@@ -1129,6 +1131,11 @@ function terminal<Environment, Failure, Value, Result>(
     const parent = parentContext ?? createEffectExecution().context
     const execution = createEffectExecution(parent)
     let sourceCursor: StreamCursor<Value> | undefined
+    // When the parent is cancelled, it stops waiting for this body and drops
+    // what the body throws. It gets the defects of the cleanup from here.
+    const registration = registerBodyExit(parent, () =>
+      runCleanups([() => sourceCursor?.close(), () => execution.cancel()])
+    )
     let completed = false
     let result: Result | undefined
     let failure: { readonly error: unknown } | undefined
@@ -1146,11 +1153,12 @@ function terminal<Environment, Failure, Value, Result>(
     if (cleanupDefects.length > 0) {
       throw defectWithSuppressed([
         ...cleanupDefects,
-        ...(failure === undefined || isTypedFailureSignal(failure.error)
+        ...(failure === undefined || isEffectExit(failure.error)
           ? []
           : [failure.error]),
       ])
     }
+    registration.unregister()
     if (failure !== undefined) throw failure.error
     return result as Result
   }
@@ -1500,15 +1508,20 @@ async function runCleanups(cleanups: ReadonlyArray<Cleanup>): Promise<void> {
   if (defects.length > 0) throw defectWithSuppressed(defects)
 }
 
+/** Whether a body ended with a typed failure or a cancellation, not a defect. */
+function isEffectExit(error: unknown): boolean {
+  return isTypedFailureSignal(error) || isEffectCancellation(error)
+}
+
 async function errorAfterCleanup(
   error: unknown,
   cleanups: ReadonlyArray<Cleanup>
 ): Promise<unknown> {
   const defects = await collectCleanupDefects(cleanups)
   if (defects.length === 0) return error
-  // A cleanup defect takes precedence over a typed failure, which must not
-  // be reported as an extra suppressed defect.
-  return isTypedFailureSignal(error)
+  // A cleanup defect takes precedence over a typed failure or a cancellation,
+  // which must not be reported as an extra suppressed defect.
+  return isEffectExit(error)
     ? defectWithSuppressed(defects)
     : defectWithSuppressed([...defects, error])
 }
