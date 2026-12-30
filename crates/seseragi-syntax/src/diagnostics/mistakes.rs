@@ -207,8 +207,13 @@ impl<'a> Scan<'a> {
             self.levels.pop();
             return;
         }
-        if let Some(message_key) = self.misplaced_declaration(index) {
+        if let Some((message_key, last)) = self.misplaced_declaration(index) {
             self.add(message_key, index, None);
+            // The head can take several lines.
+            let end = self.part(last).end;
+            if let Some(mistake) = self.mistakes.last_mut() {
+                mistake.part.end = mistake.part.end.max(end);
+            }
         }
         match token.kind {
             TokenKind::TriviaNewline => {
@@ -269,7 +274,8 @@ impl<'a> Scan<'a> {
     }
 
     /// A `do` block takes no functions, and no body takes other declarations.
-    fn misplaced_declaration(&self, index: usize) -> Option<&'static str> {
+    /// Also returns the last token of the head.
+    fn misplaced_declaration(&self, index: usize) -> Option<(&'static str, usize)> {
         let level = self.levels.last()?;
         let open = level.open?;
         if self.tokens[open].kind != TokenKind::PunctuationBraceLeft
@@ -287,21 +293,73 @@ impl<'a> Scan<'a> {
         match token.kind {
             TokenKind::KeywordFn | TokenKind::KeywordEffect | TokenKind::KeywordRec => {
                 let block = self.previous(open)?;
-                (self.tokens[block].kind == TokenKind::KeywordDo).then_some("parser.function-in-do")
+                (self.tokens[block].kind == TokenKind::KeywordDo)
+                    .then_some(("parser.function-in-do", keyword))
             }
-            // These words are names too, but a type follows them here. `struct` is
-            // left out, since `struct T { a: Int }` is an application.
+            // These words are names too, so the whole head has to be there.
+            // `struct T { a: Int }` and `trait T {}` are left out, since they
+            // are applications.
             _ => {
-                let declares = matches!(
-                    token.raw.as_str(),
-                    "type" | "alias" | "newtype" | "trait" | "instance" | "impl"
-                );
-                let next = self.tokens.get(keyword + 1)?;
-                let names_a_type = next.kind == TokenKind::IdentifierUpper
-                    || (next.raw == "<" && next.start == token.end);
-                (declares && names_a_type).then_some("parser.declaration-in-body")
+                let end = self.declaration_head_end(keyword + 1)?;
+                let declares = match token.raw.as_str() {
+                    "type" | "alias" | "newtype" => {
+                        self.tokens[end].kind == TokenKind::OperatorEquals
+                    }
+                    "trait" | "instance" | "impl" => {
+                        self.tokens[end].kind == TokenKind::PunctuationBraceLeft
+                            && self.next(end).is_some_and(|first| {
+                                matches!(
+                                    self.tokens[first].raw.as_str(),
+                                    "fn" | "effect" | "operator" | "pub" | "deprecated"
+                                )
+                            })
+                    }
+                    _ => false,
+                };
+                declares.then_some(("parser.declaration-in-body", end))
             }
         }
+    }
+
+    /// The `=` or `{` after a type, its arguments and its clauses.
+    fn declaration_head_end(&self, start: usize) -> Option<usize> {
+        let first = self.tokens.get(start)?;
+        if first.kind != TokenKind::IdentifierUpper && first.raw != "<" {
+            return None;
+        }
+        let mut depth = 0usize;
+        let mut in_clause = false;
+        for index in start..self.tokens.len() {
+            let token = self.tokens[index];
+            if opens(token) && (depth > 0 || token.kind != TokenKind::PunctuationBraceLeft) {
+                depth += 1;
+            } else if closes(token) {
+                depth = depth.checked_sub(1)?;
+            } else if token.raw == "<" {
+                depth += 1;
+            } else if token.raw.bytes().all(|byte| byte == b'>') {
+                depth = depth.checked_sub(token.raw.len())?;
+            } else if depth == 0 {
+                match token.kind {
+                    TokenKind::OperatorEquals | TokenKind::PunctuationBraceLeft => {
+                        return Some(index)
+                    }
+                    TokenKind::IdentifierUpper
+                    | TokenKind::PunctuationDot
+                    | TokenKind::TriviaNewline => {}
+                    TokenKind::PunctuationComma if in_clause => {}
+                    _ if matches!(token.raw.as_str(), "where" | "deriving") => in_clause = true,
+                    // The module of a qualified name.
+                    TokenKind::IdentifierLower
+                        if self
+                            .tokens
+                            .get(index + 1)
+                            .is_some_and(|next| next.kind == TokenKind::PunctuationDot) => {}
+                    _ => return None,
+                }
+            }
+        }
+        None
     }
 
     /// `=` defines a name. It compares nothing, and gives no field its value.
