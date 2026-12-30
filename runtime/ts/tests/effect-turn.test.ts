@@ -1,11 +1,13 @@
 import { expect, test } from "bun:test"
+import { milliseconds } from "../src/clock"
+import * as deferreds from "../src/deferred"
 import {
+  acquireRelease,
   attempt,
   type Effect,
   type EffectContext,
   fail,
   flatMap,
-  acquireRelease,
   fork,
   interrupt,
   join,
@@ -17,10 +19,8 @@ import {
   unit,
   yieldNow,
 } from "../src/effect"
-import { milliseconds } from "../src/clock"
-import * as deferreds from "../src/deferred"
-import * as streams from "../src/stream"
 import { serviceEffect, serviceSuccess } from "../src/service"
+import * as streams from "../src/stream"
 import { Just, Left, Nothing, Right } from "../src/sum"
 import { testEnvironment } from "../src/test"
 
@@ -300,4 +300,40 @@ test("a left stream that ends in the earlier turn wins while it closes", async (
     )
     expect(result).toEqual(Right("stream"))
   }
+})
+
+test("an operation that ends at once does not hold back a timeout", async () => {
+  let count = 0
+  const forever: Step = async (environment, context) => {
+    while (count < 5_000_000) {
+      await hostStep(environment, context)
+      count += 1
+    }
+    return unit
+  }
+  const hostClock = {
+    sleep: () =>
+      new Promise<void>((resolve) => setTimeout(() => resolve(unit), 30)),
+  }
+  const result = await run(timeout(duration(30), forever), {
+    clock: hostClock,
+  })
+  expect(count).toBeLessThan(5_000_000)
+  expect(result).toEqual({ kind: "success", value: Nothing })
+})
+
+test("Fibers that repeat host operations still take turns", async () => {
+  const order: string[] = []
+  const branch =
+    (name: string): Step =>
+    async (environment, context) => {
+      const until = performance.now() + 40
+      while (performance.now() < until) {
+        await hostStep(environment, context)
+        if (order[order.length - 1] !== name) order.push(name)
+      }
+      return unit
+    }
+  await run(parallel([branch("a"), branch("b")]) as Step, {})
+  expect(order.length).toBeGreaterThan(10)
 })

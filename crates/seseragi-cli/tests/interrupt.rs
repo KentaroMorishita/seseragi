@@ -39,6 +39,35 @@ with Console = do {
 }
 "#;
 
+/// Its output ends at once, so no operation of it waits for the host. The
+/// timeout and Ctrl-C each have to end one loop.
+const BUSY_OUTPUT: &str = r#"import * as effects from "std/effect"
+import * as time from "std/time"
+
+fn burn count: Int -> total: Int -> Int =
+  if count == 0 then total else burn (count - 1) ((total + count) % 1000)
+
+fn note text: String -> Effect<{ console: Console }, Never, Unit> =
+  effects.recover (\e -> succeed ()) (println text)
+
+effect fn repeat n: Int -> Unit
+with Console = do {
+  _ <- note "x"
+  repeat (burn 100000 n)
+}
+
+pub effect fn main -> Unit
+with Console, Clock = do {
+  let limit = match time.milliseconds 100 {
+    Right duration -> duration
+    Left _ -> time.zeroDuration ()
+  }
+  result <- effects.timeout limit (repeat 0)
+  _ <- note (show result)
+  effects.ensuring (note "cleaned") (repeat 0)
+}
+"#;
+
 const TESTS: &str = r#"import * as test from "std/test"
 import * as effects from "std/effect"
 
@@ -72,6 +101,10 @@ fn cli(scratch: &Path) -> Command {
 }
 
 fn package(directory: &Path, tests: &str) -> PathBuf {
+    package_of(directory, PROGRAM, tests)
+}
+
+fn package_of(directory: &Path, program: &str, tests: &str) -> PathBuf {
     let package = directory.join("package");
     fs::create_dir_all(package.join("src")).unwrap();
     fs::create_dir_all(package.join("tests")).unwrap();
@@ -84,7 +117,7 @@ fn package(directory: &Path, tests: &str) -> PathBuf {
         ),
     )
     .unwrap();
-    fs::write(package.join("src/main.ssrg"), PROGRAM).unwrap();
+    fs::write(package.join("src/main.ssrg"), program).unwrap();
     fs::write(package.join("tests/cases.ssrg"), tests).unwrap();
     successful(bounded(
         Command::new(env!("CARGO_BIN_EXE_seseragi"))
@@ -197,6 +230,27 @@ fn an_interrupted_program_ends_before_the_cli_does() {
         assert_eq!(output.status.code(), Some(130), "{target}: {output:?}");
         assert_eq!(text(&output.stdout), "started\ncleaned\n", "{target}");
         assert_eq!(left(&temporary), [""; 0], "{target}");
+    }
+}
+
+#[test]
+fn output_that_never_waits_holds_back_neither_a_timeout_nor_ctrl_c() {
+    let scratch = tempfile::tempdir().unwrap();
+    let directory = scratch.path();
+    let package = package_of(directory, BUSY_OUTPUT, TESTS);
+    for (target, program) in PROGRAMS {
+        let temporary = directory.join(target);
+        fs::create_dir(&temporary).unwrap();
+        let mut command = cli(&temporary);
+        command.arg("run").arg(&package);
+        if target == "native" {
+            command.args(["--target", target]);
+        }
+        let output = interrupt(&mut command, directory, program);
+        assert_eq!(output.status.code(), Some(130), "{target}");
+        let stdout = text(&output.stdout);
+        let others: Vec<_> = stdout.lines().filter(|line| *line != "x").collect();
+        assert_eq!(others, ["Nothing", "cleaned"], "{target}");
     }
 }
 
