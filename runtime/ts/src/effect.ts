@@ -238,6 +238,8 @@ type Turn = {
   readonly interrupting: Set<Turn>
   /** How many cancellations, its own or a child's, await a quiet timer turn. */
   draining: number
+  /** The turns, its own or a child's, that let the host take its turn. */
+  readonly holding: Set<Turn>
   readonly parent: Turn | undefined
   /** The signal of the execution whose cancellation this turn can put off. */
   readonly owner: AbortSignal
@@ -247,9 +249,17 @@ type Turn = {
   masked: number
   /** Starts the cancellation that waits for the next checkpoint. */
   postponed: (() => void) | undefined
+  /** How many Effects ran since the last checkpoint. */
+  steps: number
+  /** How many Effects may run until the Fiber looks at the host again. */
+  untilHostCheck: number
 }
 
 let latestTurn = 0
+// A Fiber that ran this many Effects without a checkpoint may be cancelled
+// where it is (spec 5.11).
+const checkpointStepLimit = 10_000
+const hostCheckSteps = 1_000
 // By the signal that every context of one execution shares.
 const turns = new WeakMap<AbortSignal, Turn>()
 
@@ -260,11 +270,14 @@ function turnOf(context: EffectContext): Turn {
     id: latestTurn,
     interrupting: new Set(),
     draining: 0,
+    holding: new Set(),
     parent: undefined,
     owner: context.signal,
     resumed: false,
     masked: 0,
     postponed: undefined,
+    steps: 0,
+    untilHostCheck: hostCheckSteps,
   }
   turns.set(context.signal, turn)
   return turn
@@ -273,7 +286,9 @@ function turnOf(context: EffectContext): Turn {
 /** Internal: notes that the Fiber resumed from a checkpoint, in a new turn. */
 export function passCheckpoint(context: EffectContext): void {
   latestTurn += 1
-  turnOf(context).id = latestTurn
+  const turn = turnOf(context)
+  turn.id = latestTurn
+  turn.steps = 0
   completeWait(context)
 }
 
@@ -335,10 +350,14 @@ async function runMasked(
   try {
     await release()
   } finally {
-    turn.masked -= 1
-    if (turn.masked === 0 && turn.postponed !== undefined) {
-      void startPostponedWhenQuiet(turn)
-    }
+    unmask(turn)
+  }
+}
+
+function unmask(turn: Turn): void {
+  turn.masked -= 1
+  if (turn.masked === 0 && turn.postponed !== undefined) {
+    void startPostponedWhenQuiet(turn)
   }
 }
 
@@ -347,13 +366,18 @@ async function runMasked(
  * yielded, and those that wait for the host. Every other Fiber that can run
  * does so in microtasks, so none is left when a timer fires.
  */
-type Activity = { yielding: number; hosted: number }
+type Activity = {
+  yielding: number
+  hosted: number
+  /** Runs when a Fiber that called `yieldNow` is about to go on. */
+  yieldEnds: (() => void) | undefined
+}
 const activities = new WeakMap<AbortSignal, Activity>()
 
 function activityOf(context: EffectContext): Activity {
   const existing = activities.get(context.signal)
   if (existing !== undefined) return existing
-  const activity = { yielding: 0, hosted: 0 }
+  const activity: Activity = { yielding: 0, hosted: 0, yieldEnds: undefined }
   activities.set(context.signal, activity)
   return activity
 }
@@ -370,6 +394,11 @@ export async function awaitHost<Value>(
   } finally {
     activity.hosted -= 1
   }
+}
+
+/** Internal: calls `action` whenever a Fiber resumes from `yieldNow`. */
+export function onYieldEnd(context: EffectContext, action: () => void): void {
+  activityOf(context).yieldEnds = action
 }
 
 /** Internal: whether a Fiber of the execution waits for the host. */
@@ -434,12 +463,15 @@ function startedTurn(parent: Turn, context: EffectContext): Turn {
     id: parent.id,
     interrupting: new Set(),
     draining: 0,
+    holding: new Set(),
     parent,
     owner: context.signal,
     // Work that starts runs to its first checkpoint, as after a wait.
     resumed: true,
     masked: 0,
     postponed: undefined,
+    steps: 0,
+    untilHostCheck: hostCheckSteps,
   }
 }
 
@@ -448,7 +480,10 @@ function startedTurn(parent: Turn, context: EffectContext): Turn {
 // operations would hold back every sleep and Ctrl-C.
 const hostTurnLimit = 10
 let awaitedHostTurn:
-  | { readonly since: number; readonly arrived: Promise<void> }
+  | {
+      readonly since: number
+      readonly arrived: Promise<void>
+    }
   | undefined
 
 /**
@@ -473,6 +508,53 @@ export function overdueHostTurn(): Promise<void> | undefined {
     : awaitedHostTurn.arrived
 }
 
+// Counts an Effect that the Fiber is about to run. A Fiber that keeps running
+// without waiting for the host lets the host take its turn now and then.
+function countFiberStep(context: EffectContext): Promise<void> | undefined {
+  const turn = turnOf(context)
+  turn.steps += 1
+  turn.untilHostCheck -= 1
+  if (turn.untilHostCheck > 0) return undefined
+  turn.untilHostCheck = hostCheckSteps
+  // How long a Fiber runs before it can be cancelled depends on its own steps
+  // only, never on the speed of the host or on what ran before it.
+  const arrived = overdueHostTurn()
+  if (arrived === undefined) return undefined
+  return awaitBetweenSteps(arrived, context, turn.steps >= checkpointStepLimit)
+}
+
+async function awaitBetweenSteps(
+  arrived: Promise<void>,
+  context: EffectContext,
+  cancellable: boolean
+): Promise<void> {
+  // The Fiber can go on, so a test does not time out meanwhile.
+  internalTimers += 1
+  try {
+    await (cancellable ? arrived : awaitUnobserved(arrived, turnOf(context)))
+  } finally {
+    internalTimers -= 1
+  }
+  if (cancellable) throwIfCancelled(context)
+}
+
+// This wait is no checkpoint: what the Fiber does next still belongs to the
+// same turn. So neither a cancellation nor a race may observe the wait.
+async function awaitUnobserved(
+  arrived: Promise<void>,
+  turn: Turn
+): Promise<void> {
+  const holders = turnAndParents(turn)
+  for (const each of holders) each.holding.add(turn)
+  turn.masked += 1
+  try {
+    await arrived
+  } finally {
+    for (const each of holders) each.holding.delete(turn)
+    unmask(turn)
+  }
+}
+
 /**
  * Internal: waits for the turn of the host before an operation starts. A
  * cancellation that arrives meanwhile keeps the operation from starting.
@@ -491,6 +573,22 @@ export async function awaitHostTurn(
   reachCheckpoint(context)
 }
 
+/**
+ * Internal: `passCheckpoint` for a wait that can end without the host. Await
+ * the result when there is one, so that such waits do not hold back the host.
+ * No cancellation is observed meanwhile, so what the wait delivered is kept.
+ */
+export function passWait(context: EffectContext): Promise<void> | undefined {
+  passCheckpoint(context)
+  const arrived = overdueHostTurn()
+  if (arrived === undefined) return undefined
+  const activity = activityOf(context)
+  activity.yielding += 1
+  return awaitUnobserved(arrived, turnOf(context)).finally(() => {
+    activity.yielding -= 1
+  })
+}
+
 /** Internal: the turn that the Fiber is in; a lower number is earlier. */
 export function currentTurn(context: EffectContext): number {
   return turnOf(context).id
@@ -499,7 +597,9 @@ export function currentTurn(context: EffectContext): number {
 /** Internal: enters the turn that something the Fiber took arrived in. */
 export function enterTurn(context: EffectContext, id: number): void {
   const turn = turnOf(context)
-  turn.id = Math.max(turn.id, id)
+  if (id <= turn.id) return
+  turn.id = id
+  turn.steps = 0
 }
 
 function turnAndParents(turn: Turn): readonly Turn[] {
@@ -511,12 +611,19 @@ function turnAndParents(turn: Turn): readonly Turn[] {
 }
 
 // Whether a cancellation that the Fiber waits for is only awaiting its quiet
-// timer turn. A cleanup that sleeps or waits for the host is not.
-function awaitsDrain(turn: Turn, seen = new Set<Turn>()): boolean {
+// timer turn, or work no later than `limit` only lets the host take its turn.
+// A cleanup that sleeps or waits for the host is neither.
+function awaitsDrain(
+  turn: Turn,
+  limit: number,
+  seen = new Set<Turn>()
+): boolean {
   if (turn.draining > 0) return true
+  for (const held of turn.holding) if (held.id <= limit) return true
   seen.add(turn)
   for (const interrupted of turn.interrupting) {
-    if (!seen.has(interrupted) && awaitsDrain(interrupted, seen)) return true
+    if (!seen.has(interrupted) && awaitsDrain(interrupted, limit, seen))
+      return true
   }
   return false
 }
@@ -976,6 +1083,8 @@ async function interpretPlans(
       // `result` is the value after a success, or what was thrown.
       let ok = true
       let result: unknown
+      const hostTurn = countFiberStep(context)
+      if (hostTurn !== undefined) await hostTurn
       try {
         result = current(environment, context)
       } catch (error) {
@@ -1502,6 +1611,9 @@ async function awaitFiberState<Failure, Success>(
   } finally {
     if (state.ended) {
       enterTurn(context, state.turn.id)
+      // Work that a Fiber waited for in its own turn counts as its own.
+      const turn = turnOf(context)
+      if (turn.id === state.turn.id) turn.steps += state.turn.steps
     }
   }
 }
@@ -1526,7 +1638,7 @@ async function endsInTurn(
   let idle = 0
   for (let spent = 0; spent < turnBudget && !state.ended; spent += 1) {
     if (!turnWithin(state.turn, limit)) return false
-    if (awaitsDrain(state.turn)) {
+    if (awaitsDrain(state.turn, limit)) {
       await nextTimerTurn()
       idle = 0
       continue
@@ -1727,7 +1839,10 @@ export function yieldNow(_unit?: Unit): Effect<unknown, never, Unit> {
         new Promise<void>((resolve) => {
           const resume = (): void => {
             if (releaseTurnEndWaiters()) setTimeout(resume, 0)
-            else resolve()
+            else {
+              activity.yieldEnds?.()
+              resolve()
+            }
           }
           setTimeout(resume, 0)
         }),
