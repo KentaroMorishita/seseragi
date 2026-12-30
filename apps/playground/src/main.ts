@@ -38,6 +38,7 @@ import type { BrowserExecution } from "./runtime/browser-execution"
 import { prepareBrowserForeignRuntime } from "./runtime/foreign-runtime"
 import {
   type IsolatedExecutionRequest,
+  resetPreviewFrame,
   startIsolatedProject,
 } from "./runtime/isolated-execution"
 import { connectPreviewLinks } from "./runtime/preview-links"
@@ -1755,8 +1756,7 @@ function clearHtmlPreview(): void {
   previewLinks.release()
   if (htmlPreviewUrl !== undefined) URL.revokeObjectURL(htmlPreviewUrl)
   htmlPreviewUrl = undefined
-  htmlPreview.removeAttribute("srcdoc")
-  htmlPreview.removeAttribute("src")
+  resetPreviewFrame(htmlPreview)
 }
 
 function chooseOutputMode(mode: "text" | "html"): void {
