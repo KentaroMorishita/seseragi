@@ -82,9 +82,7 @@ fn native_random_run(captures: &[V], context: &mut NativeContext) -> NativeOutco
         ("std/random::nextBool", [V::Unit]) => {
             Ok(V::Bool(context.random.borrow_mut().next() & 1 == 1))
         }
-        ("std/random::nextInt", [V::Unit]) => {
-            Ok(V::Int(context.random.borrow_mut().next_int()))
-        }
+        ("std/random::nextInt", [V::Unit]) => Ok(V::Int(context.random.borrow_mut().next_int())),
         ("std/random::unitFloat", [V::Unit]) => {
             Ok(V::Float(context.random.borrow_mut().unit_float()))
         }
