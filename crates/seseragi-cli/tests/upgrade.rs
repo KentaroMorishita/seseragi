@@ -37,6 +37,10 @@ fn upgrade_from(
     fs::create_dir_all(&bin).unwrap();
     let suffix = std::env::consts::EXE_SUFFIX;
     let cli = bin.join(format!("seseragi{suffix}"));
+    // macOS kills an executable whose file was overwritten after it had run.
+    if cli.exists() {
+        fs::remove_file(&cli).unwrap();
+    }
     fs::copy(env!("CARGO_BIN_EXE_seseragi"), &cli).unwrap();
     fs::write(bin.join(format!("seseragi-lsp{suffix}")), "").unwrap();
     Command::new(cli)
