@@ -1156,7 +1156,7 @@ export const generatedSamples: readonly GeneratedSample[] = [
       "manifestHash": "sha256:f2a154ae83ab1c88dc489b538a98965e7a5671ceea0b6f2b25b296134bea0d34",
       "guidePath": "examples/samples/project-flow-app/guide.md",
       "sourceHash": "sha256:f8617e4c87101381ff5e092b2e9bb11d4ff952134dfa2dfb0735073f6d915c0a",
-      "workspaceHash": "sha256:83f5b76a750a479b8c21e0037540e1a9c9acb3c3c81a665e586d123a0e75c60f",
+      "workspaceHash": "sha256:5baeb47d40dc4c015bfb970d45fe3272e95918b04853e6066974cba89b28bbfd",
       "project": {
         "entryFile": "main.ssrg",
         "activeFile": "app.ssrg",
@@ -1206,7 +1206,7 @@ export const generatedSamples: readonly GeneratedSample[] = [
           {
             "path": "trip/model.ssrg",
             "sourcePath": "examples/samples/project-flow-app/src/trip/model.ssrg",
-            "sourceHash": "sha256:3b5c6864ba91ae24944d1e39d33bc85e448d4e47c4183b445ea1fedc2d604259"
+            "sourceHash": "sha256:771561a3c9440fc58de2eb067d51357924d5b83fdb8364b68b9e097ba87107d7"
           },
           {
             "path": "ui/styles.ssrg",
