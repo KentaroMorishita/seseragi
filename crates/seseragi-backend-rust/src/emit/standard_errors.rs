@@ -139,7 +139,7 @@ const DERIVED_TYPES: &[(&str, &[&str], &[&str])] = &[
     ("std/bytes::Bytes", &["Show"], &[]),
     ("std/path::Path", &["Eq", "Show"], &[]),
     ("std/time::Instant", &["Eq", "Show"], &[]),
-    ("std/time::Duration", &["Eq", "Show"], &[]),
+    ("std/time::Duration", &["Eq", "Ord", "Hash", "Show"], &[]),
     ("std/time::UtcOffset", &["Eq", "Show"], &[]),
     ("std/time::ZonedDateTime", &["Eq", "Show"], &[]),
     ("std/time::LocalResolution", &["Eq", "Show"], &[]),
@@ -541,6 +541,13 @@ impl Backend<'_> {
             unreachable!()
         };
         let (class, name) = contract(identity).unwrap();
+        if name == "std/time::Duration" {
+            match class {
+                "Ord" => return Ok(Some("native_duration_ord_dictionary()".into())),
+                "Hash" => return Ok(Some("native_duration_hash_dictionary()".into())),
+                _ => {}
+            }
+        }
         if REGEX_RECORDS.contains(&name) {
             return Ok(Some(format!(
                 "native_regex_record_dictionary({}, {})",
