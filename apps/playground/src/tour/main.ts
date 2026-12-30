@@ -1301,7 +1301,7 @@ function handleNavigationKeydown(event: KeyboardEvent): void {
   const focusable = [
     menuCloseButton,
     ...chapterHost.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"),
-  ]
+  ].filter((button) => button.closest("[hidden]") === null)
   const first = focusable[0]
   const last = focusable.at(-1)
   if (first === undefined || last === undefined) return
