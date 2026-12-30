@@ -783,6 +783,10 @@ class TypedFailureSignal<Failure> {
   }
 }
 
+export function isTypedFailureSignal(error: unknown): boolean {
+  return error instanceof TypedFailureSignal
+}
+
 async function runResourceFinalizer(
   finalizer: EffectResourceFinalizer
 ): Promise<void> {

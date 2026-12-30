@@ -916,3 +916,59 @@ test("a buffer stopped while closing its finished source keeps its failure", asy
     )
   ).rejects.toThrow("close failed")
 })
+
+test("a cleanup defect takes precedence over a stream typed failure without suppressing it", async () => {
+  const source = streams.fromEffect(async (environment, context) => {
+    await acquireRelease(succeed(unit), () => async () => {
+      throw new Error("cleanup")
+    })(environment, context)
+    return fail("body")(environment, context)
+  })
+  let caught: unknown
+  try {
+    await run(streams.runCollect(source), {})
+  } catch (error) {
+    caught = error
+  }
+  expect(caught).toBeInstanceOf(Error)
+  expect((caught as Error).message).toBe("cleanup")
+  expect(
+    Object.getOwnPropertyDescriptor(caught as object, "suppressed")?.value
+  ).toBeUndefined()
+})
+
+test("a stream typed failure is returned normally when cleanup succeeds", async () => {
+  const source = streams.fromEffect(async (environment, context) => {
+    await acquireRelease(succeed(unit), () => succeed(unit))(
+      environment,
+      context
+    )
+    return fail("body")(environment, context)
+  })
+  const result = await run(streams.runCollect(source), {})
+  expect(result).toEqual({ kind: "failure", error: "body" })
+})
+
+test("multiple cleanup defects keep LIFO suppression without adding a stream typed failure", async () => {
+  const source = streams.fromEffect(async (environment, context) => {
+    for (const name of ["A", "B", "C"]) {
+      await acquireRelease(succeed(unit), () => async () => {
+        throw new Error(name)
+      })(environment, context)
+    }
+    return fail("body")(environment, context)
+  })
+  let caught: unknown
+  try {
+    await run(streams.runCollect(source), {})
+  } catch (error) {
+    caught = error
+  }
+  expect(caught).toBeInstanceOf(Error)
+  expect((caught as Error).message).toBe("C")
+  const suppressed = Object.getOwnPropertyDescriptor(
+    caught as object,
+    "suppressed"
+  )?.value as ReadonlyArray<Error>
+  expect(suppressed.map((item) => item.message)).toEqual(["B", "A"])
+})
