@@ -431,3 +431,51 @@ test("a cancelled exchange loses no value that a wait delivered", async () => {
     expect(taken + left).toBe(sent)
   }
 })
+
+const updates = (count: number): Step =>
+  count === 0 ? succeed(unit) : flatMap(succeed(unit), () => updates(count - 1))
+const expiresAtOnce = {
+  sleep: () =>
+    new Promise<void>((resolve) => setTimeout(() => resolve(unit), 0)),
+}
+
+test("a short body without a wait beats a timeout whatever ran before", async () => {
+  for (const count of [500, 2_000]) {
+    for (let round = 0; round < 40; round += 1) {
+      const result = await run(timeout(duration(0), updates(count)), {
+        clock: expiresAtOnce,
+      })
+      expect(result).toEqual({ kind: "success", value: Just(unit) })
+    }
+  }
+})
+
+test("a body that never waits is cut off after enough steps", async () => {
+  const result = await run(timeout(duration(0), updates(5_000_000)), {
+    clock: expiresAtOnce,
+  })
+  expect(result).toEqual({ kind: "success", value: Nothing })
+})
+
+test("a cancellation keeps what a foreign Task delivered", async () => {
+  let delivered = 0
+  const next = invokeForeignTask(
+    { load: async () => ({ next: async (_: number) => ++delivered }) },
+    "next",
+    "function",
+    [1],
+    ["int"],
+    "int"
+  )
+  for (let round = 0; round < 10; round += 1) {
+    const before = delivered
+    let taken = before
+    const step = flatMap(next, (value) => {
+      taken = value as number
+      return succeed(unit)
+    })
+    await run(timeout(duration(15), forever(step)), { clock: hostClock })
+    expect(delivered).toBeGreaterThan(before)
+    expect(taken).toBe(delivered)
+  }
+})
