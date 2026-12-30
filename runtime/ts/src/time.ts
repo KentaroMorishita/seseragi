@@ -1036,7 +1036,20 @@ function invalidTextIndex(text: string, shape: TextShape): number {
 
   if (shape !== "time") {
     if (takeSign()) {
+      const negative = text.charCodeAt(index - 1) === 45
+      const start = index
       if (takeDigits(text.length) < 6) return index
+      if (
+        isInvalidSignedYear(
+          negative,
+          text,
+          start,
+          index,
+          text.charCodeAt(index) === 45
+        )
+      ) {
+        return 0
+      }
     } else if (!take("0000")) {
       return index
     }
@@ -1053,6 +1066,25 @@ function invalidTextIndex(text: string, shape: TextShape): number {
     take(":00")
   }
   return index
+}
+
+function isInvalidSignedYear(
+  negative: boolean,
+  text: string,
+  start: number,
+  end: number,
+  hasDash: boolean
+): boolean {
+  let firstNonZero = start
+  while (firstNonZero < end && text.charCodeAt(firstNonZero) === 48) {
+    firstNonZero += 1
+  }
+  const length = end - firstNonZero
+  if (hasDash && (length === 0 || (!negative && length <= 4))) return true
+  return (
+    length > 16 ||
+    (length === 16 && text.slice(firstNonZero, end) > "9007199254740991")
+  )
 }
 
 function digitAt(text: string, index: number): boolean {
