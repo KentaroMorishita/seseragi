@@ -164,36 +164,44 @@ pub(super) fn format_valid_module(
             // at the block's braces instead. Lay out each part as its own line,
             // as a later run reads them.
             let position = |token: usize| indices.iter().position(|index| *index == token);
+            let enclosing_block_cuts = |mut token: usize, cuts: &mut Vec<usize>| {
+                while let Some(open) = delimiters.enclosing(token) {
+                    if is_block_brace(open, &tokens.tokens, &delimiters) {
+                        if let Some(open_pos) = position(open) {
+                            let close_pos = delimiters
+                                .matching(open)
+                                .and_then(position)
+                                .unwrap_or(indices.len());
+                            cuts.push(open_pos + 1);
+                            cuts.push(close_pos);
+                        }
+                    }
+                    token = open;
+                }
+            };
             let mut cuts = if let Some(open) = splits.blocks.iter().copied().min() {
-                let open = position(open).expect("broken block in its line");
-                let close = delimiters
-                    .matching(indices[open])
+                let open_pos = position(open).expect("broken block in its line");
+                let close_pos = delimiters
+                    .matching(indices[open_pos])
                     .and_then(position)
                     .unwrap_or(indices.len());
-                vec![open + 1, close]
+                let mut cuts = vec![open_pos + 1, close_pos];
+                enclosing_block_cuts(open, &mut cuts);
+                cuts
             } else if !splits.starts.is_empty() {
                 // Items that no longer share a line put the braces of their
-                // block on lines of their own too.
-                let braces = splits
-                    .starts
-                    .iter()
-                    .filter_map(|start| delimiters.enclosing(*start))
-                    .filter(|open| is_block_brace(*open, &tokens.tokens, &delimiters))
-                    .filter_map(|open| {
-                        let close = delimiters.matching(open).and_then(position);
-                        Some([position(open)? + 1, close.unwrap_or(indices.len())])
-                    })
-                    .flatten();
-                splits
-                    .starts
-                    .iter()
-                    .map(|start| position(*start).expect("split start in its line"))
-                    .chain(braces)
-                    .collect()
+                // enclosing blocks on lines of their own too.
+                let mut cuts = Vec::new();
+                for start in &splits.starts {
+                    cuts.push(position(*start).expect("split start in its line"));
+                    enclosing_block_cuts(*start, &mut cuts);
+                }
+                cuts
             } else {
                 Vec::new()
             };
             cuts.sort_unstable();
+            cuts.dedup();
             if !cuts.is_empty() {
                 open_constructs = constructs;
                 let mut parts = Vec::new();
@@ -335,7 +343,7 @@ fn split_long_line(
     if display_width(&render_flat(indices, tokens, angles)) <= line_width {
         return vec![line];
     }
-    let blocks: Vec<_> = indices
+    let mut blocks: Vec<_> = indices
         .iter()
         .copied()
         .filter_map(|open| {
@@ -348,6 +356,23 @@ fn split_long_line(
             indices.contains(&close).then_some((open, close))
         })
         .collect();
+    // An enclosing block around a split block must also put its braces on
+    // lines of their own, so a second pass produces the same layout.
+    let mut cursor = 0;
+    while cursor < blocks.len() {
+        let mut token = blocks[cursor].0;
+        cursor += 1;
+        while let Some(open) = delimiters.enclosing(token) {
+            if is_block_brace(open, tokens, delimiters) {
+                if let Some(close) = delimiters.matching(open) {
+                    if indices.contains(&close) && !blocks.iter().any(|(o, _)| *o == open) {
+                        blocks.push((open, close));
+                    }
+                }
+            }
+            token = open;
+        }
+    }
     // A later run reads a line broken after a `;` as its own logical line
     // unless the brace around it joins its lines (a record, a match body),
     // so split there now and lay out each part the same way.

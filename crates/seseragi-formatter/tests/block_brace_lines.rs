@@ -154,3 +154,23 @@ fn a_member_after_the_opening_brace_keeps_its_body() {
         "trait Foo<A> {\n  fn foo a: A -> Int\n}\n",
     );
 }
+
+#[test]
+fn wrapping_an_inner_block_also_breaks_its_enclosing_blocks() {
+    assert_formats(
+        &["fn f x: Int -> Int = { { { let value = aLongFunctionName x + anotherLongFunctionName x + x; value + value } } }\n"],
+        "fn f x: Int -> Int = {\n  {\n    {\n      let value = aLongFunctionName x + anotherLongFunctionName x + x;\n      value + value\n    }\n  }\n}\n",
+    );
+    let second = "fn f x: Int -> Int = { first (second (third x)) + first (second (third x)) + (do { match x { 1 -> 1; _ -> 2 } }) }\n";
+    let once = format(second);
+    let twice = format(&once);
+    assert_eq!(once, twice, "{once}");
+    assert!(
+        once.starts_with("fn f x: Int -> Int = {\n"),
+        "expected outer block brace to break on first pass:\n{once}"
+    );
+    assert_eq!(
+        format("fn f x: Int -> Int = { { { x } } }\n"),
+        "fn f x: Int -> Int = { { { x } } }\n"
+    );
+}
