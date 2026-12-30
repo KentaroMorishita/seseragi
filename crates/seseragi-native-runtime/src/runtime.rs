@@ -467,7 +467,11 @@ impl V {
     #[inline]
     pub fn apply(&self, arg: V) -> V {
         match self {
-            Self::Fun(f) => (f.get().code)(&f.get().captures, arg),
+            Self::Fun(f) => {
+                // Derived instances and nested closures recurse only here.
+                native_stack_guard(None);
+                (f.get().code)(&f.get().captures, arg)
+            }
             _ => panic!("Rust ABI: expected function"),
         }
     }
