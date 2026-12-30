@@ -452,9 +452,7 @@ effects.race (viaRef ()) (succeed 2)
 effects.race (do { effects.yieldNow (); viaRef () }) (succeed 2)
 
 // どちらも最初にyieldNowを呼ぶので入力順に再開し、leftの1を選ぶ
-effects.race
-  (do { effects.yieldNow (); succeed 1 })
-  (do { effects.yieldNow (); succeed 2 })
+effects.race (do { effects.yieldNow (); succeed 1 }) (do { effects.yieldNow (); succeed 2 })
 ```
 
 同じscheduler turnで複数Fiberをrunnableにするoperationは、入力順またはwaiter登録順でqueueへ
