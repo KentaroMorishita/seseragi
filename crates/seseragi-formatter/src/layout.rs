@@ -47,12 +47,7 @@ pub(super) fn format_valid_module(
     collect_statement_blocks(&cst.root, &tokens.tokens, &mut statement_blocks);
     collect_rec_groups(&tokens.tokens, &mut statement_blocks);
     let mut blocks = HashSet::new();
-    collect_blocks(
-        &cst.root,
-        &tokens.tokens,
-        &mut blocks,
-        &mut delimiters.results,
-    );
+    collect_blocks(&cst.root, &tokens.tokens, &mut blocks, &mut delimiters);
     collect_rec_groups(&tokens.tokens, &mut blocks);
     blocks.extend((0..tokens.tokens.len()).filter(|open| {
         tokens.tokens[*open].kind == TokenKind::PunctuationBraceLeft
@@ -526,12 +521,26 @@ fn collect_blocks(
     node: &CstNode,
     tokens: &[Token],
     blocks: &mut HashSet<usize>,
-    results: &mut HashSet<usize>,
+    delimiters: &mut Delimiters,
 ) {
-    blocks.extend(statement_block_open(node, tokens).or_else(|| for_body_open(node, tokens)));
-    results.extend(result_block_open(node, tokens));
+    blocks.extend(statement_block_open(node, tokens));
+    delimiters.results.extend(result_block_open(node, tokens));
+    if let Some(open) = for_body_open(node, tokens) {
+        // A body with statements spans both braces. A lone result sits
+        // strictly inside them, even when the result is itself a block.
+        let body = &node.children[1];
+        if open < body.start_token
+            && delimiters
+                .matching(open)
+                .is_some_and(|close| body.end_token <= close)
+        {
+            delimiters.results.insert(open);
+        } else {
+            blocks.insert(open);
+        }
+    }
     for child in &node.children {
-        collect_blocks(child, tokens, blocks, results);
+        collect_blocks(child, tokens, blocks, delimiters);
     }
 }
 
