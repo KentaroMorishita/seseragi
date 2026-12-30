@@ -1,12 +1,14 @@
 import * as net from "node:net"
-import { createHttpConnectionPool } from "../../providers/http-connection-pool"
-import { createBunHttp1Exchange } from "../../providers/http1-stream"
+import { createFetchHttpClientProvider } from "../../providers/http-client"
+import type { ProviderSubscriptionRegistration } from "../src/provider"
+
+const target = process.argv[2] as "bun-process" | "node-process"
 
 type Exchange = (
   value: unknown,
   observer: unknown,
   body: unknown
-) => ReturnType<typeof createBunHttp1Exchange>
+) => ProviderSubscriptionRegistration
 type Send = (method: string, url: string) => Promise<string>
 
 const hello = "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello"
@@ -40,9 +42,8 @@ function start(
 
 // A client of its own, so no scenario meets the connections of another.
 function client() {
-  const pool = createHttpConnectionPool()
-  const exchange = (value: unknown, observer: unknown, body: unknown) =>
-    createBunHttp1Exchange(value, observer, body, pool)
+  const exchange = createFetchHttpClientProvider("seseragi/probe#http", target)
+    .exchange as Exchange
   const send: Send = async (method, url) => {
     let text = ""
     const { registration, ended } = start(exchange, method, url, (event) => {

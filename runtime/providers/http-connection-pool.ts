@@ -1,8 +1,8 @@
 import type * as net from "node:net"
 
 // Shorter than the 5 seconds after which a Node server closes a connection.
-const longestWaitMs = 4000
-const originLimit = 8
+export const longestConnectionWaitMs = 4000
+export const waitingConnectionsPerOrigin = 8
 const totalLimit = 32
 
 type Waiting = Readonly<{
@@ -52,7 +52,7 @@ export function createHttpConnectionPool(): HttpConnectionPool {
     },
     put(url: URL, socket: net.Socket, offeredSeconds: number | undefined) {
       const wait = Math.min(
-        longestWaitMs,
+        longestConnectionWaitMs,
         (offeredSeconds ?? Number.POSITIVE_INFINITY) * 1000
       )
       if (wait === 0 || socket.destroyed) {
@@ -60,7 +60,7 @@ export function createHttpConnectionPool(): HttpConnectionPool {
         return
       }
       const same = waiting.filter(({ origin }) => origin === url.origin)
-      if (same.length >= originLimit) same[0]?.close()
+      if (same.length >= waitingConnectionsPerOrigin) same[0]?.close()
       if (waiting.length >= totalLimit) waiting[0]?.close()
       const close = (): void => {
         remove(entry)
@@ -87,4 +87,21 @@ export function createHttpConnectionPool(): HttpConnectionPool {
 export function discardSocket(socket: net.Socket): void {
   socket.on("error", () => undefined)
   socket.destroy()
+}
+
+/** Whether a request may be sent twice: a GET or HEAD without a body. */
+export function isRepeatableHttpRequest(
+  request: Readonly<{
+    method: string
+    headers: ReadonlyArray<Readonly<{ name: string }>>
+  }>,
+  body: Readonly<{ knownLength?: number | undefined }>
+): boolean {
+  return (
+    (request.method === "GET" || request.method === "HEAD") &&
+    body.knownLength === 0 &&
+    !request.headers.some(({ name }) =>
+      ["content-length", "transfer-encoding"].includes(name.toLowerCase())
+    )
+  )
 }

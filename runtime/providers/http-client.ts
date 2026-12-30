@@ -14,7 +14,12 @@ import {
   defineProviderPackage,
   type ProviderPackageEntry,
 } from "@seseragi/runtime/provider-package"
-import { createHttpConnectionPool } from "./http-connection-pool"
+import {
+  createHttpConnectionPool,
+  isRepeatableHttpRequest,
+  longestConnectionWaitMs,
+  waitingConnectionsPerOrigin,
+} from "./http-connection-pool"
 import { createDecodedHttpExchange } from "./http-content-decoding"
 import { createBunHttp1Exchange } from "./http1-stream"
 
@@ -30,11 +35,15 @@ export function createFetchHttpClientProvider(
   fetchHost: FetchHost = globalThis.fetch
 ): ProviderPackageEntry {
   const pool = createHttpConnectionPool()
+  const agents = createNodeAgents()
   const exchangeOnPool = (
     value: unknown,
     observer: unknown,
     attachment: unknown
-  ) => createBunHttp1Exchange(value, observer, attachment, pool)
+  ) =>
+    target === "bun-process"
+      ? createBunHttp1Exchange(value, observer, attachment, pool)
+      : createNodeHttpExchange(value, observer, attachment, agents)
   return defineProviderPackage({
     abi: providerRuntimeAbi,
     provider,
@@ -47,20 +56,35 @@ export function createFetchHttpClientProvider(
         return withProviderCancellation(completion, () => controller.abort())
       },
       exchange(value, observer, attachment) {
-        const rawExchange =
-          target === "bun-process" ? exchangeOnPool : createNodeHttpExchange
         return shouldDecodeHttpClientResponse(attachment)
-          ? createDecodedHttpExchange(rawExchange, value, observer, attachment)
-          : rawExchange(value, observer, attachment)
+          ? createDecodedHttpExchange(
+              exchangeOnPool,
+              value,
+              observer,
+              attachment
+            )
+          : exchangeOnPool(value, observer, attachment)
       },
     },
   })
 }
 
+type NodeAgents = Readonly<{ http: http.Agent; https: https.Agent }>
+
+function createNodeAgents(): NodeAgents {
+  const options = {
+    keepAlive: true,
+    maxFreeSockets: waitingConnectionsPerOrigin,
+    timeout: longestConnectionWaitMs,
+  }
+  return { http: new http.Agent(options), https: new https.Agent(options) }
+}
+
 function createNodeHttpExchange(
   value: unknown,
   observerValue: unknown,
-  attachment: unknown
+  attachment: unknown,
+  agents: NodeAgents
 ): ProviderSubscriptionRegistration {
   const requestValue = validateStreamRequest(value)
   const observer = observerValue as ProviderSubscriptionObserver
@@ -78,6 +102,10 @@ function createNodeHttpExchange(
 
   const url = new URL(requestValue.url)
   const transport = url.protocol === "https:" ? https : http
+  // Only a request that may be sent twice takes a waiting connection, since
+  // the server can close it at any time.
+  const repeatable = isRepeatableHttpRequest(requestValue, body)
+  let receivedBefore = 0
   const queued: unknown[] = []
   let demand = 0
   let response: http.IncomingMessage | undefined
@@ -197,50 +225,74 @@ function createNodeHttpExchange(
     headers.push("content-length", String(knownLength))
   }
 
-  const request = transport.request(
-    url,
-    {
-      method: requestValue.method,
-      // Node does not synthesize Host for the raw header-array form. Keep the
-      // generated authority while preserving duplicate application headers.
-      headers,
-    },
-    (incoming) => {
-      response = incoming
-      if (
-        !enqueueHead(
-          "ResponseStarted",
-          incoming.httpVersion,
-          incoming.statusCode ?? 0,
-          incoming.rawHeaders
+  const openRequest = (agent: http.Agent | false): http.ClientRequest => {
+    const opened = transport.request(
+      url,
+      {
+        agent,
+        method: requestValue.method,
+        // Node does not synthesize Host for the raw header-array form. Keep the
+        // generated authority while preserving duplicate application headers.
+        headers,
+      },
+      (incoming) => {
+        response = incoming
+        if (
+          !enqueueHead(
+            "ResponseStarted",
+            incoming.httpVersion,
+            incoming.statusCode ?? 0,
+            incoming.rawHeaders
+          )
         )
-      )
-        return
-      if (!requestBodyDone) {
-        void cancelBody().catch(observer.defect)
-      }
-      incoming.on("readable", emit)
-      incoming.once("end", () => {
-        responseEnded = true
-        const trailers = rawHeaderEntries(incoming.rawTrailers)
-        if (trailers.length > 0) {
-          queued.push({ kind: "ResponseTrailers", headers: trailers })
+          return
+        if (!requestBodyDone) {
+          void cancelBody().catch(observer.defect)
         }
+        incoming.on("readable", emit)
+        incoming.once("end", () => {
+          responseEnded = true
+          const trailers = rawHeaderEntries(incoming.rawTrailers)
+          if (trailers.length > 0) {
+            queued.push({ kind: "ResponseTrailers", headers: trailers })
+          }
+          emit()
+        })
+        incoming.once("error", failure)
         emit()
-      })
-      incoming.once("error", failure)
-      emit()
-    }
-  )
-  request.on("information", (information) => {
-    enqueueHead(
-      "InformationalResponse",
-      information.httpVersion,
-      information.statusCode,
-      information.rawHeaders
+      }
     )
-  })
-  request.once("error", failure)
+    opened.on("information", (information) => {
+      enqueueHead(
+        "InformationalResponse",
+        information.httpVersion,
+        information.statusCode,
+        information.rawHeaders
+      )
+    })
+    opened.once("socket", (socket) => {
+      receivedBefore = socket.bytesRead
+    })
+    opened.once("error", (cause) => {
+      // The server closed a waiting connection before it answered.
+      if (
+        agent !== false &&
+        opened.reusedSocket &&
+        (opened.socket?.bytesRead ?? 0) === receivedBefore &&
+        !terminal &&
+        !stopped
+      ) {
+        request = openRequest(false)
+        request.end()
+      } else {
+        failure(cause)
+      }
+    })
+    return opened
+  }
+  let request = openRequest(
+    repeatable && (url.protocol === "https:" ? agents.https : agents.http)
+  )
 
   let skippedEmpty = 0
   void (async () => {

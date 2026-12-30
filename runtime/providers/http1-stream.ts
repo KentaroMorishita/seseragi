@@ -8,7 +8,11 @@ import type {
   ProviderSubscriptionObserver,
   ProviderSubscriptionRegistration,
 } from "@seseragi/runtime/provider"
-import { discardSocket, type HttpConnectionPool } from "./http-connection-pool"
+import {
+  discardSocket,
+  type HttpConnectionPool,
+  isRepeatableHttpRequest,
+} from "./http-connection-pool"
 import { createHttpProxyConnection } from "./http-proxy-connection"
 import { selectHttpProxy } from "./http-proxy-environment"
 import { originFormRequestTarget } from "./http-request-url"
@@ -63,7 +67,7 @@ export function createBunHttp1Exchange(
       : createHttpProxyConnection(url, proxy, requestValue.headers)
   // Only a request that may be sent twice takes a connection from the pool,
   // since the server can close it at any time.
-  const repeatable = isRepeatable(requestValue, body)
+  const repeatable = isRepeatableHttpRequest(requestValue, body)
   const kept = proxy === undefined && repeatable ? pool?.take(url) : undefined
   let socket = kept ?? (proxy === undefined ? connect(url) : undefined)
   let repeatAfterClose = kept !== undefined
@@ -457,20 +461,6 @@ export function createBunHttp1Exchange(
       await cancelBody()
     },
   })
-}
-
-// A GET or HEAD without a body.
-function isRepeatable(
-  request: RequestValue,
-  body: HttpClientRequestBody
-): boolean {
-  return (
-    (request.method === "GET" || request.method === "HEAD") &&
-    body.knownLength === 0 &&
-    !request.headers.some(({ name }) =>
-      ["content-length", "transfer-encoding"].includes(name.toLowerCase())
-    )
-  )
 }
 
 function listed(headers: ReadonlyArray<Header>, name: string): string[] {
