@@ -777,15 +777,16 @@ fn should_join(
     let declaration_header_continues = !current
         .iter()
         .any(|index| tokens[*index].kind == TokenKind::OperatorEquals)
-        && (current
-            .iter()
-            .any(|index| tokens[*index].kind == TokenKind::KeywordFn)
-            || matches!(
-                (current.first(), current.get(1)),
-                (Some(first), Some(second))
-                    if tokens[*first].raw == "operator"
-                        && matches!(tokens[*second].raw.as_str(), "infixl" | "infixr")
-            ));
+        && (current.iter().any(|index| {
+            tokens[*index].kind == TokenKind::KeywordFn
+                || tokens[*index].kind == TokenKind::KeywordLet
+                    && delimiters.enclosing(*index).is_none()
+        }) || matches!(
+            (current.first(), current.get(1)),
+            (Some(first), Some(second))
+                if tokens[*first].raw == "operator"
+                    && matches!(tokens[*second].raw.as_str(), "infixl" | "infixr")
+        ));
     if declaration_header_continues {
         return !starts_bodyless_member(
             next,
