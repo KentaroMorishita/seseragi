@@ -1,5 +1,19 @@
 # Change Log
 
+## [0.96.5] - 2026-12-31
+
+### Changed
+
+- Type checking takes time in line with the length of the source. `seseragi lint` on a file with 2,000 functions went from about 6 seconds to less than one (#2610), and modules with many `deriving` clauses or `instance` declarations are checked and built faster (#2615).
+
+### Fixed
+
+- On the native target, `seseragi build` no longer takes a very long time for a `do` with many statements (#2621).
+- On the process and web targets, a `do` with thousands of statements no longer overflows the stack of the JavaScript engine (#2617).
+- `std/sse.events` delivers the events that were complete before a mistake in the same chunk, and then fails (#2616).
+- `streams.zip` and `streams.merge` choose their result by scheduler turns also when they are nested or run inside `effects.race`. A side that prints before it fails now ends later than a side that ends at once (#2619).
+- With Node, a cancellation that arrives while `println` is writing no longer skips the `release` of an acquisition that prints, and no longer changes the winner of a nested `race` (#2623).
+
 ## [0.96.4] - 2026-12-31
 
 ### Fixed
