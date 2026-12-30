@@ -55,6 +55,7 @@
     "src/iterator.ts": "pure-helper",
     "src/json.ts": "pure-helper",
     "src/list.ts": "pure-helper",
+    "src/long-timer.ts": "pure-helper",
     "src/logger-service.ts": "pure-helper",
     "src/logger.ts": "entry-owned-behavior",
     "src/map.ts": "pure-helper",
