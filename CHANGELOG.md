@@ -1,5 +1,21 @@
 # Change Log
 
+## [0.96.3] - 2026-12-31
+
+### Fixed
+
+- Updating a `Signal` whose derived signals join again and again now takes time proportional to their number; a few dozen joins used to keep an update from ending. On the process target, updating a very long chain of derived signals no longer crashes, and on the native target many subscribed signals update faster (#2578).
+- On the process target, `forEachParallel` over many values and deeply nested `ensuring` no longer take time quadratic in their count, and Fibers that take turns, such as those sharing a `Semaphore`, no longer wait a millisecond for every turn (#2572).
+- On the process target, nested `race`, `traverseParallel` and `forEachParallel` choose the failure of the earliest turn, and in one turn the one with the higher priority. They could choose another one (#2576).
+- `std/regex` patterns with thousands of alternatives or quantifiers no longer take time and memory quadratic in their count, and matching with ordinary patterns is faster (#2557).
+- `seseragi format` joins the header of a `let` (#2562), `type`, `newtype`, `alias`, `struct`, `trait` or `instance` (#2568) declaration that was written on several lines, as it does for `fn`.
+- A mistake in the body of a declaration with a valid `deprecated` modifier is no longer reported as an invalid modifier as well (#2570).
+- The syntax tree records where the type of a record field is missing in `trait` and `instance` methods and in `impl` operators (#2560).
+
+### Documentation
+
+- The specification describes the table of contents of the Tour as the course map that it is now (#2563).
+
 ## [0.96.2] - 2026-12-30
 
 ### Fixed
