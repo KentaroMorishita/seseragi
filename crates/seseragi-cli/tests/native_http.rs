@@ -795,6 +795,11 @@ fn native_http_server_speaks_http1() {
         stream.read_to_string(&mut response).unwrap();
         assert_eq!(response, expected);
     }
+    // The whole response arrives before the request fails.
+    assert_eq!(
+        exchange(port, b"GET /unreleasable HTTP/1.1\r\nHost: x\r\n\r\n", None),
+        format!("HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n{close}2\r\nab\r\n0\r\n\r\n")
+    );
     // A request that fails while the server closes does not fail the program.
     let mut unreleasable = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
     unreleasable
@@ -802,7 +807,7 @@ fn native_http_server_speaks_http1() {
         .unwrap();
     std::io::Write::write_all(
         &mut unreleasable,
-        b"GET /unreleasable HTTP/1.1\r\nHost: x\r\n\r\n",
+        b"GET /unreleasable-endless HTTP/1.1\r\nHost: x\r\n\r\n",
     )
     .unwrap();
     std::io::Read::read_exact(&mut unreleasable, &mut [0]).unwrap();
@@ -816,6 +821,7 @@ fn native_http_server_speaks_http1() {
         "native HTTP server: request handler failed: HTTP server response status must be 200 through 599\n\
          native HTTP server: request handler failed: HTTP header is invalid\n\
          native HTTP server: request handler failed: HTTP server response body chunks must contain 1 through 65536 bytes\n\
+         native HTTP server: request handler failed: Seseragi Int division by zero\n\
          native HTTP server: request handler failed: Seseragi Int division by zero\n"
     );
 }
