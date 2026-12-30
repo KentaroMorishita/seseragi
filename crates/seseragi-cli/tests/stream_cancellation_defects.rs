@@ -71,3 +71,87 @@ fn cancelling_a_stream_reports_its_cleanup_defect_on_both_backends() {
         }
     }
 }
+
+const RELEASES: &str = "import * as eff from \"std/effect\"
+import * as stream from \"std/stream\"
+
+effect fn pause count: Int -> Unit = if count == 0 then eff.succeed () else do {
+  eff.yieldNow ()
+  let next: Effect<{}, Never, Unit> = pause (count - 1)
+  next
+}
+
+effect fn release name: String -> turns: Int -> _u: Unit -> Unit = do {
+  pause turns
+  _ <- eff.die name
+  eff.succeed ()
+}
+
+// One value whose release fails after `turns` checkpoints.
+effect fn hold name: String -> turns: Int -> Int = do {
+  eff.acquireRelease (eff.succeed ()) (release name turns)
+  eff.succeed 1
+}
+
+effect fn failing -> Int = do {
+  eff.acquireRelease (eff.succeed ()) (release \"cleanup\" 0)
+  _ <- eff.die \"body\"
+  eff.succeed 1
+}
+
+";
+
+// The first defect is the primary one, and later ones are attached to it.
+#[test]
+fn the_defect_of_a_stream_that_happened_first_is_primary_on_both_backends() {
+    let directory = tempfile::tempdir().unwrap();
+    let pair = |operation: &str, left: u32, right: u32| {
+        format!(
+            "stream.{operation} (stream.fromEffect (hold \"left\" {left})) \
+             (stream.fromEffect (hold \"right\" {right}))"
+        )
+    };
+    let programs = [
+        ("zip-left", pair("zip", 0, 40), ["left", "right"]),
+        ("zip-right", pair("zip", 40, 0), ["right", "left"]),
+        ("merge-left", pair("merge", 0, 40), ["left", "right"]),
+        ("merge-right", pair("merge", 40, 0), ["right", "left"]),
+        (
+            "body",
+            "stream.fromEffect (failing ())".to_owned(),
+            ["body", "cleanup"],
+        ),
+    ];
+    for (name, source, [first, second]) in programs {
+        let input = directory.path().join(format!("{name}.ssrg"));
+        fs::write(
+            &input,
+            format!(
+                "{RELEASES}pub effect fn main = do {{\n  values <- stream.runCollect ({source})\n  println (show values)\n}}\n"
+            ),
+        )
+        .unwrap();
+        for target in ["process", "native"] {
+            let output = Command::new(env!("CARGO_BIN_EXE_seseragi"))
+                .args(["run", "--target", target])
+                .arg(&input)
+                .output()
+                .unwrap();
+            let errors = String::from_utf8_lossy(&output.stderr);
+            assert_eq!(output.status.code(), Some(70), "{name} {target}: {errors}");
+            let reported: Vec<_> = errors
+                .lines()
+                .filter_map(|line| line.split_once(" Seseragi "))
+                .map(|(_, defect)| defect.to_owned())
+                .collect();
+            assert_eq!(
+                reported,
+                [
+                    format!("Defect: {first}"),
+                    format!("suppressed Defect: {second}")
+                ],
+                "{name} {target}: {errors}"
+            );
+        }
+    }
+}

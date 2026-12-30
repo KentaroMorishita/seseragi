@@ -1151,12 +1151,11 @@ function terminal<Environment, Failure, Value, Result>(
       () => (completed ? execution.close() : execution.cancel()),
     ])
     if (cleanupDefects.length > 0) {
-      throw defectWithSuppressed([
-        ...cleanupDefects,
-        ...(failure === undefined || isEffectExit(failure.error)
-          ? []
-          : [failure.error]),
-      ])
+      throw defectWithSuppressed(
+        failure === undefined || isEffectExit(failure.error)
+          ? cleanupDefects
+          : [failure.error, ...cleanupDefects]
+      )
     }
     registration.unregister()
     if (failure !== undefined) throw failure.error
@@ -1299,12 +1298,14 @@ function branchPulls(branch: Branch<unknown>): EffectExecution[] {
   ]
 }
 
+// Waits for all of the work. The defect that happened first is the primary
+// one, whatever the order of the work.
 async function settleAll(
   work: ReadonlyArray<Promise<void> | undefined>
 ): Promise<void> {
-  const outcomes = await Promise.allSettled(work)
-  const defects = outcomes.flatMap((outcome) =>
-    outcome.status === "rejected" ? [outcome.reason] : []
+  const defects: unknown[] = []
+  await Promise.all(
+    work.map((step) => step?.catch((error) => void defects.push(error)))
   )
   if (defects.length > 0) throw defectWithSuppressed(defects)
 }
@@ -1398,11 +1399,7 @@ async function runSettleBranch(
 async function closeBranches(
   branches: ReadonlyArray<Branch<unknown>>
 ): Promise<void> {
-  const outcomes = await Promise.allSettled(branches.map(closeBranch))
-  const defects = outcomes.flatMap((outcome) =>
-    outcome.status === "rejected" ? [outcome.reason] : []
-  )
-  if (defects.length > 0) throw defectWithSuppressed(defects)
+  await settleAll(branches.map(closeBranch))
 }
 
 type MergeSettlement<Value> =
@@ -1478,13 +1475,7 @@ function earliestArrival<Value>(
 async function closeAll(
   cursors: ReadonlyArray<Pick<StreamCursor<unknown>, "close"> | undefined>
 ): Promise<void> {
-  const outcomes = await Promise.allSettled(
-    cursors.map((source) => source?.close())
-  )
-  const defects = outcomes.flatMap((outcome) =>
-    outcome.status === "rejected" ? [outcome.reason] : []
-  )
-  if (defects.length > 0) throw defectWithSuppressed(defects)
+  await settleAll(cursors.map((source) => source?.close()))
 }
 
 type Cleanup = () => void | Promise<void>
@@ -1520,10 +1511,11 @@ async function errorAfterCleanup(
   const defects = await collectCleanupDefects(cleanups)
   if (defects.length === 0) return error
   // A cleanup defect takes precedence over a typed failure or a cancellation,
-  // which must not be reported as an extra suppressed defect.
+  // which must not be reported as an extra suppressed defect. A defect of the
+  // body happened first, so it stays the primary one.
   return isEffectExit(error)
     ? defectWithSuppressed(defects)
-    : defectWithSuppressed([...defects, error])
+    : defectWithSuppressed([error, ...defects])
 }
 
 async function cleanupThenThrow(
