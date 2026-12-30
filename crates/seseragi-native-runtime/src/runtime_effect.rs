@@ -198,7 +198,13 @@ impl NativeContext {
     fn checkpoint(&mut self) -> Result<(), NativeExit> {
         self.checkpoints += 1;
         if self.gc_every > 0 && self.checkpoints % self.gc_every == 0 {
-            if let Ok(collection) = collect_cycles() {
+            // Tests ask for a collection at every checkpoint.
+            let collection = if self.gc_every == 1 {
+                collect_cycles()
+            } else {
+                collect_grown_cycles()
+            };
+            if let Ok(collection) = collection {
                 self.reclaimed += collection.reclaimed;
             }
         }

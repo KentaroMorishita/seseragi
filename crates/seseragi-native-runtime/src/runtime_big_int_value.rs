@@ -9,6 +9,10 @@ impl TraceValue for NativeBigInt {
     fn edges(&self, _: &mut dyn FnMut(&V)) -> Result<(), &'static str> {
         Ok(())
     }
+    fn payload_bytes(&self) -> usize {
+        // `decimal` is filled in later, so it is not counted.
+        self.limbs.capacity() * size_of::<u32>()
+    }
 }
 
 impl NativeBigInt {
