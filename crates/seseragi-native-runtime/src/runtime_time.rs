@@ -317,7 +317,13 @@ fn native_time_take_shape(bytes: &[u8], index: &mut usize, shape: NativeTimeShap
     use NativeTimeShape::{Date, DateTime, OffsetDateTime, Time};
     if shape != Time {
         if native_time_take_sign(bytes, index) {
+            let negative = bytes[*index - 1] == b'-';
+            let start = *index;
             (native_time_take_digits(bytes, index, usize::MAX) >= 6).then_some(())?;
+            if native_time_invalid_signed_year(negative, &bytes[start..*index]) {
+                *index = 0;
+                return None;
+            }
         } else {
             native_time_take(bytes, index, b"0000")?;
         }
@@ -361,6 +367,18 @@ fn native_time_take_digits(bytes: &[u8], index: &mut usize, most: usize) -> usiz
     let start = *index;
     while *index - start < most && native_time_take(bytes, index, b"0").is_some() {}
     *index - start
+}
+
+fn native_time_invalid_signed_year(negative: bool, digits: &[u8]) -> bool {
+    let first_non_zero = digits
+        .iter()
+        .position(|&byte| byte != b'0')
+        .unwrap_or(digits.len());
+    let significant = &digits[first_non_zero..];
+    significant.is_empty()
+        || (!negative && significant.len() <= 4)
+        || significant.len() > 16
+        || (significant.len() == 16 && significant > b"9007199254740991")
 }
 
 fn native_time_take_sign(bytes: &[u8], index: &mut usize) -> bool {
@@ -941,6 +959,54 @@ mod time_calendar_tests {
             assert!(
                 native_time_parse_date(text).tagged("std/prelude::Right"),
                 "{text}"
+            );
+        }
+        // Invalid signed years report offset 0 even when trailing syntax fails.
+        for (parse, suffix) in [
+            (native_time_parse_date as fn(&str) -> V, ""),
+            (native_time_parse_local, "T00:00:00"),
+            (native_time_parse_offset, "T00:00:00Z"),
+        ] {
+            for year in [
+                "+000001".to_owned(),
+                "-000000".to_owned(),
+                "+009999".to_owned(),
+                "+9007199254740992".to_owned(),
+                "-9007199254740993".to_owned(),
+                format!("+{}", "9".repeat(400)),
+            ] {
+                for extra in ["", "x"] {
+                    let text = format!("{year}-01-01{suffix}{extra}");
+                    assert_eq!(
+                        error_text(&parse(&text)),
+                        "InvalidDateTimeText { offset: 0 }",
+                        "{text}"
+                    );
+                }
+            }
+            let valid_trailing = format!("+000010000-01-01{suffix}x");
+            assert_eq!(
+                error_text(&parse(&valid_trailing)),
+                format!(
+                    "InvalidDateTimeText {{ offset: {} }}",
+                    16 + suffix.len()
+                ),
+                "{valid_trailing}"
+            );
+            let valid_negative = format!("-000001-01-01{suffix}x");
+            assert_eq!(
+                error_text(&parse(&valid_negative)),
+                format!(
+                    "InvalidDateTimeText {{ offset: {} }}",
+                    13 + suffix.len()
+                ),
+                "{valid_negative}"
+            );
+            let bad_year_char = format!("+01雪000-01-01{suffix}");
+            assert_eq!(
+                error_text(&parse(&bad_year_char)),
+                "InvalidDateTimeText { offset: 3 }",
+                "{bad_year_char}"
             );
         }
         assert_eq!(LIVE.with(Cell::get), 0);
