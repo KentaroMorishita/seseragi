@@ -181,6 +181,9 @@ fn exchange(
         );
         BufReader::with_capacity(CHUNK_BYTES, reader)
     };
+    // The body may end just as its writing is stopped, so `written` alone does
+    // not tell whether the connection can still send.
+    let mut half_closed = false;
     let read = read_events(
         &mut reader,
         request.method == "HEAD",
@@ -188,6 +191,7 @@ fn exchange(
         // half-closed connection.
         &mut || {
             if !written.load(Ordering::Acquire) {
+                half_closed = true;
                 control.line.stop_writing();
                 body.close();
             }
@@ -201,7 +205,7 @@ fn exchange(
         },
     );
     match read {
-        Ok(After::Keep(offered)) if written.load(Ordering::Acquire) => {
+        Ok(After::Keep(offered)) if !half_closed && written.load(Ordering::Acquire) => {
             // The thread has nothing left to do, so this does not wait.
             if let Some(writer) = input.take() {
                 output = writer.join().ok().and_then(Result::ok).flatten();
