@@ -16,6 +16,7 @@ import {
   fail as failEffect,
   forkTurn,
   handOverExecution,
+  isTypedFailureSignal,
   mapError as mapEffectError,
   mapErrorWithoutRace,
   passCheckpoint,
@@ -1145,7 +1146,9 @@ function terminal<Environment, Failure, Value, Result>(
     if (cleanupDefects.length > 0) {
       throw defectWithSuppressed([
         ...cleanupDefects,
-        ...(failure === undefined ? [] : [failure.error]),
+        ...(failure === undefined || isTypedFailureSignal(failure.error)
+          ? []
+          : [failure.error]),
       ])
     }
     if (failure !== undefined) throw failure.error
@@ -1502,7 +1505,12 @@ async function errorAfterCleanup(
   cleanups: ReadonlyArray<Cleanup>
 ): Promise<unknown> {
   const defects = await collectCleanupDefects(cleanups)
-  return defects.length > 0 ? defectWithSuppressed([...defects, error]) : error
+  if (defects.length === 0) return error
+  // A cleanup defect takes precedence over a typed failure, which must not
+  // be reported as an extra suppressed defect.
+  return isTypedFailureSignal(error)
+    ? defectWithSuppressed(defects)
+    : defectWithSuppressed([...defects, error])
 }
 
 async function cleanupThenThrow(
