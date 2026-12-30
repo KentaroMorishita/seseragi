@@ -253,12 +253,8 @@ impl<'a> Module<'a> {
     fn private_trait(&self, constraint: &SurfaceConstraint) -> Option<(SymbolId, ByteSpan)> {
         let target = self
             .resolved
-            .references
-            .iter()
-            .find(|reference| {
-                reference.namespace == SymbolNamespace::Trait
-                    && reference.origin == constraint.name_span
-            })?
+            .references_at(constraint.name_span)
+            .find(|reference| reference.namespace == SymbolNamespace::Trait)?
             .target?;
         let origin = self.origin(target)?;
         self.private_traits
@@ -267,11 +263,7 @@ impl<'a> Module<'a> {
     }
 
     fn origin(&self, symbol: SymbolId) -> Option<ByteSpan> {
-        self.resolved
-            .symbols
-            .iter()
-            .find(|candidate| candidate.id == symbol)
-            .map(|symbol| symbol.origin)
+        self.resolved.symbol(symbol).map(|symbol| symbol.origin)
     }
 }
 

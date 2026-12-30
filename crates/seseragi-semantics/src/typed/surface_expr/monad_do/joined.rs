@@ -2,7 +2,6 @@
 //! expected type. Each action needs its own services, so only all of them
 //! together fix the monad (spec 5).
 use seseragi_syntax::{ByteSpan, SurfaceDoItem, SurfaceExpr};
-use std::collections::BTreeMap;
 
 use super::super::pattern::{type_pattern, type_pattern_binding};
 use super::super::{type_surface_expression, PureExpressionContext};
@@ -94,14 +93,12 @@ impl Actions<'_> {
         first: &TypedType,
         base_context: &PureExpressionContext<'_>,
     ) -> Vec<TypedType> {
-        let mut locals = BTreeMap::new();
-        let mut inferred_callables = BTreeMap::new();
+        let mut locals = base_context.scoped_locals();
+        let mut inferred_callables = base_context.scoped_callables();
         let mut joined = first.clone();
         let mut types = Vec::new();
         for item in self.items {
-            let context = base_context
-                .with_locals(locals.clone())
-                .with_inferred_callables(inferred_callables.clone());
+            let context = base_context.with_scope(&mut locals, &inferred_callables);
             let value = match item {
                 SurfaceDoItem::Expression { value, .. } | SurfaceDoItem::Bind { value, .. } => {
                     value
@@ -138,9 +135,7 @@ impl Actions<'_> {
             types.push(action);
         }
         if let Some(result) = self.result {
-            let context = base_context
-                .with_locals(locals)
-                .with_inferred_callables(inferred_callables);
+            let context = base_context.with_scope(&mut locals, &inferred_callables);
             types.push(action_type(result, &joined, &context));
         }
         types

@@ -4154,10 +4154,7 @@ fn foreign_template<'a>(
             _ => false,
         })
     }
-    let target = resolved
-        .symbols
-        .iter()
-        .find(|target| target.canonical.as_deref() == Some(symbol))?;
+    let target = resolved.symbols_named(symbol).next()?;
     let foreign = resolved
         .foreign_modules
         .iter()

@@ -22,9 +22,9 @@ pub(crate) fn has_trait_operator_contract(
     if let Some(standard) = crate::prelude::trait_by_canonical(identity) {
         return standard.name == operator.trait_name;
     }
-    let local = resolved.symbols.iter().find(|symbol| {
-        symbol.kind == SymbolKind::Trait && symbol.canonical.as_deref() == Some(identity)
-    });
+    let local = resolved
+        .symbols_named(identity)
+        .find(|symbol| symbol.kind == SymbolKind::Trait);
     if let Some(symbol) = local {
         for declaration in &resolved.declarations {
             if let SurfaceDecl::Trait {
@@ -217,13 +217,10 @@ fn standard_trait_contract(
     trait_name_span: ByteSpan,
 ) -> Option<&'static crate::prelude::PreludeTrait> {
     let target = resolved
-        .references
-        .iter()
-        .find(|reference| {
-            reference.namespace == SymbolNamespace::Trait && reference.origin == trait_name_span
-        })?
+        .references_at(trait_name_span)
+        .find(|reference| reference.namespace == SymbolNamespace::Trait)?
         .target?;
-    let symbol = resolved.symbols.iter().find(|symbol| symbol.id == target)?;
+    let symbol = resolved.symbol(target)?;
     crate::prelude::trait_by_canonical(symbol.canonical.as_deref()?)
 }
 
@@ -528,13 +525,10 @@ fn named_type_arity(
     origin: ByteSpan,
 ) -> Option<u32> {
     let target = resolved
-        .references
-        .iter()
-        .find(|reference| {
-            reference.namespace == SymbolNamespace::Type && reference.origin == origin
-        })?
+        .references_at(origin)
+        .find(|reference| reference.namespace == SymbolNamespace::Type)?
         .target?;
-    let symbol = resolved.symbols.iter().find(|symbol| symbol.id == target)?;
+    let symbol = resolved.symbol(target)?;
     if symbol.kind == SymbolKind::TypeParameter {
         return instance_parameters
             .iter()
@@ -605,16 +599,13 @@ fn trait_contract<'a>(
     trait_name_span: ByteSpan,
 ) -> Option<TraitContract<'a>> {
     let target = resolved
-        .references
-        .iter()
-        .find(|reference| {
-            reference.namespace == SymbolNamespace::Trait && reference.origin == trait_name_span
-        })?
+        .references_at(trait_name_span)
+        .find(|reference| reference.namespace == SymbolNamespace::Trait)?
         .target?;
     let symbol = resolved
-        .symbols
-        .iter()
-        .find(|symbol| symbol.id == target && symbol.kind == SymbolKind::Trait)?;
+        .symbol(target)
+        .into_iter()
+        .find(|symbol| symbol.kind == SymbolKind::Trait)?;
     if let Some(contract) = resolved.declarations.iter().find_map(|declaration| {
         let SurfaceDecl::Trait {
             name_span,

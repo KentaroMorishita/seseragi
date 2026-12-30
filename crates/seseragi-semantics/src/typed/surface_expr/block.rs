@@ -42,8 +42,8 @@ pub(crate) fn type_block_with(
     reader: super::Reader,
     mut type_body: impl FnMut(&SurfaceExpr, &PureExpressionContext<'_>) -> SurfaceExpressionAnalysis,
 ) -> SurfaceExpressionAnalysis {
-    let mut locals = BTreeMap::<SymbolId, SemanticValueType>::new();
-    let mut inferred_callables = BTreeMap::new();
+    let mut locals = base_context.scoped_locals();
+    let mut inferred_callables = base_context.scoped_callables();
     let mut extended_callables = BTreeSet::new();
     let mut statements = Vec::new();
     let mut merged = SurfaceExpressionAnalysis::valid_with_semantic_type(
@@ -138,8 +138,7 @@ pub(crate) fn type_block_with(
                         Some((
                             symbol,
                             base_context
-                                .with_locals(locals.clone())
-                                .with_inferred_callables(inferred_callables.clone())
+                                .with_scope(&mut locals, &inferred_callables)
                                 .callable_value(symbol)?,
                         ))
                     })
@@ -160,9 +159,7 @@ pub(crate) fn type_block_with(
                 value,
                 span,
             } => {
-                let context = base_context
-                    .with_locals(locals.clone())
-                    .with_inferred_callables(inferred_callables.clone());
+                let context = base_context.with_scope(&mut locals, &inferred_callables);
                 let binding = type_pattern_binding(
                     pattern,
                     type_ref.as_ref(),
@@ -270,19 +267,20 @@ pub(crate) fn type_block_with(
                     function_locals.insert(symbol, local_function_type.clone());
                     locals.insert(symbol, local_function_type);
                 }
-                function_locals.extend(base_context.parameter_locals(&typed_parameters));
+                let mut parameter_locals = base_context.parameter_locals(&typed_parameters);
                 // As for a top-level function, the written type decides whether
                 // a parameter has a builtin type or a type parameter's.
                 for parameter in parameters {
                     if let Some(local) = base_context
                         .declaration_symbol(parameter.name_span, SymbolKind::Parameter)
-                        .and_then(|symbol| function_locals.get_mut(&symbol))
+                        .and_then(|symbol| parameter_locals.get_mut(&symbol))
                     {
                         local.key = base_context
                             .semantic_value_from_type_ref(&parameter.type_ref)
                             .key;
                     }
                 }
+                function_locals.extend(parameter_locals);
                 let (scoped_evidence, inherited) = inherit_enclosing_constraints(
                     base_context,
                     &mut inferred_callables,
@@ -291,8 +289,7 @@ pub(crate) fn type_block_with(
                     constraints,
                 );
                 let mut context = base_context
-                    .with_locals(function_locals)
-                    .with_inferred_callables(inferred_callables.clone())
+                    .with_scope(&mut function_locals, &inferred_callables)
                     .with_expected(Some(expected.clone()));
                 if rec_group.is_some() {
                     if let (Some(group), Some(symbol)) = (
@@ -424,8 +421,7 @@ pub(crate) fn type_block_with(
     let result_analysis = type_body(
         result,
         &base_context
-            .with_locals(locals)
-            .with_inferred_callables(inferred_callables)
+            .with_scope(&mut locals, &inferred_callables)
             .with_expected(base_context.expected().cloned()),
     );
     let type_ref = application_argument_type_from_expr(&result_analysis.value);
@@ -519,7 +515,7 @@ fn named_type(name: &str) -> TypedType {
 /// `rec` group, pass the enclosing dictionaries.
 fn inherit_enclosing_constraints(
     base_context: &PureExpressionContext<'_>,
-    inferred_callables: &mut BTreeMap<SymbolId, crate::typed::functions::TopLevelPureFunction>,
+    inferred_callables: &mut super::scope::ScopedCallables,
     extended_callables: &mut BTreeSet<SymbolId>,
     name_span: ByteSpan,
     constraints: &[seseragi_syntax::SurfaceConstraint],

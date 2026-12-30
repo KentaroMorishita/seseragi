@@ -924,8 +924,8 @@ fn type_do_block(
         .with_lexical_scope(origin)
         .with_shared_analyses();
     let base_context = &scoped_context;
-    let mut locals = BTreeMap::new();
-    let mut inferred_callables = BTreeMap::new();
+    let mut locals = base_context.scoped_locals();
+    let mut inferred_callables = base_context.scoped_callables();
     let mut statements = Vec::new();
     let type_action = if issues.own_block == Some(origin) {
         type_declared_action
@@ -935,9 +935,7 @@ fn type_do_block(
     let bindings = DoBindings::new(items, result, base_context);
 
     for (index, item) in items.iter().enumerate() {
-        let context = base_context
-            .with_locals(locals.clone())
-            .with_inferred_callables(inferred_callables.clone());
+        let context = base_context.with_scope(&mut locals, &inferred_callables);
         match item {
             SurfaceDoItem::Expression { value, .. } => {
                 // Only the final expression succeeds with the block's value.
@@ -1092,9 +1090,7 @@ fn type_do_block(
         }
     }
 
-    let context = base_context
-        .with_locals(locals)
-        .with_inferred_callables(inferred_callables);
+    let context = base_context.with_scope(&mut locals, &inferred_callables);
     let result = result
         .map(|result| type_action(result, &context, resolution, issues))
         .unwrap_or_else(|| {

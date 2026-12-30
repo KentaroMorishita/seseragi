@@ -94,9 +94,8 @@ fn trait_identity(name: &str, resolution: &TypedResolution<'_>) -> Option<String
     let resolved = resolution.resolved();
     let short = name.rsplit('.').next().unwrap_or(name);
     let mut identities = resolved
-        .symbols
-        .iter()
-        .filter(|symbol| symbol.kind == SymbolKind::Trait && symbol.spelling == short)
+        .symbols_spelled(&short)
+        .filter(|symbol| symbol.kind == SymbolKind::Trait)
         .filter_map(|symbol| symbol.canonical.clone())
         .chain(
             resolved

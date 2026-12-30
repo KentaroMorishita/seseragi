@@ -32,9 +32,10 @@ pub(in crate::query) fn catalog(resolved: &ResolvedModule, typed: &TypedModule) 
         match declaration {
             SurfaceDecl::Trait { methods, .. } => {
                 for method in methods {
-                    let Some(symbol) = resolved.symbols.iter().find(|symbol| {
-                        symbol.kind == SymbolKind::TraitMethod && symbol.origin == method.name_span
-                    }) else {
+                    let Some(symbol) = resolved
+                        .symbols_at(method.name_span)
+                        .find(|symbol| symbol.kind == SymbolKind::TraitMethod)
+                    else {
                         continue;
                     };
                     let Some(identity) = symbol.canonical.clone() else {

@@ -46,23 +46,17 @@ impl AliasCatalog {
                 continue;
             };
             let Some(owner) = resolved
-                .symbols
-                .iter()
-                .find(|symbol| symbol.kind == SymbolKind::Type && symbol.origin == *name_span)
+                .symbols_at(*name_span)
+                .find(|symbol| symbol.kind == SymbolKind::Type)
             else {
                 continue;
             };
             let parameter_symbols = resolved
-                .scopes
-                .iter()
-                .find(|scope| scope.kind == crate::ScopeKind::Declaration && scope.origin == *span)
+                .scopes_at(*span)
+                .find(|scope| scope.kind == crate::ScopeKind::Declaration)
                 .map(|scope| {
                     resolved
-                        .symbols
-                        .iter()
-                        .filter(|symbol| {
-                            symbol.kind == SymbolKind::TypeParameter && symbol.scope == scope.id
-                        })
+                        .type_parameters_in(scope.id)
                         .map(|symbol| symbol.id)
                         .take(type_parameters.len())
                         .collect()
@@ -432,11 +426,8 @@ impl AliasCatalog {
         origin: seseragi_syntax::ByteSpan,
     ) -> Option<SymbolId> {
         resolved
-            .references
-            .iter()
-            .find(|reference| {
-                reference.namespace == SymbolNamespace::Type && reference.origin == origin
-            })
+            .references_at(origin)
+            .find(|reference| reference.namespace == SymbolNamespace::Type)
             .and_then(|reference| reference.target)
     }
 }
@@ -665,9 +656,7 @@ fn js_nullable_type(arguments: Vec<TypedType>) -> TypedType {
 
 fn canonical(resolved: &ResolvedModule, symbol: SymbolId) -> Option<String> {
     resolved
-        .symbols
-        .iter()
-        .find(|candidate| candidate.id == symbol)
+        .symbol(symbol)
         .and_then(|candidate| candidate.canonical.clone())
 }
 
@@ -678,9 +667,9 @@ pub(super) fn external_canonical(
 ) -> Option<String> {
     let canonical = canonical(resolved, symbol)?;
     if let Some(prelude) = resolved
-        .symbols
-        .iter()
-        .find(|candidate| candidate.id == symbol && candidate.kind == SymbolKind::Prelude)
+        .symbol(symbol)
+        .into_iter()
+        .find(|candidate| candidate.kind == SymbolKind::Prelude)
     {
         if let Some(provider) = crate::prelude::provider_type_for_prelude(&canonical) {
             return Some(provider.canonical.into());
