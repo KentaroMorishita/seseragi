@@ -21,6 +21,7 @@
 - The syntax tree of an unterminated string records an error node and the missing quote. Range formatting leaves the declaration that holds such a string unchanged (#2485).
 - Playground no longer applies a compile or Format result that started before you switched tabs and came back, and it clears `Compiling…` when a run is cancelled (#2475, #2478, #2480).
 - Running a program in Playground or Tour no longer adds entries to the browser history, so one Back returns to the previous page (#2487).
+- The Playground Explorer keeps keyboard focus on a folder row after you create, expand or collapse it (#2509).
 
 ## [0.95.1] - 2026-12-30
 
