@@ -371,6 +371,11 @@ fn record_types_and_declaration_modifiers_reject_extra_tokens_and_invalid_target
             "struct S { x: Int }\nimpl S { pub opaque fn id self: S -> Int = self.x }\n",
             "fn",
         ),
+        // Invalid deprecated target: destructuring let
+        (
+            "deprecated \"old\" let (a, b) = (1, 2)\n",
+            "deprecated \"old\"",
+        ),
     ];
     for (source, expected_token) in invalid_modifier_cases {
         let diagnostics = crate::parse_diagnostics("invalid-modifier.ssrg", source);
@@ -381,6 +386,27 @@ fn record_types_and_declaration_modifiers_reject_extra_tokens_and_invalid_target
                     && &source[d.primary.start..d.primary.end] == expected_token
             }),
             "expected SES-P0001 modifier diagnostic at `{expected_token}` for:\n{source}\n{:#?}",
+            diagnostics.diagnostics
+        );
+    }
+
+    for source in [
+        "deprecated \"old\" struct S deriving = { a: Int }\n",
+        "deprecated \"old\" type T = | A Int Int\n",
+        "deprecated \"old\" newtype N = Array<Int\n",
+        "deprecated \"old\" fn f x: -> Int = 1\n",
+    ] {
+        let diagnostics = crate::parse_diagnostics("deprecated-body-error.ssrg", source);
+        assert!(
+            !diagnostics.diagnostics.is_empty(),
+            "expected body/clause diagnostic for:\n{source}"
+        );
+        assert!(
+            diagnostics
+                .diagnostics
+                .iter()
+                .all(|d| d.message_key != "parser.invalid-declaration-modifiers"),
+            "unexpected invalid-declaration-modifiers for:\n{source}\n{:#?}",
             diagnostics.diagnostics
         );
     }

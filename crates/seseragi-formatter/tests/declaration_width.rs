@@ -1,5 +1,5 @@
 use seseragi_formatter::format_cst;
-use seseragi_syntax::{lex, parse_cst_from_tokens, TokenKind};
+use seseragi_syntax::{lex, parse_cst_from_tokens};
 
 fn format(source: &str) -> Option<String> {
     let tokens = lex("main.ssrg", source);
@@ -72,5 +72,93 @@ with Console, childProcesses: children.ChildProcesses, fileSystem: fs.FileSystem
         let line = expected.split_whitespace().collect::<Vec<_>>().join(" ");
         assert_eq!(format(&line).as_deref(), Some(expected), "{name}");
         assert_eq!(format(expected).as_deref(), Some(expected), "{name} again");
+    }
+}
+
+#[test]
+fn top_level_let_headers_ignore_optional_breaks() {
+    let array =
+        r#"["formatter", "playground", "curriculum", "diagnostics", "compiler", "runtime"]"#;
+    let long = format!("let labels = {array}\n");
+    let wrapped = format(&long).unwrap();
+    assert_ne!(wrapped, long);
+    assert_eq!(
+        format(&format!("let\n  labels\n  = {array}")),
+        Some(wrapped.clone())
+    );
+    assert_eq!(format(&wrapped), Some(wrapped));
+
+    for (input, expected) in [
+        ("let\n  a: Int = 1", "let a: Int = 1"),
+        ("let a:\n  Int = 1", "let a: Int = 1"),
+        ("let a: Int\n  = 1", "let a: Int = 1"),
+        ("let\n  a = 1", "let a = 1"),
+        ("let a\n  = 1", "let a = 1"),
+        ("pub let\n  a\n  :\n  Int\n  = 1", "pub let a: Int = 1"),
+        ("let a: // type\n  Int = 1", "let a: // type\n  Int = 1"),
+    ] {
+        let tail = " // value\n// next\nlet b = 2\n";
+        let expected = format!("{expected}{tail}");
+        for source in [format!("{input}{tail}"), expected.clone()] {
+            assert_eq!(format(&source).as_ref(), Some(&expected), "{source}");
+        }
+    }
+}
+
+#[test]
+fn type_headers_ignore_optional_breaks() {
+    for (input, expected) in [
+        ("newtype Foo\n  = Int", "newtype Foo = Int"),
+        ("newtype\nFoo = Int", "newtype Foo = Int"),
+        ("type Foo\n  = | Bar", "type Foo = | Bar"),
+        ("type Box<A>\n  = | Box A", "type Box<A> = | Box A"),
+        (
+            "pub\nopaque\ntype Foo\nderiving\nEq\n,\nShow\n= | Bar",
+            "pub opaque type Foo deriving Eq, Show = | Bar",
+        ),
+        (
+            "pub alias Pair<A>\n= { a: A }",
+            "pub alias Pair<A> = { a: A }",
+        ),
+        (
+            "struct Box<A>\nderiving Eq\n{ value: A }",
+            "struct Box<A> deriving Eq { value: A }",
+        ),
+        (
+            "trait Sized<A>\n{\n  fn size a: A -> Int\n}",
+            "trait Sized<A> {\n  fn size a: A -> Int\n}",
+        ),
+        (
+            "instance\nShow<{ x: Int }>\n{\n  fn show v: { x: Int } -> String = \"x\"\n}",
+            "instance Show<{ x: Int }> {\n  fn show v: { x: Int } -> String = \"x\"\n}",
+        ),
+        // The reason and the variants keep the lines they were written on.
+        (
+            "deprecated \"old\"\ntype Foo\n=\n  | Bar\n  | Baz",
+            "deprecated \"old\"\ntype Foo =\n  | Bar\n  | Baz",
+        ),
+        (
+            "pub\ndeprecated\n\"old\" since\n\"0.3.0\"\nopaque type Foo\n= | Bar",
+            "pub deprecated \"old\" since \"0.3.0\"\nopaque type Foo = | Bar",
+        ),
+        ("type Foo // name\n  = | Bar", "type Foo // name\n  = | Bar"),
+        (
+            "type Foo\n  // name\n  = | Bar",
+            "type Foo\n  // name\n  = | Bar",
+        ),
+        (
+            "deprecated \"old\" newtype Foo\n  = Int",
+            "deprecated \"old\" newtype Foo = Int",
+        ),
+        (
+            "type Foo\n  = | Left Int\n  | Right String",
+            "type Foo = | Left Int\n  | Right String",
+        ),
+    ] {
+        let tail = " // value\n// next\nlet b = 2\n";
+        let expected = format!("{expected}{tail}");
+        for source in [format!("{input}{tail}"), expected.clone()] {
+            assert_eq!(format(&source).as_ref(), Some(&expected), "{source}");
+        }
     }
 }

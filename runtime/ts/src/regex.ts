@@ -121,17 +121,16 @@ type Instruction =
   | { kind: "split"; first: number; second: number }
   | { kind: "save"; slot: number; next: number }
   | { kind: "assert"; assertion: Assertion; next: number }
-  | { kind: "counter-reset"; counter: number; next: number }
+  | { kind: "counter-reset"; next: number }
   | {
       kind: "counter-split"
-      counter: number
       minimum: number
       maximum: number | undefined
       body: number
       exit: number
       captureSlots: ReadonlyArray<number>
     }
-  | { kind: "counter-increment"; counter: number; split: number }
+  | { kind: "counter-increment"; split: number }
   | { kind: "accept" }
 
 type Patch = Readonly<{
@@ -1006,22 +1005,17 @@ class Compiler {
         return result
       }
       case "alternate": {
-        const first = this.node(node.branches[0]!)
-        const rest =
-          node.branches.length === 2
-            ? this.node(node.branches[1]!)
-            : this.node(
-                Object.freeze({
-                  kind: "alternate",
-                  branches: node.branches.slice(1),
-                })
-              )
-        const start = this.emit({
-          kind: "split",
-          first: first.start,
-          second: rest.start,
-        })
-        return fragment(start, [...first.exits, ...rest.exits])
+        const branches = node.branches.map((branch) => this.node(branch))
+        const exits = branches.flatMap((branch) => branch.exits)
+        let start = branches[branches.length - 1]!.start
+        for (let index = branches.length - 2; index >= 0; index -= 1) {
+          start = this.emit({
+            kind: "split",
+            first: branches[index]!.start,
+            second: start,
+          })
+        }
+        return fragment(start, exits)
       }
       case "capture": {
         const open = this.emit({ kind: "save", slot: node.index * 2, next: -1 })
@@ -1036,11 +1030,10 @@ class Compiler {
         return fragment(open, [{ instruction: close, field: "next" }])
       }
       case "repeat": {
-        const counter = this.counters++
-        const reset = this.emit({ kind: "counter-reset", counter, next: -1 })
+        this.counters += 1
+        const reset = this.emit({ kind: "counter-reset", next: -1 })
         const split = this.emit({
           kind: "counter-split",
-          counter,
           minimum: node.minimum,
           maximum: node.maximum,
           body: -1,
@@ -1048,11 +1041,7 @@ class Compiler {
           captureSlots: nodeCaptureSlots(node.child),
         })
         const body = this.node(node.child)
-        const increment = this.emit({
-          kind: "counter-increment",
-          counter,
-          split,
-        })
+        const increment = this.emit({ kind: "counter-increment", split })
         this.patch([{ instruction: reset, field: "next" }], split)
         const splitInstruction = this.instructions[split]
         if (splitInstruction?.kind !== "counter-split") {
@@ -1128,9 +1117,16 @@ type Thread = Readonly<{
   instruction: number
   start: number
   captures: readonly number[]
-  counts: readonly number[]
-  iterationStarts: readonly number[]
-  iterationCaptures: readonly (readonly number[] | undefined)[]
+  loop: Loop | undefined
+}>
+
+/** The innermost quantifier that the thread is inside, and those around it.
+ * The instruction alone tells which quantifiers these are. */
+type Loop = Readonly<{
+  count: number
+  iterationStart: number
+  iterationCaptures: readonly number[] | undefined
+  outer: Loop | undefined
 }>
 
 type InternalMatch = Readonly<{
@@ -1140,7 +1136,6 @@ type InternalMatch = Readonly<{
 }>
 
 const EMPTY_NUMBERS: readonly number[] = []
-const EMPTY_SNAPSHOTS: readonly (readonly number[] | undefined)[] = []
 
 function inputScalars(text: string): Input {
   const utf16Len = text.length
@@ -1214,18 +1209,11 @@ function inputScalarsNonAscii(
 
 function newThread(pattern: CompiledPattern, start: number): Thread {
   const capLen = pattern.captureCount * 2
-  const cntLen = pattern.counterCount
   return {
     instruction: pattern.start,
     start,
     captures: capLen === 0 ? EMPTY_NUMBERS : new Array<number>(capLen).fill(-1),
-    counts: cntLen === 0 ? EMPTY_NUMBERS : new Array<number>(cntLen).fill(-1),
-    iterationStarts:
-      cntLen === 0 ? EMPTY_NUMBERS : new Array<number>(cntLen).fill(-1),
-    iterationCaptures:
-      cntLen === 0
-        ? EMPTY_SNAPSHOTS
-        : new Array<readonly number[] | undefined>(cntLen).fill(undefined),
+    loop: undefined,
   }
 }
 
@@ -1234,9 +1222,7 @@ function moveThread(thread: Thread, instruction: number): Thread {
     instruction,
     start: thread.start,
     captures: thread.captures,
-    counts: thread.counts,
-    iterationStarts: thread.iterationStarts,
-    iterationCaptures: thread.iterationCaptures,
+    loop: thread.loop,
   }
 }
 
@@ -1245,16 +1231,6 @@ function replaceAt(
   index: number,
   value: number
 ): readonly number[] {
-  const result = values.slice()
-  result[index] = value
-  return result
-}
-
-function replaceCaptureSnapshot(
-  values: readonly (readonly number[] | undefined)[],
-  index: number,
-  value: readonly number[] | undefined
-): readonly (readonly number[] | undefined)[] {
   const result = values.slice()
   result[index] = value
   return result
@@ -1270,13 +1246,32 @@ function clearCaptureSlots(
   return result
 }
 
+function currentLoop(thread: Thread): Loop {
+  if (thread.loop === undefined) {
+    throw new Error("invalid regex counter runtime state")
+  }
+  return thread.loop
+}
+
+function exitLoop(
+  thread: Thread,
+  instruction: number,
+  captures: readonly number[]
+): Thread {
+  return {
+    instruction,
+    start: thread.start,
+    captures,
+    loop: currentLoop(thread).outer,
+  }
+}
+
 /** Only whether an iteration has consumed input decides what follows, so where
  * it started must not tell threads apart: that would add a state per scalar. */
 function threadStateKey(thread: Thread, position: number): string {
   let key = `${thread.instruction}`
-  for (let index = 0; index < thread.counts.length; index += 1) {
-    const empty = thread.iterationStarts[index] === position ? "=" : ""
-    key += `|${thread.counts[index]}${empty}`
+  for (let loop = thread.loop; loop !== undefined; loop = loop.outer) {
+    key += `|${loop.count}${loop.iterationStart === position ? "=" : ""}`
   }
   return key
 }
@@ -1356,9 +1351,7 @@ function epsilonClosure(
           instruction: instruction.next,
           start: thread.start,
           captures: replaceAt(thread.captures, instruction.slot, position),
-          counts: thread.counts,
-          iterationStarts: thread.iterationStarts,
-          iterationCaptures: thread.iterationCaptures,
+          loop: thread.loop,
         })
         break
       case "assert":
@@ -1371,109 +1364,64 @@ function epsilonClosure(
           instruction: instruction.next,
           start: thread.start,
           captures: thread.captures,
-          counts: replaceAt(thread.counts, instruction.counter, 0),
-          iterationStarts: replaceAt(
-            thread.iterationStarts,
-            instruction.counter,
-            -1
-          ),
-          iterationCaptures: replaceCaptureSnapshot(
-            thread.iterationCaptures,
-            instruction.counter,
-            undefined
-          ),
+          loop: {
+            count: 0,
+            iterationStart: -1,
+            iterationCaptures: undefined,
+            outer: thread.loop,
+          },
         })
         break
       case "counter-split": {
-        const count = thread.counts[instruction.counter]!
-        const body = (): Thread => ({
-          instruction: instruction.body,
-          start: thread.start,
-          captures: clearCaptureSlots(
-            thread.captures,
-            instruction.captureSlots
-          ),
-          counts: thread.counts,
-          iterationStarts: replaceAt(
-            thread.iterationStarts,
-            instruction.counter,
-            position
-          ),
-          iterationCaptures: replaceCaptureSnapshot(
-            thread.iterationCaptures,
-            instruction.counter,
-            thread.captures
-          ),
-        })
-        const exit = (): Thread => ({
-          instruction: instruction.exit,
-          start: thread.start,
-          captures: thread.captures,
-          counts: replaceAt(thread.counts, instruction.counter, -1),
-          iterationStarts: replaceAt(
-            thread.iterationStarts,
-            instruction.counter,
-            -1
-          ),
-          iterationCaptures: replaceCaptureSnapshot(
-            thread.iterationCaptures,
-            instruction.counter,
-            undefined
-          ),
-        })
-        if (count < instruction.minimum) {
-          stack.push(body())
-        } else if (
-          instruction.maximum !== undefined &&
-          count >= instruction.maximum
+        const { count, outer } = currentLoop(thread)
+        if (count >= instruction.minimum) {
+          stack.push(exitLoop(thread, instruction.exit, thread.captures))
+        }
+        if (
+          count < instruction.minimum ||
+          instruction.maximum === undefined ||
+          count < instruction.maximum
         ) {
-          stack.push(exit())
-        } else {
-          stack.push(exit())
-          stack.push(body())
+          stack.push({
+            instruction: instruction.body,
+            start: thread.start,
+            captures: clearCaptureSlots(
+              thread.captures,
+              instruction.captureSlots
+            ),
+            loop: {
+              count,
+              iterationStart: position,
+              iterationCaptures: thread.captures,
+              outer,
+            },
+          })
         }
         break
       }
       case "counter-increment": {
-        const previousCount = thread.counts[instruction.counter]!
-        const rawCount = previousCount + 1
+        const loop = currentLoop(thread)
         const split = pattern.instructions[instruction.split]
         if (split?.kind !== "counter-split") {
           throw new Error("invalid regex counter runtime state")
         }
-        const count = Math.min(rawCount, split.maximum ?? split.minimum)
-        const didConsume =
-          thread.iterationStarts[instruction.counter] !== position
-        if (!didConsume) {
+        if (loop.iterationStart === position) {
           const captures =
-            previousCount >= split.minimum
-              ? (thread.iterationCaptures[instruction.counter] ??
-                thread.captures)
+            loop.count >= split.minimum
+              ? (loop.iterationCaptures ?? thread.captures)
               : thread.captures
-          stack.push({
-            instruction: split.exit,
-            start: thread.start,
-            captures,
-            counts: replaceAt(thread.counts, instruction.counter, -1),
-            iterationStarts: replaceAt(
-              thread.iterationStarts,
-              instruction.counter,
-              -1
-            ),
-            iterationCaptures: replaceCaptureSnapshot(
-              thread.iterationCaptures,
-              instruction.counter,
-              undefined
-            ),
-          })
+          stack.push(exitLoop(thread, split.exit, captures))
         } else {
           stack.push({
             instruction: instruction.split,
             start: thread.start,
             captures: thread.captures,
-            counts: replaceAt(thread.counts, instruction.counter, count),
-            iterationStarts: thread.iterationStarts,
-            iterationCaptures: thread.iterationCaptures,
+            loop: {
+              count: Math.min(loop.count + 1, split.maximum ?? split.minimum),
+              iterationStart: loop.iterationStart,
+              iterationCaptures: loop.iterationCaptures,
+              outer: loop.outer,
+            },
           })
         }
         break

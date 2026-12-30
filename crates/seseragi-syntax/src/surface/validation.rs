@@ -153,14 +153,16 @@ impl SurfaceParser<'_> {
             .declarations
             .iter()
             .find(|declaration| declaration.span().start == self.tokens[start].start);
-        if prefix.deprecation.is_some()
-            && (declaration.is_none()
-                || matches!(declaration,
-            Some(SurfaceDecl::Let { pattern, .. }) if !matches!(pattern, SurfacePattern::Name { .. })))
-        {
+        if let Some(deprecation) = prefix.deprecation.as_ref().filter(|_| {
+            matches!(
+                declaration,
+                Some(SurfaceDecl::Let { pattern, .. })
+                    if !matches!(pattern, SurfacePattern::Name { .. })
+            )
+        }) {
             diagnostics.push(error(
                 "parser.invalid-declaration-modifiers",
-                prefix.deprecation.unwrap().origin,
+                deprecation.origin,
             ));
         }
         let callable = matches!(
