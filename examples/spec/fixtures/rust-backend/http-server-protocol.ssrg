@@ -21,6 +21,12 @@ effect fn endless status: Int -> released: refs.Ref<Int> -> server.HttpServerRes
   server.streamResponse status [] body
 }
 
+// The same endless body, of a request that fails when it is released.
+effect fn unreleasable released: refs.Ref<Int> -> server.HttpServerResponse = do {
+  effects.acquireRelease (effects.succeed ()) (\_ -> refs.update (\count -> count / 0) released)
+  endless 200 released
+}
+
 effect fn route stop: deferred.Deferred<Never, Unit> -> released: refs.Ref<Int> -> request: server.HttpServerRequest -> server.HttpServerResponse =
   match server.requestPath request {
     "/stop" -> do {
@@ -32,6 +38,7 @@ effect fn route stop: deferred.Deferred<Never, Unit> -> released: refs.Ref<Int> 
     "/chunk" -> server.streamResponse 200 [] (chunks ["ab", ""])
     "/endless" -> endless 200 released
     "/endless-none" -> endless 204 released
+    "/unreleasable" -> unreleasable released
     "/released" -> do {
       count <- refs.get released
       effects.succeed (server.textResponse 200 [] (show count))

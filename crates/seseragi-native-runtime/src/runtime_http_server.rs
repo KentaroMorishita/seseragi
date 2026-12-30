@@ -797,13 +797,15 @@ fn native_http_server_attach(rid: i64, task: usize) {
 // A request Fiber ended: answer what its handler did not. A Defect is
 // reported and answered with 500 when no response has started, as on the TS
 // target's Bun host; a cancelled request closes its connection unanswered.
-fn native_http_server_task_ended(task: usize, outcome: &NativeOutcome) {
+// Returns whether the Fiber handled a request: its Defect ends here, and does
+// not reach the dispatcher that waits for it (spec 15.53).
+fn native_http_server_task_ended(task: usize, outcome: &NativeOutcome) -> bool {
     native_http_server_host(|host| {
         let Some(rid) = host.tasks.remove(&task) else {
-            return;
+            return false;
         };
         let Some(request) = host.requests.remove(&rid) else {
-            return;
+            return true;
         };
         if !request.finished {
             let defect = match outcome {
@@ -839,7 +841,8 @@ fn native_http_server_task_ended(task: usize, outcome: &NativeOutcome) {
         if let Some(entry) = host.servers.get_mut(&request.server) {
             entry.running -= 1;
         }
-    });
+        true
+    })
 }
 
 fn native_http_server_status(status: &V) -> u16 {

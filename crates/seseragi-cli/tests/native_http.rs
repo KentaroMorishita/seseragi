@@ -795,6 +795,17 @@ fn native_http_server_speaks_http1() {
         stream.read_to_string(&mut response).unwrap();
         assert_eq!(response, expected);
     }
+    // A request that fails while the server closes does not fail the program.
+    let mut unreleasable = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    unreleasable
+        .set_read_timeout(Some(std::time::Duration::from_secs(30)))
+        .unwrap();
+    std::io::Write::write_all(
+        &mut unreleasable,
+        b"GET /unreleasable HTTP/1.1\r\nHost: x\r\n\r\n",
+    )
+    .unwrap();
+    std::io::Read::read_exact(&mut unreleasable, &mut [0]).unwrap();
     // Closing the server cuts the connection of the request that closes it,
     // as Bun's forced stop does.
     exchange(port, b"GET /stop HTTP/1.1\r\nHost: x\r\n\r\n", None);
@@ -804,7 +815,8 @@ fn native_http_server_speaks_http1() {
         String::from_utf8_lossy(&output.stderr),
         "native HTTP server: request handler failed: HTTP server response status must be 200 through 599\n\
          native HTTP server: request handler failed: HTTP header is invalid\n\
-         native HTTP server: request handler failed: HTTP server response body chunks must contain 1 through 65536 bytes\n"
+         native HTTP server: request handler failed: HTTP server response body chunks must contain 1 through 65536 bytes\n\
+         native HTTP server: request handler failed: Seseragi Int division by zero\n"
     );
 }
 
