@@ -45,3 +45,55 @@ test("shows chapter examples on the final lesson of a chapter and opens them in 
   await expect(page).toHaveURL(/\/$/u)
   await expect(page.locator("#current-sample-title")).toContainText("FizzBuzz")
 })
+
+for (const target of ["Tour", "Playground"]) {
+  test(`one Back returns from ${target} after repeated text runs`, async ({
+    page,
+  }) => {
+    test.setTimeout(150_000)
+    const ready = { timeout: 60_000 }
+    const lesson = "/tour/?lesson=01-hello-world"
+    await page.route("/before-tour", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: `<a href="${lesson}">Tour</a>`,
+      })
+    )
+    await page.goto("/before-tour")
+    await page.getByRole("link", { name: "Tour" }).click()
+    await expect(page.locator("#tour-status-text")).toHaveText(
+      "Analysis ready",
+      ready
+    )
+    if (target === "Playground") {
+      await page.locator("#tour-open-playground-button").click()
+      await expect(page.locator("#status-text")).toHaveText(
+        "Analysis ready",
+        ready
+      )
+    }
+    const prefix = target === "Tour" ? "#tour-" : "#"
+    for (let run = 0; run < 2; run++) {
+      await page.locator(`${prefix}run-button`).click()
+      await expect(page.locator(`${prefix}status-text`)).toHaveText(
+        "Completed",
+        ready
+      )
+      await expect(page.locator(`${prefix}output`)).toContainText(
+        "Hello, Seseragi!"
+      )
+    }
+    const session = await page.context().newCDPSession(page)
+    for (const type of ["mousePressed", "mouseReleased"] as const) {
+      await session.send("Input.dispatchMouseEvent", {
+        type,
+        x: 150,
+        y: 150,
+        button: "back",
+        buttons: type === "mousePressed" ? 8 : 0,
+        clickCount: 1,
+      })
+    }
+    await expect(page).toHaveURL(target === "Tour" ? "/before-tour" : lesson)
+  })
+}
