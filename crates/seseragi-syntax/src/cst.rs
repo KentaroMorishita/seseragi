@@ -538,7 +538,7 @@ impl CstParser<'_> {
             );
         let mut prior_missing = [0usize; 3];
         for existing in &self.missing {
-            if start <= existing.at_token && existing.at_token <= end {
+            if start < existing.at_token && existing.at_token <= end {
                 match existing.expected.as_str() {
                     ")" => prior_missing[0] += 1,
                     "}" => prior_missing[1] += 1,
@@ -924,6 +924,21 @@ mod tests {
             2,
             "{:?}",
             double_unclosed.errors
+        );
+
+        let adjacent_unclosed = parse_cst("probe.ssrg", "let x = f (;let y = g (");
+        assert_eq!(
+            adjacent_unclosed.missing.len(),
+            2,
+            "{:?}",
+            adjacent_unclosed.missing
+        );
+        assert!(adjacent_unclosed.missing.iter().all(|m| m.expected == ")"));
+        assert_eq!(
+            adjacent_unclosed.errors.len(),
+            2,
+            "{:?}",
+            adjacent_unclosed.errors
         );
 
         // `adt.rs` errors that happen to sit on a bracket token keep their diagnostics.
