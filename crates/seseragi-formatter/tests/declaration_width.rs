@@ -142,6 +142,18 @@ fn type_headers_ignore_optional_breaks() {
             "pub deprecated \"old\" since \"0.3.0\"\nopaque type Foo = | Bar",
         ),
         ("type Foo // name\n  = | Bar", "type Foo // name\n  = | Bar"),
+        (
+            "type Foo\n  // name\n  = | Bar",
+            "type Foo\n  // name\n  = | Bar",
+        ),
+        (
+            "deprecated \"old\" newtype Foo\n  = Int",
+            "deprecated \"old\" newtype Foo = Int",
+        ),
+        (
+            "type Foo\n  = | Left Int\n  | Right String",
+            "type Foo = | Left Int\n  | Right String",
+        ),
     ] {
         let tail = " // value\n// next\nlet b = 2\n";
         let expected = format!("{expected}{tail}");
