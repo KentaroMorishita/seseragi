@@ -811,7 +811,7 @@ fn should_join(
         )
         || matches!(
             previous_token.kind,
-            TokenKind::KeywordThen | TokenKind::KeywordElse
+            TokenKind::KeywordIf | TokenKind::KeywordThen | TokenKind::KeywordElse
         )
         || following_token.raw == "where"
     {

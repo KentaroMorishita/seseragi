@@ -162,3 +162,34 @@ fn type_headers_ignore_optional_breaks() {
         }
     }
 }
+
+#[test]
+fn joins_short_if_conditions() {
+    assert_condition_layout("let a = if True then 1 else 2\n");
+}
+
+#[test]
+fn joins_else_if_conditions() {
+    assert_condition_layout("let a = if False then 0 else if True then 1 else 2\n");
+}
+
+fn assert_condition_layout(source: &str) {
+    let expected = format(source).unwrap();
+    let (head, condition) = source.rsplit_once("if ").unwrap();
+    let split = format!("{head}if\n  {condition}");
+    assert_eq!(format(&split).unwrap(), expected);
+    assert_eq!(format(&expected).unwrap(), expected);
+}
+
+#[test]
+fn wraps_long_if_conditions() {
+    let source = "let result = if firstCondition && secondCondition && thirdCondition then firstResult else secondResult\n";
+    assert!(format(source).unwrap().lines().count() > 1);
+    assert_condition_layout(source);
+}
+
+#[test]
+fn preserves_comment_after_if() {
+    let source = "let a = if // condition\n  True then 1 else 2\n";
+    assert_eq!(format(source).unwrap(), source);
+}
