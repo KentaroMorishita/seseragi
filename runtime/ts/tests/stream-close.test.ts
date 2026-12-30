@@ -1030,3 +1030,50 @@ function sleepUntilCancelled(context: EffectContext): Promise<never> {
     )
   })
 }
+
+// One value whose release takes `delay` milliseconds and then fails.
+function defectiveRelease(name: string, delay: number, body?: Error) {
+  return streams.fromEffect(async (environment: unknown, context) => {
+    const acquire = acquireRelease(succeed(unit), () => async () => {
+      await new Promise((resolve) => setTimeout(resolve, delay))
+      throw new Error(name)
+    })
+    await acquire(environment, context)
+    if (body !== undefined) throw body
+    return 1
+  })
+}
+
+async function reportedDefects(
+  source: streams.Stream<unknown, never, unknown>
+): Promise<string[]> {
+  const error = (await run(streams.runCollect(source), {}).catch(
+    (reason) => reason
+  )) as Error & { suppressed?: Error[] }
+  return [error, ...(error.suppressed ?? [])].map((defect) => defect.message)
+}
+
+for (const [operation, join] of [
+  ["zip", streams.zip],
+  ["merge", streams.merge],
+] as const) {
+  test(`${operation} reports the cleanup defect that happened first`, async () => {
+    const pair = (left: number, right: number) =>
+      join(
+        defectiveRelease("A", left),
+        defectiveRelease("B", right)
+      ) as streams.Stream<unknown, never, unknown>
+    expect(await reportedDefects(pair(0, 30))).toEqual(["A", "B"])
+    expect(await reportedDefects(pair(30, 0))).toEqual(["B", "A"])
+  })
+}
+
+test("a defect of the body comes before those of its cleanup", async () => {
+  const source = defectiveRelease("cleanup", 0, new Error("body"))
+  expect(await reportedDefects(source)).toEqual(["body", "cleanup"])
+  expect(await reportedDefects(streams.zip(source, source))).toEqual([
+    "body",
+    "cleanup",
+    "cleanup",
+  ])
+})
