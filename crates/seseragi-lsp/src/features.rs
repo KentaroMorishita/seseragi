@@ -8,7 +8,8 @@ use seseragi_driver::{
 };
 use seseragi_source::{EncodedPosition, LineIndex, PositionEncoding};
 use seseragi_syntax::{
-    is_custom_operator_candidate, lex, parse_surface_ast, ByteSpan, InferenceExplanation, TokenKind,
+    is_custom_operator_candidate, lex, parse_surface_ast, ByteSpan, InferenceExplanation,
+    TokenKind, Visibility,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -300,6 +301,80 @@ pub(crate) fn imported_name_ranges(document: &DocumentState, key: &SymbolKey) ->
             ranges
         })
         .collect()
+}
+
+pub(crate) struct ImportedRenameEdits {
+    pub(crate) edits: Vec<(ByteSpan, String)>,
+    pub(crate) preserved_spans: Vec<ByteSpan>,
+}
+
+/// Rename edits for named import items that bind `key`. When one item brings
+/// in both a type and a value (for example `import { Old as Legacy }`), keep
+/// the existing binding by inserting `new_name, ` first only when the import
+/// is public (`pub import`) or the other symbol is referenced in this file.
+pub(crate) fn imported_rename_edits(
+    document: &DocumentState,
+    key: &SymbolKey,
+    new_name: &str,
+) -> ImportedRenameEdits {
+    let mut edits = Vec::new();
+    let mut preserved_spans = Vec::new();
+    for import in parse_surface_ast(&document.analysis.module, &document.source).imports {
+        let is_public = matches!(import.visibility, Visibility::Public);
+        for item in import.items {
+            if item.namespace == "namespace" {
+                continue;
+            }
+            let local = item.alias_span.unwrap_or(item.name_span);
+            let matched = document
+                .analysis
+                .imported_symbols(local)
+                .collect::<Vec<_>>();
+            if !matched.iter().any(|symbol| symbol_key(symbol) == *key) {
+                continue;
+            }
+            let keep_other = is_public
+                || matched
+                    .iter()
+                    .filter(|symbol| symbol_key(symbol) != *key)
+                    .any(|other| {
+                        let other_key = symbol_key(other);
+                        document.analysis.symbol_occurrences.iter().any(|occ| {
+                            let Some(occ_sym) = document.analysis.symbols.get(occ.symbol as usize)
+                            else {
+                                return false;
+                            };
+                            if symbol_key(occ_sym) != other_key {
+                                return false;
+                            }
+                            let span = precise_symbol_range(document, occ.range, occ_sym);
+                            span != item.name_span && span != local
+                        })
+                    });
+            if keep_other && matched.iter().any(|symbol| symbol_key(symbol) != *key) {
+                edits.push((
+                    ByteSpan {
+                        start: item.name_span.start,
+                        end: item.name_span.start,
+                    },
+                    format!("{new_name}, "),
+                ));
+                preserved_spans.push(item.name_span);
+                if local != item.name_span {
+                    preserved_spans.push(local);
+                }
+            } else {
+                edits.push((item.name_span, new_name.to_owned()));
+                if local != item.name_span {
+                    edits.push((local, new_name.to_owned()));
+                }
+            }
+        }
+    }
+    ImportedRenameEdits {
+        edits,
+        preserved_spans,
+    }
 }
 
 /// The part of an occurrence that writes the symbol's own name: `shown` in

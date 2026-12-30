@@ -1103,7 +1103,9 @@ impl State {
         }
         let mut document_changes = Vec::new();
         for (uri, candidate) in &self.documents {
-            let mut spans = candidate
+            let imported =
+                features::imported_rename_edits(candidate, &symbol_key, &params.new_name);
+            let mut edits = candidate
                 .analysis
                 .symbol_occurrences
                 .iter()
@@ -1120,15 +1122,17 @@ impl State {
                             )
                         })
                 })
-                .chain(features::imported_name_ranges(candidate, &symbol_key))
+                .filter(|span| !imported.preserved_spans.contains(span))
+                .map(|span| features::rename_edit(candidate, span, &symbol.name, &params.new_name))
+                .chain(imported.edits)
                 .collect::<Vec<_>>();
-            spans.sort_by_key(|span| (span.start, span.end));
-            spans.dedup();
-            let edits = spans
+            edits.sort_by(|left, right| {
+                (left.0.start, left.0.end, &left.1).cmp(&(right.0.start, right.0.end, &right.1))
+            });
+            edits.dedup();
+            let edits = edits
                 .into_iter()
-                .filter_map(|span| {
-                    let (span, text) =
-                        features::rename_edit(candidate, span, &symbol.name, &params.new_name);
+                .filter_map(|(span, text)| {
                     features::range_json(&candidate.source, span.start, span.end, encoding)
                         .map(|range| json!({"range": range, "newText": text}))
                 })
