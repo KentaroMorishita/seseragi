@@ -647,10 +647,9 @@ impl NativeScheduler {
                 // Every child ends before the scope releases what it owns, no
                 // matter which was registered first. Finalizers are taken
                 // from the end, and each group keeps its own order.
-                let (children, resources): (Vec<_>, Vec<_>) =
-                    std::mem::take(&mut scope.finalizers)
-                        .into_iter()
-                        .partition(native_is_supervision);
+                let (children, resources): (Vec<_>, Vec<_>) = std::mem::take(&mut scope.finalizers)
+                    .into_iter()
+                    .partition(native_is_supervision);
                 scope.finalizers = resources;
                 scope.finalizers.extend(children);
                 let children = &task
