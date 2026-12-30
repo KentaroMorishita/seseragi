@@ -508,11 +508,14 @@ export function connectWorkspaceExplorer(
       if (kind === "file" && !isDesktopExplorer()) {
         next = setWorkspaceExplorer(next, { visible: false })
       }
+      const restoreFocus =
+        kind === "folder" && elements.tree.contains(document.activeElement)
       commit(next, {
         ...(kind === "file"
           ? { message: `Opened ${path}`, focusEditor: true }
           : {}),
       })
+      if (restoreFocus) focusSelected()
     } catch (error) {
       fail(error)
     }
@@ -686,6 +689,7 @@ export function connectWorkspaceExplorer(
       input.value = workspaceName(current.path)
     input.addEventListener("blur", () => {
       queueMicrotask(() => {
+        if (draft !== current) return
         if (document.activeElement?.closest(".explorer-draft") !== null) return
         draft = undefined
         render(options.getState())

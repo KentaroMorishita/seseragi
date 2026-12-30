@@ -14,6 +14,7 @@ export function defectWithSuppressed(defects: ReadonlyArray<unknown>): unknown {
         suppressed.push(defect)
       }
     }
+    if (suppressed.length === 0) return first
     try {
       Object.defineProperty(first, "suppressed", {
         configurable: true,

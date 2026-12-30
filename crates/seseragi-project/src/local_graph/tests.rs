@@ -274,3 +274,85 @@ fn package_exports_match_in_both_unicode_forms() {
         );
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn rejects_layout_roots_that_overlap_through_symlinks() {
+    use std::os::unix::fs::symlink;
+
+    // Exact same canonical directory (`checks -> src`).
+    let same = TempGraph::new();
+    same.write(
+        "seseragi.toml",
+        "[package]\nname = \"fixture/root\"\nversion = \"0.0.0\"\nlanguage = \"^0.1.0\"\n[layout]\ntests = \"checks\"\n",
+    );
+    fs::create_dir_all(same.path().join("src")).unwrap();
+    symlink("src", same.path().join("checks")).unwrap();
+    let error = discover_local_package_graph(same.path()).unwrap_err();
+    assert_eq!(error.code(), "SES-K0101");
+    assert!(
+        error
+            .to_string()
+            .contains("layout.source overlaps layout.tests"),
+        "{error}"
+    );
+
+    // Child directory under source (`checks -> src/sub`).
+    let child = TempGraph::new();
+    child.write(
+        "seseragi.toml",
+        "[package]\nname = \"fixture/root\"\nversion = \"0.0.0\"\nlanguage = \"^0.1.0\"\n[layout]\ntests = \"checks\"\n",
+    );
+    fs::create_dir_all(child.path().join("src/sub")).unwrap();
+    symlink("src/sub", child.path().join("checks")).unwrap();
+    let error = discover_local_package_graph(child.path()).unwrap_err();
+    assert_eq!(error.code(), "SES-K0101");
+    assert!(
+        error
+            .to_string()
+            .contains("layout.source overlaps layout.tests"),
+        "{error}"
+    );
+
+    // Parent directory containing source (`source = "app/src"`, `checks -> app`).
+    let parent = TempGraph::new();
+    parent.write(
+        "seseragi.toml",
+        "[package]\nname = \"fixture/root\"\nversion = \"0.0.0\"\nlanguage = \"^0.1.0\"\n[layout]\nsource = \"app/src\"\ntests = \"checks\"\n",
+    );
+    fs::create_dir_all(parent.path().join("app/src")).unwrap();
+    symlink("app", parent.path().join("checks")).unwrap();
+    let error = discover_local_package_graph(parent.path()).unwrap_err();
+    assert_eq!(error.code(), "SES-K0101");
+    assert!(
+        error
+            .to_string()
+            .contains("layout.source overlaps layout.tests"),
+        "{error}"
+    );
+
+    // Disjoint in-package symlink (`checks -> real_tests`) stays allowed.
+    let disjoint = TempGraph::new();
+    disjoint.write(
+        "seseragi.toml",
+        "[package]\nname = \"fixture/root\"\nversion = \"0.0.0\"\nlanguage = \"^0.1.0\"\n[layout]\ntests = \"checks\"\n",
+    );
+    fs::create_dir_all(disjoint.path().join("src")).unwrap();
+    fs::create_dir_all(disjoint.path().join("real_tests")).unwrap();
+    symlink("real_tests", disjoint.path().join("checks")).unwrap();
+    assert!(discover_local_package_graph(disjoint.path()).is_ok());
+
+    // Outside-package symlink is left for RootEscape reporting.
+    let outside_root = TempGraph::new();
+    let pkg = outside_root.path().join("pkg");
+    let external = outside_root.path().join("external");
+    fs::create_dir_all(pkg.join("src")).unwrap();
+    fs::create_dir_all(&external).unwrap();
+    fs::write(
+        pkg.join("seseragi.toml"),
+        "[package]\nname = \"fixture/root\"\nversion = \"0.0.0\"\nlanguage = \"^0.1.0\"\n[layout]\ntests = \"checks\"\n",
+    )
+    .unwrap();
+    symlink(&external, pkg.join("checks")).unwrap();
+    assert!(discover_local_package_graph(&pkg).is_ok());
+}

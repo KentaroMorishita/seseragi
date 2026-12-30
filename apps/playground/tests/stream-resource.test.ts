@@ -116,7 +116,7 @@ describe("Stream resource ownership", () => {
     expect(events).toEqual(["cursor-close", "scope-finalizer"])
   })
 
-  test("cleanup defects outrank the terminal failure without skipping scope cleanup", async () => {
+  test("the defect of the body outranks cleanup defects without skipping scope cleanup", async () => {
     const events: string[] = []
     const cursorDefect = new Error("cursor close defect")
     const scopeDefect = new Error("scope cleanup defect")
@@ -147,14 +147,14 @@ describe("Stream resource ownership", () => {
         },
         source
       )({}, undefined)
-    ).rejects.toBe(cursorDefect)
+    ).rejects.toBe(consumerDefect)
     expect(events).toEqual(["cursor-close", "scope-finalizer"])
     expect(
-      (cursorDefect as Error & { readonly suppressed?: unknown[] }).suppressed
-    ).toEqual([scopeDefect, consumerDefect])
+      (consumerDefect as Error & { readonly suppressed?: unknown[] }).suppressed
+    ).toEqual([cursorDefect, scopeDefect])
   })
 
-  test("terminal cleanup retains earlier suppressed defects in order", async () => {
+  test("terminal cleanup suppresses its defects in the order they happened", async () => {
     const firstScopeDefect = new Error("first scope defect")
     const secondScopeDefect = new Error("second scope defect")
     const consumerDefect = new Error("consumer defect")
@@ -183,11 +183,14 @@ describe("Stream resource ownership", () => {
         },
         source
       )({}, undefined)
-    ).rejects.toBe(secondScopeDefect)
+    ).rejects.toBe(consumerDefect)
+    expect(
+      (consumerDefect as Error & { readonly suppressed?: unknown[] }).suppressed
+    ).toEqual([secondScopeDefect])
     expect(
       (secondScopeDefect as Error & { readonly suppressed?: unknown[] })
         .suppressed
-    ).toEqual([firstScopeDefect, consumerDefect])
+    ).toEqual([firstScopeDefect])
   })
 
   test("buffer drains its child scope after upstream close defects", async () => {

@@ -5,6 +5,7 @@ use serde::Serialize;
 
 mod adt;
 mod complete;
+mod incomplete;
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -60,6 +61,23 @@ pub fn parse_cst_from_tokens(stream: TokenStream) -> CstArtifact {
     };
     let mut root = parser.parse_module();
     complete::enrich(&mut root, &stream);
+    for (index, token) in stream.tokens.iter().take(non_eof_token_count).enumerate() {
+        if token.kind == TokenKind::LiteralString
+            && token.raw.starts_with('"')
+            && crate::diagnostics::is_unterminated(&token.raw, '"')
+        {
+            parser.missing.push(CstMissing {
+                expected: "\"".to_owned(),
+                at_token: index + 1,
+                at_byte: token.end,
+            });
+            parser.errors.push(CstError {
+                code: "SES-P0001".to_owned(),
+                start_token: index,
+                end_token: index + 1,
+            });
+        }
+    }
     if let Some(span) = crate::resource::exceeded() {
         let start_token = stream
             .tokens
@@ -151,6 +169,8 @@ impl CstParser<'_> {
             children.push(self.parse_effect_fn_decl(decl_start, end));
         } else if self.raw_at(decl_start) == Some("type") {
             children.push(adt::parse_type_decl(self, decl_start, end));
+        } else if let Some(gap) = incomplete::gap_node(self, decl_start, end) {
+            children.push(gap);
         }
 
         CstNode::new("top-decl", start, end, children)
@@ -224,11 +244,87 @@ impl CstParser<'_> {
         CstNode::new("let-decl", start, end, children)
     }
 
+    fn incomplete_fn_header(&self, start: usize, end: usize) -> Option<(usize, &'static str)> {
+        let name = self.next_significant_token(start + 1, end)?;
+        let first = self.next_significant_token(name + 1, end)?;
+        let mut cursor = first;
+        if self.raw_at(first) == Some("<") {
+            // Constructor parameters can themselves contain angle brackets.
+            let mut depth = 1;
+            let mut last = first;
+            while let Some(i) = self.next_significant_token(last + 1, end) {
+                match self.raw_at(i)? {
+                    "<" => depth += 1,
+                    ">" => {
+                        depth -= 1;
+                        if depth == 0 {
+                            cursor = i + 1;
+                            break;
+                        }
+                    }
+                    ":" | "->" => break,
+                    _ => {
+                        // A parameter name followed by ':' starts the signature.
+                        if self.next_significant_token(i + 1, end).is_some_and(|next| {
+                            self.kind_at(next) == Some(TokenKind::PunctuationColon)
+                        }) {
+                            break;
+                        }
+                    }
+                }
+                last = i;
+            }
+            if depth > 0 {
+                return Some((last, ">"));
+            }
+        }
+        let mut depth = 0usize;
+        let mut index = cursor;
+        while let Some(current) = self.next_significant_token(index, end) {
+            match self.kind_at(current)? {
+                TokenKind::PunctuationParenLeft
+                | TokenKind::PunctuationBraceLeft
+                | TokenKind::PunctuationListLeft
+                | TokenKind::PunctuationSquareLeft => depth += 1,
+                TokenKind::PunctuationParenRight
+                | TokenKind::PunctuationBraceRight
+                | TokenKind::PunctuationSquareRight => depth = depth.saturating_sub(1),
+                TokenKind::PunctuationColon if depth == 0 => {
+                    if self
+                        .next_significant_token(current + 1, end)
+                        .is_some_and(|next| self.kind_at(next) == Some(TokenKind::OperatorArrow))
+                    {
+                        return Some((current, "parameter type"));
+                    }
+                }
+                _ => {}
+            }
+            index = current + 1;
+        }
+        let last = self.previous_significant_token(end)?;
+        match self.kind_at(last)? {
+            TokenKind::PunctuationColon => Some((last, "parameter type")),
+            TokenKind::OperatorArrow => Some((last, "result type")),
+            _ => None,
+        }
+    }
+
     fn parse_fn_decl(&mut self, start: usize, end: usize) -> CstNode {
         let mut children = Vec::new();
-        if let Some(equals) =
-            self.find_significant_token(start, end, |kind| kind == TokenKind::OperatorEquals)
-        {
+        let equals =
+            self.find_significant_token(start, end, |kind| kind == TokenKind::OperatorEquals);
+        // Header diagnostics come from the surface parser. Keep the insertion
+        // point here without emitting a second expression diagnostic.
+        if let Some((last, expected)) = self.incomplete_fn_header(start, equals.unwrap_or(end)) {
+            let at_token = last + 1;
+            children.push(CstNode::new("error-signature", at_token, at_token, vec![]));
+            self.missing.push(CstMissing {
+                expected: expected.to_owned(),
+                at_token,
+                at_byte: self.tokens[last].end,
+            });
+        }
+        if let Some(equals) = equals {
             let expression_start = self.next_significant_token(equals + 1, end);
             if expression_start.is_none() {
                 let at_token = equals + 1;
@@ -260,6 +356,31 @@ impl CstParser<'_> {
             .unwrap_or(end);
         if header_end > start {
             children.push(CstNode::new("effect-signature", start, header_end, vec![]));
+        }
+        if let Some(fn_keyword) = self
+            .next_significant_token(start + 1, end)
+            .filter(|&index| self.kind_at(index) == Some(TokenKind::KeywordFn))
+        {
+            let sig_end = self
+                .find_significant_token(fn_keyword + 1, end, |kind| {
+                    matches!(
+                        kind,
+                        TokenKind::KeywordWith
+                            | TokenKind::KeywordFails
+                            | TokenKind::OperatorEquals
+                            | TokenKind::KeywordDo
+                    )
+                })
+                .unwrap_or(end);
+            if let Some((last, expected)) = self.incomplete_fn_header(fn_keyword, sig_end) {
+                let at_token = last + 1;
+                children.push(CstNode::new("error-signature", at_token, at_token, vec![]));
+                self.missing.push(CstMissing {
+                    expected: expected.to_owned(),
+                    at_token,
+                    at_byte: self.tokens[last].end,
+                });
+            }
         }
 
         let requirements_start = self.find_significant_token(start, end, |kind| {
@@ -586,5 +707,73 @@ mod tests {
         assert_eq!(cst.root.children[1].end_token, 21);
         assert_eq!(cst.root.children[1].children[0].kind, "decl-modifiers");
         assert_eq!(cst.root.children[1].children[1].kind, "let-decl");
+    }
+
+    #[test]
+    fn records_unterminated_string_at_line_end_and_eof() {
+        fn has_complete_error(node: &CstNode, start_token: usize, end_token: usize) -> bool {
+            (node.kind == "complete-error"
+                && node.start_token == start_token
+                && node.end_token == end_token)
+                || node
+                    .children
+                    .iter()
+                    .any(|child| has_complete_error(child, start_token, end_token))
+        }
+
+        let two_lines = "pub let x: String = \"a\npub let y: Int = 1";
+        let cst = parse_cst("probe.ssrg", two_lines);
+        assert_eq!(cst.root.end_token, 25);
+        assert_eq!(cst.root.children.len(), 2);
+        assert_eq!(cst.missing.len(), 1);
+        assert_eq!(cst.missing[0].expected, "\"");
+        assert_eq!(cst.missing[0].at_token, 12);
+        assert_eq!(cst.missing[0].at_byte, 22);
+        assert_eq!(cst.errors.len(), 1);
+        assert_eq!(cst.errors[0].code, "SES-P0001");
+        assert_eq!(cst.errors[0].start_token, 11);
+        assert_eq!(cst.errors[0].end_token, 12);
+        assert!(has_complete_error(&cst.root.children[0], 11, 12));
+
+        let diagnostics = crate::parse_diagnostics("probe.ssrg", two_lines);
+        assert_eq!(diagnostics.diagnostics.len(), 1);
+        assert_eq!(diagnostics.diagnostics[0].code, "SES-P0001");
+        assert_eq!(
+            diagnostics.diagnostics[0].message_key,
+            "literal.unterminated"
+        );
+        assert_eq!(diagnostics.diagnostics[0].primary.start, 20);
+        assert_eq!(diagnostics.diagnostics[0].primary.end, 22);
+
+        let eof_source = "pub let x: String = \"a";
+        let eof_cst = parse_cst("probe.ssrg", eof_source);
+        assert_eq!(eof_cst.root.end_token, 12);
+        assert_eq!(eof_cst.root.children.len(), 1);
+        assert_eq!(eof_cst.missing.len(), 1);
+        assert_eq!(eof_cst.missing[0].expected, "\"");
+        assert_eq!(eof_cst.missing[0].at_token, 12);
+        assert_eq!(eof_cst.missing[0].at_byte, 22);
+        assert_eq!(eof_cst.errors.len(), 1);
+        assert_eq!(eof_cst.errors[0].code, "SES-P0001");
+        assert_eq!(eof_cst.errors[0].start_token, 11);
+        assert_eq!(eof_cst.errors[0].end_token, 12);
+        assert!(has_complete_error(&eof_cst.root.children[0], 11, 12));
+
+        let eof_diagnostics = crate::parse_diagnostics("probe.ssrg", eof_source);
+        assert_eq!(eof_diagnostics.diagnostics.len(), 1);
+        assert_eq!(eof_diagnostics.diagnostics[0].code, "SES-P0001");
+        assert_eq!(
+            eof_diagnostics.diagnostics[0].message_key,
+            "literal.unterminated"
+        );
+
+        let closed = "pub let x: String = \"a\"\npub let y: Int = 1";
+        let closed_cst = parse_cst("probe.ssrg", closed);
+        assert!(closed_cst.missing.is_empty());
+        assert!(closed_cst.errors.is_empty());
+        assert!(!has_complete_error(&closed_cst.root, 11, 12));
+        assert!(crate::parse_diagnostics("probe.ssrg", closed)
+            .diagnostics
+            .is_empty());
     }
 }

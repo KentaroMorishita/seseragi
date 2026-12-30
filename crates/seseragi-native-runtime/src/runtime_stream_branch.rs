@@ -440,30 +440,62 @@ fn branch_open_pair(kind: i64, left: V, right: V) -> V {
 }
 // Both branches start closing before either cleanup is awaited, as
 // TypeScript closes them concurrently, so one side's finalizer may wait for
-// the other's. Both closes are finalizers of one scope, so a Defect from
-// each side is kept.
+// the other's. The side that ends first is joined first, so the Defect that
+// happened first is the primary one. Both joins are finalizers of one scope,
+// so a Defect from each side is kept.
 fn branch_close_pair(left: &V, right: &V) -> V {
     V::bind(
-        native_operation("std/effect::fork", vec![branch_close(left)]),
-        V::fun(vec![right.clone()], |c, closing| {
-            let join = V::fun(vec![], |_, closing| {
-                native_operation("std/effect::join", vec![closing])
-            });
-            let close_right = V::fun(vec![c[0].clone()], |c, _| branch_close(&c[0]));
-            V::effect(
-                Instruction::Scoped,
-                vec![branch_then(
-                    V::effect(
-                        Instruction::AcquireRelease,
-                        vec![branch_succeed(closing), join],
-                    ),
-                    V::effect(
-                        Instruction::AcquireRelease,
-                        vec![branch_succeed(V::Unit), close_right],
-                    ),
-                )],
+        native_operation("std/deferred::make", vec![V::Unit]),
+        V::fun(vec![left.clone(), right.clone()], |c, first| {
+            let close = |branch: &V, side: i64| {
+                let report =
+                    native_operation("std/deferred::succeed", vec![V::Int(side), first.clone()]);
+                native_operation(
+                    "std/effect::fork",
+                    vec![native_operation(
+                        "std/effect::ensuring",
+                        vec![report, branch_close(branch)],
+                    )],
+                )
+            };
+            V::bind(
+                close(&c[0], 0),
+                V::fun(vec![close(&c[1], 1), first.clone()], |c, left| {
+                    V::bind(
+                        c[0].clone(),
+                        V::fun(vec![left, c[1].clone()], |c, right| {
+                            branch_join_pair(&c[0], &right, &c[1])
+                        }),
+                    )
+                }),
             )
         }),
+    )
+}
+// Joins two closing Fibers, the one whose side `first` holds before the other.
+fn branch_join_pair(left: &V, right: &V, first: &V) -> V {
+    let join = |other: bool| {
+        let release = V::fun(
+            vec![left.clone(), right.clone(), first.clone(), V::Bool(other)],
+            |c, _| {
+                V::bind(
+                    native_operation("std/deferred::await", vec![c[2].clone()]),
+                    V::fun(c.to_vec(), |c, side| {
+                        let left = matches!(side, V::Int(0)) != c[3].boolean();
+                        let closing = c[usize::from(!left)].clone();
+                        native_operation("std/effect::join", vec![closing])
+                    }),
+                )
+            },
+        );
+        V::effect(
+            Instruction::AcquireRelease,
+            vec![branch_succeed(V::Unit), release],
+        )
+    };
+    V::effect(
+        Instruction::Scoped,
+        vec![branch_then(join(true), join(false))],
     )
 }
 // Zip state: [left, right, results, closed, close, slots]. A slot holds the

@@ -38,6 +38,7 @@ import type { BrowserExecution } from "./runtime/browser-execution"
 import { prepareBrowserForeignRuntime } from "./runtime/foreign-runtime"
 import {
   type IsolatedExecutionRequest,
+  resetPreviewFrame,
   startIsolatedProject,
 } from "./runtime/isolated-execution"
 import { connectPreviewLinks } from "./runtime/preview-links"
@@ -424,6 +425,9 @@ let activePreviewPreparation: AbortController | undefined
 let activeExecution: BrowserExecution | undefined
 let runRevision = 0
 let activeRunAnalysisRevision: string | undefined
+let compilingRun = false
+// 解析を予約するたびに進める。予約より前に始めた整形の結果は使わない。
+let analysisGeneration = 0
 let currentSample = initialSample
 let latestAnalysis: AnalysisDocument | undefined
 let persistenceFailureShown = false
@@ -772,6 +776,10 @@ const formatSource = async (): Promise<void> => {
   }
   const request = workspaceProjectRequest(workspaceState)
   const requestedRevision = workspaceAnalysisRevision(workspaceState)
+  const requestedGeneration = analysisGeneration
+  const isCurrent = () =>
+    requestedGeneration === analysisGeneration &&
+    workspaceAnalysisIsCurrent(requestedRevision)
   setStatus("running", "Formatting…")
   try {
     const lineWidth = resolveEditorLineWidth(
@@ -781,7 +789,7 @@ const formatSource = async (): Promise<void> => {
     const formatted = await formatProjectFile(request, requestedFile, {
       lineWidth,
     })
-    if (!workspaceAnalysisIsCurrent(requestedRevision)) return
+    if (!isCurrent()) return
     if (formatted.status === "failure") {
       const diagnostics = collectWorkspaceDiagnostics(
         request,
@@ -808,7 +816,7 @@ const formatSource = async (): Promise<void> => {
     setStatus("success", "Formatted")
     persistCurrentWorkspace()
   } catch (error) {
-    if (!workspaceAnalysisIsCurrent(requestedRevision)) return
+    if (!isCurrent()) return
     setStatus(
       "error",
       error instanceof Error ? error.message : "Formatting failed"
@@ -1343,6 +1351,9 @@ function scheduleWorkspaceAnalysis(): void {
     editor.dispatch(setDiagnostics(editor.state, []))
     return
   }
+  // 本文が同じでも、予約より前に始めたコンパイルと整形の結果は使わない。
+  analysisGeneration += 1
+  if (compilingRun) cancelActiveExecution()
   liveAnalysis.schedule(
     activeWorkspaceSource(workspaceState),
     workspaceAnalysisRevision(workspaceState)
@@ -1446,7 +1457,8 @@ async function run(): Promise<void> {
   liveAnalysis.cancel()
   activeRunAnalysisRevision = requestedAnalysisRevision
   runButton.disabled = true
-  showTextOutput("Compiling…")
+  compilingRun = true
+  showTextOutput("Compiling…", "compiling")
   showRunStatus({ kind: "running" })
   setStatus("running", "Compiling…")
 
@@ -1455,10 +1467,12 @@ async function run(): Promise<void> {
     const compiled = await compileProject(request)
     const compileMilliseconds = performance.now() - compileStartedAt
     if (revision !== runRevision) return
+    compilingRun = false
     if (
       !workspaceProjectIsCurrent(requestedRevision) ||
       JSON.stringify(workspaceState.files) !== runtimeRevision
     ) {
+      clearCompilingOutput()
       showRunStatus({ kind: "idle" })
       setStatus("ready", "Project changed")
       return
@@ -1509,6 +1523,7 @@ async function run(): Promise<void> {
     ) {
       clearHtmlPreview()
       setOutputMode("text")
+      clearCompilingOutput()
       showRunStatus({ kind: "idle" })
       setStatus("ready", "Project changed")
       return
@@ -1550,6 +1565,7 @@ async function run(): Promise<void> {
       () => {
         if (revision !== runRevision) return
         output.className = "output-text"
+        delete output.dataset.uiPlaceholder
         output.textContent = "Interactive preview is running."
         setOutputMode("html")
         showRunStatus({ kind: "interactive" })
@@ -1599,6 +1615,7 @@ async function run(): Promise<void> {
       !workspaceProjectIsCurrent(requestedRevision) ||
       JSON.stringify(workspaceState.files) !== runtimeRevision
     ) {
+      clearCompilingOutput()
       showRunStatus({ kind: "idle" })
       setStatus("ready", "Project changed")
       return
@@ -1610,6 +1627,7 @@ async function run(): Promise<void> {
   } finally {
     if (revision === runRevision) {
       activeRunAnalysisRevision = undefined
+      compilingRun = false
       runButton.disabled = false
     }
   }
@@ -1624,10 +1642,18 @@ function cancelActiveExecution(): void {
   activePreviewPreparation?.abort()
   activePreviewPreparation = undefined
   activeRunAnalysisRevision = undefined
+  compilingRun = false
   runButton.disabled = false
+  clearCompilingOutput()
   const execution = activeExecution
   activeExecution = undefined
   if (execution !== undefined) void execution.cancel()
+}
+
+/** 取り消した実行の「Compiling…」を、最初の案内に戻す。 */
+function clearCompilingOutput(): void {
+  if (output.dataset.uiPlaceholder !== "compiling") return
+  showTextOutput(localeController.messages().outputPlaceholder, "idle")
 }
 
 function showExecutionOutput(stdout: string): void {
@@ -1642,7 +1668,7 @@ function showExecutionOutput(stdout: string): void {
 
 function showTextOutput(
   message: string,
-  placeholder?: "idle" | "no-errors"
+  placeholder?: "idle" | "no-errors" | "compiling"
 ): void {
   output.className = "output-text"
   delete output.dataset.liveDiagnostics
@@ -1755,8 +1781,7 @@ function clearHtmlPreview(): void {
   previewLinks.release()
   if (htmlPreviewUrl !== undefined) URL.revokeObjectURL(htmlPreviewUrl)
   htmlPreviewUrl = undefined
-  htmlPreview.removeAttribute("srcdoc")
-  htmlPreview.removeAttribute("src")
+  resetPreviewFrame(htmlPreview)
 }
 
 function chooseOutputMode(mode: "text" | "html"): void {

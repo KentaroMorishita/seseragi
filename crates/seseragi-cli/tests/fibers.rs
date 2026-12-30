@@ -192,6 +192,17 @@ fn deferred_completion_order_and_saved_operations_match_on_native_bun_and_node()
     );
 }
 #[test]
+fn a_scope_waits_for_its_children_before_releasing_any_resource() {
+    compare(
+        include_str!("../../../examples/spec/fixtures/rust-backend/scope-children.ssrg"),
+        include_str!("../../../examples/spec/fixtures/rust-backend/scope-children.stdout"),
+        None,
+        0,
+        None,
+    );
+}
+
+#[test]
 fn fiber_results_and_generic_join_preserve_all_exit_channels() {
     compare(
         include_str!("../../../examples/spec/fixtures/rust-backend/fiber-results.ssrg"),

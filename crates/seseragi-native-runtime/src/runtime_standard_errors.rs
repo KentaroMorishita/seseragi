@@ -910,6 +910,56 @@ fn native_standard_error_declared_equal(left: &V, right: &V, declared: &V) -> bo
     }
 }
 
+/// Orders durations by length.
+pub fn native_duration_ord_dictionary() -> V {
+    fn order(left: &V, right: &V) -> std::cmp::Ordering {
+        native_duration_nanoseconds(left)
+            .expect("Duration")
+            .cmp(&native_duration_nanoseconds(right).expect("Duration"))
+    }
+    V::dict(vec![
+        (
+            "eq",
+            V::fun(vec![], |_, left| {
+                V::fun(vec![left], |c, right| V::Bool(order(&c[0], &right).is_eq()))
+            }),
+        ),
+        (
+            "compare",
+            V::fun(vec![], |_, left| {
+                V::fun(vec![left], |c, right| {
+                    V::adt(
+                        match order(&c[0], &right) {
+                            std::cmp::Ordering::Less => "std/prelude::Less",
+                            std::cmp::Ordering::Equal => "std/prelude::Equal",
+                            std::cmp::Ordering::Greater => "std/prelude::Greater",
+                        },
+                        V::Unit,
+                    )
+                })
+            }),
+        ),
+    ])
+}
+
+/// The hash of the nanoseconds, by the rule of `Hash<BigInt>`.
+pub fn native_duration_hash_dictionary() -> V {
+    V::dict(vec![(
+        "hash",
+        V::fun(vec![], |_, value| {
+            let mut nanoseconds = native_duration_nanoseconds(&value).expect("Duration");
+            let mut state = 0x811c_9dc5_u32.wrapping_mul(0x0100_0193);
+            loop {
+                state = (state ^ nanoseconds as u32).wrapping_mul(0x0100_0193);
+                nanoseconds >>= 32;
+                if nanoseconds == 0 {
+                    return V::Int(i64::from(state as i32));
+                }
+            }
+        }),
+    )])
+}
+
 // Ord of a standard enumeration: constructors compare in declaration order.
 pub fn native_standard_declaration_ord_dictionary(tags: &[&'static str]) -> V {
     fn index(order: &V, value: &V) -> usize {
