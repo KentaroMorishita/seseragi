@@ -275,6 +275,20 @@ impl NativeTask {
             || self.process_signal.is_some()
     }
 }
+/// The longest time until the scheduler looks again at a host wait that wakes
+/// nobody.
+const NATIVE_HOST_POLL_LIMIT: std::time::Duration = std::time::Duration::from_millis(10);
+
+// How long to rest before the next look at a host wait that has lasted for
+// `waited`. A short wait then ends soon after its result is there, and a long
+// one costs little.
+fn native_host_poll_rest(waited: std::time::Duration) -> std::time::Duration {
+    (waited / 8).clamp(
+        std::time::Duration::from_micros(100),
+        NATIVE_HOST_POLL_LIMIT,
+    )
+}
+
 #[derive(Default)]
 struct NativeScheduler {
     // Boxed, so a turn that takes a task out and puts it back moves only a
@@ -289,6 +303,9 @@ struct NativeScheduler {
     // A stdin or child wait began and no poll has seen it. Its input may be
     // here already, and nothing would wake the scheduler for it.
     unpolled: bool,
+    // When the scheduler first rested since a stdin or child wait began or
+    // ended.
+    resting: Cell<Option<std::time::Instant>>,
     test_sleeps: u64,
     sync_tickets: u64,
     roots: BTreeMap<usize, Rc<RefCell<NativeProcess>>>,
@@ -427,16 +444,23 @@ impl NativeScheduler {
             return;
         }
         let mut timeout = self.next_timer_wait();
-        if self.roots.values().any(|process| process.borrow().active())
-            || self
-                .hosted_tasks()
-                .any(|(_, task)| task.stdin.is_some() || task.child.is_some())
-        {
-            timeout = Some(
-                timeout
-                    .unwrap_or(std::time::Duration::MAX)
-                    .min(std::time::Duration::from_millis(10)),
-            );
+        if self.roots.values().any(|process| process.borrow().active()) {
+            timeout = Some(timeout.map_or(NATIVE_HOST_POLL_LIMIT, |timeout| {
+                timeout.min(NATIVE_HOST_POLL_LIMIT)
+            }));
+        }
+        if self.hosted_tasks().any(|(_, task)| {
+            task.child.is_some()
+                || task
+                    .stdin
+                    .as_ref()
+                    .is_some_and(|stdin| !(stdin.cursor.borrow().hosted && native_wake_on_stdin()))
+        }) {
+            let now = std::time::Instant::now();
+            let since = self.resting.get().unwrap_or(now);
+            self.resting.set(Some(since));
+            let rest = native_host_poll_rest(now - since);
+            timeout = Some(timeout.map_or(rest, |timeout| timeout.min(rest)));
         }
         if let Some(maximum) = maximum {
             timeout = Some(timeout.unwrap_or(std::time::Duration::MAX).min(maximum));
@@ -579,6 +603,7 @@ impl NativeScheduler {
                     Ok(child) => {
                         task.child = Some(child);
                         self.unpolled = true;
+                        self.resting.set(None);
                     }
                     Err(exit) => {
                         task.machine.resume(Err(exit));
@@ -595,6 +620,7 @@ impl NativeScheduler {
                     Ok(stdin) => {
                         task.stdin = Some(stdin);
                         self.unpolled = true;
+                        self.resting.set(None);
                     }
                     Err(exit) => {
                         task.machine.resume(Err(exit));
@@ -1022,6 +1048,7 @@ impl NativeScheduler {
             if let Some(outcome) = task.child.as_mut().and_then(NativeChildTask::poll) {
                 task.child = None;
                 task.machine.resume(outcome);
+                self.resting.set(None);
                 self.ready.push_back(*id);
             }
         }
@@ -1034,6 +1061,7 @@ impl NativeScheduler {
             if let Some(outcome) = task.stdin.as_mut().and_then(NativeStdinTask::poll) {
                 task.stdin = None;
                 task.machine.resume(outcome);
+                self.resting.set(None);
                 self.ready.push_back(*id);
             }
         }
@@ -1795,6 +1823,22 @@ mod scheduler_tests {
         drop(log);
         assert_eq!(LIVE.with(Cell::get), 0);
     }
+    #[test]
+    fn a_host_wait_is_looked_at_often_at_first_and_rarely_later() {
+        use std::time::Duration;
+        let rest = |micros| native_host_poll_rest(Duration::from_micros(micros));
+        assert_eq!(rest(0), Duration::from_micros(100));
+        assert_eq!(rest(16_000), Duration::from_millis(2));
+        assert_eq!(rest(60_000_000), NATIVE_HOST_POLL_LIMIT);
+        // The looks during a wait of a minute without news.
+        let (mut waited, mut looks) = (Duration::ZERO, 0);
+        while waited < Duration::from_secs(60) {
+            waited += native_host_poll_rest(waited);
+            looks += 1;
+        }
+        assert!(looks < 6_100, "{looks}");
+    }
+
     #[test]
     fn a_yield_lets_other_fibers_run_until_they_wait() {
         enable_cycle_collection();
