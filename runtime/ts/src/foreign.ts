@@ -12,7 +12,7 @@ import {
   fail,
   isEffectCancellation,
   mapError,
-  passWait,
+  passCheckpoint,
   reachCheckpoint,
   registerResourceFinalizer,
 } from "./effect"
@@ -789,8 +789,7 @@ async function awaitTask<Value>(
   try {
     return await awaitHost(awaitEffectValue(value, context), context)
   } finally {
-    const turn = passWait(context)
-    if (turn !== undefined) await turn
+    passCheckpoint(context)
   }
 }
 

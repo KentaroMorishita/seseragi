@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- On the process target, `timeout` and Ctrl-C take effect while a program keeps running operations that end at once. `println`, SQLite and other I/O used to hold them back (#2516), and so did `Queue`, `Deferred` and `Semaphore` waits, `fork` and `join`, `Ref` updates and foreign Tasks (#2524).
+- On the process target, `timeout` and Ctrl-C take effect while a program keeps running I/O that ends at once, such as `println` or SQLite. It used to hold them back (#2516).
 - On the process target, `decimal.quantize` returns at once for extremely small numbers, as on native. It used to stop with a defect or take seconds. Parsing a number with a long run of trailing zeros no longer takes time quadratic in their count (#2529).
 - The Playground keeps your edits when an official sample changes or is removed. Saved data that cannot be read is set aside, and can be downloaded, instead of being deleted (#2432).
 - The Playground and the Tour open when the browser refuses to store data. The Playground says that your code is not saved (#2527).
