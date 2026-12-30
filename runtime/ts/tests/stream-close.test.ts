@@ -1077,3 +1077,33 @@ test("a defect of the body comes before those of its cleanup", async () => {
     "cleanup",
   ])
 })
+
+for (const [operation, join] of [
+  ["zip", streams.zip],
+  ["merge", streams.merge],
+] as const) {
+  test(`${operation} reports the defects of both sides`, async () => {
+    const stopping = (error: Error) =>
+      streams.fromEffect(async (_environment: unknown): Promise<number> => {
+        throw error
+      })
+    const both = join(stopping(new Error("A")), stopping(new Error("B")))
+    expect(
+      (
+        await reportedDefects(both as streams.Stream<unknown, never, unknown>)
+      ).sort()
+    ).toEqual(["A", "B"])
+  })
+
+  test(`${operation} reports a defect beside a typed failure`, async () => {
+    const stopping = streams.fromEffect(async (_environment: unknown) => {
+      throw new Error("defect")
+    })
+    const failing = streams.fromEffect(fail("typed"))
+    for (const source of [join(stopping, failing), join(failing, stopping)]) {
+      expect(
+        await reportedDefects(source as streams.Stream<unknown, never, unknown>)
+      ).toEqual(["defect"])
+    }
+  })
+}
