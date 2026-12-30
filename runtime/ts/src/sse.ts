@@ -236,7 +236,7 @@ function eventSource<Environment, Failure>(
   let started = false
   let trailers = false
   let finished = false
-  let failure: SseParseError | undefined
+  let failed: Either<Failure, SseParseError> | undefined
   return Object.freeze({
     async pull() {
       while (true) {
@@ -245,8 +245,8 @@ function eventSource<Environment, Failure>(
           return { done: false as const, value: queued }
         }
         // The events that were complete before the failure came first.
-        if (failure !== undefined) {
-          return await fail(Right(failure))(environment, context)
+        if (failed !== undefined) {
+          return await fail(failed)(environment, context)
         }
         if (finished) return { done: true as const, value: undefined }
         const next = await attempt((() => source.next()) as Effect<
@@ -255,11 +255,16 @@ function eventSource<Environment, Failure>(
           IteratorResult<HttpEvent>
         >)(environment, context)
         if (next.tag === "Left") {
-          return await fail(Left(next.value))(environment, context)
+          const earlier = parser.flush()
+          failed = earlier === undefined ? Left(next.value) : Right(earlier)
+          continue
         }
         if (next.value.done) {
-          failure = parser.finish()
-          if (failure !== undefined) continue
+          const failure = parser.finish()
+          if (failure !== undefined) {
+            failed = Right(failure)
+            continue
+          }
           if (!started) {
             return await fail(
               Right(SseMalformedHttpEvents("response did not start"))
@@ -270,6 +275,7 @@ function eventSource<Environment, Failure>(
           continue
         }
         const httpEvent = next.value.value
+        let failure: SseParseError | undefined
         switch (httpEvent.tag) {
           case "InformationalResponse":
             if (started) {
@@ -299,7 +305,10 @@ function eventSource<Environment, Failure>(
               )
               break
             }
-            failure = parser.push(toUint8Array(httpEvent.value))
+            {
+              const invalid = parser.push(toUint8Array(httpEvent.value))
+              if (invalid !== undefined) failed = Right(invalid)
+            }
             break
           case "ResponseTrailers":
             if (!started || trailers) {
@@ -309,6 +318,7 @@ function eventSource<Environment, Failure>(
             }
             break
         }
+        if (failure !== undefined) failed = Right(parser.flush() ?? failure)
       }
     },
     close: source.close,
@@ -411,6 +421,12 @@ class EventStreamParser {
     }
     // The wire contract follows EventSource framing: EOF is not a blank line,
     // so an incomplete final block is deliberately discarded.
+    return this.#drain(true)
+  }
+
+  // Reads a pending CR as a line ending, before a failure from outside the
+  // text. An incomplete final block is discarded.
+  flush(): SseParseError | undefined {
     return this.#drain(true)
   }
 

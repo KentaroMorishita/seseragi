@@ -477,19 +477,28 @@ impl NativeSseParser {
         Ok(())
     }
 
+    // The failure to report from outside the text: a pending CR ends its line
+    // first, and that line may be invalid itself.
+    fn after_pending(&mut self, limit: u64, error: V) -> V {
+        self.drain(limit, true).err().unwrap_or(error)
+    }
+
     // Applies one HTTP event of the response.
     fn http_event(&mut self, limit: u64, event: &V) -> Result<(), V> {
         let malformed =
             |message: &str| native_sse_error("std/sse::SseMalformedHttpEvents", V::text(message));
         if event.tagged("std/http::InformationalResponse") {
             if self.started {
-                return Err(malformed("informational response followed final response"));
+                return Err(self.after_pending(
+                    limit,
+                    malformed("informational response followed final response"),
+                ));
             }
             return Ok(());
         }
         if event.tagged("std/http::ResponseStarted") {
             if self.started {
-                return Err(malformed("response started twice"));
+                return Err(self.after_pending(limit, malformed("response started twice")));
             }
             self.started = true;
             let head = event.payload();
@@ -523,17 +532,20 @@ impl NativeSseParser {
         }
         if event.tagged("std/http::ResponseBodyChunk") {
             if !self.started || self.trailers {
-                return Err(malformed(if !self.started {
-                    "body arrived before response head"
-                } else {
-                    "body arrived after trailers"
-                }));
+                return Err(self.after_pending(
+                    limit,
+                    malformed(if !self.started {
+                        "body arrived before response head"
+                    } else {
+                        "body arrived after trailers"
+                    }),
+                ));
             }
             let payload = event.payload();
             return self.push(limit, native_sse_bytes_ref(&payload));
         }
         if !self.started || self.trailers {
-            return Err(malformed("trailers are out of order"));
+            return Err(self.after_pending(limit, malformed("trailers are out of order")));
         }
         self.trailers = true;
         Ok(())
@@ -545,9 +557,7 @@ fn native_sse_left() -> V {
 }
 
 fn native_sse_fail(error: V) -> V {
-    V::leaf(vec![error], |c, _| {
-        Err(NativeExit::failure(native_right(c[0].clone())))
-    })
+    V::leaf(vec![error], |c, _| Err(NativeExit::failure(c[0].clone())))
 }
 
 fn native_sse_limit(limit: &V) -> u64 {
@@ -576,28 +586,37 @@ fn native_sse_pull(c: &[V]) -> V {
         return stream_pure(stream_done());
     }
     V::bind(
-        V::effect(
-            Instruction::MapError,
-            vec![native_sse_left(), stream_pull(&c[2])],
-        ),
-        V::fun(c.to_vec(), |c, next| {
+        V::effect(Instruction::Attempt, vec![stream_pull(&c[2])]),
+        V::fun(c.to_vec(), |c, attempted| {
             let limit = native_sse_limit(&c[0]);
             let mut parser = NativeSseParser::load(&c[1].read_reference());
-            let finished = next.tagged("std/prelude::Nothing");
-            let result = if finished {
-                // EOF may resolve a pending CR as a blank line.
-                parser.finish(limit).and_then(|()| {
-                    if parser.started {
-                        Ok(())
-                    } else {
-                        Err(native_sse_error(
-                            "std/sse::SseMalformedHttpEvents",
-                            V::text("response did not start"),
-                        ))
-                    }
+            let next = attempted.payload();
+            let disconnected = attempted.tagged("std/prelude::Left");
+            let finished = !disconnected && next.tagged("std/prelude::Nothing");
+            let result = if disconnected {
+                Err(match parser.drain(limit, true) {
+                    Ok(()) => native_left(next),
+                    Err(earlier) => native_right(earlier),
                 })
+            } else if finished {
+                // EOF may resolve a pending CR as a blank line.
+                parser
+                    .finish(limit)
+                    .and_then(|()| {
+                        if parser.started {
+                            Ok(())
+                        } else {
+                            Err(native_sse_error(
+                                "std/sse::SseMalformedHttpEvents",
+                                V::text("response did not start"),
+                            ))
+                        }
+                    })
+                    .map_err(native_right)
             } else {
-                parser.http_event(limit, &next.payload())
+                parser
+                    .http_event(limit, &next.payload())
+                    .map_err(native_right)
             };
             let events = std::mem::take(&mut parser.events);
             c[1].write_reference(if finished { V::Unit } else { parser.store() });

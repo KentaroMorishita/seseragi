@@ -238,6 +238,11 @@ effect fn parsing -> Unit with Console = do {
   parse "endUtf8" [ok (), raw [100, 97, 116, 97, 13, 13, 227, 129]]
   parse "retryBeforeUtf8" [ok (), raw [114, 101, 116, 114, 121, 13, 255]]
   parseWith "sameTooLarge" ten (source [ok (), chunk "data: ab\n\ndata: 01234567\n\n"])
+  parse "crTwice" [ok (), chunk "data: a\r\r", ok ()]
+  parse "crTrailersTwice" [ok (), chunk "data: a\r\r", trailers (), trailers ()]
+  parse "crAfterTrailers" [ok (), chunk "data: a\r\r", trailers (), chunk "data: b"]
+  parse "crRetryTwice" [ok (), chunk "retry: x\r", ok ()]
+  parseWith "crFailing" (sse.defaultDecodeLimit ()) (source [ok (), chunk "data: a\r\r"] |> streams.concat (disconnected ()))
   let failing = source [ok (), chunk "data: before\n\n"] |> streams.concat (disconnected ())
   parseWith "failing" (sse.defaultDecodeLimit ()) failing
   takeFirst ()

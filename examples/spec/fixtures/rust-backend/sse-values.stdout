@@ -106,6 +106,15 @@ endUtf8 failed SseInvalidUtf8
 retryBeforeUtf8 failed SseMalformedRetry ""
 sameTooLarge event "ab" Nothing Nothing Nothing
 sameTooLarge failed SseEventTooLarge 10
+crTwice event "a" Nothing Nothing Nothing
+crTwice failed SseMalformedHttpEvents "response started twice"
+crTrailersTwice event "a" Nothing Nothing Nothing
+crTrailersTwice failed SseMalformedHttpEvents "trailers are out of order"
+crAfterTrailers event "a" Nothing Nothing Nothing
+crAfterTrailers failed SseMalformedHttpEvents "body arrived after trailers"
+crRetryTwice failed SseMalformedRetry "x"
+crFailing event "a" Nothing Nothing Nothing
+crFailing failed source network disconnected
 failing event "before" Nothing Nothing Nothing
 failing failed source network disconnected
 taken ["first"]
