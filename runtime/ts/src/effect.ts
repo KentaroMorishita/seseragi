@@ -253,8 +253,10 @@ type Turn = {
   releasedIn: number
   /** The last releases that passed a checkpoint; see `interruptFiberState`. */
   readonly releases: { readonly began: number; readonly ended: number }[]
-  /** Starts the cancellation that waits for the next checkpoint. */
-  postponed: (() => void) | undefined
+  /** Start the cancellations that wait for the next checkpoint. */
+  postponed: Set<() => void> | undefined
+  /** Ends with the output that is being written, which nothing takes back. */
+  writing: Promise<void> | undefined
   /** How many Effects ran since the last checkpoint. */
   steps: number
   /** How many Effects may run until the Fiber looks at the host again. */
@@ -285,6 +287,7 @@ function turnOf(context: EffectContext): Turn {
     releasedIn: 0,
     releases: [],
     postponed: undefined,
+    writing: undefined,
     steps: 0,
     untilHostCheck: hostCheckSteps,
   }
@@ -323,30 +326,59 @@ export function reachCheckpoint(context: EffectContext): void {
 
 function startPostponed(turn: Turn): void {
   turn.resumed = false
-  const start = turn.postponed
+  const starts = turn.postponed
+  if (starts === undefined) return
   turn.postponed = undefined
-  start?.()
+  for (const start of starts) start()
+}
+
+/**
+ * Internal: runs an output. A cancellation requested meanwhile is observed at
+ * the next checkpoint after it, as on a host that writes at once.
+ */
+export async function awaitOutput<Value>(
+  value: Promise<Value> | Value,
+  context: EffectContext
+): Promise<Value> {
+  const turn = turnOf(context)
+  // A release is not cancelled anyway.
+  if (turn.masked > 0) return await value
+  let written = (): void => undefined
+  const writing = new Promise<void>((resolve) => {
+    written = resolve
+  })
+  turn.writing = writing
+  try {
+    return await value
+  } finally {
+    if (turn.writing === writing) turn.writing = undefined
+    written()
+  }
 }
 
 // Every microtask of the Fiber runs before a timer. One that has not ended or
 // reached a checkpoint by then waits for the host in a way the runtime does
 // not know, which is a checkpoint too. A Fiber that never stops would hold
 // back the timer as well, so it is cancelled once it used up the budget.
-async function startPostponedWhenQuiet(turn: Turn): Promise<void> {
-  const postponed = turn.postponed
+async function startPostponedWhenQuiet(
+  turn: Turn,
+  start: () => void
+): Promise<void> {
+  const started = (): boolean => turn.postponed?.has(start) !== true
+  while (turn.writing !== undefined) await turn.writing
   let spent = 0
   await settleTurn(() => {
     spent += 1
-    return turn.postponed !== postponed
+    return started()
   })
-  if (turn.postponed !== postponed) return
+  if (started()) return
   if (spent >= turnBudget && turn.masked === 0) return startPostponed(turn)
   const draining = turnAndParents(turn)
   for (const each of draining) each.draining += 1
   await nextTimerTurn()
   for (const each of draining) each.draining -= 1
   // A running release is waited for; see `runMasked`.
-  if (turn.postponed !== undefined && turn.masked === 0) startPostponed(turn)
+  if (!started() && turn.masked === 0) startPostponed(turn)
 }
 
 // Runs a release, during which no cancellation is observed.
@@ -375,7 +407,8 @@ function unmask(turn: Turn): void {
     if (turn.releases.length > keptReleases) turn.releases.shift()
   }
   if (turn.masked === 0 && turn.postponed !== undefined) {
-    void startPostponedWhenQuiet(turn)
+    for (const start of turn.postponed)
+      void startPostponedWhenQuiet(turn, start)
   }
 }
 
@@ -464,10 +497,7 @@ export async function awaitIdle(
       setTimeout(resolve, activity.hosted > 0 ? 1 : 0)
     )
     const busy =
-      activity.yielding > 0 ||
-      activity.hosted > 0 ||
-      internalTimers > 0 ||
-      turnEndWaiters.size > 0
+      activity.yielding > 0 || activity.hosted > 0 || internalTimers > 0
     quiet = busy ? 0 : quiet + 1
   }
 }
@@ -498,6 +528,7 @@ function startedTurn(parent: Turn, context: EffectContext): Turn {
     releasedIn: 0,
     releases: [],
     postponed: undefined,
+    writing: undefined,
     steps: 0,
     untilHostCheck: hostCheckSteps,
   }
@@ -761,6 +792,7 @@ export function createEffectExecution(
   const pending = new Set<Promise<void>>()
   const failures: unknown[] | undefined = reportCleanupFailures ? [] : undefined
   let cancellation: Promise<void> | undefined
+  let start = (): void => undefined
   let settlePostponed: ((closing: Promise<void>) => void) | undefined
   let cleanupEpoch = 0
   const startCleanup = (cleanup: EffectCancellationCleanup): void => {
@@ -822,14 +854,16 @@ export function createEffectExecution(
       const turn = turnOf(context)
       // Another execution of the same Fiber, such as a pull that a stream
       // stops, is cancelled at once.
-      const postpone = turn.resumed && turn.owner === controller.signal
+      const postpone =
+        turn.writing !== undefined ||
+        (turn.resumed && turn.owner === controller.signal)
       let resolveCancellation = (): void => undefined
       let rejectCancellation = (_error: unknown): void => undefined
       cancellation = new Promise<void>((resolve, reject) => {
         resolveCancellation = resolve
         rejectCancellation = reject
       })
-      const start = (): void => {
+      start = (): void => {
         settlePostponed = undefined
         detachParent()
         controller.abort()
@@ -848,8 +882,9 @@ export function createEffectExecution(
         settlePostponed = (closing) => {
           closing.then(resolveCancellation, rejectCancellation)
         }
-        turn.postponed = start
-        void startPostponedWhenQuiet(turn)
+        turn.postponed ??= new Set()
+        turn.postponed.add(start)
+        void startPostponedWhenQuiet(turn, start)
       } else start()
       return cancellation
     },
@@ -857,10 +892,8 @@ export function createEffectExecution(
       detachParent()
       const closing = rootScope.close()
       const turn = turnOf(context)
-      if (turn.owner === controller.signal) {
-        turn.resumed = false
-        turn.postponed = undefined
-      }
+      if (turn.owner === controller.signal) turn.resumed = false
+      turn.postponed?.delete(start)
       settlePostponed?.(closing)
       settlePostponed = undefined
       return closing
@@ -1678,7 +1711,7 @@ let quietSteps = -1
 // so no Fiber resumes from a timer or host event. Only the quiet timer turn that
 // ends a cancellation is waited for, as it is no checkpoint.
 async function endsInTurn(
-  state: FiberState<unknown, unknown>,
+  state: { readonly turn: Turn; readonly ended: boolean },
   limit: number,
   context: EffectContext
 ): Promise<boolean> {
@@ -1715,6 +1748,25 @@ async function endsInTurn(
     effectSteps += 1
     if (quiet) quietSteps = effectSteps
   }
+}
+
+/**
+ * Internal: whether the work of `branch` settles no later than in the turn
+ * `limit`; see `endsInTurn`.
+ */
+export function settlesInTurn(
+  branch: EffectContext,
+  settled: () => boolean,
+  limit: number,
+  context: EffectContext
+): Promise<boolean> {
+  const state = {
+    turn: turnOf(branch),
+    get ended() {
+      return settled()
+    },
+  }
+  return endsInTurn(state, limit, context)
 }
 
 /** Internal: counts a step that is no Effect, such as a pull of a stream. */
@@ -1872,28 +1924,6 @@ export function interrupt<Failure, Success>(
   }
 }
 
-// Waiters for the end of the current scheduler turn. When a `yieldNow` timer
-// fires while some wait, they are released first and the yielded Fiber
-// resumes in a later macrotask, as native code resumes a yielded Fiber only
-// after the others have reached a wait.
-const turnEndWaiters = new Set<() => void>()
-
-export function awaitTurnEnd(): Promise<void> {
-  return new Promise<void>((resolve) => {
-    const release = (): void => {
-      if (turnEndWaiters.delete(release)) resolve()
-    }
-    turnEndWaiters.add(release)
-    nextMacrotask(release)
-  })
-}
-
-function releaseTurnEndWaiters(): boolean {
-  if (turnEndWaiters.size === 0) return false
-  for (const release of [...turnEndWaiters]) release()
-  return true
-}
-
 export function yieldNow(_unit?: Unit): Effect<unknown, never, Unit> {
   return async (_environment, context) => {
     const activeContext = context ?? createEffectExecution().context
@@ -1904,11 +1934,8 @@ export function yieldNow(_unit?: Unit): Effect<unknown, never, Unit> {
       await awaitWithCancellation(
         new Promise<void>((resolve) => {
           const resume = (): void => {
-            if (releaseTurnEndWaiters()) nextMacrotask(resume)
-            else {
-              activity.yieldEnds?.()
-              resolve()
-            }
+            activity.yieldEnds?.()
+            resolve()
           }
           nextMacrotask(resume)
         }),

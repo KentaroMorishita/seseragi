@@ -1,0 +1,42 @@
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+
+// An output that started ends before its Fiber observes a cancellation, also
+// on a host that reports the end of a write later. So an acquisition that
+// prints always gets its release.
+effect fn ignore _e: ConsoleError -> Unit with Console = effects.succeed ()
+
+effect fn say message: String -> Unit with Console =
+  println message
+  |> effects.recover ignore
+
+effect fn opened label: String -> Unit with Console =
+  effects.acquireRelease (say `open:${label}`) (\_: Unit -> say `close:${label}`)
+
+effect fn held label: String -> Int with Console = effects.scoped (do {
+  opened label
+  succeed 1
+})
+
+effect fn failing label: String -> Int with Console fails String = do {
+  opened label
+  effects.fail `failed:${label}`
+}
+
+alias Source = streams.Stream<{ console: Console }, String, Int>
+
+pub effect fn main -> Unit with Console = do {
+  once <- effects.race (held "race") (succeed 2)
+  say (show once)
+  nested <- effects.race (effects.race (held "nested") (succeed 3)) (succeed 4)
+  say (show nested)
+  let quick: Source = streams.fromEffect (effects.fail "quick")
+  left <- streams.merge (streams.fromEffect (failing "left")) quick
+    |> streams.runCollect
+    |> effects.attempt
+  say (show left)
+  right <- streams.zip quick (streams.fromEffect (failing "right"))
+    |> streams.runCollect
+    |> effects.attempt
+  say (show right)
+}

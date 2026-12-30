@@ -19,10 +19,10 @@ close:left
 []
 open:right
 close:right
-Left failed:right
+Right []
 open:left
 close:left
-Left failed:left
+Right []
 open:right
 close:right
 Left failed:right
