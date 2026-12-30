@@ -399,8 +399,16 @@ checkpointに着く前に終われば、その成功またはfailureがFiberの�
   上限の大きさは保証しません。
 - 取り消しが待機の完了より先なら、待機は取り消しで終わります。`take` は値を取らず、`offer` の値はQueueに入りません。
 
-scheduler turnは、Fiberごとに数える実行の区切りです。Fiberは、終わるかcheckpointに着くまで、同じ
+scheduler turnは、Fiberごとの実行の区切りです。Fiberは、終わるかcheckpointに着くまで、同じ
 turnの中にいます。checkpointから再開すると、新しいturnに入ります。
+
+別々のFiberのturnは、checkpointから再開した順で比べます。checkpointを通った回数では比べません。
+
+- 再開したFiberは、それまでに始まったどのturnよりも後のturnに入ります。
+- 別々のFiberが同じturnにいるのは、`fork`・`race`・並列実行などで始まったFiberがturnを引き継いだときと、
+  ほかのFiberの終了を待って、そのturnに入ったときだけです。同じ回数だけ `yieldNow` を呼んでも、同じturnにはなりません。
+
+次の規則で、turnの範囲を決めます。
 
 - `Ref` の操作、`succeed`、`fail`、`map`、`flatMap` はcheckpointではありません。何回続けても同じturnです。
 - 待たずに済んだQueue / Deferred / Semaphoreの操作は、checkpointではありません。すでに完了している
@@ -426,6 +434,11 @@ turnの中にいる間だけ、終わるのを待ちます。
 このため、同じturnで終わるFiberの間では、turnの中の処理の数は結果に影響しません。checkpointに着かないまま動き続けるFiberには上限を設け、
 上限を超えたら待つのをやめてよいこととします。上限の大きさは保証しません。
 
+同時に動いているFiberが、それぞれの処理を経て `yieldNow` に着く順番は保証しません。着くまでの処理の数で
+変わることがあり、再開する順番と、それで決まる結果も変わります。ただし、`race` や並列実行が同時に始めた
+Fiberが、どれも最初の操作として `yieldNow` を呼ぶときは、入力順に再開します。
+結果を決めたいときは、`yieldNow` の回数に頼らず、`Deferred` やFiberの終了を待ってください。
+
 ```seseragi
 effect fn viaRef -> Int = do {
   r <- refs.make 1
@@ -437,11 +450,14 @@ effects.race (viaRef ()) (succeed 2)
 
 // leftはyieldNowの後のturnで終わるので、rightの2を選ぶ
 effects.race (do { effects.yieldNow (); viaRef () }) (succeed 2)
+
+// どちらも最初にyieldNowを呼ぶので入力順に再開し、leftの1を選ぶ
+effects.race (do { effects.yieldNow (); succeed 1 }) (do { effects.yieldNow (); succeed 2 })
 ```
 
 同じscheduler turnで複数Fiberをrunnableにするoperationは、入力順またはwaiter登録順でqueueへ
 追加します。runtimeのthread数が違っても、仕様で定めたresult順、failure選択、resource解放順を
-変えてはなりません。
+変えてはなりません。上で保証しないとした、`yieldNow` に着く順番で決まる結果は、これに含みません。
 
 resource解放順の保証は一つのscope内のLIFOと、APIが明示した親子順に適用します。独立したsibling Fiberの
 finalizer同士にglobal orderはなく、並行に進められます。resultを返す前に全sibling cleanupを待つAPIでも、各finalizerの

@@ -263,6 +263,16 @@ fn stream_values_keep_the_order_of_their_turns_on_native_bun_and_node() {
     );
 }
 #[test]
+fn fibers_that_yield_first_resume_in_input_order_on_native_bun_and_node() {
+    compare(
+        include_str!("../../../examples/spec/fixtures/rust-backend/yield-order.ssrg"),
+        include_str!("../../../examples/spec/fixtures/rust-backend/yield-order.stdout"),
+        None,
+        0,
+        None,
+    );
+}
+#[test]
 fn signal_streams_buffer_drop_or_set_signals_on_native_bun_and_node() {
     compare(
         include_str!("../../../examples/spec/fixtures/rust-backend/stream-signal.ssrg"),
