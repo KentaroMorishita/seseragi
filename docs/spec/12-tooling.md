@@ -1016,8 +1016,12 @@ Storageはworkspaceごと（Tourはlessonごと）の領域を使い、共有sou
 `object-cover`でaspect ratioとcontainer内表示を保ちます。取得失敗時も同じ領域でaltが読み上げ可能でなければ
 なりません。
 
-TourのChapter / lesson navigationは、desktopでは常時表示sidebar、compact layoutでは開閉可能navigationとして
-扱います。mobileではviewportとsafe areaを覆うmodal sheetとし、表示中は背後のlesson・editorをscrollさせません。
-triggerの`aria-expanded`、sheetのdialog状態、現在lessonの`aria-current`、完了状態をaccessibility treeへ公開し、
-閉じるbuttonとEscape、sheet内のTab循環を提供します。lessonを選ぶとsheetを閉じ、そのlesson見出しをfocusして
-先頭へ移動します。閉じるだけの場合は背景scroll位置とtrigger focusを復元します。
+Tourでは、デスクトップを含むすべての画面幅で、章とレッスンの目次を初期状態では閉じておきます。
+レッスンの上部バーで「Contents」を押すと、バーを残したまま、目次をコースマップとして画面に重ねて表示します。
+モバイルでは、コースマップは安全領域を含む画面全体を覆います。表示中は背後のレッスンとエディターをスクロールさせません。
+
+「Contents」ボタンの `aria-expanded`、コースマップのモーダルダイアログとしての状態、現在のレッスンの
+`aria-current`、各レッスンの完了状態をアクセシビリティツリーに公開します。
+Tab キーでフォーカスを移動すると、コースマップ内を循環します。
+閉じるボタンまたは Escape キーで閉じると、背景のスクロール位置を元に戻し、「Contents」ボタンにフォーカスを戻します。
+レッスンを選ぶと、コースマップを閉じてそのレッスンの先頭に移動し、見出しにフォーカスを移します。
