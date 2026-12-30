@@ -69,3 +69,70 @@ test("Bun and Node keep a connection only for a request that may use it", async 
     rmSync(directory, { recursive: true, force: true })
   }
 }, 20_000)
+
+test("the Node provider sends every request through the proxy of the process", async () => {
+  const targets: string[] = []
+  const proxy = Bun.listen({
+    hostname: "127.0.0.1",
+    port: 0,
+    socket: {
+      data(socket, bytes) {
+        targets.push(bytes.toString("latin1").split(" ", 2).join(" "))
+        socket.write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+      },
+    },
+  })
+  const directory = mkdtempSync(join(tmpdir(), "seseragi-http-proxy-"))
+  try {
+    const probe = join(directory, "probe.ts")
+    const provider = resolve(import.meta.dir, "../../providers/http-client.ts")
+    await Bun.write(
+      probe,
+      `import { createFetchHttpClientProvider } from ${JSON.stringify(provider)}
+const { exchange } = createFetchHttpClientProvider("seseragi/probe#http", "node-process")
+for (const method of ["GET", "GET", "POST"]) {
+  await new Promise((complete, failure) => {
+    const registration = exchange(
+      { method, url: "http://proxy-only.invalid/" + method, headers: [] },
+      { next() {}, complete, failure, defect: failure },
+      { knownLength: 0, pull: async () => ({ done: true }), cancel: async () => {} },
+    )
+    registration.demand(100)
+  })
+}
+`
+    )
+    const built = await Bun.build({
+      entrypoints: [probe],
+      outdir: directory,
+      target: "node",
+      tsconfig: resolve(import.meta.dir, "../../providers/tsconfig.json"),
+    })
+    expect(built.success).toBe(true)
+    const child = Bun.spawn(["node", join(directory, "probe.js")], {
+      env: {
+        ...process.env,
+        NODE_USE_ENV_PROXY: "1",
+        HTTP_PROXY: `http://127.0.0.1:${proxy.port}`,
+        http_proxy: "",
+        NO_PROXY: "",
+        no_proxy: "",
+      },
+      stderr: "pipe",
+      timeout: 10_000,
+    })
+    const stderr = await new Response(child.stderr).text()
+    expect({ exitCode: await child.exited, stderr }).toEqual({
+      exitCode: 0,
+      stderr: "",
+    })
+    expect(targets).toEqual([
+      "GET http://proxy-only.invalid/GET",
+      "GET http://proxy-only.invalid/GET",
+      "POST http://proxy-only.invalid/POST",
+    ])
+  } finally {
+    proxy.stop(true)
+    rmSync(directory, { recursive: true, force: true })
+  }
+}, 20_000)

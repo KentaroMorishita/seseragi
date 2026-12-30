@@ -35,7 +35,7 @@ export function createFetchHttpClientProvider(
   fetchHost: FetchHost = globalThis.fetch
 ): ProviderPackageEntry {
   const pool = createHttpConnectionPool()
-  const agents = createNodeAgents()
+  const agents = new Map<string, NodeAgents>()
   const exchangeOnPool = (
     value: unknown,
     observer: unknown,
@@ -69,22 +69,31 @@ export function createFetchHttpClientProvider(
   })
 }
 
-type NodeAgents = Readonly<{ http: http.Agent; https: https.Agent }>
+type NodeAgents = Readonly<{ waiting: http.Agent; single: http.Agent }>
 
-function createNodeAgents(): NodeAgents {
-  const options = {
-    keepAlive: true,
-    maxFreeSockets: waitingConnectionsPerOrigin,
-    timeout: longestConnectionWaitMs,
+// The global agent carries the settings of the process, such as the proxies
+// that NODE_USE_ENV_PROXY enables.
+function createNodeAgents(transport: typeof http | typeof https): NodeAgents {
+  // The type of the agent leaves its options out.
+  const { options: settings } = transport.globalAgent as unknown as {
+    options: https.AgentOptions
   }
-  return { http: new http.Agent(options), https: new https.Agent(options) }
+  return {
+    waiting: new transport.Agent({
+      ...settings,
+      keepAlive: true,
+      maxFreeSockets: waitingConnectionsPerOrigin,
+      timeout: longestConnectionWaitMs,
+    }),
+    single: new transport.Agent({ ...settings, keepAlive: false }),
+  }
 }
 
 function createNodeHttpExchange(
   value: unknown,
   observerValue: unknown,
   attachment: unknown,
-  agents: NodeAgents
+  agentsByProtocol: Map<string, NodeAgents>
 ): ProviderSubscriptionRegistration {
   const requestValue = validateStreamRequest(value)
   const observer = observerValue as ProviderSubscriptionObserver
@@ -102,6 +111,9 @@ function createNodeHttpExchange(
 
   const url = new URL(requestValue.url)
   const transport = url.protocol === "https:" ? https : http
+  const agents =
+    agentsByProtocol.get(url.protocol) ?? createNodeAgents(transport)
+  agentsByProtocol.set(url.protocol, agents)
   // Only a request that may be sent twice takes a waiting connection, since
   // the server can close it at any time.
   const repeatable = isRepeatableHttpRequest(requestValue, body)
@@ -225,7 +237,7 @@ function createNodeHttpExchange(
     headers.push("content-length", String(knownLength))
   }
 
-  const openRequest = (agent: http.Agent | false): http.ClientRequest => {
+  const openRequest = (agent: http.Agent): http.ClientRequest => {
     const opened = transport.request(
       url,
       {
@@ -276,13 +288,13 @@ function createNodeHttpExchange(
     opened.once("error", (cause) => {
       // The server closed a waiting connection before it answered.
       if (
-        agent !== false &&
+        agent === agents.waiting &&
         opened.reusedSocket &&
         (opened.socket?.bytesRead ?? 0) === receivedBefore &&
         !terminal &&
         !stopped
       ) {
-        request = openRequest(false)
+        request = openRequest(agents.single)
         request.end()
       } else {
         failure(cause)
@@ -290,9 +302,7 @@ function createNodeHttpExchange(
     })
     return opened
   }
-  let request = openRequest(
-    repeatable && (url.protocol === "https:" ? agents.https : agents.http)
-  )
+  let request = openRequest(repeatable ? agents.waiting : agents.single)
 
   let skippedEmpty = 0
   void (async () => {
