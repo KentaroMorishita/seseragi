@@ -787,6 +787,9 @@ fn should_join(
                 if tokens[*first].raw == "operator"
                     && matches!(tokens[*second].raw.as_str(), "infixl" | "infixr")
         ));
+    if starts_type_header(current, tokens, delimiters, angles) {
+        return true;
+    }
     if declaration_header_continues {
         return !starts_bodyless_member(
             next,
@@ -826,6 +829,51 @@ fn should_join(
         return true;
     }
     false
+}
+
+/// Whether the line `indices` ends inside the header of a declaration of a
+/// type, trait, instance or impl: before its `=` or the `{` of its body.
+fn starts_type_header(
+    indices: &[usize],
+    tokens: &[Token],
+    delimiters: &Delimiters,
+    angles: &HashSet<usize>,
+) -> bool {
+    if delimiters.enclosing(indices[0]).is_some() {
+        return false;
+    }
+    let mut words = indices.iter().map(|index| tokens[*index].raw.as_str());
+    let mut deprecated = false;
+    loop {
+        match words.next() {
+            // What deprecates a declaration may stand on a line of its own.
+            None => {
+                return !deprecated
+                    || indices.last().is_some_and(|last| {
+                        matches!(tokens[*last].raw.as_str(), "deprecated" | "since")
+                    });
+            }
+            Some("pub" | "opaque") => {}
+            Some("deprecated") => deprecated = true,
+            Some(word) if deprecated && (word == "since" || word.starts_with('"')) => {}
+            Some("type" | "newtype" | "alias" | "struct" | "trait" | "instance" | "impl") => {
+                break;
+            }
+            Some(_) => return false,
+        }
+    }
+    let mut type_arguments = 0usize;
+    for index in indices {
+        match tokens[*index].raw.as_str() {
+            "<" if angles.contains(index) => type_arguments += 1,
+            ">" if angles.contains(index) => type_arguments = type_arguments.saturating_sub(1),
+            "=" | "{" if type_arguments == 0 && delimiters.enclosing(*index).is_none() => {
+                return false;
+            }
+            _ => {}
+        }
+    }
+    true
 }
 
 /// Whether the line `indices` starts a member of a body. The words that tell

@@ -104,3 +104,49 @@ fn top_level_let_headers_ignore_optional_breaks() {
         }
     }
 }
+
+#[test]
+fn type_headers_ignore_optional_breaks() {
+    for (input, expected) in [
+        ("newtype Foo\n  = Int", "newtype Foo = Int"),
+        ("newtype\nFoo = Int", "newtype Foo = Int"),
+        ("type Foo\n  = | Bar", "type Foo = | Bar"),
+        ("type Box<A>\n  = | Box A", "type Box<A> = | Box A"),
+        (
+            "pub\nopaque\ntype Foo\nderiving\nEq\n,\nShow\n= | Bar",
+            "pub opaque type Foo deriving Eq, Show = | Bar",
+        ),
+        (
+            "pub alias Pair<A>\n= { a: A }",
+            "pub alias Pair<A> = { a: A }",
+        ),
+        (
+            "struct Box<A>\nderiving Eq\n{ value: A }",
+            "struct Box<A> deriving Eq { value: A }",
+        ),
+        (
+            "trait Sized<A>\n{\n  fn size a: A -> Int\n}",
+            "trait Sized<A> {\n  fn size a: A -> Int\n}",
+        ),
+        (
+            "instance\nShow<{ x: Int }>\n{\n  fn show v: { x: Int } -> String = \"x\"\n}",
+            "instance Show<{ x: Int }> {\n  fn show v: { x: Int } -> String = \"x\"\n}",
+        ),
+        // The reason and the variants keep the lines they were written on.
+        (
+            "deprecated \"old\"\ntype Foo\n=\n  | Bar\n  | Baz",
+            "deprecated \"old\"\ntype Foo =\n  | Bar\n  | Baz",
+        ),
+        (
+            "pub\ndeprecated\n\"old\" since\n\"0.3.0\"\nopaque type Foo\n= | Bar",
+            "pub deprecated \"old\" since \"0.3.0\"\nopaque type Foo = | Bar",
+        ),
+        ("type Foo // name\n  = | Bar", "type Foo // name\n  = | Bar"),
+    ] {
+        let tail = " // value\n// next\nlet b = 2\n";
+        let expected = format!("{expected}{tail}");
+        for source in [format!("{input}{tail}"), expected.clone()] {
+            assert_eq!(format(&source).as_ref(), Some(&expected), "{source}");
+        }
+    }
+}
