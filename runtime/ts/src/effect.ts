@@ -443,6 +443,54 @@ function startedTurn(parent: Turn, context: EffectContext): Turn {
   }
 }
 
+// An operation that the host ends at once resumes its Fiber in a microtask.
+// Timers and signals run only between macrotasks, so a Fiber that repeats such
+// operations would hold back every sleep and Ctrl-C.
+const hostTurnLimit = 10
+let awaitedHostTurn:
+  | { readonly since: number; readonly arrived: Promise<void> }
+  | undefined
+
+/**
+ * Internal: the next turn of the host when Fibers have held it back for too
+ * long. Every Fiber that waits for it resumes in the order it asked.
+ */
+export function overdueHostTurn(): Promise<void> | undefined {
+  if (awaitedHostTurn === undefined) {
+    awaitedHostTurn = {
+      since: performance.now(),
+      arrived: new Promise<void>((resolve) =>
+        setTimeout(() => {
+          awaitedHostTurn = undefined
+          resolve()
+        }, 0)
+      ),
+    }
+    return undefined
+  }
+  return performance.now() - awaitedHostTurn.since < hostTurnLimit
+    ? undefined
+    : awaitedHostTurn.arrived
+}
+
+/**
+ * Internal: waits for the turn of the host before an operation starts. A
+ * cancellation that arrives meanwhile keeps the operation from starting.
+ */
+export async function awaitHostTurn(
+  turn: Promise<void>,
+  context: EffectContext
+): Promise<void> {
+  const activity = activityOf(context)
+  activity.yielding += 1
+  try {
+    await turn
+  } finally {
+    activity.yielding -= 1
+  }
+  reachCheckpoint(context)
+}
+
 /** Internal: the turn that the Fiber is in; a lower number is earlier. */
 export function currentTurn(context: EffectContext): number {
   return turnOf(context).id
