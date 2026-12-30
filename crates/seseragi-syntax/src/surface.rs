@@ -147,6 +147,51 @@ pub(crate) fn parse_surface_ast_from_tokens(stream: &crate::token::TokenStream) 
     }
 }
 
+/// Keep the same member boundaries as validation even when a malformed
+/// signature prevents the method from appearing in the surface tree.
+pub(crate) fn method_headers(tokens: &[Token], keyword: usize, end: usize) -> Vec<(usize, usize)> {
+    let parser = SurfaceParser {
+        tokens,
+        non_eof_token_count: end,
+    };
+    let Some(first_fn) =
+        parser.find_significant_token(keyword, end, |kind| kind == TokenKind::KeywordFn)
+    else {
+        return Vec::new();
+    };
+    // An instance argument may itself contain a record type.
+    let Some(open) = (keyword..first_fn)
+        .rev()
+        .find(|&i| tokens[i].kind == TokenKind::PunctuationBraceLeft)
+    else {
+        return Vec::new();
+    };
+    let ranges = if parser.raw_at(keyword) == Some("trait") {
+        parser.trait_method_ranges(open, end)
+    } else {
+        parser.method_ranges(open, end)
+    };
+    ranges
+        .into_iter()
+        .filter_map(|(start, end)| {
+            let prefix = crate::declaration::declaration_prefix_in(
+                tokens,
+                start,
+                end,
+                crate::declaration::DeclarationContext::Member,
+            )
+            .ok()?;
+            if parser.kind_at(prefix.keyword) != Some(TokenKind::KeywordFn) {
+                return None;
+            }
+            let header_end = parser
+                .find_top_level_token(prefix.keyword, end, TokenKind::OperatorEquals)
+                .unwrap_or(end);
+            Some((prefix.keyword, header_end))
+        })
+        .collect()
+}
+
 struct SurfaceParser<'tokens> {
     tokens: &'tokens [Token],
     non_eof_token_count: usize,
