@@ -8,6 +8,10 @@
 // its Bun host: names in order, repeated values joined.
 
 const NATIVE_HTTP_SERVER_BODY_LIMIT: usize = 8 * 1024 * 1024;
+/// How long a connection waits for its next request.
+const NATIVE_HTTP_SERVER_IDLE: std::time::Duration = std::time::Duration::from_secs(5);
+/// Each connection holds a thread, so no more than these wait for a request.
+const NATIVE_HTTP_SERVER_KEPT_CONNECTIONS: usize = 256;
 const NATIVE_HTTP_SERVER_CHUNK_BYTES: usize = 64 * 1024;
 const NATIVE_HTTP_SERVER_RESPONSE: &str = "std/http/server::HttpServerResponse";
 const NATIVE_HTTP_SERVER_REQUEST: &str = "std/http/server::HttpServerRequest";
@@ -57,9 +61,34 @@ struct NativeHttpServerQueue {
 struct NativeHttpServerShared {
     queue: std::sync::Mutex<NativeHttpServerQueue>,
     runtime: std::thread::Thread,
+    // serveOnce answers one request, so its connections take no other.
+    once: bool,
 }
 
 impl NativeHttpServerShared {
+    // Whether a connection may take another request after its response.
+    fn keeps_connections(&self) -> bool {
+        let queue = self.queue.lock().unwrap();
+        !self.once
+            && !queue.closed
+            && queue.connections.len() <= NATIVE_HTTP_SERVER_KEPT_CONNECTIONS
+    }
+
+    // The connection waits for its next request, unless the server closed.
+    fn rest_connection(&self, connection: u64) -> bool {
+        let mut queue = self.queue.lock().unwrap();
+        if queue.closed {
+            return false;
+        }
+        match queue.connections.get_mut(&connection) {
+            Some((_, handed)) => {
+                *handed = false;
+                true
+            }
+            None => false,
+        }
+    }
+
     fn forget_connection(&self, connection: u64) {
         self.queue.lock().unwrap().connections.remove(&connection);
     }
@@ -146,6 +175,7 @@ fn native_http_server_head(
     status: u16,
     headers: &[(String, String)],
     framing: Option<String>,
+    keep: bool,
 ) -> Vec<u8> {
     let mut head = format!(
         "HTTP/1.1 {status} {}\r\n",
@@ -154,7 +184,7 @@ fn native_http_server_head(
     for (name, value) in headers {
         if matches!(
             name.as_str(),
-            "content-length" | "transfer-encoding" | "connection"
+            "content-length" | "transfer-encoding" | "connection" | "keep-alive"
         ) {
             continue;
         }
@@ -164,7 +194,14 @@ fn native_http_server_head(
     if let Some(framing) = framing {
         head.push_str(&framing);
     }
-    head.push_str("connection: close\r\n\r\n");
+    if keep {
+        head.push_str(&format!(
+            "connection: keep-alive\r\nkeep-alive: timeout={}\r\n\r\n",
+            NATIVE_HTTP_SERVER_IDLE.as_secs()
+        ));
+    } else {
+        head.push_str("connection: close\r\n\r\n");
+    }
     head.chars().map(|c| c as u32 as u8).collect()
 }
 
@@ -180,6 +217,7 @@ fn native_http_server_refuse(stream: &mut std::net::TcpStream, status: u16, body
         status,
         &[("content-type".into(), "text/plain; charset=utf-8".into())],
         Some(format!("content-length: {}\r\n", body.len())),
+        false,
     );
     response.extend_from_slice(body.as_bytes());
     let _ = stream.write_all(&response);
@@ -192,6 +230,8 @@ enum NativeHttpServerRead {
         target: String,
         headers: Vec<(String, String)>,
         body: Vec<u8>,
+        // Whether the client takes another response on the connection.
+        keep: bool,
     },
     Invalid,
     HeadTooLarge,
@@ -329,7 +369,9 @@ fn native_http_server_read(
             Err(_) => return NativeHttpServerRead::Closed,
         }
     };
+    let keep = *version == "HTTP/1.1" && !native_http_server_closes(&headers);
     NativeHttpServerRead::Request {
+        keep,
         method: method.to_string(),
         target: target.to_string(),
         headers,
@@ -401,54 +443,86 @@ fn native_http_server_chunk(writer: &mut impl std::io::Write, bytes: &[u8]) -> s
     writer.write_all(&frame)
 }
 
+// Whether the headers ask to close the connection.
+fn native_http_server_closes(headers: &[(String, String)]) -> bool {
+    headers.iter().any(|(name, value)| {
+        name.eq_ignore_ascii_case("connection")
+            && value
+                .split(',')
+                .any(|option| option.trim().eq_ignore_ascii_case("close"))
+    })
+}
+
 fn native_http_server_connection(
     shared: std::sync::Arc<NativeHttpServerShared>,
     connection: u64,
     mut stream: std::net::TcpStream,
 ) {
+    // A small chunk goes out without waiting for the client to acknowledge
+    // the one before it.
+    let _ = stream.set_nodelay(true);
+    if let Ok(reader) = stream.try_clone() {
+        let mut reader = std::io::BufReader::new(reader);
+        while native_http_server_exchange(&shared, connection, &mut reader, &mut stream)
+            && native_http_server_next(&mut reader, &stream)
+        {}
+    }
+    let _ = stream.shutdown(std::net::Shutdown::Both);
+    shared.forget_connection(connection);
+    // A server that closes waits for its connections.
+    shared.runtime.unpark();
+}
+
+// Waits for the first byte of the next request.
+fn native_http_server_next(
+    reader: &mut std::io::BufReader<std::net::TcpStream>,
+    stream: &std::net::TcpStream,
+) -> bool {
+    use std::io::BufRead;
+    let waits = stream
+        .set_read_timeout(Some(NATIVE_HTTP_SERVER_IDLE))
+        .is_ok();
+    waits
+        && reader.fill_buf().is_ok_and(|bytes| !bytes.is_empty())
+        && stream.set_read_timeout(None).is_ok()
+}
+
+// Answers one request. Returns whether the connection may take another.
+fn native_http_server_exchange(
+    shared: &NativeHttpServerShared,
+    connection: u64,
+    reader: &mut std::io::BufReader<std::net::TcpStream>,
+    stream: &mut std::net::TcpStream,
+) -> bool {
     use std::io::Write;
-    let Ok(reader) = stream.try_clone() else {
-        shared.forget_connection(connection);
-        return;
-    };
-    let mut reader = std::io::BufReader::new(reader);
-    let request = native_http_server_read(&mut reader, &mut stream);
-    let (method, target, headers, body) = match request {
+    let request = native_http_server_read(reader, stream);
+    let (method, target, headers, body, mut keep) = match request {
         NativeHttpServerRead::Request {
             method,
             target,
             headers,
             body,
-        } => (method, target, headers, body),
+            keep,
+        } => (method, target, headers, body, keep),
         NativeHttpServerRead::Invalid => {
-            native_http_server_refuse(&mut stream, 400, "");
-            let _ = stream.shutdown(std::net::Shutdown::Both);
-            shared.forget_connection(connection);
-            return;
+            native_http_server_refuse(stream, 400, "");
+            return false;
         }
         NativeHttpServerRead::HeadTooLarge => {
-            native_http_server_refuse(&mut stream, 431, "");
-            let _ = stream.shutdown(std::net::Shutdown::Both);
-            shared.forget_connection(connection);
-            return;
+            native_http_server_refuse(stream, 431, "");
+            return false;
         }
         NativeHttpServerRead::TooLarge => {
-            native_http_server_refuse(&mut stream, 413, "Request body too large");
-            let _ = stream.shutdown(std::net::Shutdown::Both);
-            shared.forget_connection(connection);
-            return;
+            native_http_server_refuse(stream, 413, "Request body too large");
+            return false;
         }
         NativeHttpServerRead::Closed => {
-            let _ = stream.shutdown(std::net::Shutdown::Both);
-            shared.forget_connection(connection);
-            return;
+            return false;
         }
     };
     let Some(url) = native_http_server_url(&target, &headers) else {
-        native_http_server_refuse(&mut stream, 400, "");
-        let _ = stream.shutdown(std::net::Shutdown::Both);
-        shared.forget_connection(connection);
-        return;
+        native_http_server_refuse(stream, 400, "");
+        return false;
     };
     let head = method.eq_ignore_ascii_case("HEAD");
     let (replies, received) = std::sync::mpsc::channel();
@@ -456,10 +530,7 @@ fn native_http_server_connection(
     {
         let mut queue = shared.queue.lock().unwrap();
         if queue.closed {
-            queue.connections.remove(&connection);
-            drop(queue);
-            let _ = stream.shutdown(std::net::Shutdown::Both);
-            return;
+            return false;
         }
         if let Some((_, handed)) = queue.connections.get_mut(&connection) {
             *handed = true;
@@ -488,6 +559,7 @@ fn native_http_server_connection(
     };
     // A response without a body has no last chunk.
     let mut silent = head;
+    let mut kept = false;
     while let Ok(reply) = received.recv() {
         match reply {
             NativeHttpServerReply::Response {
@@ -497,11 +569,13 @@ fn native_http_server_connection(
             } => {
                 let bodiless = native_http_server_bodiless(status);
                 let framing = (!bodiless).then(|| format!("content-length: {}\r\n", body.len()));
-                let mut response = native_http_server_head(status, &headers, framing);
+                keep = keep && !native_http_server_closes(&headers) && shared.keeps_connections();
+                let mut response = native_http_server_head(status, &headers, framing, keep);
                 if !bodiless && !head {
                     response.extend_from_slice(&body);
                 }
-                let _ = stream.write_all(&response).and_then(|()| stream.flush());
+                let written = stream.write_all(&response).and_then(|()| stream.flush());
+                kept = keep && written.is_ok();
                 break;
             }
             NativeHttpServerReply::Response {
@@ -511,7 +585,8 @@ fn native_http_server_connection(
             } => {
                 let framing = (!native_http_server_bodiless(status))
                     .then(|| "transfer-encoding: chunked\r\n".to_owned());
-                let response = native_http_server_head(status, &headers, framing);
+                keep = keep && !native_http_server_closes(&headers) && shared.keeps_connections();
+                let response = native_http_server_head(status, &headers, framing, keep);
                 silent |= native_http_server_bodiless(status);
                 if stream.write_all(&response).is_err() {
                     fail(&progress);
@@ -519,7 +594,7 @@ fn native_http_server_connection(
                 }
             }
             NativeHttpServerReply::Chunk(bytes) => {
-                if native_http_server_chunk(&mut stream, &bytes).is_err() {
+                if native_http_server_chunk(stream, &bytes).is_err() {
                     fail(&progress);
                     break;
                 }
@@ -535,16 +610,21 @@ fn native_http_server_connection(
                     fail(&progress);
                     break;
                 }
+                kept = keep;
                 advance(&progress);
                 break;
             }
             NativeHttpServerReply::Destroy => break,
         }
     }
-    let _ = stream.shutdown(std::net::Shutdown::Both);
-    shared.forget_connection(connection);
-    // A runtime waiting on this connection sees it is gone.
+    let kept = kept && shared.rest_connection(connection);
+    if !kept {
+        let _ = stream.shutdown(std::net::Shutdown::Both);
+        shared.forget_connection(connection);
+    }
+    // A runtime waiting on this response sees nothing more is written.
     fail(&progress);
+    kept
 }
 
 fn native_http_server_accept_loop(
@@ -639,6 +719,7 @@ fn native_http_server_listen(c: &[V], _: &mut NativeContext) -> NativeOutcome {
     let shared = std::sync::Arc::new(NativeHttpServerShared {
         queue: std::sync::Mutex::new(NativeHttpServerQueue::default()),
         runtime: std::thread::current(),
+        once: c[2].boolean(),
     });
     let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let acceptor = {
@@ -1321,6 +1402,7 @@ pub fn native_http_server_external_open(once: bool) -> (i64, NativeHttpServerInl
     let shared = std::sync::Arc::new(NativeHttpServerShared {
         queue: std::sync::Mutex::new(NativeHttpServerQueue::default()),
         runtime: std::thread::current(),
+        once,
     });
     let id = native_http_server_host(|host| {
         let id = host.next;
@@ -1643,7 +1725,7 @@ mod http_server_tests {
     #[test]
     fn response_header_values_are_trimmed_and_written_as_one_byte_a_character() {
         assert_eq!(
-            native_http_server_head(200, &headers(&[("x-a", " \té b\t ")]), None),
+            native_http_server_head(200, &headers(&[("x-a", " \té b\t ")]), None, false),
             b"HTTP/1.1 200 OK\r\nx-a: \xe9 b\r\nconnection: close\r\n\r\n"
         );
     }

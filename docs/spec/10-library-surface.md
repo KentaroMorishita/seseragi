@@ -3155,6 +3155,17 @@ listenerのbind / acquire / startに失敗した場合だけが`HttpServerError`
 これらはruntime diagnosticへ記録し、server起動Effectのtyped failureや捏造したresponseへ変換しません。
 client disconnect、server close、root cancellationはcancellationであり、Eのconstructorではありません。
 
+native serverは、HTTP/1.1のrequestへ応答した後も接続を保ち、次のrequestを受けます。続けて届いたrequestには、
+届いた順に応答します。次のrequestを5秒待っても届かなければ閉じます。応答には `Connection: keep-alive` と
+`Keep-Alive: timeout=5` を付けます。次の場合は `Connection: close` を付け、応答の後に閉じます。
+
+- HTTP/1.0のrequest、または `Connection: close` のあるrequestかresponse
+- 形の誤ったrequest、または上限を超えたrequest
+- `serveOnce`、またはserverを閉じている間
+- 開いている接続が多すぎるとき。上限の大きさは保証しません。
+
+serverを閉じるときは、次のrequestを待つだけの接続をすぐに閉じます。Bun / Nodeでは、hostのserverの既定に従います。
+
 requestごとのscope、server resourceとの親子関係、shutdown順、late completionは15.53に従います。request / responseは
 application-owned opaque valueで、Bun / Node object、Promise、AbortSignal、provider identityを公開しません。
 
