@@ -31,6 +31,18 @@ fn incomplete_function_headers_keep_the_insertion_point_inside_the_declaration()
         ("pub fn id<F<_>, A> x: F<A> -> F<A> = x", 0, "", ""),
         ("pub fn id<A> x: A -> A = x", 0, "", ""),
         ("pub fn id x: Int -> Int = x", 0, "", ""),
+        (
+            "fn f x: -> Int = 1",
+            7,
+            "parameter type",
+            "parser.function-annotations-required",
+        ),
+        (
+            "fn f x: -> y: Int -> Int = 1",
+            7,
+            "parameter type",
+            "parser.function-annotations-required",
+        ),
     ] {
         for tail in ["", "\npub let next: Int = missing"] {
             let source = format!("{header}{tail}");
@@ -60,12 +72,55 @@ fn incomplete_function_headers_keep_the_insertion_point_inside_the_declaration()
             assert_eq!(missing.expected, expected);
             assert_eq!(missing.at_byte, offset);
             assert_eq!(tokens[missing.at_token].start, offset);
-            let error = &tree.root.children[0].children[1].children[0];
+            let fn_decl = tree.root.children[0]
+                .children
+                .iter()
+                .find(|child| child.kind == "fn-decl")
+                .expect("fn-decl child");
+            let error = &fn_decl.children[0];
             assert_eq!(error.kind, "error-signature");
             assert_eq!(
                 (error.start_token, error.end_token),
                 (missing.at_token, missing.at_token)
             );
         }
+    }
+}
+
+#[test]
+fn incomplete_effect_function_headers_record_missing_tokens() {
+    for (header, offset, expected) in [
+        ("effect fn id<A x: A -> A = x", 14, ">"),
+        ("effect fn f x: -> Int = 1", 14, "parameter type"),
+        ("effect fn f x: Int -> = 1", 21, "result type"),
+        ("effect fn f x: Int -> Int = 1", 0, ""),
+    ] {
+        let tokens = lex("test", header).tokens;
+        let tree = parse_cst("test", header);
+        assert_eq!(tree.root.end_token, tokens.len() - 1);
+        assert_eq!(tree.root.children.len(), 1);
+        if expected.is_empty() {
+            assert!(
+                tree.missing.is_empty() && tree.errors.is_empty(),
+                "{header}"
+            );
+            continue;
+        }
+        assert_eq!(tree.missing.len(), 1, "{header}: {:?}", tree.missing);
+        let missing = &tree.missing[0];
+        assert_eq!(missing.expected, expected, "{header}");
+        assert_eq!(missing.at_byte, offset, "{header}");
+        assert_eq!(tokens[missing.at_token].start, offset, "{header}");
+        let effect_decl = &tree.root.children[0].children[0];
+        assert_eq!(effect_decl.kind, "effect-fn-decl", "{header}");
+        let error = effect_decl
+            .children
+            .iter()
+            .find(|child| child.kind == "error-signature")
+            .unwrap_or_else(|| panic!("missing error-signature in {header}: {effect_decl:?}"));
+        assert_eq!(
+            (error.start_token, error.end_token),
+            (missing.at_token, missing.at_token)
+        );
     }
 }
