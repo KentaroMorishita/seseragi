@@ -15,18 +15,23 @@ pub(super) fn format_valid_module(
     let mut match_keywords = HashMap::new();
     collect_match_body_braces(&cst.root, &tokens.tokens, &mut match_keywords);
     let match_body_braces = match_keywords.keys().copied().collect();
-    let mut delimiters = Delimiters::new(&tokens.tokens, &angles, &match_body_braces);
-    let member_bodies = member_body_map(&tokens.tokens, &angles);
-    let member_starts =
-        foreign_member_starts(&source_lines, &tokens.tokens, &delimiters, &member_bodies);
-    let continuations =
-        Continuations::new(cst, &tokens.tokens, &angles, &delimiters, &member_starts);
-    let declaration_starts = cst
+    let declaration_starts: HashSet<usize> = cst
         .root
         .children
         .iter()
         .map(|declaration| declaration.start_token)
         .collect();
+    let mut delimiters = Delimiters::new(
+        &tokens.tokens,
+        &angles,
+        &match_body_braces,
+        &declaration_starts,
+    );
+    let member_bodies = member_body_map(&tokens.tokens, &angles);
+    let member_starts =
+        foreign_member_starts(&source_lines, &tokens.tokens, &delimiters, &member_bodies);
+    let continuations =
+        Continuations::new(cst, &tokens.tokens, &angles, &delimiters, &member_starts);
     let read_lines = |delimiters: &Delimiters| {
         logical_lines(
             &source_lines,
@@ -98,6 +103,11 @@ pub(super) fn format_valid_module(
             let Some(first) = indices.first().copied() else {
                 continue;
             };
+            if declaration_starts.contains(&first) {
+                depths.clear();
+                open_constructs.clear();
+                implementation_member_seen = false;
+            }
             let leading_closers = leading_closers(indices, &tokens.tokens, &angles);
             let structural_depth = depths[..depths.len().saturating_sub(leading_closers)]
                 .iter()
@@ -2549,7 +2559,12 @@ pub(super) struct Delimiters {
 }
 
 impl Delimiters {
-    fn new(tokens: &[Token], angles: &HashSet<usize>, match_body_braces: &HashSet<usize>) -> Self {
+    fn new(
+        tokens: &[Token],
+        angles: &HashSet<usize>,
+        match_body_braces: &HashSet<usize>,
+        declaration_starts: &HashSet<usize>,
+    ) -> Self {
         let mut matching = vec![None; tokens.len()];
         let mut enclosing = vec![None; tokens.len()];
         let mut commented = HashSet::new();
@@ -2558,6 +2573,12 @@ impl Delimiters {
         // The delimiters around each `<` that is still open.
         let mut open_angles: Vec<usize> = Vec::new();
         for (index, token) in tokens.iter().enumerate() {
+            // A delimiter that an earlier declaration left open is not around
+            // this one.
+            if declaration_starts.contains(&index) {
+                stack.clear();
+                open_angles.clear();
+            }
             enclosing[index] = stack.last().copied();
             if angles.contains(&index) {
                 if token.raw == "<" {
