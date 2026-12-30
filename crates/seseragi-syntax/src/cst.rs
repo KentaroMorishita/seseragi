@@ -536,19 +536,28 @@ impl CstParser<'_> {
                 },
                 |index| (index + 1, self.tokens[index].end),
             );
+        let mut prior_missing = [0usize; 3];
+        for existing in &self.missing {
+            if start <= existing.at_token && existing.at_token <= end {
+                match existing.expected.as_str() {
+                    ")" => prior_missing[0] += 1,
+                    "}" => prior_missing[1] += 1,
+                    "]" => prior_missing[2] += 1,
+                    _ => {}
+                }
+            }
+        }
         for opener in open {
-            let expected = match self.tokens[opener].kind {
-                TokenKind::PunctuationParenLeft => ")",
-                TokenKind::PunctuationBraceLeft => "}",
-                _ => "]",
+            let (slot, expected) = match self.tokens[opener].kind {
+                TokenKind::PunctuationParenLeft => (0, ")"),
+                TokenKind::PunctuationBraceLeft => (1, "}"),
+                _ => (2, "]"),
             };
             // `incomplete::gap_node` already records the missing `}` for an
-            // unfinished `import { ...` declaration; do not record it twice.
-            if self.missing.iter().any(|existing| {
-                existing.expected == expected
-                    && start <= existing.at_token
-                    && existing.at_token <= end
-            }) {
+            // unfinished `import { ...` declaration; skip only what was
+            // already recorded before this loop.
+            if prior_missing[slot] > 0 {
+                prior_missing[slot] -= 1;
                 continue;
             }
             self.missing.push(CstMissing {
@@ -901,6 +910,21 @@ mod tests {
         assert_eq!(unclosed_cst.missing.len(), 1, "{:?}", unclosed_cst.missing);
         assert_eq!(unclosed_cst.missing[0].expected, ")");
         assert_eq!(unclosed_cst.missing[0].at_byte, "let x = f (".len());
+
+        let double_unclosed = parse_cst("probe.ssrg", "let x = f ((1");
+        assert_eq!(
+            double_unclosed.missing.len(),
+            2,
+            "{:?}",
+            double_unclosed.missing
+        );
+        assert!(double_unclosed.missing.iter().all(|m| m.expected == ")"));
+        assert_eq!(
+            double_unclosed.errors.len(),
+            2,
+            "{:?}",
+            double_unclosed.errors
+        );
 
         // `adt.rs` errors that happen to sit on a bracket token keep their diagnostics.
         for (source, expected_key) in [
