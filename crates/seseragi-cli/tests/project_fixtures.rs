@@ -1,6 +1,9 @@
 //! Runs project fixtures the way a user runs them and compares the result
 //! with `project.expect.json`.
 
+#[path = "support/project_diagnostics.rs"]
+mod project_diagnostics;
+
 #[allow(dead_code)]
 #[path = "support/generic_impl_process.rs"]
 mod process;
@@ -22,9 +25,7 @@ fn copied(name: &str, directory: &Path) -> (PathBuf, Value) {
         .join(name);
     let package = directory.join(name);
     copy(&fixture, &package);
-    let expected =
-        serde_json::from_str(&fs::read_to_string(package.join("project.expect.json")).unwrap())
-            .unwrap();
+    let expected = project_diagnostics::expected(&package);
     (package, expected)
 }
 
@@ -85,41 +86,6 @@ fn reports_the_diagnostics_that_a_fixture_expects() {
             directory.path(),
         );
         assert!(!output.status.success(), "{name}");
-        let text =
-            String::from_utf8(output.stderr).unwrap() + &String::from_utf8(output.stdout).unwrap();
-        let actual: Value = serde_json::from_str(text.trim())
-            .unwrap_or_else(|error| panic!("{name}: {error}\n{text}"));
-        let found = actual["diagnostics"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .flat_map(|document| {
-                let source = document["path"].as_str().unwrap();
-                document["diagnostics"]["diagnostics"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .map(move |diagnostic| (source, diagnostic))
-            })
-            .collect::<Vec<_>>();
-        let wanted = expected["diagnostics"].as_array().unwrap();
-        assert_eq!(found.len(), wanted.len(), "{name}: {text}");
-        for ((source, found), wanted) in found.iter().zip(wanted) {
-            let file = wanted["file"].as_str().unwrap();
-            assert!(Path::new(source).ends_with(file), "{name}: {source}");
-            assert_eq!(found["code"], wanted["code"], "{name}");
-            let (start, end) = (
-                wanted["primary"]["start"].as_u64().unwrap(),
-                wanted["primary"]["end"].as_u64().unwrap(),
-            );
-            assert_eq!(found["primary"]["start"], start, "{name}");
-            assert_eq!(found["primary"]["end"], end, "{name}");
-            let written = fs::read_to_string(package.join(file)).unwrap();
-            assert_eq!(
-                &written[start as usize..end as usize],
-                wanted["primary"]["text"].as_str().unwrap(),
-                "{name}"
-            );
-        }
+        project_diagnostics::assert_matches(&package, &expected, output);
     }
 }

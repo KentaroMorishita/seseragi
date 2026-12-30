@@ -1,3 +1,6 @@
+#[path = "support/project_diagnostics.rs"]
+mod project_diagnostics;
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -159,13 +162,13 @@ fn rejects_malformed_namespaced_reduce_before_project_output() {
     );
     let output_directory = directory.join("artifact");
 
-    let output = Command::new(env!("CARGO_BIN_EXE_seseragi"))
+    let mut build = Command::new(env!("CARGO_BIN_EXE_seseragi"));
+    build
         .arg("build")
         .arg(&package)
         .arg("--out-dir")
-        .arg(&output_directory)
-        .output()
-        .unwrap();
+        .arg(&output_directory);
+    let output = build.output().unwrap();
 
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(String::from_utf8_lossy(&output.stdout), "");
@@ -175,6 +178,13 @@ fn rejects_malformed_namespaced_reduce_before_project_output() {
         "arrays.reduce \"\" (\\current: String -> part: String -> current + part) parts"
     ));
     assert!(!stderr.contains("runtime defect"));
+    assert!(!output_directory.exists());
+    let json = build
+        .args(["--diagnostic-format", "json"])
+        .output()
+        .unwrap();
+    assert_eq!(json.status.code(), Some(2));
+    project_diagnostics::assert_matches(&package, &project_diagnostics::expected(&package), json);
     assert!(!output_directory.exists());
     fs::remove_dir_all(directory).unwrap();
 }
