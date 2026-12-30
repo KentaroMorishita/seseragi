@@ -121,6 +121,11 @@ clientがnegotiationしたUTF-8 / UTF-16 / UTF-32でrequest positionとresponse 
 UTF-8 scalar途中、UTF-16 surrogate pair途中のpositionは別の文字へ丸めず、そのrequestだけをnullまたは空結果に
 します。不完全・unknownなsourceでもserver processを停止せず、得られたAnalysis queryだけを返します。
 
+ただし、`textDocument/inlayHint` では、始点が文書の先頭 `(0, 0)` で、終点の行が最終行より後にある場合に限り、
+終点を文書末として文書全体のインレイヒントを返します。文書の途中から始まり、最終行より後で終わる範囲には
+空配列を返します。始点または終点が、存在する行の行末を越えた列や、UTF-8 の文字の途中、UTF-16 の
+サロゲートペアの途中を指す場合も空配列を返します。
+
 namespace aliasのmember completionはmodule interfaceの型・値・constructor・trait・公開namespaceを
 contextに応じて提示します。同じspellingが型namespaceと値namespaceにある場合もsymbol identityを
 混同せず、definition、rename、reference検索は参照位置のnamespaceに属するsymbolだけを更新します。
