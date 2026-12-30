@@ -94,7 +94,7 @@ pub fn format_cst_range(
                 error.start_token < node.end_token && node.start_token < error.end_token
             })
             || cst.missing.iter().any(|missing| {
-                node.start_token <= missing.at_token && missing.at_token <= node.end_token
+                node.start_token < missing.at_token && missing.at_token <= node.end_token
             })
         {
             continue;
