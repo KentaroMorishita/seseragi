@@ -1,5 +1,8 @@
 //! `build --emit library` (spec 7.12, 7.14): TypeScript calls a package.
 
+#[path = "support/project_diagnostics.rs"]
+mod project_diagnostics;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -291,10 +294,11 @@ fn a_constraint_is_reported_where_the_fixture_expects_it() {
     );
     let output = seseragi(&package.0, &["build", ".", "--diagnostic-format", "json"]);
     assert_eq!(output.status.code(), Some(2));
-    let error = String::from_utf8(output.stderr).unwrap();
-    let actual: serde_json::Value = serde_json::from_str(&error).unwrap();
-    assert!(error.contains("SES-F0104"), "{error}");
-    assert!(actual.to_string().contains("\"start\":54"), "{error}");
+    project_diagnostics::assert_matches(
+        &package.0,
+        &project_diagnostics::expected(&fixture),
+        output,
+    );
     assert!(!package.0.join("dist").exists());
 }
 
