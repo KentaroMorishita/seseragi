@@ -1188,6 +1188,7 @@ impl NativeScheduler {
             .scopes
             .last_mut()
             .expect("owning Fiber scope");
+        scope.forget_finished_children();
         scope.children.push(child.clone());
         scope.finalizers.push(V::effect(
             Instruction::Concurrent(ConcurrentOperation::Supervise),
@@ -1689,6 +1690,51 @@ mod scheduler_tests {
         assert_eq!(LIVE.with(Cell::get), 0);
     }
     #[test]
+    fn finished_children_leave_a_scope_that_stays_open() {
+        enable_cycle_collection();
+        let log = V::reference(V::text(""));
+        let counts = V::reference(V::Int(0));
+        let gate = deferred();
+        // One child waits until the scope closes, while others come and go.
+        let waiting = acquired(&log, op("std/deferred::await", vec![gate.clone()]));
+        let mut plan = V::leaf(vec![counts.clone()], |c, context| {
+            let scope = context.scopes.last().expect("caller scope");
+            let running = scope
+                .children
+                .iter()
+                .filter(|child| child.fiber().outcome.borrow().is_none())
+                .count();
+            assert_eq!(running, 1);
+            let count = scope.children.len().max(scope.finalizers.len());
+            c[0].write_reference(V::Int(count as i64));
+            Ok(V::Unit)
+        });
+        for _ in 0..1000 {
+            let child = then(
+                op("std/effect::yieldNow", vec![V::Unit]),
+                done(V::text("result")),
+            );
+            plan = then(
+                V::bind(
+                    op("std/effect::fork", vec![child]),
+                    V::fun(vec![], |_, fiber| op("std/effect::join", vec![fiber])),
+                ),
+                plan,
+            );
+        }
+        let plan = acquired(&log, then(op("std/effect::fork", vec![waiting]), plan));
+        assert!(run(plan).is_ok());
+        // The scope still cancels the waiting child, and then releases.
+        assert_eq!(log.read_reference().render(), "AARR");
+        let V::Int(count) = counts.read_reference() else {
+            panic!("count of the children")
+        };
+        assert!(count <= 16, "{count} children are left in the scope");
+        drop((log, counts, gate));
+        collect_cycles().unwrap();
+        assert_eq!(LIVE.with(Cell::get), 0);
+    }
+    #[test]
     fn cancellation_is_masked_while_a_finalizer_is_suspended() {
         enable_cycle_collection();
         let log = V::reference(V::text(""));
@@ -1895,6 +1941,23 @@ mod scheduler_tests {
 }
 
 // Whether `finalizer` waits for a child that `fork_child` started.
+impl NativeScope {
+    /// A Fiber that ended needs nothing from its scope any more, and would
+    /// keep its result alive. This looks for them only when the list of the
+    /// children is full, and then leaves as much room as it had to look at, so
+    /// it costs little for each Fiber.
+    fn forget_finished_children(&mut self) {
+        if self.children.len() < self.children.capacity() {
+            return;
+        }
+        let running = |child: &V| child.fiber().outcome.borrow().is_none();
+        self.children.retain(running);
+        self.finalizers
+            .retain(|plan| !native_is_supervision(plan) || running(&plan.plan().1[0]));
+        self.children.reserve(self.finalizers.len() + 1);
+    }
+}
+
 fn native_is_supervision(finalizer: &V) -> bool {
     matches!(finalizer, V::Effect(plan) if matches!(
         plan.get().instruction,
