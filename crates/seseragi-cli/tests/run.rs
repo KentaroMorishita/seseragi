@@ -1,3 +1,6 @@
+#[path = "support/project_stdout.rs"]
+mod project_stdout;
+
 use std::ffi::OsStr;
 use std::fs;
 use std::io::{Read, Write};
@@ -234,7 +237,7 @@ fn runs_the_stdin_lines_project_with_console_and_structured_logging() {
     );
     assert_eq!(
         output.stdout,
-        fs::read(package.join("expected.stdout")).unwrap()
+        fs::read(project_stdout::expected_file(&package)).unwrap()
     );
     assert_eq!(
         output.stderr,
@@ -261,7 +264,7 @@ fn keeps_log_correlation_explicit_and_domain_error_messages_safe() {
     );
     assert_eq!(
         output.stdout,
-        fs::read(package.join("expected.stdout")).unwrap()
+        fs::read(project_stdout::expected_file(&package)).unwrap()
     );
     assert_eq!(
         output.stderr,
@@ -451,7 +454,7 @@ fn runs_imported_derived_json_codecs() {
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        std::fs::read_to_string(package.join("expected.stdout")).unwrap()
+        std::fs::read_to_string(project_stdout::expected_file(&package)).unwrap()
     );
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
 }
@@ -626,7 +629,7 @@ fn runs_transformers() {
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        std::fs::read_to_string(package.join("expected.stdout")).unwrap()
+        std::fs::read_to_string(project_stdout::expected_file(&package)).unwrap()
     );
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
 }
@@ -648,7 +651,7 @@ fn runs_monoid_wrappers() {
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        std::fs::read_to_string(package.join("expected.stdout")).unwrap()
+        std::fs::read_to_string(project_stdout::expected_file(&package)).unwrap()
     );
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
 }
@@ -670,7 +673,7 @@ fn runs_effect_until() {
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        std::fs::read_to_string(package.join("expected.stdout")).unwrap()
+        std::fs::read_to_string(project_stdout::expected_file(&package)).unwrap()
     );
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
 }
@@ -694,7 +697,7 @@ fn runs_effect_match() {
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        std::fs::read_to_string(package.join("expected.stdout")).unwrap()
+        std::fs::read_to_string(project_stdout::expected_file(&package)).unwrap()
     );
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
 
@@ -757,7 +760,7 @@ fn runs_foreign_string_scalars() {
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        std::fs::read_to_string(package.join("expected.stdout")).unwrap()
+        std::fs::read_to_string(project_stdout::expected_file(&package)).unwrap()
     );
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
 }
@@ -780,7 +783,7 @@ fn runs_hkt_erasure() {
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        std::fs::read_to_string(package.join("expected.stdout")).unwrap()
+        std::fs::read_to_string(project_stdout::expected_file(&package)).unwrap()
     );
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
 }
@@ -828,7 +831,7 @@ fn runs_inline_polymorphic_inference() {
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        std::fs::read_to_string(package.join("expected.stdout")).unwrap()
+        std::fs::read_to_string(project_stdout::expected_file(&package)).unwrap()
     );
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
 }
@@ -852,7 +855,7 @@ fn runs_imported_derived_structural_instances() {
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        std::fs::read_to_string(package.join("expected.stdout")).unwrap()
+        std::fs::read_to_string(project_stdout::expected_file(&package)).unwrap()
     );
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
 }
@@ -876,7 +879,7 @@ fn runs_effect_temporal_control() {
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        std::fs::read_to_string(package.join("expected.stdout")).unwrap()
+        std::fs::read_to_string(project_stdout::expected_file(&package)).unwrap()
     );
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
 }
@@ -900,7 +903,7 @@ fn runs_reproducible_random_seed() {
             .output()
             .unwrap();
 
-        let expected = std::fs::read_to_string(package.join("expected.stdout")).unwrap();
+        let expected = std::fs::read_to_string(project_stdout::expected_file(&package)).unwrap();
         for output in [first, second] {
             assert_eq!(
                 output.status.code(),
@@ -934,7 +937,7 @@ fn command_line_random_seed_overrides_the_manifest_for_one_run() {
     assert_eq!(first.stdout, second.stdout);
     assert_ne!(
         first.stdout,
-        fs::read(package.join("expected.stdout")).unwrap(),
+        fs::read(project_stdout::expected_file(&package)).unwrap(),
         "the manifest seed must not win over the invocation"
     );
     assert_eq!(String::from_utf8_lossy(&first.stderr), "");
@@ -960,7 +963,7 @@ fn runs_pinned_timezones_with_explicit_dst_resolution() {
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        std::fs::read_to_string(package.join("expected.stdout")).unwrap()
+        std::fs::read_to_string(project_stdout::expected_file(&package)).unwrap()
     );
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
 }
@@ -984,7 +987,7 @@ fn runs_filesystem_temporary_cleanup() {
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        std::fs::read_to_string(package.join("expected.stdout")).unwrap()
+        std::fs::read_to_string(project_stdout::expected_file(&package)).unwrap()
     );
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
 }
@@ -998,7 +1001,7 @@ fn runs_captured_child_process_from_relative_and_absolute_package_paths() {
     assert!(!source.contains("runtime-bun"));
     assert!(!source.contains("node:child_process"));
 
-    let expected = std::fs::read_to_string(package.join("expected.stdout")).unwrap();
+    let expected = std::fs::read_to_string(project_stdout::expected_file(&package)).unwrap();
     assert_child_process_run(&package, Path::new("."), &expected);
     assert_child_process_run(&package.root, Path::new("./project"), &expected);
     assert_child_process_run(&repository_root(), &package, &expected);
@@ -1041,7 +1044,7 @@ fn runs_effect_concurrency_primitives() {
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        std::fs::read_to_string(package.join("expected.stdout")).unwrap()
+        std::fs::read_to_string(project_stdout::expected_file(&package)).unwrap()
     );
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
 }
@@ -1065,7 +1068,7 @@ fn runs_effect_tail_recursive_queue_worker_to_completion() {
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        std::fs::read_to_string(package.join("expected.stdout")).unwrap()
+        std::fs::read_to_string(project_stdout::expected_file(&package)).unwrap()
     );
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
 }
@@ -1144,7 +1147,7 @@ fn forwards_interrupt_to_the_process_signal_stream() {
     );
     assert_eq!(
         output.stdout,
-        fs::read(package.join("expected.stdout")).unwrap()
+        fs::read(project_stdout::expected_file(&package)).unwrap()
     );
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
 }
@@ -1211,7 +1214,7 @@ fn runs_effect_resource_scope() {
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        std::fs::read_to_string(package.join("expected.stdout")).unwrap()
+        std::fs::read_to_string(project_stdout::expected_file(&package)).unwrap()
     );
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
 }
@@ -1235,7 +1238,7 @@ fn runs_stream_cold_resource() {
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        std::fs::read_to_string(package.join("expected.stdout")).unwrap()
+        std::fs::read_to_string(project_stdout::expected_file(&package)).unwrap()
     );
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
 }
@@ -1259,7 +1262,7 @@ fn runs_typeclass_operator_parity_project() {
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        std::fs::read_to_string(package.join("expected.stdout")).unwrap()
+        std::fs::read_to_string(project_stdout::expected_file(&package)).unwrap()
     );
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
 }
@@ -1283,7 +1286,7 @@ fn runs_standard_evidence_parity_project() {
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        std::fs::read_to_string(package.join("expected.stdout")).unwrap()
+        std::fs::read_to_string(project_stdout::expected_file(&package)).unwrap()
     );
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
 }
@@ -1368,7 +1371,7 @@ fn runs_effect_stream_simultaneous_failure() {
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        std::fs::read_to_string(package.join("expected.stdout")).unwrap()
+        std::fs::read_to_string(project_stdout::expected_file(&package)).unwrap()
     );
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
 }
@@ -1516,7 +1519,7 @@ fn runs_sse_server_and_client_from_seseragi_source() {
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        std::fs::read_to_string(package.join("expected.stdout")).unwrap()
+        std::fs::read_to_string(project_stdout::expected_file(&package)).unwrap()
     );
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
 }
@@ -1601,7 +1604,7 @@ fn runs_only_entry_reachable_modules_in_a_local_project() {
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        std::fs::read_to_string(package.join("expected.stdout")).unwrap()
+        std::fs::read_to_string(project_stdout::expected_file(&package)).unwrap()
     );
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
 }
@@ -1633,7 +1636,7 @@ fn runs_foreign_typescript_project_fixtures() {
         );
         assert_eq!(
             String::from_utf8_lossy(&output.stdout),
-            std::fs::read_to_string(package.join("expected.stdout")).unwrap(),
+            std::fs::read_to_string(project_stdout::expected_file(&package)).unwrap(),
             "{fixture}"
         );
         assert_eq!(String::from_utf8_lossy(&output.stderr), "", "{fixture}");
@@ -1827,7 +1830,7 @@ fn runs_logical_conditions_with_branch_values_and_short_circuiting() {
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        std::fs::read_to_string(package.join("expected.stdout")).unwrap()
+        std::fs::read_to_string(project_stdout::expected_file(&package)).unwrap()
     );
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
 }
@@ -1846,7 +1849,7 @@ fn runs_canonical_reduce_with_curried_lambdas() {
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        std::fs::read_to_string(package.join("expected.stdout")).unwrap()
+        std::fs::read_to_string(project_stdout::expected_file(&package)).unwrap()
     );
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
 }

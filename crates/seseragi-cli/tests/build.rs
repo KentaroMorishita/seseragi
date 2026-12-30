@@ -1,3 +1,6 @@
+#[path = "support/project_stdout.rs"]
+mod project_stdout;
+
 #[path = "support/project_diagnostics.rs"]
 mod project_diagnostics;
 
@@ -364,6 +367,30 @@ fn builds_self_contained_web_outputs_for_single_files_and_projects() {
         if index == 2 {
             assert!(output_text.contains("browser:"));
             assert!(output_text.contains("#app"));
+            let app = Command::new("bun")
+                .current_dir(&output_directory)
+                .arg("--no-install")
+                .arg("-e")
+                .arg(
+                    r#"
+                    globalThis.document = { documentElement: { dataset: {} } };
+                    await import("./assets/app.js");
+                    const status = document.documentElement.dataset.seseragiStatus;
+                    if (status !== "completed") throw new Error(`Web main status: ${status}`);
+                "#,
+                )
+                .output()
+                .unwrap();
+            assert!(
+                app.status.success(),
+                "{}",
+                String::from_utf8_lossy(&app.stderr)
+            );
+            assert!(app.stderr.is_empty());
+            assert_eq!(
+                app.stdout,
+                fs::read(project_stdout::expected_file(&source)).unwrap()
+            );
         }
 
         let second = Command::new(env!("CARGO_BIN_EXE_seseragi"))
