@@ -36,32 +36,32 @@ fn success(output: Output) -> String {
     );
     String::from_utf8(output.stdout).unwrap()
 }
-fn fixture(name: &str) -> String {
-    fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../examples/spec/fixtures/projects")
-            .join(name)
-            .join("src/main.ssrg"),
-    )
-    .unwrap()
-}
-
 #[test]
 fn profiles_run_tail_recursion_and_effect_newtype_scenarios_in_fresh_processes() {
-    for (name, expected) in [
-        ("performance-release-shapes", "5000050001\n"),
-        ("performance-stack-safety", "100000,5000050000\n"),
-        ("effect-tail-recursion", "6\n"),
-        ("performance-profile-equivalence", "Score 42, calls: 1\n"),
+    for name in [
+        "performance-release-shapes",
+        "performance-stack-safety",
+        "effect-tail-recursion",
+        "performance-profile-equivalence",
     ] {
         let temporary = Temporary::new();
-        fs::write(temporary.0.join("main.ssrg"), fixture(name)).unwrap();
-        let expectation_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        let project = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../examples/spec/fixtures/projects")
-            .join(name)
-            .join("project.expect.json");
+            .join(name);
+        fs::copy(project.join("src/main.ssrg"), temporary.0.join("main.ssrg")).unwrap();
+        let expectation_path = project.join("project.expect.json");
         let expectation: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(&expectation_path).unwrap()).unwrap();
+        let expected = if name == "performance-release-shapes" {
+            // This compile-only fixture has no stdout expectation.
+            "5000050001\n".to_owned()
+        } else {
+            let stdout = expectation["stdout"]
+                .as_str()
+                .unwrap_or_else(|| panic!("{name}: project.expect.json requires stdout"));
+            fs::read_to_string(project.join(stdout))
+                .unwrap_or_else(|error| panic!("{name}/{stdout}: {error}"))
+        };
         let profiles = expectation["differentialProfiles"]
             .as_array()
             .map(|values| {
@@ -77,7 +77,8 @@ fn profiles_run_tail_recursion_and_effect_newtype_scenarios_in_fresh_processes()
                     &["run", "main.ssrg", "--profile", profile],
                     &temporary.0
                 )),
-                expected
+                expected,
+                "{name} {profile} run"
             );
             let mut arguments = vec!["build", "main.ssrg", "--out-dir", profile];
             if profile == "release" && expectation["args"].is_array() {
@@ -119,7 +120,7 @@ fn profiles_run_tail_recursion_and_effect_newtype_scenarios_in_fresh_processes()
                 .current_dir(temporary.0.join(profile))
                 .output()
                 .unwrap();
-            assert_eq!(success(output), expected);
+            assert_eq!(success(output), expected, "{name} {profile} build + Bun");
         }
     }
 }
