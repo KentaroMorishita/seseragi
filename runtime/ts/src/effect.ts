@@ -448,7 +448,12 @@ function startedTurn(parent: Turn, context: EffectContext): Turn {
 // operations would hold back every sleep and Ctrl-C.
 const hostTurnLimit = 10
 let awaitedHostTurn:
-  | { readonly since: number; readonly arrived: Promise<void> }
+  | {
+      readonly since: number
+      /** The count of Effect steps at that time. */
+      readonly step: number
+      readonly arrived: Promise<void>
+    }
   | undefined
 
 /**
@@ -459,6 +464,7 @@ export function overdueHostTurn(): Promise<void> | undefined {
   if (awaitedHostTurn === undefined) {
     awaitedHostTurn = {
       since: performance.now(),
+      step: effectSteps,
       arrived: new Promise<void>((resolve) =>
         setTimeout(() => {
           awaitedHostTurn = undefined
@@ -471,6 +477,35 @@ export function overdueHostTurn(): Promise<void> | undefined {
   return performance.now() - awaitedHostTurn.since < hostTurnLimit
     ? undefined
     : awaitedHostTurn.arrived
+}
+
+// Only a Fiber that ran many steps yields where it has no checkpoint: a
+// cancellation may then be observed there, which a slow host must not cause.
+const hostStepLimit = 10_000
+const hostCheckSteps = 1_000
+let nextHostCheck = 0
+
+function overdueHostTurnAfterSteps(): Promise<void> | undefined {
+  nextHostCheck = effectSteps + hostCheckSteps
+  const since = awaitedHostTurn?.step
+  const turn = overdueHostTurn()
+  return since !== undefined && effectSteps - since >= hostStepLimit
+    ? turn
+    : undefined
+}
+
+async function awaitHostTurnBetweenSteps(
+  turn: Promise<void>,
+  context: EffectContext
+): Promise<void> {
+  const activity = activityOf(context)
+  activity.yielding += 1
+  try {
+    await turn
+  } finally {
+    activity.yielding -= 1
+  }
+  throwIfCancelled(context)
 }
 
 /**
@@ -489,6 +524,22 @@ export async function awaitHostTurn(
     activity.yielding -= 1
   }
   reachCheckpoint(context)
+}
+
+/**
+ * Internal: `passCheckpoint` for a wait that can end without the host. Await
+ * the result when there is one, so that such waits do not hold back the host.
+ * No cancellation is observed meanwhile, so what the wait delivered is kept.
+ */
+export function passWait(context: EffectContext): Promise<void> | undefined {
+  passCheckpoint(context)
+  const turn = overdueHostTurn()
+  if (turn === undefined) return undefined
+  const activity = activityOf(context)
+  activity.yielding += 1
+  return turn.then(() => {
+    activity.yielding -= 1
+  })
 }
 
 /** Internal: the turn that the Fiber is in; a lower number is earlier. */
@@ -960,6 +1011,11 @@ async function interpretPlans(
       // `result` is the value after a success, or what was thrown.
       let ok = true
       let result: unknown
+      // A Fiber that reaches no checkpoint holds back the host as well.
+      if (effectSteps >= nextHostCheck) {
+        const turn = overdueHostTurnAfterSteps()
+        if (turn !== undefined) await awaitHostTurnBetweenSteps(turn, context)
+      }
       try {
         result = current(environment, context)
       } catch (error) {
