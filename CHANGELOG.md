@@ -1,5 +1,25 @@
 # Change Log
 
+## [0.96.4] - 2026-12-31
+
+### Fixed
+
+- On the native target, building a string piece by piece takes time proportional to its length instead of its square (#2554).
+- On the native target, the memory of finished Fibers is released while their scope stays open. A scope that kept calling `fork` used to grow without end (#2588).
+- On the native target, HTTP and WebSocket servers accept a connection as soon as it arrives instead of up to 5 milliseconds later (#2590), and programs notice standard input and the end of a child process sooner (#2591).
+- The native HTTP server keeps a connection open for the next request after a response (#2599).
+- The standard HTTP clients reuse connections for `GET` and `HEAD` requests without a body. With the Node provider, a `GET` no longer fails when it meets a connection that the server has closed (#2594).
+- On the native target, closing an HTTP server while a request fails no longer ends the program with a defect. A request that fails after its whole response is reported as well (#2611).
+- On the process target, a nested `race` chooses the same result as on the native target when the cleanup of a losing Fiber gives up its turn (#2577).
+- `parseOffsetDateTime` reports offset minutes and seconds of 60 or more at their own position even when a later part of the text is also wrong (#2564).
+- A function declared inside `do`, or a declaration such as `type` inside a body, is reported with the reason and the way to fix it (#2597).
+- `seseragi format` joins `if` with its condition (#2600), and `match` and `do` with what follows them (#2604), when they were written on several lines.
+- `seseragi test` writes no colors or terminal links when its output is redirected (#2602).
+
+### Documentation
+
+- The specification describes when the HTTP client and the native HTTP server keep a connection (#2594, #2599), and how the turns of different Fibers are compared (#2577).
+
 ## [0.96.3] - 2026-12-31
 
 ### Fixed
