@@ -14,10 +14,17 @@ const subscriptionBrand = Symbol("seseragi.subscription")
 const cancelSubscriptionBrand = Symbol("seseragi.cancel-subscription")
 
 type SignalState = {
-  readonly current: () => unknown
+  // The value and the revision are those of `settledEpoch`. Read them through
+  // `currentOf` and `revisionOf`, which bring them up to date.
+  value: unknown
+  // The epoch in which the value last changed.
+  revision: number
+  settledEpoch: number
+  // Brings the state up to date, or returns a signal that must be up to date
+  // first. Absent for a mutable signal, which always is.
+  readonly refresh: (() => SignalState | undefined) | undefined
   dependencies: readonly SignalState[]
   depth: number
-  readonly revision: () => number
   readonly subscribers: Set<Subscriber>
 }
 
@@ -71,24 +78,21 @@ const publishedRevisions = new WeakMap<SignalState, number>()
 const queuedTransactions: QueuedTransaction[] = []
 
 function mutable<Value>(initial: Value): MutableSignal<Value> {
-  let current = initial
-  let revision = 0
-  const subscribers = new Set<Subscriber>()
   const state: SignalState = {
-    current: () => current,
+    value: initial,
+    revision: 0,
+    settledEpoch: signalEpoch,
+    refresh: undefined,
     dependencies: [],
     depth: 0,
-    revision: () => revision,
-    subscribers,
+    subscribers: new Set(),
   }
   return Object.freeze({
-    [signalBrand]: true as const,
+    ...signalOf<Value>(state),
     [mutableSignalBrand]: true as const,
-    [signalStateBrand]: state,
-    current: () => current,
     commit: (value: Value) => {
-      current = value
-      revision += 1
+      state.value = value
+      state.revision = signalEpoch + 1
     },
   })
 }
@@ -97,36 +101,76 @@ function derived<Value>(
   evaluate: () => Value,
   dependencies: readonly Signal<unknown>[]
 ): Signal<Value> {
-  let cachedEpoch = -1
-  let cached: Value
-  const current = () => {
-    if (cachedEpoch !== signalEpoch) {
-      cached = evaluate()
-      cachedEpoch = signalEpoch
-    }
-    return cached
-  }
   const dependencyStates = dependencies.map(signalState)
   const state: SignalState = {
-    current,
+    value: undefined,
+    revision: 0,
+    settledEpoch: -1,
+    refresh: () => {
+      const unsettled = dependencyStates.find(needsRefresh)
+      if (unsettled !== undefined) return unsettled
+      state.value = evaluate()
+      state.revision = maximum(dependencyStates, ({ revision }) => revision)
+      return undefined
+    },
     dependencies: dependencyStates,
-    depth:
-      dependencyStates.length === 0
-        ? 0
-        : Math.max(...dependencyStates.map((dependency) => dependency.depth)) +
-          1,
-    revision: () =>
-      dependencyStates.reduce(
-        (revision, dependency) => revision + dependency.revision(),
-        0
-      ),
+    depth: depthAbove(dependencyStates),
     subscribers: new Set(),
   }
+  return signalOf(state)
+}
+
+function signalOf<Value>(state: SignalState): Signal<Value> {
   return Object.freeze({
     [signalBrand]: true as const,
     [signalStateBrand]: state,
-    current,
+    current: () => currentOf(state) as Value,
   })
+}
+
+function maximum(
+  states: readonly SignalState[],
+  measure: (state: SignalState) => number
+): number {
+  return states.reduce((most, state) => Math.max(most, measure(state)), 0)
+}
+
+function depthAbove(dependencies: readonly SignalState[]): number {
+  return dependencies.length === 0
+    ? 0
+    : maximum(dependencies, ({ depth }) => depth) + 1
+}
+
+function needsRefresh(state: SignalState): boolean {
+  return state.refresh !== undefined && state.settledEpoch !== signalEpoch
+}
+
+// Signals can be derived from one another to any depth, so this keeps its own
+// stack. Each signal is evaluated at most once in an epoch.
+function settle(source: SignalState): void {
+  const waiting = [source]
+  while (waiting.length > 0) {
+    const state = waiting[waiting.length - 1] as SignalState
+    if (needsRefresh(state)) {
+      const unsettled = state.refresh?.()
+      if (unsettled !== undefined) {
+        waiting.push(unsettled)
+        continue
+      }
+      state.settledEpoch = signalEpoch
+    }
+    waiting.pop()
+  }
+}
+
+function currentOf(state: SignalState): unknown {
+  settle(state)
+  return state.value
+}
+
+function revisionOf(state: SignalState): number {
+  settle(state)
+  return state.revision
 }
 
 function signalState(source: Signal<unknown>): SignalState {
@@ -287,11 +331,11 @@ function publish(changed: ReadonlySet<SignalState>): Promise<Unit> | undefined {
   }
 
   for (const source of candidates) {
-    source.current()
+    settle(source)
   }
   const signals: SignalState[] = []
   for (const source of candidates) {
-    const revision = source.revision()
+    const revision = revisionOf(source)
     if (publishedRevisions.get(source) === revision) {
       continue
     }
@@ -318,18 +362,25 @@ function signalWasAffected(
   changed: ReadonlySet<SignalState>,
   memo: Map<SignalState, boolean>
 ): boolean {
-  if (changed.has(source)) {
-    return true
+  const waiting = [source]
+  while (waiting.length > 0) {
+    const state = waiting[waiting.length - 1] as SignalState
+    if (!memo.has(state)) {
+      const affected =
+        changed.has(state) ||
+        state.dependencies.some((dependency) => memo.get(dependency) === true)
+      const unknown = affected
+        ? undefined
+        : state.dependencies.find((dependency) => !memo.has(dependency))
+      if (unknown !== undefined) {
+        waiting.push(unknown)
+        continue
+      }
+      memo.set(state, affected)
+    }
+    waiting.pop()
   }
-  const cached = memo.get(source)
-  if (cached !== undefined) {
-    return cached
-  }
-  const affected = source.dependencies.some((dependency) =>
-    signalWasAffected(dependency, changed, memo)
-  )
-  memo.set(source, affected)
-  return affected
+  return memo.get(source) === true
 }
 
 async function notifySubscribers(
@@ -338,7 +389,7 @@ async function notifySubscribers(
 ): Promise<Unit> {
   let firstDefect: unknown
   for (const source of signals) {
-    const value = source.current()
+    const value = currentOf(source)
     for (const subscriber of [...source.subscribers]) {
       if (!subscriber.active || subscriber.since >= epoch) {
         continue
@@ -467,40 +518,28 @@ export function distinct<Value>(
   }
 
   const sourceState = signalState(source)
-  let sourceRevision = sourceState.revision()
-  let cachedEpoch = signalEpoch
-  let cached = source.current()
-  let revision = 0
-  const current = () => {
-    if (cachedEpoch !== signalEpoch) {
-      const nextSourceRevision = sourceState.revision()
-      if (nextSourceRevision !== sourceRevision) {
-        const candidate = source.current()
-        sourceRevision = nextSourceRevision
-        if (!equals(cached)(candidate)) {
-          cached = candidate
-          revision += 1
+  let sourceRevision = revisionOf(sourceState)
+  const state: SignalState = {
+    value: sourceState.value,
+    revision: 0,
+    settledEpoch: signalEpoch,
+    refresh: () => {
+      if (needsRefresh(sourceState)) return sourceState
+      if (sourceState.revision !== sourceRevision) {
+        const candidate = sourceState.value as Value
+        sourceRevision = sourceState.revision
+        if (!equals(state.value as Value)(candidate)) {
+          state.value = candidate
+          state.revision = signalEpoch
         }
       }
-      cachedEpoch = signalEpoch
-    }
-    return cached
-  }
-  const state: SignalState = {
-    current,
-    dependencies: [sourceState],
-    depth: sourceState.depth + 1,
-    revision: () => {
-      current()
-      return revision
+      return undefined
     },
+    dependencies: [sourceState],
+    depth: depthAbove([sourceState]),
     subscribers: new Set(),
   }
-  return Object.freeze({
-    [signalBrand]: true as const,
-    [signalStateBrand]: state,
-    current,
-  })
+  return signalOf(state)
 }
 
 export const signalFunctor = /* @__PURE__ */ Object.freeze({ map })
@@ -535,55 +574,37 @@ export function switchMap<Value, Result>(
   }
 
   const outerState = signalState(source)
-  let outerRevision = outerState.revision()
-  let selected = mapper(source.current())
-  let selectedState = signalState(selected)
-  let selectedRevision = selectedState.revision()
-  let revision = 0
-  let cachedEpoch = signalEpoch
-  let cached = selected.current()
+  let outerRevision = revisionOf(outerState)
+  let selectedState = signalState(mapper(outerState.value as Value))
+  let selectedRevision = revisionOf(selectedState)
+  const dependencies = [outerState, selectedState]
   const state: SignalState = {
-    current: () => current(),
-    dependencies: [outerState, selectedState],
-    depth: Math.max(outerState.depth, selectedState.depth) + 1,
-    revision: () => {
-      current()
-      return revision
+    value: selectedState.value,
+    revision: 0,
+    settledEpoch: signalEpoch,
+    refresh: () => {
+      if (needsRefresh(outerState)) return outerState
+      if (outerState.revision !== outerRevision) {
+        selectedState = signalState(mapper(outerState.value as Value))
+        outerRevision = outerState.revision
+        // No revision equals this, so the new signal counts as a change.
+        selectedRevision = -1
+        state.dependencies = [outerState, selectedState]
+        state.depth = depthAbove(state.dependencies)
+      }
+      if (needsRefresh(selectedState)) return selectedState
+      if (selectedState.revision !== selectedRevision) {
+        selectedRevision = selectedState.revision
+        state.revision = signalEpoch
+      }
+      state.value = selectedState.value
+      return undefined
     },
+    dependencies,
+    depth: depthAbove(dependencies),
     subscribers: new Set(),
   }
-  const current = () => {
-    if (cachedEpoch !== signalEpoch) {
-      let changed = false
-      const nextOuterRevision = outerState.revision()
-      if (nextOuterRevision !== outerRevision) {
-        selected = mapper(source.current())
-        selectedState = signalState(selected)
-        outerRevision = nextOuterRevision
-        selectedRevision = selectedState.revision()
-        state.dependencies = [outerState, selectedState]
-        state.depth = Math.max(outerState.depth, selectedState.depth) + 1
-        changed = true
-      } else {
-        const nextSelectedRevision = selectedState.revision()
-        if (nextSelectedRevision !== selectedRevision) {
-          selectedRevision = nextSelectedRevision
-          changed = true
-        }
-      }
-      cached = selected.current()
-      cachedEpoch = signalEpoch
-      if (changed) {
-        revision += 1
-      }
-    }
-    return cached
-  }
-  return Object.freeze({
-    [signalBrand]: true as const,
-    [signalStateBrand]: state,
-    current,
-  })
+  return signalOf(state)
 }
 
 export function subscribe<Environment, Value>(
@@ -647,7 +668,7 @@ function register<Environment, Value>(
 ): Subscriber {
   const state = signalState(source)
   if (state.subscribers.size === 0) {
-    publishedRevisions.set(state, state.revision())
+    publishedRevisions.set(state, revisionOf(state))
   }
   const subscriber: Subscriber = {
     active: true,
