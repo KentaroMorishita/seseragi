@@ -244,11 +244,87 @@ impl CstParser<'_> {
         CstNode::new("let-decl", start, end, children)
     }
 
+    fn incomplete_fn_header(&self, start: usize, end: usize) -> Option<(usize, &'static str)> {
+        let name = self.next_significant_token(start + 1, end)?;
+        let first = self.next_significant_token(name + 1, end)?;
+        let mut cursor = first;
+        if self.raw_at(first) == Some("<") {
+            // Constructor parameters can themselves contain angle brackets.
+            let mut depth = 1;
+            let mut last = first;
+            while let Some(i) = self.next_significant_token(last + 1, end) {
+                match self.raw_at(i)? {
+                    "<" => depth += 1,
+                    ">" => {
+                        depth -= 1;
+                        if depth == 0 {
+                            cursor = i + 1;
+                            break;
+                        }
+                    }
+                    ":" | "->" => break,
+                    _ => {
+                        // A parameter name followed by ':' starts the signature.
+                        if self.next_significant_token(i + 1, end).is_some_and(|next| {
+                            self.kind_at(next) == Some(TokenKind::PunctuationColon)
+                        }) {
+                            break;
+                        }
+                    }
+                }
+                last = i;
+            }
+            if depth > 0 {
+                return Some((last, ">"));
+            }
+        }
+        let mut depth = 0usize;
+        let mut index = cursor;
+        while let Some(current) = self.next_significant_token(index, end) {
+            match self.kind_at(current)? {
+                TokenKind::PunctuationParenLeft
+                | TokenKind::PunctuationBraceLeft
+                | TokenKind::PunctuationListLeft
+                | TokenKind::PunctuationSquareLeft => depth += 1,
+                TokenKind::PunctuationParenRight
+                | TokenKind::PunctuationBraceRight
+                | TokenKind::PunctuationSquareRight => depth = depth.saturating_sub(1),
+                TokenKind::PunctuationColon if depth == 0 => {
+                    if self
+                        .next_significant_token(current + 1, end)
+                        .is_some_and(|next| self.kind_at(next) == Some(TokenKind::OperatorArrow))
+                    {
+                        return Some((current, "parameter type"));
+                    }
+                }
+                _ => {}
+            }
+            index = current + 1;
+        }
+        let last = self.previous_significant_token(end)?;
+        match self.kind_at(last)? {
+            TokenKind::PunctuationColon => Some((last, "parameter type")),
+            TokenKind::OperatorArrow => Some((last, "result type")),
+            _ => None,
+        }
+    }
+
     fn parse_fn_decl(&mut self, start: usize, end: usize) -> CstNode {
         let mut children = Vec::new();
-        if let Some(equals) =
-            self.find_significant_token(start, end, |kind| kind == TokenKind::OperatorEquals)
-        {
+        let equals =
+            self.find_significant_token(start, end, |kind| kind == TokenKind::OperatorEquals);
+        // Header diagnostics come from the surface parser. Keep the insertion
+        // point here without emitting a second expression diagnostic.
+        if let Some((last, expected)) = self.incomplete_fn_header(start, equals.unwrap_or(end)) {
+            let at_token = last + 1;
+            children.push(CstNode::new("error-signature", at_token, at_token, vec![]));
+            self.missing.push(CstMissing {
+                expected: expected.to_owned(),
+                at_token,
+                at_byte: self.tokens[last].end,
+            });
+        }
+        if let Some(equals) = equals {
             let expression_start = self.next_significant_token(equals + 1, end);
             if expression_start.is_none() {
                 let at_token = equals + 1;
@@ -280,6 +356,31 @@ impl CstParser<'_> {
             .unwrap_or(end);
         if header_end > start {
             children.push(CstNode::new("effect-signature", start, header_end, vec![]));
+        }
+        if let Some(fn_keyword) = self
+            .next_significant_token(start + 1, end)
+            .filter(|&index| self.kind_at(index) == Some(TokenKind::KeywordFn))
+        {
+            let sig_end = self
+                .find_significant_token(fn_keyword + 1, end, |kind| {
+                    matches!(
+                        kind,
+                        TokenKind::KeywordWith
+                            | TokenKind::KeywordFails
+                            | TokenKind::OperatorEquals
+                            | TokenKind::KeywordDo
+                    )
+                })
+                .unwrap_or(end);
+            if let Some((last, expected)) = self.incomplete_fn_header(fn_keyword, sig_end) {
+                let at_token = last + 1;
+                children.push(CstNode::new("error-signature", at_token, at_token, vec![]));
+                self.missing.push(CstMissing {
+                    expected: expected.to_owned(),
+                    at_token,
+                    at_byte: self.tokens[last].end,
+                });
+            }
         }
 
         let requirements_start = self.find_significant_token(start, end, |kind| {
