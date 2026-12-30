@@ -5,6 +5,7 @@ use serde::Serialize;
 
 mod adt;
 mod complete;
+mod incomplete;
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -151,6 +152,8 @@ impl CstParser<'_> {
             children.push(self.parse_effect_fn_decl(decl_start, end));
         } else if self.raw_at(decl_start) == Some("type") {
             children.push(adt::parse_type_decl(self, decl_start, end));
+        } else if let Some(gap) = incomplete::gap_node(self, decl_start, end) {
+            children.push(gap);
         }
 
         CstNode::new("top-decl", start, end, children)
