@@ -520,6 +520,9 @@ impl NativeText {
         if let Some(pair) = self.concat.borrow_mut().take() {
             drop_text_pair(pair);
         }
+        if CYCLE_TRACKING.with(Cell::get) {
+            LIVE_BYTES.with(|n| n.set(n.get() + output.len()));
+        }
         output
     }
 }
@@ -557,6 +560,9 @@ impl Drop for NativeText {
 impl TraceValue for NativeText {
     fn edges(&self, _: &mut dyn FnMut(&V)) -> Result<(), &'static str> {
         Ok(())
+    }
+    fn payload_bytes(&self) -> usize {
+        self.flat.get().map_or(0, String::len)
     }
 }
 
@@ -665,6 +671,57 @@ pub fn native_text_concat(left: &Shared<NativeText>, right: &Shared<NativeText>)
         concat: std::cell::RefCell::new(Some((left.clone(), right.clone()))),
         byte_len: total,
     }))
+}
+
+#[inline]
+pub fn native_text_concat_parts(parts: &[V]) -> V {
+    let mut total = 0usize;
+    let mut non_empty = 0usize;
+    let mut last_non_empty = None;
+    for part in parts {
+        let V::Text(text) = part else {
+            panic!("Rust ABI: expected String");
+        };
+        let len = text.get().byte_len();
+        if len > 0 {
+            total = total
+                .checked_add(len)
+                .expect("Rust ABI: String length overflow");
+            non_empty += 1;
+            last_non_empty = Some(text);
+        }
+    }
+    if non_empty == 0 {
+        return V::text("");
+    }
+    if non_empty == 1 {
+        return V::Text(last_non_empty.unwrap().clone());
+    }
+    if total <= INLINE_TEXT_CONCAT_BYTES {
+        let mut out = String::with_capacity(total);
+        for part in parts {
+            let V::Text(text) = part else { unreachable!() };
+            if text.get().byte_len() > 0 {
+                out.push_str(text.get().as_str());
+            }
+        }
+        return V::string(out);
+    }
+    let mut acc: Option<Shared<NativeText>> = None;
+    for part in parts {
+        let V::Text(text) = part else { unreachable!() };
+        if text.get().byte_len() == 0 {
+            continue;
+        }
+        acc = Some(match acc {
+            None => text.clone(),
+            Some(prev) => match native_text_concat(&prev, text) {
+                V::Text(joined) => joined,
+                _ => unreachable!(),
+            },
+        });
+    }
+    V::Text(acc.unwrap())
 }
 
 impl V {
@@ -1406,5 +1463,33 @@ mod tests {
         assert_eq!(a.get().cmp(b.get()), std::cmp::Ordering::Equal);
         assert_eq!(native_hash_str(a.get()), native_hash_str(b.get()));
         assert_eq!(joined.render(), flat.render());
+    }
+    #[test]
+    fn text_payload_bytes_track_flat_and_flattened_cycles_without_double_counting() {
+        enable_cycle_collection();
+        let before_bytes = LIVE_BYTES.with(Cell::get);
+        let a = V::text(&"a".repeat(100));
+        let b = V::text(&"b".repeat(100));
+        let unflattened = binary("+", a.clone(), b.clone());
+        // Unflattened concat node owns no flat buffer of its own yet.
+        assert_eq!(LIVE_BYTES.with(Cell::get), before_bytes + 200);
+        // Dropping the unflattened node subtracts 0.
+        drop(unflattened);
+        assert_eq!(LIVE_BYTES.with(Cell::get), before_bytes + 200);
+        // Flattening adds the newly allocated flat buffer bytes.
+        let flattened = binary("+", a.clone(), b.clone());
+        assert_eq!(native_text(&flattened).len(), 200);
+        assert_eq!(LIVE_BYTES.with(Cell::get), before_bytes + 400);
+        // Place the flattened text in a self-cycle and collect it.
+        let cell = V::Reference(Shared::new(RefCell::new(V::Unit)));
+        let V::Reference(ref r) = cell else {
+            unreachable!()
+        };
+        *r.get().borrow_mut() = V::Tuple(Shared::new(vec![flattened, cell.clone()]));
+        drop(cell);
+        drop(a);
+        drop(b);
+        collect_cycles().unwrap();
+        assert_eq!(LIVE_BYTES.with(Cell::get), before_bytes);
     }
 }

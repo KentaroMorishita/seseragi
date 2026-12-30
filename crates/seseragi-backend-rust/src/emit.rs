@@ -1543,7 +1543,7 @@ impl<'a> Backend<'a> {
                 value
             }
             CoreExpr::Template { parts, .. } => {
-                let mut acc: Option<String> = None;
+                let mut pieces = Vec::new();
                 for part in parts {
                     let piece = match part {
                         CoreTemplatePart::Text { value, .. } => {
@@ -1570,12 +1570,18 @@ impl<'a> Backend<'a> {
                             }
                         }
                     };
-                    acc = Some(match acc {
-                        None => piece,
-                        Some(prev) => format!("binary(\"+\", {prev}, {piece})"),
-                    });
+                    pieces.push(piece);
                 }
-                acc.unwrap_or_else(|| "V::text(\"\")".into())
+                match pieces.len() {
+                    0 => "V::text(\"\")".into(),
+                    1 => pieces.pop().unwrap(),
+                    2 => {
+                        let right = pieces.pop().unwrap();
+                        let left = pieces.pop().unwrap();
+                        format!("binary(\"+\", {left}, {right})")
+                    }
+                    _ => format!("native_text_concat_parts(&[{}])", pieces.join(", ")),
+                }
             }
             CoreExpr::Call { .. } => self.call(expr, scope)?,
             CoreExpr::Lambda {
