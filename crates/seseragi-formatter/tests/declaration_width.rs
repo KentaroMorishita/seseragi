@@ -1,5 +1,5 @@
 use seseragi_formatter::format_cst;
-use seseragi_syntax::{lex, parse_cst_from_tokens, TokenKind};
+use seseragi_syntax::{lex, parse_cst_from_tokens};
 
 fn format(source: &str) -> Option<String> {
     let tokens = lex("main.ssrg", source);
@@ -72,5 +72,35 @@ with Console, childProcesses: children.ChildProcesses, fileSystem: fs.FileSystem
         let line = expected.split_whitespace().collect::<Vec<_>>().join(" ");
         assert_eq!(format(&line).as_deref(), Some(expected), "{name}");
         assert_eq!(format(expected).as_deref(), Some(expected), "{name} again");
+    }
+}
+
+#[test]
+fn top_level_let_headers_ignore_optional_breaks() {
+    let array =
+        r#"["formatter", "playground", "curriculum", "diagnostics", "compiler", "runtime"]"#;
+    let long = format!("let labels = {array}\n");
+    let wrapped = format(&long).unwrap();
+    assert_ne!(wrapped, long);
+    assert_eq!(
+        format(&format!("let\n  labels\n  = {array}")),
+        Some(wrapped.clone())
+    );
+    assert_eq!(format(&wrapped), Some(wrapped));
+
+    for (input, expected) in [
+        ("let\n  a: Int = 1", "let a: Int = 1"),
+        ("let a:\n  Int = 1", "let a: Int = 1"),
+        ("let a: Int\n  = 1", "let a: Int = 1"),
+        ("let\n  a = 1", "let a = 1"),
+        ("let a\n  = 1", "let a = 1"),
+        ("pub let\n  a\n  :\n  Int\n  = 1", "pub let a: Int = 1"),
+        ("let a: // type\n  Int = 1", "let a: // type\n  Int = 1"),
+    ] {
+        let tail = " // value\n// next\nlet b = 2\n";
+        let expected = format!("{expected}{tail}");
+        for source in [format!("{input}{tail}"), expected.clone()] {
+            assert_eq!(format(&source).as_ref(), Some(&expected), "{source}");
+        }
     }
 }
