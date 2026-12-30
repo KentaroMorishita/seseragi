@@ -247,8 +247,9 @@ const mobileNavigationQuery = window.matchMedia(
 
 const lessonIds = tourLessons.map(({ id }) => id)
 const requestedLesson = new URL(window.location.href).searchParams.get("lesson")
+const tourStorage = browserStorage()
 let progress: TourProgress = loadTourProgress(
-  localStorage,
+  tourStorage,
   lessonIds,
   requestedLesson
 )
@@ -329,7 +330,7 @@ const editor = createEditor(
   },
   (position) => analysisHoverAt(latestAnalysis, source, position)
 )
-const preferences = createEditorPreferencesStore(localStorage, window)
+const preferences = createEditorPreferencesStore(tourStorage, window)
 preferences.subscribe(({ showWhitespace }) =>
   setEditorWhitespaceVisible(editor, showWhitespace)
 )
@@ -1347,7 +1348,7 @@ function updateLessonUrl(mode: "push" | "replace"): void {
 
 function persistProgress(): void {
   try {
-    saveTourProgress(localStorage, progress)
+    saveTourProgress(tourStorage, progress)
   } catch {
     // The Tour remains usable when private browsing denies local storage.
   }
