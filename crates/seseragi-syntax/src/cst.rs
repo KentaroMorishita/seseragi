@@ -178,7 +178,12 @@ impl CstParser<'_> {
         } else if self.raw_at(decl_start) == Some("type") {
             children.push(adt::parse_type_decl(self, decl_start, end));
         } else if self.raw_at(decl_start) == Some("impl") {
-            children.push(self.parse_impl_decl(decl_start, end));
+            let missing_before = self.missing.len();
+            let errors_before = self.errors.len();
+            let impl_node = self.parse_impl_decl(decl_start, end);
+            if self.missing.len() > missing_before || self.errors.len() > errors_before {
+                children.push(impl_node);
+            }
         } else if let Some(gap) = incomplete::gap_node(self, decl_start, end) {
             children.push(gap);
         }
