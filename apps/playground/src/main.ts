@@ -703,20 +703,20 @@ const unreadableRaw =
   unreadableWorkspace?.raw ??
   readUnreadableWorkspace(localStorage, session.persistenceKey)
 if (unreadableRaw !== undefined) {
-  document.querySelector("main.workspace")!.before(
-    createUnreadableWorkspaceNotice({
-      document,
-      messages: localeController.messages(),
-      held: savingHeld,
-      onDownload: () => downloadText("seseragi-workspace.json", unreadableRaw),
-      onDiscard: () => {
-        discardUnreadableWorkspace(localStorage, session.persistenceKey)
-        if (!savingHeld) return
-        savingHeld = false
-        persistCurrentWorkspace()
-      },
-    })
-  )
+  const notice = createUnreadableWorkspaceNotice({
+    document,
+    messages: () => localeController.messages(),
+    held: savingHeld,
+    onDownload: () => downloadText("seseragi-workspace.json", unreadableRaw),
+    onDiscard: () => {
+      discardUnreadableWorkspace(localStorage, session.persistenceKey)
+      if (!savingHeld) return
+      savingHeld = false
+      persistCurrentWorkspace()
+    },
+  })
+  document.querySelector("main.workspace")!.before(notice.element)
+  localeController.subscribe(notice.refreshLocale)
 }
 if (
   restoredWorkspace.status === "recovered" &&

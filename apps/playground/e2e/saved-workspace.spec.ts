@@ -46,6 +46,11 @@ test("unreadable saved code survives editing and can be downloaded", async ({
   expect(await saved(page, `${key}.unreadable`)).toBe("{broken")
 
   await page.reload()
+  await page.locator("#lang-en-button").click()
+  await expect(notice).toContainText("could not be read")
+  await expect(notice.getByRole("button", { name: "Discard" })).toBeVisible()
+  await page.locator("#lang-ja-button").click()
+
   const downloading = page.waitForEvent("download")
   await notice.getByRole("button", { name: "ダウンロード" }).click()
   const download = await downloading
