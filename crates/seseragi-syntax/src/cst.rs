@@ -182,6 +182,13 @@ impl CstParser<'_> {
             {
                 children.extend(self.signature_gap(method, header_end));
             }
+        } else if self.raw_at(decl_start) == Some("impl") {
+            let missing_before = self.missing.len();
+            let errors_before = self.errors.len();
+            let impl_node = self.parse_impl_decl(decl_start, end);
+            if self.missing.len() > missing_before || self.errors.len() > errors_before {
+                children.push(impl_node);
+            }
         } else if let Some(gap) = incomplete::gap_node(self, decl_start, end) {
             children.push(gap);
         }
@@ -290,6 +297,110 @@ impl CstParser<'_> {
         CstNode::new("let-decl", start, end, children)
     }
 
+    fn parse_impl_decl(&mut self, start: usize, end: usize) -> CstNode {
+        let mut children = Vec::new();
+        let mut member_start = None;
+        let mut depth = 0usize;
+        for index in start + 1..end {
+            match self.kind_at(index) {
+                Some(TokenKind::PunctuationBraceLeft) => depth += 1,
+                Some(TokenKind::PunctuationBraceRight) => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        if let Some(member) = member_start.take() {
+                            children.push(self.parse_impl_member(member, index));
+                        }
+                        break;
+                    }
+                }
+                Some(TokenKind::KeywordFn)
+                    if depth == 1
+                        && self.previous_significant_token(index).is_none_or(|prev| {
+                            self.kind_at(prev) != Some(TokenKind::KeywordEffect)
+                        }) =>
+                {
+                    if let Some(member) = member_start.replace(index) {
+                        children.push(self.parse_impl_member(member, index));
+                    }
+                }
+                _ if depth == 1 && self.raw_at(index) == Some("operator") => {
+                    if let Some(member) = member_start.replace(index) {
+                        children.push(self.parse_impl_member(member, index));
+                    }
+                }
+                _ => {}
+            }
+        }
+        if let Some(member) = member_start {
+            children.push(self.parse_impl_member(member, end));
+        }
+        CstNode::new("impl-decl", start, end, children)
+    }
+
+    fn parse_impl_member(&mut self, start: usize, end: usize) -> CstNode {
+        if self.kind_at(start) == Some(TokenKind::KeywordFn) {
+            return self.parse_fn_decl(start, end);
+        }
+        let mut children = Vec::new();
+        let equals =
+            self.find_significant_token(start, end, |kind| kind == TokenKind::OperatorEquals);
+        let sig_end = equals.unwrap_or(end);
+        if let Some((last, expected)) = self.incomplete_signature_types(start + 1, sig_end) {
+            let at_token = last + 1;
+            children.push(CstNode::new("error-signature", at_token, at_token, vec![]));
+            self.missing.push(CstMissing {
+                expected: expected.to_owned(),
+                at_token,
+                at_byte: self.tokens[last].end,
+            });
+        }
+        CstNode::new("impl-operator-decl", start, end, children)
+    }
+
+    fn incomplete_signature_types(
+        &self,
+        cursor: usize,
+        end: usize,
+    ) -> Option<(usize, &'static str)> {
+        let mut depth = 0usize;
+        let mut index = cursor;
+        while let Some(current) = self.next_significant_token(index, end) {
+            match self.kind_at(current)? {
+                TokenKind::PunctuationParenLeft
+                | TokenKind::PunctuationBraceLeft
+                | TokenKind::PunctuationListLeft
+                | TokenKind::PunctuationSquareLeft => depth += 1,
+                TokenKind::PunctuationParenRight
+                | TokenKind::PunctuationBraceRight
+                | TokenKind::PunctuationSquareRight => depth = depth.saturating_sub(1),
+                TokenKind::PunctuationColon if depth == 0 => {
+                    if self
+                        .next_significant_token(current + 1, end)
+                        .is_some_and(|next| self.kind_at(next) == Some(TokenKind::OperatorArrow))
+                    {
+                        return Some((current, "parameter type"));
+                    }
+                }
+                TokenKind::OperatorArrow if depth == 0 => {
+                    if self
+                        .next_significant_token(current + 1, end)
+                        .is_some_and(|next| self.raw_at(next) == Some("where"))
+                    {
+                        return Some((current, "result type"));
+                    }
+                }
+                _ => {}
+            }
+            index = current + 1;
+        }
+        let last = self.previous_significant_token(end)?;
+        match self.kind_at(last)? {
+            TokenKind::PunctuationColon => Some((last, "parameter type")),
+            TokenKind::OperatorArrow => Some((last, "result type")),
+            _ => None,
+        }
+    }
+
     fn incomplete_fn_header(&self, start: usize, end: usize) -> Option<(usize, &'static str)> {
         let name = self.next_significant_token(start + 1, end)?;
         let first = self.next_significant_token(name + 1, end)?;
@@ -324,35 +435,7 @@ impl CstParser<'_> {
                 return Some((last, ">"));
             }
         }
-        let mut depth = 0usize;
-        let mut index = cursor;
-        while let Some(current) = self.next_significant_token(index, end) {
-            match self.kind_at(current)? {
-                TokenKind::PunctuationParenLeft
-                | TokenKind::PunctuationBraceLeft
-                | TokenKind::PunctuationListLeft
-                | TokenKind::PunctuationSquareLeft => depth += 1,
-                TokenKind::PunctuationParenRight
-                | TokenKind::PunctuationBraceRight
-                | TokenKind::PunctuationSquareRight => depth = depth.saturating_sub(1),
-                TokenKind::PunctuationColon if depth == 0 => {
-                    if self
-                        .next_significant_token(current + 1, end)
-                        .is_some_and(|next| self.kind_at(next) == Some(TokenKind::OperatorArrow))
-                    {
-                        return Some((current, "parameter type"));
-                    }
-                }
-                _ => {}
-            }
-            index = current + 1;
-        }
-        let last = self.previous_significant_token(end)?;
-        match self.kind_at(last)? {
-            TokenKind::PunctuationColon => Some((last, "parameter type")),
-            TokenKind::OperatorArrow => Some((last, "result type")),
-            _ => None,
-        }
+        self.incomplete_signature_types(cursor, end)
     }
 
     fn signature_gap(&mut self, start: usize, end: usize) -> Option<CstNode> {
@@ -1056,5 +1139,80 @@ mod tests {
         assert!(crate::parse_diagnostics("probe.ssrg", closed)
             .diagnostics
             .is_empty());
+    }
+
+    #[test]
+    fn records_missing_return_type_before_where_and_impl_parameter_types() {
+        let cases = [
+            (
+                "fn f<A> x: A -> where Show<A> = x",
+                "result type",
+                "fn f<A> x: A ->".len(),
+            ),
+            (
+                "impl P { fn f x: -> Int = 1 }",
+                "parameter type",
+                "impl P { fn f x:".len(),
+            ),
+            (
+                "impl P {\n  operator == self -> other: -> Bool = True\n}",
+                "parameter type",
+                "impl P {\n  operator == self -> other:".len(),
+            ),
+        ];
+
+        for (source, expected, at_byte) in cases {
+            let cst = parse_cst("probe.ssrg", source);
+            let missing: Vec<_> = cst
+                .missing
+                .iter()
+                .map(|item| (item.expected.as_str(), item.at_byte))
+                .collect();
+            assert_eq!(missing, [(expected, at_byte)], "{source}");
+            assert!(cst.errors.is_empty(), "{source}: {:?}", cst.errors);
+
+            let diagnostics = crate::parse_diagnostics("probe.ssrg", source).diagnostics;
+            assert!(!diagnostics.is_empty(), "{source}");
+            assert!(
+                diagnostics
+                    .iter()
+                    .all(|diagnostic| diagnostic.message_key != "parser.expected-expression"),
+                "{source}: {diagnostics:?}"
+            );
+        }
+
+        let with_followers =
+            "impl P {\n  fn f x: -> Int = 1\n  fn ok self: P -> Int = 2\n}\npub let next: Int = 3";
+        let followers_cst = parse_cst("probe.ssrg", with_followers);
+        assert_eq!(followers_cst.root.children.len(), 2);
+        assert_eq!(followers_cst.missing.len(), 1);
+        assert_eq!(followers_cst.missing[0].expected, "parameter type");
+        assert_eq!(followers_cst.root.children[0].children[0].children.len(), 2);
+        assert_eq!(
+            followers_cst.root.children[0].children[0].children[1].kind,
+            "fn-decl"
+        );
+
+        for valid in [
+            "fn f<A> x: A -> A where Show<A> = x",
+            "impl P { fn f x: Int -> Int = 1 }",
+            "impl P {\n  operator == self -> other: P -> Bool = True\n}",
+        ] {
+            let cst = parse_cst("probe.ssrg", valid);
+            assert!(cst.missing.is_empty(), "{valid}: {:?}", cst.missing);
+            assert!(cst.errors.is_empty(), "{valid}: {:?}", cst.errors);
+            let diagnostics = crate::parse_diagnostics("probe.ssrg", valid).diagnostics;
+            assert!(diagnostics.is_empty(), "{valid}: {diagnostics:?}");
+        }
+
+        let effect_in_impl = "impl P { effect fn f self: P -> Unit = }";
+        let effect_cst = parse_cst("probe.ssrg", effect_in_impl);
+        assert!(effect_cst.errors.is_empty(), "{:?}", effect_cst.errors);
+        let effect_diagnostics = crate::parse_diagnostics("probe.ssrg", effect_in_impl).diagnostics;
+        assert_eq!(effect_diagnostics.len(), 1, "{effect_diagnostics:?}");
+        assert_ne!(
+            effect_diagnostics[0].message_key,
+            "parser.expected-expression"
+        );
     }
 }
