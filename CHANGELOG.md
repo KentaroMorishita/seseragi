@@ -19,6 +19,7 @@
 - Renaming one half of an import that binds a type and a constructor of the same name keeps the other half imported (#2479).
 - The language server keeps resolving imports of a package file that was deleted while the editor holds it with unsaved changes (#2483).
 - The syntax tree of an unterminated string records an error node and the missing quote. Range formatting leaves the declaration that holds such a string unchanged (#2485).
+- The syntax tree of an unfinished `import` or `operator` declaration marks what is missing and where. Diagnostics are unchanged. Range formatting leaves an `import {` without its closing brace, and the lines that it takes in, unchanged (#2486).
 - Playground no longer applies a compile or Format result that started before you switched tabs and came back, and it clears `Compiling…` when a run is cancelled (#2475, #2478, #2480).
 - Running a program in Playground or Tour no longer adds entries to the browser history, so one Back returns to the previous page (#2487).
 - The Playground Explorer keeps keyboard focus on a folder row after you create, expand or collapse it (#2509).
