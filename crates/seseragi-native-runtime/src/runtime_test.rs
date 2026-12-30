@@ -552,7 +552,7 @@ fn native_test_run(modules: Vec<(String, V)>, options: &NativeTestOptions) -> i3
             })
             .collect::<Vec<_>>(),
         Err(error) => {
-            eprintln!("seseragi: {error}");
+            eprintln!("seseragi: {}", test_report_text(std::io::stderr(), &error));
             return 2;
         }
     };
@@ -717,22 +717,37 @@ fn native_test_run(modules: Vec<(String, V)>, options: &NativeTestOptions) -> i3
     let (mut passed, mut failed, mut skipped) = (0, 0, 0);
     // An interrupted run does not start the cases that are left.
     for (case, result) in cases.iter().zip(results).take(next) {
+        let name = test_report_text(std::io::stdout(), &case.name);
+        let error_name = test_report_text(std::io::stderr(), &case.name);
         if let Some(reason) = &case.skip {
+            let reason = test_report_text(std::io::stdout(), reason);
             skipped += 1;
-            println!("SKIP {} -- {reason}", case.name);
+            println!("SKIP {name} -- {reason}");
         } else if let Some(detail) = result.detail {
             failed += 1;
-            println!("FAIL {}", case.name);
-            eprintln!("{}: {detail}", case.name);
+            println!("FAIL {name}");
+            eprintln!(
+                "{}: {}",
+                error_name,
+                test_report_text(std::io::stderr(), &detail)
+            );
         } else {
             passed += 1;
-            println!("PASS {}", case.name);
+            println!("PASS {name}");
         }
         if !result.stdout.is_empty() {
-            eprint!("{} stdout:\n{}", case.name, result.stdout);
+            eprint!(
+                "{} stdout:\n{}",
+                error_name,
+                test_report_text(std::io::stderr(), &result.stdout)
+            );
         }
         if !result.stderr.is_empty() {
-            eprint!("{} stderr:\n{}", case.name, result.stderr);
+            eprint!(
+                "{} stderr:\n{}",
+                error_name,
+                test_report_text(std::io::stderr(), &result.stderr)
+            );
         }
     }
     println!("{passed} passed; {failed} failed; {skipped} skipped");
@@ -740,6 +755,51 @@ fn native_test_run(modules: Vec<(String, V)>, options: &NativeTestOptions) -> i3
         return 130;
     }
     i32::from(failed > 0)
+}
+
+fn test_report_text(stream: impl std::io::IsTerminal, text: &str) -> std::borrow::Cow<'_, str> {
+    if stream.is_terminal()
+        || !text.contains(|c| matches!(c, '\x1b' | '\u{90}' | '\u{98}' | '\u{9b}'..='\u{9f}'))
+    {
+        return text.into();
+    }
+    let mut plain = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(ch) = chars.next() {
+        // Normalize 7-bit escape prefixes to their C1 equivalents.
+        let control = match ch {
+            '\x1b' => match chars.next_if(|c| ('@'..='_').contains(c)) {
+                Some(c) => char::from(c as u8 + 0x40),
+                None => {
+                    while chars.next_if(|c| (' '..='/').contains(c)).is_some() {}
+                    chars.next_if(|c| ('0'..='~').contains(c));
+                    continue;
+                }
+            },
+            '\u{90}' | '\u{98}' | '\u{9b}'..='\u{9f}' => ch,
+            _ => {
+                plain.push(ch);
+                continue;
+            }
+        };
+        match control {
+            '\u{9b}' => {
+                while chars.next_if(|c| (' '..='?').contains(c)).is_some() {}
+                chars.next_if(|c| ('@'..='~').contains(c));
+            }
+            '\u{90}' | '\u{98}' | '\u{9d}'..='\u{9f}' => {
+                while let Some(c) = chars.next_if(|c| !matches!(c, '\r' | '\n')) {
+                    if matches!(c, '\x07' | '\u{9c}')
+                        || (c == '\x1b' && chars.next_if_eq(&'\\').is_some())
+                    {
+                        break;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    plain.into()
 }
 
 pub fn run_native_tests_entry(initialize: impl FnOnce() -> Vec<(String, V)>) -> i32 {
@@ -755,7 +815,10 @@ pub fn run_native_tests_entry(initialize: impl FnOnce() -> Vec<(String, V)>) -> 
         Ok(V::Int(code)) => *code as i32,
         Err(NativeExit::Defect(errors)) => {
             for error in errors {
-                eprintln!("seseragi: {}", error.located());
+                eprintln!(
+                    "seseragi: {}",
+                    test_report_text(std::io::stderr(), &error.located())
+                );
             }
             2
         }
