@@ -3324,6 +3324,8 @@ chunkを跨ぐUTF-8 code pointとline endingを正しく復元し、上限超過
 `Right SseParseError`に置き、remote EOFは正常終了、downstream stopはcancellationのまま保ちます。final responseは
 2xxかつ単一の`Content-Type: text/event-stream`でなければなりません。informational responseはfinal headの前だけ、
 trailersはbodyの後だけを許し、out-of-order HTTP eventは`SseMalformedHttpEvents`です。
+失敗するときも、誤りより前に終端したeventをすべて届けてから失敗します。chunkの区切り方は、eventの列にも失敗の内容にも
+影響しません。
 `SseInvalidContentType`と`SseMalformedRetry`は、相手から受け取った文字列をそのまま持ちます。ShowとDebugも
 その文字列を伏せずに表示します。ほかのSseParseErrorは受信した文字列を持ちません。
 
