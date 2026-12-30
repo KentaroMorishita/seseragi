@@ -19,6 +19,9 @@ export type WorkspaceStorage = Pick<
 export type PersistableSample = Readonly<{
   id: string
   workspaceHash: string
+  /** What the sample opens with. Without it, saved data counts as edited. */
+  workspace?: WorkspaceSeed
+  stdin?: string
 }>
 
 export type WorkspaceRestore =
@@ -31,13 +34,27 @@ export type WorkspaceRestore =
       stdin: string
       applicationId?: string
     }>
-  | Readonly<{ status: "recovered"; diagnostic: string }>
+  | Readonly<{
+      status: "recovered"
+      diagnostic: string
+      /**
+       * Saved data that could not be read. It is either moved to its own slot
+       * (`kept`), or still in the workspace slot (`held`) because the move
+       * failed. While it is held, saving would overwrite it.
+       */
+      unreadable?: Readonly<{ raw: string; state: "kept" | "held" }>
+    }>
 
 export type WorkspacePersistenceResult =
   | Readonly<{ status: "saved" }>
   | Readonly<{ status: "failure"; diagnostic: string }>
 
 type JsonObject = Record<string, unknown>
+
+export const blankWorkspaceOrigin: PersistableSample = {
+  id: "playground-blank",
+  workspaceHash: "workspace:blank-v1",
+}
 
 export function restoreWorkspace(
   storage: WorkspaceStorage,
@@ -62,37 +79,91 @@ export function restoreWorkspace(
       throw new Error("workspace schema is incompatible")
     }
     const sampleId = expectString(persisted.sampleId, "sampleId")
+    const sampleHash = expectString(persisted.sampleHash, "sampleHash")
     const sample = samples.find(({ id }) => id === sampleId)
-    if (sample === undefined) throw new Error("sample is no longer available")
-    if (
-      expectString(persisted.sampleHash, "sampleHash") !== sample.workspaceHash
-    ) {
-      throw new Error("sample has changed")
+    const application =
+      typeof persisted.applicationId === "string" &&
+      /^[a-zA-Z0-9-]{1,80}$/.test(persisted.applicationId)
+        ? { applicationId: persisted.applicationId }
+        : {}
+    // Data saved before `edited` existed cannot tell, so it counts as edited.
+    if (persisted.edited === false) {
+      if (sample === undefined) return { status: "empty" }
+      if (
+        sampleHash !== sample.workspaceHash &&
+        sample.workspace !== undefined
+      ) {
+        return {
+          status: "restored",
+          sampleId,
+          workspace: createWorkspace(sample.workspace),
+          stdin: sample.stdin ?? "",
+          ...application,
+        }
+      }
     }
     const seed = parseWorkspaceSeed(persisted.workspace, "workspace")
     const { workspace, renamedRoots } = restoreWorkspacePaths(seed)
     return {
       status: "restored",
-      sampleId,
+      sampleId: sample === undefined ? blankWorkspaceOrigin.id : sampleId,
       workspace,
       ...(renamedRoots.length ? { renamedRoots } : {}),
       stdin: expectString(persisted.stdin, "stdin"),
-      ...(typeof persisted.applicationId === "string" &&
-      /^[a-zA-Z0-9-]{1,80}$/.test(persisted.applicationId)
-        ? { applicationId: persisted.applicationId }
-        : {}),
+      ...application,
     }
   } catch {
-    try {
-      storage.removeItem(key)
-    } catch {
-      /* Storage may be unavailable. */
-    }
     return {
       status: "recovered",
       diagnostic:
-        "保存されていたworkspaceは古いか破損していたため、初期sampleへ安全に戻しました。",
+        "保存されていたworkspaceを読み取れなかったため、初期sampleで開始します。",
+      unreadable: { raw, state: setUnreadableAside(storage, key, raw) },
     }
+  }
+}
+
+const unreadableKey = (key: string) => `${key}.unreadable`
+
+// The slot is freed first because two copies may not fit in the storage.
+function setUnreadableAside(
+  storage: WorkspaceStorage,
+  key: string,
+  raw: string
+): "kept" | "held" {
+  try {
+    storage.removeItem(key)
+    storage.setItem(unreadableKey(key), raw)
+    return "kept"
+  } catch {
+    try {
+      storage.setItem(key, raw)
+    } catch {
+      /* The caller still has the raw data. */
+    }
+    return "held"
+  }
+}
+
+/** The unreadable data set aside by this or an earlier visit. */
+export function readUnreadableWorkspace(
+  storage: WorkspaceStorage,
+  key = workspacePersistenceKey
+): string | undefined {
+  try {
+    return storage.getItem(unreadableKey(key)) ?? undefined
+  } catch {
+    return undefined
+  }
+}
+
+export function discardUnreadableWorkspace(
+  storage: WorkspaceStorage,
+  key = workspacePersistenceKey
+): void {
+  try {
+    storage.removeItem(unreadableKey(key))
+  } catch {
+    /* Storage may be unavailable. */
   }
 }
 
@@ -150,20 +221,21 @@ export function persistWorkspace(
   stdin: string,
   options: Readonly<{ key?: string; applicationId?: string }> = {}
 ): WorkspacePersistenceResult {
+  const key = options.key ?? workspacePersistenceKey
+  const edited = workspaceIsEdited(sample, workspace, stdin)
+  const value = JSON.stringify({
+    schema: workspacePersistenceSchema,
+    sampleId: sample.id,
+    sampleHash: sample.workspaceHash,
+    ...(edited === undefined ? {} : { edited }),
+    workspace: workspaceSeed(workspace),
+    stdin,
+    ...(options.applicationId === undefined
+      ? {}
+      : { applicationId: options.applicationId }),
+  })
   try {
-    storage.setItem(
-      options.key ?? workspacePersistenceKey,
-      JSON.stringify({
-        schema: workspacePersistenceSchema,
-        sampleId: sample.id,
-        sampleHash: sample.workspaceHash,
-        workspace: workspaceSeed(workspace),
-        stdin,
-        ...(options.applicationId === undefined
-          ? {}
-          : { applicationId: options.applicationId }),
-      })
-    )
+    saveWorkspaceValue(storage, key, value)
     return { status: "saved" }
   } catch {
     return {
@@ -172,6 +244,50 @@ export function persistWorkspace(
         "Local workspaceを保存できませんでした。ブラウザの保存容量を確認してください。このtabを閉じるまでは編集を続けられます。",
     }
   }
+}
+
+// The current files matter more than unreadable data set aside earlier, so
+// that data gives up its space when both do not fit.
+function saveWorkspaceValue(
+  storage: WorkspaceStorage,
+  key: string,
+  value: string
+): void {
+  try {
+    storage.setItem(key, value)
+  } catch (error) {
+    const unreadable = readUnreadableWorkspace(storage, key)
+    if (unreadable === undefined) throw error
+    storage.removeItem(unreadableKey(key))
+    try {
+      storage.setItem(key, value)
+    } catch (retryError) {
+      storage.setItem(unreadableKey(key), unreadable)
+      throw retryError
+    }
+  }
+}
+
+// Open tabs and folders are not edits; everything the user can write is.
+function workspaceIsEdited(
+  sample: PersistableSample,
+  workspace: WorkspaceState,
+  stdin: string
+): boolean | undefined {
+  if (sample.workspace === undefined) return undefined
+  const content = (state: WorkspaceState) =>
+    JSON.stringify([
+      state.files.map(({ path, source }) => [path, source]),
+      state.folders,
+      state.entryFile,
+      state.packageManifest,
+      state.packageEntryFile,
+      state.generatedBindings,
+    ])
+  return (
+    stdin !== (sample.stdin ?? "") ||
+    content(workspace) !== content(createWorkspace(sample.workspace))
+  )
 }
 
 export function confirmDirtyWorkspaceSwitch(

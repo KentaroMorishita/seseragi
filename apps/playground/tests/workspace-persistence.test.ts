@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test"
 import { createWorkspace } from "../src/workspace/model"
 import {
+  blankWorkspaceOrigin,
   confirmDirtyWorkspaceSwitch,
+  discardUnreadableWorkspace,
   persistWorkspace,
+  readUnreadableWorkspace,
   restoreWorkspace,
   type WorkspaceStorage,
   workspacePersistenceKey,
@@ -149,24 +152,154 @@ describe("workspace local persistence", () => {
     })
   })
 
-  test("drops corrupted, incompatible and stale sample data safely", () => {
+  const starter = {
+    files: [{ path: "main.ssrg", source: "old sample" }],
+    entryFile: "main.ssrg",
+    activeFile: "main.ssrg",
+    openFiles: ["main.ssrg"],
+  }
+  const oldSample = { ...sample, workspace: starter, stdin: "" }
+  const newSample = {
+    id: sample.id,
+    workspaceHash: "sha256:new",
+    workspace: {
+      ...starter,
+      files: [{ path: "main.ssrg", source: "new sample" }],
+    },
+    stdin: "new input",
+  }
+
+  for (const [name, change, stdin] of [
+    ["a changed file", { files: [{ path: "main.ssrg", source: "mine" }] }, ""],
+    [
+      "an added file",
+      { files: [...starter.files, { path: "mine.ssrg", source: "" }] },
+      "",
+    ],
+    [
+      "a renamed file",
+      {
+        files: [{ path: "mine.ssrg", source: "old sample" }],
+        entryFile: "mine.ssrg",
+        activeFile: "mine.ssrg",
+        openFiles: ["mine.ssrg"],
+      },
+      "",
+    ],
+    ["an added folder", { folders: ["mine"] }, ""],
+    ["changed input", {}, "mine"],
+  ] as const) {
+    test(`keeps ${name} when the sample changed or is gone`, () => {
+      const storage = memoryStorage()
+      const workspace = createWorkspace({ ...starter, ...change })
+      persistWorkspace(storage, oldSample, workspace, stdin)
+      expect(restoreWorkspace(storage, [newSample])).toEqual({
+        status: "restored",
+        sampleId: sample.id,
+        workspace,
+        stdin,
+      })
+      expect(restoreWorkspace(storage, [blankWorkspaceOrigin])).toEqual({
+        status: "restored",
+        sampleId: blankWorkspaceOrigin.id,
+        workspace,
+        stdin,
+      })
+      // Saved again under the new sample, the edits survive the next change.
+      persistWorkspace(storage, newSample, workspace, stdin)
+      expect(
+        restoreWorkspace(storage, [{ ...newSample, workspaceHash: "next" }])
+      ).toMatchObject({ workspace, stdin })
+    })
+  }
+
+  test("opens the new version of a sample that was not edited", () => {
     const storage = memoryStorage()
-    for (const value of [
+    const viewed = createWorkspace({ ...starter, openFiles: ["main.ssrg"] })
+    persistWorkspace(storage, oldSample, viewed, "")
+    expect(restoreWorkspace(storage, [newSample])).toEqual({
+      status: "restored",
+      sampleId: sample.id,
+      workspace: createWorkspace(newSample.workspace),
+      stdin: "new input",
+    })
+    expect(restoreWorkspace(storage, [blankWorkspaceOrigin])).toEqual({
+      status: "empty",
+    })
+  })
+
+  test("treats data saved before edits were recorded as edited", () => {
+    const storage = memoryStorage()
+    const workspace = createWorkspace(starter)
+    persistWorkspace(storage, sample, workspace, "")
+    expect(storage.getItem(workspacePersistenceKey)).not.toContain('"edited"')
+    expect(restoreWorkspace(storage, [newSample])).toMatchObject({
+      status: "restored",
+      workspace,
+    })
+  })
+
+  test("sets unreadable data aside where the first save does not reach it", () => {
+    for (const raw of [
       "{broken",
       JSON.stringify({ schema: workspacePersistenceSchema + 1 }),
       JSON.stringify({
         schema: workspacePersistenceSchema,
         sampleId: sample.id,
-        sampleHash: "sha256:old",
+        sampleHash: sample.workspaceHash,
         workspace: {},
         stdin: "",
       }),
     ]) {
-      storage.values.set(workspacePersistenceKey, value)
+      const storage = memoryStorage()
+      storage.values.set(workspacePersistenceKey, raw)
       expect(restoreWorkspace(storage, [sample])).toMatchObject({
         status: "recovered",
+        unreadable: { raw, state: "kept" },
       })
-      expect(storage.getItem(workspacePersistenceKey)).toBeNull()
+      persistWorkspace(storage, sample, createWorkspace(starter), "")
+      expect(readUnreadableWorkspace(storage)).toBe(raw)
+      expect(restoreWorkspace(storage, [sample]).status).toBe("restored")
+      discardUnreadableWorkspace(storage)
+      expect(readUnreadableWorkspace(storage)).toBeUndefined()
+    }
+  })
+
+  test("leaves unreadable data in place when it cannot be set aside", () => {
+    const storage = memoryStorage()
+    storage.values.set(workspacePersistenceKey, "{broken")
+    const setItem = storage.setItem
+    storage.setItem = (key, value) => {
+      if (key !== workspacePersistenceKey) throw new Error("quota")
+      setItem(key, value)
+    }
+    expect(restoreWorkspace(storage, [sample])).toMatchObject({
+      status: "recovered",
+      unreadable: { raw: "{broken", state: "held" },
+    })
+    expect(storage.getItem(workspacePersistenceKey)).toBe("{broken")
+  })
+
+  test("gives up unreadable data only when that lets the current files fit", () => {
+    for (const [capacity, saved] of [
+      [1200, true],
+      [100, false],
+    ] as const) {
+      const storage = memoryStorage()
+      storage.values.set(workspacePersistenceKey, "x".repeat(1000))
+      restoreWorkspace(storage, [sample])
+      const setItem = storage.setItem
+      storage.setItem = (key, value) => {
+        const others = [...storage.values].filter(([name]) => name !== key)
+        const used = others.reduce((sum, [, text]) => sum + text.length, 0)
+        if (key === workspacePersistenceKey && used + value.length > capacity)
+          throw new Error("quota")
+        setItem(key, value)
+      }
+      expect(
+        persistWorkspace(storage, sample, createWorkspace(starter), "").status
+      ).toBe(saved ? "saved" : "failure")
+      expect(readUnreadableWorkspace(storage) === undefined).toBe(saved)
     }
   })
 
@@ -226,7 +359,7 @@ describe("workspace local persistence", () => {
 
     expect(restoreWorkspace(storage, [sample])).toMatchObject({
       status: "recovered",
-      diagnostic: expect.stringContaining("安全に戻しました"),
+      diagnostic: expect.stringContaining("読み取れなかった"),
     })
     expect(storage.getItem(workspacePersistenceKey)).toBeNull()
   })

@@ -1796,6 +1796,9 @@ body.preview-fullscreen-fallback-open {
   background: var(--surface-2);
   font-size: 12px;
 }
+.workspace-notice span {
+  margin-right: auto;
+}
 .workspace-notice[hidden] {
   display: none;
 }
