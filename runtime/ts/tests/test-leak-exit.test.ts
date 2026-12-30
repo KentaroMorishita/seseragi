@@ -125,3 +125,41 @@ test("runTestModules flushes piped output larger than 64 KiB when a cleanup leak
   expect(stdout).toContain("FAIL basic::loop\n")
   expect(stdout).toContain("5000 passed; 1 failed; 0 skipped\n")
 })
+
+test("long case and cleanup timers stay within the host limit and are cancelled", async () => {
+  const script = `
+    import { runTestModules, test, timeout } from ${JSON.stringify(path.join(runtimeSrc, "test.ts"))}
+    import { flatMap, yieldNow, succeed } from ${JSON.stringify(path.join(runtimeSrc, "effect.ts"))}
+    import { milliseconds } from ${JSON.stringify(path.join(runtimeSrc, "clock.ts"))}
+    const limit = 2147483647
+    const schedule = globalThis.setTimeout
+    let chunks = 0
+    globalThis.setTimeout = (fn, ms, ...args) => {
+      if (ms > limit) throw new Error("oversized timer: " + ms)
+      if (ms === limit) chunks++
+      return schedule(fn, ms, ...args)
+    }
+    const spin = n => n === 0 ? succeed(undefined) : flatMap(yieldNow(), () => spin(n - 1))
+    for (const ms of [limit, limit + 1]) {
+      const basic = test("slow", spin(30))
+      const override = timeout(milliseconds(ms).value, test("override", spin(30)))
+      const code = await runTestModules(
+        [{ name: "basic", tests: basic }, { name: "local", tests: override }],
+        { jobs: 1, timeoutMs: ms, cleanupGraceMs: limit + 1, seed: "42" }
+      )
+      if (code !== 0) throw new Error("failed case")
+    }
+    if (chunks !== 8) throw new Error("expected eight long timers, got " + chunks)
+  `
+  const proc = Bun.spawn([process.execPath, "-e", script], {
+    stdout: "pipe",
+    stderr: "pipe",
+    timeout: 4000,
+  })
+  const [code, stderr] = await Promise.all([
+    proc.exited,
+    new Response(proc.stderr).text(),
+  ])
+  expect(stderr).toBe("")
+  expect(code).toBe(0)
+})
