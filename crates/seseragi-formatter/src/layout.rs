@@ -774,6 +774,16 @@ fn should_join(
         return true;
     }
 
+    if enclosing.is_none()
+        && following_token.kind == TokenKind::OperatorEquals
+        && !current
+            .iter()
+            .any(|index| tokens[*index].kind == TokenKind::OperatorEquals)
+        && is_type_decl_header(current, tokens)
+    {
+        return true;
+    }
+
     let declaration_header_continues = !current
         .iter()
         .any(|index| tokens[*index].kind == TokenKind::OperatorEquals)
@@ -871,6 +881,51 @@ fn starts_bodyless_member(
         }
         None => false,
     }
+}
+
+fn is_type_decl_header(current: &[usize], tokens: &[Token]) -> bool {
+    let mut iter = current.iter().copied();
+    let Some(mut first) = iter.next() else {
+        return false;
+    };
+    if tokens[first].kind == TokenKind::KeywordPub {
+        let Some(next) = iter.next() else {
+            return false;
+        };
+        first = next;
+    }
+    if tokens[first].raw == "deprecated" {
+        let Some(message) = iter.next() else {
+            return false;
+        };
+        if tokens[message].kind != TokenKind::LiteralString {
+            return false;
+        }
+        let Some(after) = iter.next() else {
+            return false;
+        };
+        first = if tokens[after].raw == "since" {
+            let Some(version) = iter.next() else {
+                return false;
+            };
+            if tokens[version].kind != TokenKind::LiteralString {
+                return false;
+            }
+            let Some(after_since) = iter.next() else {
+                return false;
+            };
+            after_since
+        } else {
+            after
+        };
+    }
+    if tokens[first].raw == "opaque" {
+        let Some(next) = iter.next() else {
+            return false;
+        };
+        first = next;
+    }
+    matches!(tokens[first].raw.as_str(), "type" | "newtype")
 }
 
 /// Whether the words before `first` already started its member: `pub`, or a

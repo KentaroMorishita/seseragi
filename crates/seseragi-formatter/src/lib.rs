@@ -1244,4 +1244,36 @@ let result=(account','\u{03BB}','\'','\\')
         assert_eq!(first.text, expected);
         assert!(!format(&first.text).changed);
     }
+
+    #[test]
+    fn joins_equals_onto_short_type_and_newtype_headers() {
+        let cases = [
+            ("newtype Foo\n  = Int\n", "newtype Foo = Int\n"),
+            ("newtype Box<A>\n  = A\n", "newtype Box<A> = A\n"),
+            ("type Foo\n  = | Bar\n", "type Foo = | Bar\n"),
+            ("type Box<A>\n  = | Box A\n", "type Box<A> = | Box A\n"),
+            (
+                "pub opaque type Id\n  = | Id Int\n",
+                "pub opaque type Id = | Id Int\n",
+            ),
+            (
+                "deprecated \"old\" newtype Old\n  = Int\n",
+                "deprecated \"old\" newtype Old = Int\n",
+            ),
+            (
+                "type Choice\n  = | Left Int\n  | Right String\n",
+                "type Choice = | Left Int\n  | Right String\n",
+            ),
+            (
+                "type Note\n  // keep comment\n  = | Note\n",
+                "type Note\n  // keep comment\n  = | Note\n",
+            ),
+        ];
+
+        for (source, expected) in cases {
+            let formatted = format(source);
+            assert_eq!(formatted.text, expected, "{source:?}");
+            assert!(!format(&formatted.text).changed, "{source:?}");
+        }
+    }
 }
