@@ -98,7 +98,11 @@ import { exampleEntries, lessonEntries } from "./ui/search-index"
 import { connectSearchPalette, type SearchCommand } from "./ui/search-palette"
 import { connectSheetDrag } from "./ui/sheet-drag"
 import { createThemeController } from "./ui/theme"
-import { browserStorage, connectThemeButton } from "./ui/theme-button"
+import {
+  browserStorage,
+  connectThemeButton,
+  localStorageOrFailing,
+} from "./ui/theme-button"
 import { createWorkspaceEditorSessions } from "./workspace/editor-session"
 import {
   connectWorkspaceTabs,
@@ -338,8 +342,9 @@ if (defaultSample === undefined) {
   throw new Error("first example weather-advice is missing")
 }
 const session = playgroundSession(window.location.href)
+const workspaceStorage = localStorageOrFailing()
 const restoredWorkspace = restoreWorkspace(
-  localStorage,
+  workspaceStorage,
   [...samples, blankWorkspaceOrigin],
   session.persistenceKey
 )
@@ -422,7 +427,7 @@ let workspaceState =
     : restoredWorkspace.status === "restored"
       ? restoredWorkspace.workspace
       : setWorkspaceExplorer(createWorkspace(defaultSample.workspace), {
-          width: readExplorerWidth(localStorage),
+          width: readExplorerWidth(browserStorage()),
         })
 let applyingWorkspaceSource = false
 let outputMode: "text" | "html" = initialSample?.outputMode ?? "text"
@@ -436,7 +441,8 @@ let compilingRun = false
 let analysisGeneration = 0
 let currentSample = initialSample
 let latestAnalysis: AnalysisDocument | undefined
-let persistenceFailureShown = false
+let persistenceFailureShown =
+  restoredWorkspace.status === "recovered" && unreadableWorkspace === undefined
 let editorEditable: boolean | undefined
 
 // Search（⌘K）は、例・レッスン・API・設定を一つにまとめる入口（DESIGN.md「探す場所は一つ」）。
@@ -518,7 +524,7 @@ const editor = createEditor(
 const editorSessions = createWorkspaceEditorSessions(editor, (source) =>
   createEditorState(source, handleEditorChange, editorHoverAt)
 )
-const preferences = createEditorPreferencesStore(localStorage, window)
+const preferences = createEditorPreferencesStore(browserStorage(), window)
 let showWhitespace = preferences.get().showWhitespace
 preferences.subscribe(({ showWhitespace: visible }) =>
   setWhitespaceVisible(visible)
@@ -705,7 +711,7 @@ if (
 }
 const unreadableRaw =
   unreadableWorkspace?.raw ??
-  readUnreadableWorkspace(localStorage, session.persistenceKey)
+  readUnreadableWorkspace(workspaceStorage, session.persistenceKey)
 if (unreadableRaw !== undefined) {
   const notice = createUnreadableWorkspaceNotice({
     document,
@@ -713,7 +719,7 @@ if (unreadableRaw !== undefined) {
     held: savingHeld,
     onDownload: () => downloadText("seseragi-workspace.json", unreadableRaw),
     onDiscard: () => {
-      discardUnreadableWorkspace(localStorage, session.persistenceKey)
+      discardUnreadableWorkspace(workspaceStorage, session.persistenceKey)
       if (!savingHeld) return
       savingHeld = false
       persistCurrentWorkspace()
@@ -726,8 +732,17 @@ if (
   restoredWorkspace.status === "recovered" &&
   unreadableWorkspace === undefined
 ) {
-  showTextOutput(restoredWorkspace.diagnostic)
-  setStatus("ready", "Workspace recovered")
+  // 出力欄に出すと、最初の自動実行の結果で消えてしまう
+  const notice = document.createElement("p")
+  notice.className = "workspace-notice"
+  notice.dataset.testid = "storage-unavailable"
+  notice.setAttribute("role", "status")
+  const refreshLocale = (): void => {
+    notice.textContent = localeController.messages().storageUnavailable
+  }
+  refreshLocale()
+  localeController.subscribe(refreshLocale)
+  document.querySelector("main.workspace")!.before(notice)
 }
 
 const bindingConversion = createBindingConversion(
@@ -1258,7 +1273,7 @@ function persistCurrentWorkspace(reportFailure = false): boolean {
     return false
   }
   const result = persistWorkspace(
-    localStorage,
+    workspaceStorage,
     currentSample ?? blankWorkspaceOrigin,
     workspaceState,
     stdinInput.value,

@@ -81,6 +81,7 @@ export function dismissEnglishBanner(storage: BannerStorage | null): void {
 export type UiMessages = Readonly<{
   autoRunNote: string
   outputPlaceholder: string
+  storageUnavailable: string
   unreadableWorkspaceKept: string
   unreadableWorkspaceHeld: string
   unreadableWorkspaceDownload: string
@@ -121,6 +122,8 @@ export type UiMessages = Readonly<{
 const jaMessages: UiMessages = {
   autoRunNote: "開いたときに自動で実行しました",
   outputPlaceholder: "Run を押すと、結果がここに出ます。",
+  storageUnavailable:
+    "このブラウザーではデータの保存が許可されていないため、コードは保存されません。このタブを閉じるまでは編集と実行を続けられます。",
   unreadableWorkspaceKept:
     "前に保存したコードを読み取れませんでした。元のデータは残してあります。保存容量が足りなくなると消えるので、先にダウンロードしてください。",
   unreadableWorkspaceHeld:
@@ -172,6 +175,8 @@ const jaMessages: UiMessages = {
 const enMessages: UiMessages = {
   autoRunNote: "Ran automatically when opened.",
   outputPlaceholder: "Press Run to see the output here.",
+  storageUnavailable:
+    "This browser does not allow this site to save data, so your code is not saved. You can keep editing and running it until you close this tab.",
   unreadableWorkspaceKept:
     "Your previously saved code could not be read. The original data is still here. Download it first, because it is removed if storage runs out.",
   unreadableWorkspaceHeld:

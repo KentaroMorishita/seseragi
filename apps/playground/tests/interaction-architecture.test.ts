@@ -73,8 +73,8 @@ describe("Playground and Tour interaction architecture", () => {
     ).text()
     const styles = await Bun.file(new URL("src/ui/playground.css", root)).text()
 
-    expect(playground).toContain("createEditorPreferencesStore(localStorage")
-    expect(tour).toContain("createEditorPreferencesStore(localStorage")
+    expect(playground).toContain("createEditorPreferencesStore(")
+    expect(tour).toContain("createEditorPreferencesStore(")
     expect(playground).toContain("returnFocus: searchButton")
     expect(tour).toContain("returnFocus: searchButton")
     expect(settings).toContain("Show indentation whitespace")
