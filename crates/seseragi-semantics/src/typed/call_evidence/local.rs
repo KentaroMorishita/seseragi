@@ -6,7 +6,9 @@ use std::collections::BTreeMap;
 
 use super::super::functions::{infer_type_parameters, substitute_type_parameters};
 use super::super::instances::{canonical_instance_head_identity, canonical_type_ref};
-use super::super::semantic_types::semantic_values_are_compatible_without_never;
+use super::super::semantic_types::{
+    intrinsic_primitive_identity, semantic_values_are_compatible_without_never, SemanticTypeKey,
+};
 use super::super::TypedResolution;
 
 pub(super) fn infer_local_functional_instance(
@@ -46,10 +48,8 @@ pub(super) fn infer_local_binary_instance(
     resolution: &TypedResolution<'_>,
     scoped: &[super::ScopedCallEvidence],
 ) -> Option<(TypedType, TypedInstanceEvidence)> {
-    let matches = resolution
-        .resolved()
-        .declarations
-        .iter()
+    let matches = instances_taking(Some(left), resolution)
+        .into_iter()
         .filter_map(|declaration| {
             infer_binary_instance_candidate(
                 declaration,
@@ -76,10 +76,8 @@ pub(super) fn infer_local_binary_instance_from_partial(
     resolution: &TypedResolution<'_>,
     scoped: &[super::ScopedCallEvidence],
 ) -> Option<([TypedType; 3], TypedInstanceEvidence)> {
-    let matches = resolution
-        .resolved()
-        .declarations
-        .iter()
+    let matches = instances_taking(expected[0], resolution)
+        .into_iter()
         .filter_map(|declaration| {
             infer_binary_instance_candidate_from_partial(
                 declaration,
@@ -96,6 +94,32 @@ pub(super) fn infer_local_binary_instance_from_partial(
         return None;
     };
     Some(selected.clone())
+}
+
+/// The declarations to try for an operator whose left side is `left`, in the
+/// order of the source. An instance for another type of this module can never
+/// match, so a module with many of them does not try them all.
+fn instances_taking<'a>(
+    left: Option<&TypedType>,
+    resolution: &'a TypedResolution<'_>,
+) -> Vec<&'a SurfaceDecl> {
+    let resolved = resolution.resolved();
+    let Some(left) = left.map(|left| super::evidence_value(left, resolution)) else {
+        return resolved.declarations.iter().collect();
+    };
+    match left.key {
+        SemanticTypeKey::Adt { owner, .. } | SemanticTypeKey::Struct { owner, .. } => {
+            resolved.instances_taking(Some(owner))
+        }
+        SemanticTypeKey::NamedGeneric { .. }
+        | SemanticTypeKey::Tuple(_)
+        | SemanticTypeKey::Record(_)
+        | SemanticTypeKey::Function { .. }
+        | SemanticTypeKey::TypeParameter(_)
+        | SemanticTypeKey::SchemeParameter(_) => resolved.instances_taking(None),
+        _ if intrinsic_primitive_identity(&left).is_some() => resolved.instances_taking(None),
+        _ => resolved.declarations.iter().collect(),
+    }
 }
 
 fn infer_binary_instance_candidate(

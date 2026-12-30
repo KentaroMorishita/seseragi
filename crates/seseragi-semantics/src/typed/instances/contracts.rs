@@ -10,10 +10,9 @@ mod types;
 pub(crate) use model::InstanceContractIssue;
 use model::{TraitContract, TraitMethodContract};
 pub(super) use types::unrepresented_alias_head;
-pub(super) use types::TypeIdentity;
 pub(crate) use types::{alias_constructor_omitted_suffix, alias_constructor_type_function};
 pub(super) use types::{canonical_type_identity, has_unrepresented_parameters};
-pub(crate) use types::{dependency_head, local_head, CoherenceHead, HeadRelation};
+pub(crate) use types::{dependency_head, local_head, CoherenceHead, HeadRelation, SeenHeads};
 
 pub(crate) fn has_trait_operator_contract(
     resolved: &ResolvedModule,

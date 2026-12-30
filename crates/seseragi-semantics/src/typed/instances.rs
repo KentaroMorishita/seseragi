@@ -14,11 +14,10 @@ mod user;
 pub(crate) use crate::instance_identity::{
     canonical_instance_head_identity, canonical_instance_head_key, canonical_instance_identity,
 };
-use contracts::TypeIdentity;
 pub(crate) use contracts::{
     alias_constructor_omitted_suffix, alias_constructor_type_function, analyze_instance_contracts,
     dependency_head, has_trait_operator_contract, CoherenceHead, HeadRelation,
-    InstanceContractIssue,
+    InstanceContractIssue, SeenHeads,
 };
 pub(crate) use show::{derived_display_requirements, DerivedParameterNeeds};
 pub(crate) use user::canonical_type_ref;
@@ -242,36 +241,6 @@ fn owns_instance_head(
         })
 }
 
-/// The earlier instances of one trait, in their order. Two that each have a
-/// nominal type of their own (see `CoherenceHead::sole_nominal`) are disjoint,
-/// so they are never compared.
-#[derive(Default)]
-struct SeenInstances {
-    nominal: BTreeMap<TypeIdentity, Vec<usize>>,
-    other: Vec<usize>,
-    all: Vec<usize>,
-}
-
-impl SeenInstances {
-    fn comparable(&self, nominal: Option<&TypeIdentity>) -> Vec<usize> {
-        let Some(nominal) = nominal else {
-            return self.all.clone();
-        };
-        let mut comparable = self.other.clone();
-        comparable.extend(self.nominal.get(nominal).into_iter().flatten());
-        comparable.sort_unstable();
-        comparable
-    }
-
-    fn add(&mut self, nominal: Option<TypeIdentity>, index: usize) {
-        self.all.push(index);
-        match nominal {
-            Some(nominal) => self.nominal.entry(nominal).or_default().push(index),
-            None => self.other.push(index),
-        }
-    }
-}
-
 fn local_instance_conflicts(
     resolved: &ResolvedModule,
     local_instances: &[TypedInstance],
@@ -289,7 +258,7 @@ fn local_instance_conflicts(
             .and_then(|head| head.sole_nominal(&trait_identity));
         let seen = traits
             .entry(trait_identity)
-            .or_insert_with(SeenInstances::default);
+            .or_insert_with(SeenHeads::default);
         let first = seen
             .comparable(nominal.as_ref())
             .into_iter()

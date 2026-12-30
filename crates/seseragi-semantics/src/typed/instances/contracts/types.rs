@@ -11,8 +11,7 @@ mod resolution;
 
 pub(super) use operator::{imported_operator_method_matches, local_operator_method_matches};
 
-pub(crate) use coherence::{dependency_head, local_head, CoherenceHead, HeadRelation};
-pub(in crate::typed::instances) use model::TypeIdentity;
+pub(crate) use coherence::{dependency_head, local_head, CoherenceHead, HeadRelation, SeenHeads};
 use model::{ContractMethod, ContractType};
 use resolution::{contract_constraint, contract_type, declaration_type_parameters, method_binders};
 

@@ -24,7 +24,7 @@ pub fn link_module(
 pub fn link_module_with_type_providers(
     unlinked: UnlinkedModuleInterface,
     targets: &BTreeMap<String, ModuleLinkTarget>,
-    type_providers: &[seseragi_syntax::ModuleInterface],
+    type_providers: &[&seseragi_syntax::ModuleInterface],
 ) -> Result<LinkedModule, Vec<LinkError>> {
     let (linked, errors) = link_module_recovering(unlinked, targets, type_providers);
     if errors.is_empty() {
@@ -40,7 +40,7 @@ pub fn link_module_with_type_providers(
 pub fn link_module_recovering(
     mut unlinked: UnlinkedModuleInterface,
     targets: &BTreeMap<String, ModuleLinkTarget>,
-    type_providers: &[seseragi_syntax::ModuleInterface],
+    type_providers: &[&seseragi_syntax::ModuleInterface],
 ) -> (LinkedModule, Vec<LinkError>) {
     let mut dependencies = Vec::with_capacity(unlinked.imports.len());
     let mut interface_dependencies = Vec::with_capacity(unlinked.imports.len());

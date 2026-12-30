@@ -12,7 +12,10 @@ pub(super) fn resolve_dependency_instances(
     >::new();
     let mut heads_by_trait = BTreeMap::<
         crate::instance_identity::CanonicalInstanceHeadKey,
-        Vec<Option<crate::typed::instances::CoherenceHead>>,
+        (
+            Vec<Option<crate::typed::instances::CoherenceHead>>,
+            crate::typed::instances::SeenHeads,
+        ),
     >::new();
     let mut conflict_origins = BTreeMap::new();
     for dependency in dependencies {
@@ -43,14 +46,17 @@ pub(super) fn resolve_dependency_instances(
             );
             let canonical_trait =
                 crate::typed::instances::canonical_trait(&instance.trait_identity);
-            let heads = heads_by_trait.entry(trait_key).or_default();
+            let nominal = head
+                .as_ref()
+                .and_then(|head| head.sole_nominal(&canonical_trait));
+            let (heads, seen) = heads_by_trait.entry(trait_key).or_default();
             use crate::typed::instances::HeadRelation;
             let relation = if resolved.contains_key(&key) {
                 HeadRelation::Overlap
             } else {
-                heads
-                    .iter()
-                    .map(|left| match (left, &head) {
+                seen.comparable(nominal.as_ref())
+                    .into_iter()
+                    .map(|left| match (&heads[left], &head) {
                         (Some(left), Some(right)) => left.relation(right, &canonical_trait),
                         _ => HeadRelation::Unproved,
                     })
@@ -77,6 +83,7 @@ pub(super) fn resolve_dependency_instances(
                     })
                     .or_insert(relation);
             }
+            seen.add(nominal, heads.len());
             heads.push(head);
             let candidates = resolved.entry(key).or_default();
             candidates.push(instance);
