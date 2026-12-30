@@ -644,6 +644,15 @@ impl NativeScheduler {
                         Instruction::Concurrent(ConcurrentOperation::Supervise)
                     ) || captures[0].fiber().outcome.borrow().is_none()
                 });
+                // Every child ends before the scope releases what it owns, no
+                // matter which was registered first. Finalizers are taken
+                // from the end, and each group keeps its own order.
+                let (children, resources): (Vec<_>, Vec<_>) =
+                    std::mem::take(&mut scope.finalizers)
+                        .into_iter()
+                        .partition(native_is_supervision);
+                scope.finalizers = resources;
+                scope.finalizers.extend(children);
                 let children = &task
                     .machine
                     .context
@@ -1884,6 +1893,14 @@ mod scheduler_tests {
         collect_cycles().unwrap();
         assert_eq!(LIVE.with(Cell::get), 0);
     }
+}
+
+// Whether `finalizer` waits for a child that `fork_child` started.
+fn native_is_supervision(finalizer: &V) -> bool {
+    matches!(finalizer, V::Effect(plan) if matches!(
+        plan.get().instruction,
+        Instruction::Concurrent(ConcurrentOperation::Supervise)
+    ))
 }
 
 // Whether `finalizer` is the supervision `fork_child` registered for `task`.
