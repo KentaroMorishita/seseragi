@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { fromUint8Array, toUint8Array } from "../src/bytes"
+import { fail, run, unit } from "../src/effect"
 import {
   emptyHeaders,
   Http1_1,
@@ -25,8 +26,14 @@ import {
   withId,
   withRetryMillis,
 } from "../src/sse"
-import { fail, run, unit } from "../src/effect"
-import { concat, fromArray, fromEffect, runCollect, runForEach, type Stream } from "../src/stream"
+import {
+  concat,
+  fromArray,
+  fromEffect,
+  runCollect,
+  runForEach,
+  type Stream,
+} from "../src/stream"
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
@@ -207,7 +214,10 @@ describe("std/http/sse", () => {
       [encoder.encode(`data: ${"x".repeat(40)}`), SseEventTooLarge(20)],
       [Uint8Array.of(0xe3, 0x81, 0x0a), SseInvalidUtf8],
       [Uint8Array.of(0xe3, 0x81), SseInvalidUtf8],
-      [encoder.encode("retry: x\r\u{1F680}").slice(0, -1), SseMalformedRetry("x")],
+      [
+        encoder.encode("retry: x\r\u{1F680}").slice(0, -1),
+        SseMalformedRetry("x"),
+      ],
     ]
     for (const [rest, error] of cases) {
       const bytes = Uint8Array.of(...first, ...rest)
