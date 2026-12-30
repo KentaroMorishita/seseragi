@@ -9,7 +9,7 @@
 ### Fixed
 
 - On the native target, `seseragi build` no longer takes a very long time for a `do` with many statements (#2621).
-- On the process and web targets, a `do` with thousands of statements no longer overflows the stack of the JavaScript engine (#2617).
+- On the process and web targets, an Effect `do` with thousands of statements no longer overflows the stack of the JavaScript engine, unless every few statements it declares a local function or a generic `let`, or repeats a name (#2617).
 - `std/sse.events` delivers the events that were complete before a mistake in the same chunk, and then fails (#2616).
 - `streams.zip` and `streams.merge` choose their result by scheduler turns also when they are nested or run inside `effects.race`. A side that prints before it fails now ends later than a side that ends at once (#2619).
 - With Node, a cancellation that arrives while `println` is writing no longer skips the `release` of an acquisition that prints, and no longer changes the winner of a nested `race` (#2623).
