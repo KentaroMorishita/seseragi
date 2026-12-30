@@ -57,6 +57,11 @@ pub struct ResolvedScope {
     pub parent: Option<ScopeId>,
     pub kind: ScopeKind,
     pub origin: ByteSpan,
+    /// Sub-ranges inside `origin` where bindings introduced by this scope are
+    /// not yet in scope (for example, the source expression after `<-` in a
+    /// comprehension generator).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub excluded_origins: Vec<ByteSpan>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

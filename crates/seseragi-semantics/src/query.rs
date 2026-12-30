@@ -631,8 +631,12 @@ impl AnalysisDocument {
             .scopes
             .iter()
             .filter(|scope| {
-                contains(scope.origin, position)
-                    || (scope.origin.start < position && position == scope.origin.end)
+                (contains(scope.origin, position)
+                    || (scope.origin.start < position && position == scope.origin.end))
+                    && !scope
+                        .excluded_origins
+                        .iter()
+                        .any(|span| span.start <= position && position <= span.end)
             })
             .collect::<Vec<_>>();
         // Prefer a child scope ending at `position` (e.g. `fn f x: Int = x‸\n...`)
@@ -3712,5 +3716,14 @@ mod tests {
             .collect::<Vec<_>>();
         assert_eq!(value_entries.len(), 1, "{value_entries:?}");
         assert_eq!(value_entries[0].2.as_deref(), Some("Int"));
+
+        // Comprehension generator RHS sees the outer binding, not the new binding.
+        let comp_rhs_src = "let x: Array<Int> = [1, 2]\nlet ys: Array<Int> = [x | x <- x‸]";
+        let rhs_entries = analyze_at(comp_rhs_src)
+            .into_iter()
+            .filter(|(n, ns, _)| n == "x" && ns == "value")
+            .collect::<Vec<_>>();
+        assert_eq!(rhs_entries.len(), 1, "{rhs_entries:?}");
+        assert_eq!(rhs_entries[0].2.as_deref(), Some("Array<Int>"));
     }
 }

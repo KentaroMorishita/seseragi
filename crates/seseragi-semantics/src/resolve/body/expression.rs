@@ -280,6 +280,7 @@ pub(super) fn resolve_expression(
                             ScopeKind::Comprehension,
                             *comprehension_span,
                         );
+                        resolver.exclude_from_scope(clause_scope, source.span());
                         resolve_pattern(resolver, clause_scope, pattern);
                     }
                     SurfaceComprehensionClause::Guard { condition, .. } => {
