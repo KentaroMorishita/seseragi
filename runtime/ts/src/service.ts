@@ -1,6 +1,7 @@
 import {
   awaitHost,
   awaitHostTurn,
+  awaitOutput,
   createEffectExecution,
   type Effect,
   type EffectContext,
@@ -75,6 +76,21 @@ export function serviceRead<Environment, Failure, Success>(
   ) => ServiceOperation<Failure, Success>
 ): Effect<Environment, Failure, Success> {
   return liftService(operation, false, true)
+}
+
+/** `serviceEffect` for an output, which a cancellation does not stop. */
+export function serviceOutput<Environment, Failure, Success>(
+  operation: (
+    environment: Environment,
+    context: EffectContext
+  ) => ServiceOperation<Failure, Success>
+): Effect<Environment, Failure, Success> {
+  return liftService(
+    (environment: Environment, context) =>
+      awaitOutput(operation(environment, context), context),
+    true,
+    true
+  )
 }
 
 /** `serviceEffect` for a sleep, which a test clock ends by itself. */

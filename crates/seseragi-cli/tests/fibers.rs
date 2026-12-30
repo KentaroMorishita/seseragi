@@ -321,6 +321,20 @@ fn a_buffered_signal_lets_the_reader_go_on_before_set_on_native_bun_and_node() {
     );
 }
 #[test]
+fn an_output_ends_before_a_cancellation_on_native_bun_and_node() {
+    compare(
+        include_str!(
+            "../../../examples/spec/fixtures/rust-backend/console-output-cancellation.ssrg"
+        ),
+        include_str!(
+            "../../../examples/spec/fixtures/rust-backend/console-output-cancellation.stdout"
+        ),
+        None,
+        0,
+        None,
+    );
+}
+#[test]
 fn stream_zip_merge_and_buffer_release_sources_on_native_bun_and_node() {
     compare(
         include_str!("../../../examples/spec/fixtures/rust-backend/stream-combinators.ssrg"),
