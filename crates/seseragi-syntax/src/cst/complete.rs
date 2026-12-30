@@ -178,8 +178,13 @@ impl Builder<'_> {
             SurfaceExpr::Grouped { value, .. } => children.push(self.expression(value)),
             _ => {}
         }
+        let unterminated_string = matches!(
+            expr,
+            SurfaceExpr::String { raw, .. }
+                if raw.starts_with('"') && crate::diagnostics::is_unterminated(raw, '"')
+        );
         self.node(
-            if matches!(expr, SurfaceExpr::Error { .. }) {
+            if matches!(expr, SurfaceExpr::Error { .. }) || unterminated_string {
                 "error"
             } else {
                 "expression"
