@@ -42,6 +42,11 @@ impl NativeRandom {
         output
     }
 
+    /// The upper 53 bits as a signed integer.
+    fn next_int(&mut self) -> i64 {
+        self.next() as i64 >> 11
+    }
+
     fn sample(&mut self, width: u64) -> u64 {
         native_random_sample(width, || self.next())
     }
@@ -67,7 +72,10 @@ fn native_random_run(captures: &[V], context: &mut NativeContext) -> NativeOutco
     let name = native_text(&captures[0]);
     let arguments = &captures[1..];
     if let Some(environment) = &context.test {
-        return native_test_random(name, arguments, &mut environment.borrow_mut());
+        let mut environment = environment.borrow_mut();
+        if environment.benchmark {
+            return native_benchmark_random(name, arguments, &mut environment);
+        }
     }
     match (name, arguments) {
         ("std/random::algorithmId", [V::Unit]) => Ok(V::text("seseragi-xoshiro256ss-v1")),
@@ -75,12 +83,7 @@ fn native_random_run(captures: &[V], context: &mut NativeContext) -> NativeOutco
             Ok(V::Bool(context.random.borrow_mut().next() & 1 == 1))
         }
         ("std/random::nextInt", [V::Unit]) => {
-            let value = (context.random.borrow_mut().next() >> 11) as i64;
-            Ok(V::Int(if value >= 1_i64 << 52 {
-                value - (1_i64 << 53)
-            } else {
-                value
-            }))
+            Ok(V::Int(context.random.borrow_mut().next_int()))
         }
         ("std/random::unitFloat", [V::Unit]) => {
             Ok(V::Float(context.random.borrow_mut().unit_float()))

@@ -641,6 +641,47 @@ async function runCase(
       }
 }
 
+const mask64 = 0xffff_ffff_ffff_ffffn
+
+// The standard algorithm of spec 10.10, as the default Random provider has it.
+function standardDraws(seed: number | string): () => bigint {
+  let mixed = BigInt.asUintN(64, BigInt(seed))
+  const mix = (): bigint => {
+    mixed = (mixed + 0x9e3779b97f4a7c15n) & mask64
+    let value = mixed
+    value = ((value ^ (value >> 30n)) * 0xbf58476d1ce4e5b9n) & mask64
+    value = ((value ^ (value >> 27n)) * 0x94d049bb133111ebn) & mask64
+    return value ^ (value >> 31n)
+  }
+  let [s0, s1, s2, s3] = [mix(), mix(), mix(), mix()]
+  const rotate = (value: bigint, shift: bigint): bigint =>
+    ((value << shift) | (value >> (64n - shift))) & mask64
+  return () => {
+    const output = (rotate((s1 * 5n) & mask64, 7n) * 9n) & mask64
+    const shifted = (s1 << 17n) & mask64
+    s2 ^= s0
+    s3 ^= s1
+    s1 ^= s2
+    s0 ^= s3
+    s2 ^= shifted
+    s3 = rotate(s3, 45n)
+    return output
+  }
+}
+
+// A benchmark keeps its own algorithm, so that results stay comparable with
+// earlier measurements (spec 10.19).
+function benchmarkDraws(seed: number | string, nameHash: string): () => bigint {
+  let state = (BigInt(seed) ^ (BigInt(nameHash) + 0x9e3779b97f4a7c15n)) & mask64
+  return () => {
+    state ^= state << 13n
+    state ^= state >> 7n
+    state ^= state << 17n
+    state &= mask64
+    return state
+  }
+}
+
 export function testEnvironment(
   seed: number | string,
   output: { stdout: string; stderr: string },
@@ -671,16 +712,6 @@ export function testEnvironment(
     }
     advancing = false
   }
-  let state =
-    (BigInt(seed) ^ (BigInt(benchmarkNameHash ?? 0) + 0x9e3779b97f4a7c15n)) &
-    0xffff_ffff_ffff_ffffn
-  const next = (): bigint => {
-    state ^= state << 13n
-    state ^= state >> 7n
-    state ^= state << 17n
-    state &= 0xffff_ffff_ffff_ffffn
-    return state
-  }
   const clock: Clock = Object.freeze({
     async now() {
       return createInstant(instant)
@@ -704,22 +735,34 @@ export function testEnvironment(
       return unit
     },
   })
+  const benchmark = benchmarkNameHash !== undefined
+  const next = benchmark
+    ? benchmarkDraws(seed, benchmarkNameHash)
+    : standardDraws(seed)
+  const below = (width: bigint): bigint => {
+    const limit = benchmark ? 1n << 64n : (1n << 64n) - ((1n << 64n) % width)
+    let output = next()
+    while (output >= limit) output = next()
+    return output % width
+  }
   const random: Random = Object.freeze({
     async algorithmId() {
-      return "seseragi-test-xorshift64"
+      return benchmark ? "seseragi-test-xorshift64" : "seseragi-xoshiro256ss-v1"
     },
     async nextBool() {
       return (next() & 1n) === 1n
     },
     async nextInt() {
-      return Number(BigInt.asIntN(32, next()))
+      return Number(
+        benchmark ? BigInt.asIntN(32, next()) : BigInt.asIntN(53, next() >> 11n)
+      )
     },
     async intBetween(lower, upperExclusive) {
       if (upperExclusive <= lower) {
         return serviceFailure(EmptyRandomIntRange({ lower, upperExclusive }))
       }
       const width = BigInt(upperExclusive) - BigInt(lower)
-      return serviceSuccess(Number(BigInt(lower) + (next() % width)))
+      return serviceSuccess(Number(BigInt(lower) + below(width)))
     },
     async unitFloat() {
       return Number(next() >> 11n) / 9_007_199_254_740_992
@@ -729,10 +772,7 @@ export function testEnvironment(
         return serviceFailure(InvalidProbability(probability))
       }
       // Benchmarks historically consume a draw even at the endpoints.
-      if (
-        benchmarkNameHash === undefined &&
-        (probability === 0 || probability === 1)
-      ) {
+      if (!benchmark && (probability === 0 || probability === 1)) {
         return serviceSuccess(probability === 1)
       }
       return serviceSuccess(
@@ -741,18 +781,24 @@ export function testEnvironment(
     },
     async randomBytes(size) {
       const bytes = new Uint8Array(size)
-      for (let cursor = 0; cursor < size; cursor += 1) {
-        bytes[cursor] = Number(next() & 0xffn)
+      const width = benchmark ? 1 : 8
+      for (let cursor = 0; cursor < size; cursor += width) {
+        let output = next()
+        const end = Math.min(cursor + width, size)
+        for (let index = cursor; index < end; index += 1) {
+          bytes[index] = Number(output & 0xffn)
+          output >>= 8n
+        }
       }
       return fromUint8Array(bytes) as Bytes
     },
     async chooseIndex(length) {
-      return length === 0 ? 0 : Number(next() % BigInt(length))
+      return length === 0 ? 0 : Number(below(BigInt(length)))
     },
     async shuffleIndices(length) {
       const values = Array.from({ length }, (_, index_) => index_)
       for (let cursor = length - 1; cursor > 0; cursor -= 1) {
-        const other = Number(next() % BigInt(cursor + 1))
+        const other = Number(below(BigInt(cursor + 1)))
         const value = values[cursor]
         values[cursor] = values[other] as number
         values[other] = value as number
