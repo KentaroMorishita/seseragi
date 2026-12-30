@@ -410,6 +410,13 @@ export function awaitsHost(context: EffectContext): boolean {
 // began before they were set.
 let internalTimers = 0
 
+// A Fiber that gives way goes on after the microtasks of the others. Timers wait
+// at least a millisecond, which adds up when many Fibers take turns.
+const nextMacrotask: (action: () => void) => void =
+  typeof setImmediate === "function"
+    ? (action) => void setImmediate(action)
+    : (action) => void setTimeout(action, 0)
+
 /** Internal: whether a timer of the runtime itself is still pending. */
 export function hasInternalTimer(): boolean {
   return internalTimers > 0
@@ -418,10 +425,10 @@ export function hasInternalTimer(): boolean {
 function nextTimerTurn(): Promise<void> {
   internalTimers += 1
   return new Promise((resolve) =>
-    setTimeout(() => {
+    nextMacrotask(() => {
       internalTimers -= 1
       resolve()
-    }, 0)
+    })
   )
 }
 
@@ -1818,7 +1825,7 @@ export function awaitTurnEnd(): Promise<void> {
       if (turnEndWaiters.delete(release)) resolve()
     }
     turnEndWaiters.add(release)
-    setTimeout(release, 0)
+    nextMacrotask(release)
   })
 }
 
@@ -1838,13 +1845,13 @@ export function yieldNow(_unit?: Unit): Effect<unknown, never, Unit> {
       await awaitWithCancellation(
         new Promise<void>((resolve) => {
           const resume = (): void => {
-            if (releaseTurnEndWaiters()) setTimeout(resume, 0)
+            if (releaseTurnEndWaiters()) nextMacrotask(resume)
             else {
               activity.yieldEnds?.()
               resolve()
             }
           }
-          setTimeout(resume, 0)
+          nextMacrotask(resume)
         }),
         activeContext
       )
@@ -2042,6 +2049,12 @@ async function traverseParallelValues<Environment, Failure, Element, Success>(
   const active = new Map<number, FiberState<Failure, Success>>()
   // The indices of the Fibers that ended, in the order they ended.
   let ended: number[] = []
+  // One Promise for all of them. Racing the Fibers again whenever one ends
+  // would take time and memory quadratic in their number.
+  let nextEnd: Readonly<{
+    resolve: () => void
+    reject: (error: unknown) => void
+  }> = { resolve: () => undefined, reject: () => undefined }
   let nextIndex = 0
   const start = (index: number): void => {
     const fiber = spawnFiber(
@@ -2052,10 +2065,16 @@ async function traverseParallelValues<Environment, Failure, Element, Success>(
     )
     const state = fiberState<Failure, Success>(fiber)
     active.set(index, state)
-    const end = (): void => {
-      ended.push(index)
-    }
-    void state.completion.then(end, end)
+    void state.completion.then(
+      () => {
+        ended.push(index)
+        nextEnd.resolve()
+      },
+      (error: unknown) => {
+        ended.push(index)
+        nextEnd.reject(error)
+      }
+    )
   }
   const fill = (): void => {
     while (nextIndex < values.length && active.size < limit) {
@@ -2068,10 +2087,11 @@ async function traverseParallelValues<Environment, Failure, Element, Success>(
     fill()
     while (active.size > 0) {
       reachCheckpoint(context)
-      await awaitWithCancellation(
-        Promise.race([...active.values()].map((state) => state.completion)),
-        context
-      )
+      const oneEnded = new Promise<void>((resolve, reject) => {
+        nextEnd = { resolve, reject }
+        if (ended.length > 0) resolve()
+      })
+      await awaitWithCancellation(oneEnded, context)
       await Promise.resolve()
       const settled = ended
       ended = []
@@ -2432,22 +2452,42 @@ async function runCancellationCleanup(
   }
 }
 
+// Many waits share the signal of one execution. The host looks a listener up
+// from the first one to remove it, so each signal gets a single listener.
+const cancellationWaits = new WeakMap<AbortSignal, Set<() => void>>()
+
+function cancellationWaitsOf(signal: AbortSignal): Set<() => void> {
+  const known = cancellationWaits.get(signal)
+  if (known !== undefined) return known
+  const waits = new Set<() => void>()
+  cancellationWaits.set(signal, waits)
+  signal.addEventListener(
+    "abort",
+    () => {
+      for (const abort of [...waits]) abort()
+    },
+    { once: true }
+  )
+  return waits
+}
+
 function awaitWithCancellation<Success>(
   value: Promise<Success> | Success,
   context: EffectContext
 ): Promise<Success> {
   effectSteps += 1
+  const waits = cancellationWaitsOf(context.signal)
   return new Promise((resolve, reject) => {
     let settled = false
     const finish = (settle: () => void): void => {
       if (settled) return
       settled = true
       effectSteps += 1
-      context.signal.removeEventListener("abort", abort)
+      waits.delete(abort)
       settle()
     }
     const abort = (): void => finish(() => reject(new EffectCancellation()))
-    context.signal.addEventListener("abort", abort, { once: true })
+    waits.add(abort)
     void Promise.resolve(value).then(
       (success) => {
         if (context.signal.aborted) {
