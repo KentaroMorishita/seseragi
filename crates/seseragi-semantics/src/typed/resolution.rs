@@ -41,12 +41,12 @@ pub(crate) struct TypedResolution<'a> {
     primitive_named_parameters: BTreeMap<String, SymbolId>,
     binding_facts: std::cell::RefCell<Option<source_facts::BindingFacts>>,
     prelude_never: TypedType,
-    /// The method that each `value.method<A>` names, by the start and end of
-    /// that expression, when the number of type arguments is right. Only typing
-    /// the receiver finds it.
     /// By the derived trait; see `derived_parameter_needs`.
     derived_parameter_needs:
         std::cell::RefCell<BTreeMap<String, std::rc::Rc<super::instances::DerivedParameterNeeds>>>,
+    /// The method that each `value.method<A>` names, by the start and end of
+    /// that expression, when the number of type arguments is right. Only typing
+    /// the receiver finds it.
     instantiated_methods: std::cell::RefCell<BTreeMap<(usize, usize), String>>,
 }
 
