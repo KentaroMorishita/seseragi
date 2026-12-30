@@ -1543,12 +1543,14 @@ impl<'a> Backend<'a> {
                 value
             }
             CoreExpr::Template { parts, .. } => {
-                let text = self.fresh();
-                let mut output = format!("{{ let mut {text} = String::new();");
+                let mut acc: Option<String> = None;
                 for part in parts {
-                    match part {
+                    let piece = match part {
                         CoreTemplatePart::Text { value, .. } => {
-                            output.push_str(&format!("{text}.push_str({});", quoted(value)))
+                            if value.is_empty() {
+                                continue;
+                            }
+                            format!("V::text({})", quoted(value))
                         }
                         CoreTemplatePart::Interpolation {
                             value, evidence, ..
@@ -1556,14 +1558,24 @@ impl<'a> Backend<'a> {
                             let selected = evidence.as_ref().ok_or(
                                 "Rust backend: interpolation requires checked Show evidence",
                             )?;
-                            let dictionary =
-                                self.evidence(std::slice::from_ref(selected), scope)?;
-                            output.push_str(&format!("{text}.push_str(&({dictionary}).remove(0).field(\"show\").apply({}).render());", self.expr(value, scope)?));
+                            let rendered = self.expr(value, scope)?;
+                            if is_string_show(selected) {
+                                rendered
+                            } else {
+                                let dictionary =
+                                    self.evidence(std::slice::from_ref(selected), scope)?;
+                                format!(
+                                    "({dictionary}).remove(0).field(\"show\").apply({rendered})"
+                                )
+                            }
                         }
-                    }
+                    };
+                    acc = Some(match acc {
+                        None => piece,
+                        Some(prev) => format!("binary(\"+\", {prev}, {piece})"),
+                    });
                 }
-                output.push_str(&format!("V::text(&{text}) }}"));
-                output
+                acc.unwrap_or_else(|| "V::text(\"\")".into())
             }
             CoreExpr::Call { .. } => self.call(expr, scope)?,
             CoreExpr::Lambda {
@@ -2219,6 +2231,26 @@ impl<'a> Backend<'a> {
             _ => return Err("Rust backend: unsupported decision test".into()),
         })
     }
+}
+
+fn is_string_show(selected: &CoreCallEvidence) -> bool {
+    let CoreInstanceEvidence::Standard {
+        identity,
+        type_arguments,
+        evidence_arguments,
+    } = &selected.evidence
+    else {
+        return false;
+    };
+    matches!(
+        identity.as_str(),
+        "std/string::Show" | "std/prelude::Show" | "Show<std/prelude::String>"
+    ) && evidence_arguments.is_empty()
+        && matches!(
+            type_arguments.as_slice(),
+            [CoreType::Named { name, arguments }]
+                if (name == "String" || name == "std/prelude::String") && arguments.is_empty()
+        )
 }
 
 fn dictionary_arithmetic<'a>(evidence: &[CoreCallEvidence], operator: &'a str) -> Option<&'a str> {

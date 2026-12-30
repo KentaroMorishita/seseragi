@@ -290,7 +290,7 @@ pub enum V {
     Float(f64),
     Char(char),
     Bool(bool),
-    Text(Shared<String>),
+    Text(Shared<NativeText>),
     Bytes(Shared<Vec<u8>>),
     File(Shared<NativeFileResource>),
     ChildProcess(Shared<NativeChildResource>),
@@ -439,14 +439,240 @@ impl<const N: usize> From<[V; N]> for Captures {
     }
 }
 
+const INLINE_TEXT_CONCAT_BYTES: usize = 128;
+
+/// Immutable text stored either as a flat UTF-8 string or as a lazy binary
+/// concatenation node. Flattening and dropping are both iterative so long
+/// chains never overflow the call stack.
+pub struct NativeText {
+    flat: std::cell::OnceCell<String>,
+    concat: std::cell::RefCell<Option<(Shared<NativeText>, Shared<NativeText>)>>,
+    byte_len: usize,
+}
+
+impl NativeText {
+    #[inline]
+    pub fn from_string(value: String) -> Self {
+        let byte_len = value.len();
+        let flat = std::cell::OnceCell::new();
+        let _ = flat.set(value);
+        Self {
+            flat,
+            concat: std::cell::RefCell::new(None),
+            byte_len,
+        }
+    }
+
+    #[inline]
+    pub fn from_str(value: &str) -> Self {
+        Self::from_string(value.to_owned())
+    }
+
+    #[inline]
+    pub fn byte_len(&self) -> usize {
+        self.byte_len
+    }
+
+    #[inline]
+    pub fn as_str(&self) -> &str {
+        if let Some(flat) = self.flat.get() {
+            return flat.as_str();
+        }
+        self.flat.get_or_init(|| self.flatten()).as_str()
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn flatten(&self) -> String {
+        let mut output = String::with_capacity(self.byte_len);
+        let mut stack = Vec::new();
+        if let Some((left, right)) = self.concat.borrow().clone() {
+            stack.push(right);
+            stack.push(left);
+        }
+        while let Some(node) = stack.pop() {
+            let mut cursor = node;
+            loop {
+                enum Next {
+                    Done,
+                    Left(Shared<NativeText>),
+                }
+                let next = {
+                    let text = cursor.get();
+                    if let Some(flat) = text.flat.get() {
+                        output.push_str(flat);
+                        Next::Done
+                    } else if let Some((left, right)) = text.concat.borrow().clone() {
+                        stack.push(right);
+                        Next::Left(left)
+                    } else {
+                        Next::Done
+                    }
+                };
+                match next {
+                    Next::Done => break,
+                    Next::Left(left) => cursor = left,
+                }
+            }
+        }
+        if let Some(pair) = self.concat.borrow_mut().take() {
+            drop_text_pair(pair);
+        }
+        output
+    }
+}
+
+impl Shared<NativeText> {
+    #[inline]
+    fn take_unique_text_pair(&mut self) -> Option<(Shared<NativeText>, Shared<NativeText>)> {
+        let rc = self.0.as_mut()?;
+        if Rc::strong_count(rc) == 1 {
+            Rc::get_mut(rc)?.value.concat.get_mut().take()
+        } else {
+            None
+        }
+    }
+}
+
+fn drop_text_pair((left, right): (Shared<NativeText>, Shared<NativeText>)) {
+    let mut stack = vec![left, right];
+    while let Some(mut node) = stack.pop() {
+        if let Some(pair) = node.take_unique_text_pair() {
+            stack.push(pair.0);
+            stack.push(pair.1);
+        }
+    }
+}
+
+impl Drop for NativeText {
+    fn drop(&mut self) {
+        if let Some(pair) = self.concat.get_mut().take() {
+            drop_text_pair(pair);
+        }
+    }
+}
+
+impl TraceValue for NativeText {
+    fn edges(&self, _: &mut dyn FnMut(&V)) -> Result<(), &'static str> {
+        Ok(())
+    }
+}
+
+impl std::ops::Deref for NativeText {
+    type Target = str;
+    #[inline]
+    fn deref(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl AsRef<str> for NativeText {
+    #[inline]
+    fn as_ref(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl std::borrow::Borrow<str> for NativeText {
+    #[inline]
+    fn borrow(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl PartialEq for NativeText {
+    #[inline]
+    fn eq(&self, other: &Self) -> bool {
+        if self.byte_len != other.byte_len {
+            return false;
+        }
+        self.as_str() == other.as_str()
+    }
+}
+
+impl Eq for NativeText {}
+
+impl PartialEq<str> for NativeText {
+    #[inline]
+    fn eq(&self, other: &str) -> bool {
+        self.as_str() == other
+    }
+}
+
+impl PartialEq<&str> for NativeText {
+    #[inline]
+    fn eq(&self, other: &&str) -> bool {
+        self.as_str() == *other
+    }
+}
+
+impl PartialOrd for NativeText {
+    #[inline]
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for NativeText {
+    #[inline]
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.as_str().cmp(other.as_str())
+    }
+}
+
+impl std::hash::Hash for NativeText {
+    #[inline]
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.as_str().hash(state);
+    }
+}
+
+impl std::fmt::Display for NativeText {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl std::fmt::Debug for NativeText {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(self.as_str(), f)
+    }
+}
+
+#[inline]
+pub fn native_text_concat(left: &Shared<NativeText>, right: &Shared<NativeText>) -> V {
+    let left_len = left.get().byte_len();
+    if left_len == 0 {
+        return V::Text(right.clone());
+    }
+    let right_len = right.get().byte_len();
+    if right_len == 0 {
+        return V::Text(left.clone());
+    }
+    let total = left_len
+        .checked_add(right_len)
+        .expect("Rust ABI: String length overflow");
+    if total <= INLINE_TEXT_CONCAT_BYTES {
+        let mut out = String::with_capacity(total);
+        out.push_str(left.get().as_str());
+        out.push_str(right.get().as_str());
+        return V::string(out);
+    }
+    V::Text(Shared::new(NativeText {
+        flat: std::cell::OnceCell::new(),
+        concat: std::cell::RefCell::new(Some((left.clone(), right.clone()))),
+        byte_len: total,
+    }))
+}
+
 impl V {
     #[inline]
     pub fn text(value: &str) -> Self {
-        Self::Text(Shared::new(value.to_owned()))
+        Self::Text(Shared::new(NativeText::from_str(value)))
     }
     #[inline]
     pub fn string(value: String) -> Self {
-        Self::Text(Shared::new(value))
+        Self::Text(Shared::new(NativeText::from_string(value)))
     }
     #[inline]
     pub fn fun(captures: impl Into<Captures>, code: fn(&[V], V) -> V) -> Self {
@@ -546,7 +772,7 @@ impl V {
             V::Float(n) => return native_float_format(*n),
             V::Char(c) => return c.to_string(),
             V::Bool(v) => return if *v { "True" } else { "False" }.to_owned(),
-            V::Text(v) => return v.get().clone(),
+            V::Text(v) => return v.get().as_str().to_owned(),
             V::BigInt(v) => return v.get().decimal().to_owned(),
             V::Decimal(v) => return native_decimal_format(v.get()),
             _ => {}
@@ -805,12 +1031,12 @@ pub fn binary(op: &str, a: V, b: V) -> V {
         ("==", V::Int(a), V::Int(b)) => V::Bool(int_equal_value(a, b)),
         ("==", V::Bool(a), V::Bool(b)) => V::Bool(a == b),
         ("==", V::Unit, V::Unit) => V::Bool(true),
-        ("==", V::Text(a), V::Text(b)) => V::Bool(a.get() == b.get()),
+        ("==", V::Text(a), V::Text(b)) => V::Bool(a.id() == b.id() || a.get() == b.get()),
         ("<", V::Int(a), V::Int(b)) => V::Bool(int_less_value(a, b)),
         ("<=", V::Int(a), V::Int(b)) => V::Bool(int_less_equal_value(a, b)),
         (">", V::Int(a), V::Int(b)) => V::Bool(int_less_value(b, a)),
         (">=", V::Int(a), V::Int(b)) => V::Bool(int_less_equal_value(b, a)),
-        ("+", V::Text(a), V::Text(b)) => V::Text(Shared::new(format!("{}{}", a.get(), b.get()))),
+        ("+", V::Text(a), V::Text(b)) => native_text_concat(&a, &b),
         _ => panic!("Rust ABI: unsupported binary operation"),
     }
 }
@@ -1117,5 +1343,62 @@ mod tests {
             .unwrap()
             .join()
             .unwrap();
+    }
+    #[test]
+    fn deep_text_concat_flattens_and_drops_without_recursion() {
+        let count = 200_000;
+        for prepend in [false, true] {
+            std::thread::Builder::new()
+                .stack_size(256 * 1024)
+                .spawn(move || {
+                    let chunk = V::text("abcde");
+                    let mut text = V::text("");
+                    for _ in 0..count {
+                        text = if prepend {
+                            binary("+", chunk.clone(), text)
+                        } else {
+                            binary("+", text, chunk.clone())
+                        };
+                    }
+                    // Also verify dropping a chain directly without flattening.
+                    let unflattened = text.clone();
+                    let read = native_text(&text);
+                    assert_eq!(read.len(), count * 5);
+                    assert!(read.starts_with("abcde"));
+                    assert!(read.ends_with("abcde"));
+                    let V::Text(ref node) = text else {
+                        unreachable!()
+                    };
+                    assert!(node.get().concat.borrow().is_none());
+                    drop(unflattened);
+                    drop(text);
+                    drop(chunk);
+                    assert_eq!(LIVE.with(Cell::get), 0);
+                })
+                .unwrap()
+                .join()
+                .unwrap();
+        }
+    }
+    #[test]
+    fn short_text_concat_stays_flat_and_matches_equality_ordering_and_hash() {
+        let short = binary("+", V::text("hello "), V::text("world"));
+        let V::Text(ref short_node) = short else {
+            unreachable!()
+        };
+        assert!(short_node.get().concat.borrow().is_none());
+        let expected = V::text("hello world");
+        assert!(binary("==", short.clone(), expected.clone()).boolean());
+        let left_long = V::text(&"a".repeat(100));
+        let right_long = V::text(&"b".repeat(100));
+        let joined = binary("+", left_long, right_long);
+        let flat = V::text(&format!("{}{}", "a".repeat(100), "b".repeat(100)));
+        assert!(binary("==", joined.clone(), flat.clone()).boolean());
+        let (V::Text(a), V::Text(b)) = (&joined, &flat) else {
+            unreachable!()
+        };
+        assert_eq!(a.get().cmp(b.get()), std::cmp::Ordering::Equal);
+        assert_eq!(native_hash_str(a.get()), native_hash_str(b.get()));
+        assert_eq!(joined.render(), flat.render());
     }
 }

@@ -195,7 +195,7 @@ struct NativeSseParser {
 }
 
 fn native_sse_maybe_owned_text(value: Option<String>) -> V {
-    native_maybe(value.map(|text| V::Text(Shared::new(text))))
+    native_maybe(value.map(V::string))
 }
 
 fn native_sse_bytes_ref(value: &V) -> &[u8] {
@@ -243,7 +243,7 @@ impl NativeSseParser {
             ("decoded".into(), V::Bool(self.decoded)),
             ("text".into(), V::Bytes(Shared::new(self.text))),
             ("block".into(), V::Int(self.block as i64)),
-            ("data".into(), V::Text(Shared::new(self.data))),
+            ("data".into(), V::string(self.data)),
             ("has_data".into(), V::Bool(self.has_data)),
             ("event".into(), native_sse_maybe_owned_text(self.event)),
             ("id".into(), native_sse_maybe_owned_text(self.id)),
@@ -406,7 +406,7 @@ impl NativeSseParser {
         if line.is_empty() {
             if self.recognized {
                 self.events.push_back(native_sse_event(
-                    V::Text(Shared::new(std::mem::take(&mut self.data))),
+                    V::string(std::mem::take(&mut self.data)),
                     native_sse_maybe_owned_text(self.event.take()),
                     native_sse_maybe_owned_text(self.id.take()),
                     native_maybe(self.retry.take().map(V::Int)),
