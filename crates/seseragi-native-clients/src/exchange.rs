@@ -1,10 +1,11 @@
-use crate::http1::{read_events, Event, ReadError, CHUNK_BYTES};
+use crate::http1::{read_events, After, Event, ReadError, CHUNK_BYTES};
+use crate::pool::{Connection, Pool};
 use crate::transport::{self, Line, OpenError, Target, Transport};
 use rustls::ClientConfig;
 use seseragi_provider_abi::{
     Attachment, AttachmentItem, Provider, ProviderError, Registration, Sink, Value,
 };
-use std::io::{BufReader, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 
@@ -13,8 +14,9 @@ pub fn http_client_provider() -> Provider {
 }
 
 pub(crate) fn provider(config: fn() -> Arc<ClientConfig>) -> Provider {
+    let pool = Arc::new(Pool::default());
     Provider::new().subscription_with_attachment("exchange", move |request, body, sink| {
-        start(request, body, sink, config)
+        start(request, body, sink, config, pool.clone())
     })
 }
 
@@ -82,12 +84,22 @@ fn start(
     body: Attachment,
     sink: Sink,
     config: fn() -> Arc<ClientConfig>,
+    pool: Arc<Pool>,
 ) -> Result<Registration, ProviderError> {
     let control = Arc::new(Control::default());
     let (worker_control, worker_body) = (control.clone(), body.clone());
     let worker = std::thread::Builder::new()
         .name("seseragi-http".into())
-        .spawn(move || run(&request, &worker_body, &sink, &worker_control, config))
+        .spawn(move || {
+            run(
+                &request,
+                &worker_body,
+                &sink,
+                &worker_control,
+                config,
+                &pool,
+            )
+        })
         .map_err(|error| ProviderError::new(format!("cannot start HTTP worker: {error}")))?;
     let demanded = control.clone();
     Ok(Registration::new(
@@ -100,21 +112,22 @@ fn start(
     ))
 }
 
-/// Runs one exchange. The connection is closed before the last event, so a
-/// consumer that sees the end sees a released connection.
+/// Runs one exchange. The connection is closed or in the pool before the last
+/// event, so a consumer that sees the end sees a released connection.
 fn run(
     request: &Value,
     body: &Attachment,
     sink: &Sink,
     control: &Arc<Control>,
     config: fn() -> Arc<ClientConfig>,
+    pool: &Arc<Pool>,
 ) {
     let mut input = None;
-    let result = exchange(request, body, sink, control, config, &mut input);
+    let result = exchange(request, body, sink, control, config, pool, &mut input);
     control.line.disconnect();
     body.close();
     // The body's own failure decides the result over a broken connection.
-    let failed = input.and_then(|writer| writer.join().ok().flatten());
+    let failed = input.and_then(|writer| writer.join().ok()?.err());
     match (result, failed) {
         (Ok(()), _) => sink.complete(),
         (Err(Failure::Stopped), None) => false,
@@ -126,8 +139,10 @@ fn run(
     };
 }
 
-/// The thread that sends the request; it returns the failure of the body.
-type Writer = std::thread::JoinHandle<Option<Value>>;
+type Output = Box<dyn Write + Send>;
+/// The thread that sends the request. It returns the failure of the body, or
+/// the writer if everything was sent.
+type Writer = std::thread::JoinHandle<Result<Option<Output>, Value>>;
 
 fn exchange(
     request: &Value,
@@ -135,36 +150,40 @@ fn exchange(
     sink: &Sink,
     control: &Arc<Control>,
     config: fn() -> Arc<ClientConfig>,
+    pool: &Arc<Pool>,
     input: &mut Option<Writer>,
 ) -> Result<(), Failure> {
     let request = read_request(request)?;
-    let opened = control.line.open(&request.target, config);
-    let Transport { reader, mut writer } = opened.map_err(|error| match error {
-        OpenError::Stopped => Failure::Stopped,
-        OpenError::Dns(message) => Failure::Http("HttpDnsFailure", message),
-        OpenError::Connection(message) => Failure::connection(message),
-        OpenError::Tls(message) | OpenError::CertificateName(message) => {
-            Failure::Http("HttpTlsFailure", message)
-        }
-    })?;
     let (head, chunked) = request_head(&request);
-    let written = Arc::new(AtomicBool::new(false));
-    // The request is sent on its own thread, so a final response that arrives
-    // before the body ends (such as 413) is still read.
-    *input = Some({
+    let repeatable = is_repeatable(&request);
+    let written = Arc::new(AtomicBool::new(repeatable));
+    let mut output = None;
+    let mut reader = if repeatable {
+        let (reader, writer) = send_repeatable(&request, &head, control, config, pool)?;
+        output = writer;
+        reader
+    } else {
+        let Transport { reader, mut writer } = open(&request.target, control, config)?;
+        // The request is sent on its own thread, so a final response that
+        // arrives before the body ends (such as 413) is still read.
         let (body, control, written) = (body.clone(), control.clone(), written.clone());
-        std::thread::Builder::new()
-            .name("seseragi-http-body".into())
-            .spawn(move || {
-                let failed = send(&mut writer, &head, &body, chunked, &written);
-                if failed.is_some() {
-                    control.line.disconnect();
-                }
-                failed
-            })
-            .map_err(Failure::connection)?
-    });
-    let mut reader = BufReader::with_capacity(CHUNK_BYTES, reader);
+        *input = Some(
+            std::thread::Builder::new()
+                .name("seseragi-http-body".into())
+                .spawn(move || {
+                    if let Some(failed) = send(&mut writer, &head, &body, chunked, &written) {
+                        control.line.disconnect();
+                        return Err(failed);
+                    }
+                    Ok(written.load(Ordering::Acquire).then_some(writer))
+                })
+                .map_err(Failure::connection)?,
+        );
+        BufReader::with_capacity(CHUNK_BYTES, reader)
+    };
+    // The body may end just as its writing is stopped, so `written` alone does
+    // not tell whether the connection can still send.
+    let mut half_closed = false;
     let read = read_events(
         &mut reader,
         request.method == "HEAD",
@@ -172,6 +191,7 @@ fn exchange(
         // half-closed connection.
         &mut || {
             if !written.load(Ordering::Acquire) {
+                half_closed = true;
                 control.line.stop_writing();
                 body.close();
             }
@@ -185,11 +205,109 @@ fn exchange(
         },
     );
     match read {
-        Ok(()) => Ok(()),
+        Ok(After::Keep(offered)) if !half_closed && written.load(Ordering::Acquire) => {
+            // The thread has nothing left to do, so this does not wait.
+            if let Some(writer) = input.take() {
+                output = writer.join().ok().and_then(Result::ok).flatten();
+            }
+            // Bytes after the response would be taken for the next one.
+            if let (Some(writer), true) = (output, reader.buffer().is_empty()) {
+                if let Some(stream) = control.line.release() {
+                    let transport = Transport {
+                        reader: reader.into_inner(),
+                        writer,
+                    };
+                    let connection = Connection { stream, transport };
+                    pool.put(&request.target, connection, offered);
+                }
+            }
+            Ok(())
+        }
+        Ok(_) => Ok(()),
         Err(_) if control.stopped() => Err(Failure::Stopped),
         Err(ReadError::Stopped) => Err(Failure::Stopped),
         Err(ReadError::Io(error)) => Err(Failure::connection(error)),
         Err(ReadError::Protocol(message)) => Err(Failure::Http("HttpProtocolFailure", message)),
+    }
+}
+
+fn open(
+    target: &Target,
+    control: &Control,
+    config: fn() -> Arc<ClientConfig>,
+) -> Result<Transport, Failure> {
+    control
+        .line
+        .open(target, config)
+        .map_err(|error| match error {
+            OpenError::Stopped => Failure::Stopped,
+            OpenError::Dns(message) => Failure::Http("HttpDnsFailure", message),
+            OpenError::Connection(message) => Failure::connection(message),
+            OpenError::Tls(message) | OpenError::CertificateName(message) => {
+                Failure::Http("HttpTlsFailure", message)
+            }
+        })
+}
+
+/// Whether the request may be sent a second time when a connection from the
+/// pool turns out to be closed: a GET or HEAD without a body.
+fn is_repeatable(request: &Request) -> bool {
+    matches!(request.method.as_str(), "GET" | "HEAD")
+        && request.known_length == Some(0)
+        && !request
+            .headers
+            .iter()
+            .any(|(name, _)| matches!(name.as_str(), "content-length" | "transfer-encoding"))
+}
+
+/// Sends a request without a body, on a connection from the pool if there is
+/// one. If that ends before the first byte of a response, the request goes to
+/// a new connection. The writer is there if the whole request was sent.
+#[allow(clippy::type_complexity)]
+fn send_repeatable(
+    request: &Request,
+    head: &[u8],
+    control: &Control,
+    config: fn() -> Arc<ClientConfig>,
+    pool: &Pool,
+) -> Result<(BufReader<Box<dyn Read + Send>>, Option<Output>), Failure> {
+    if let Some(connection) = pool.take(&request.target) {
+        let Connection { stream, transport } = connection;
+        match control.line.keep(&stream) {
+            Ok(()) => {
+                let mut writer = transport.writer;
+                let sent = writer.write_all(head).is_ok();
+                let mut reader = BufReader::with_capacity(CHUNK_BYTES, transport.reader);
+                if answers(&mut reader) {
+                    return Ok((reader, sent.then_some(writer)));
+                }
+                control.line.disconnect();
+            }
+            Err(OpenError::Stopped) => return Err(Failure::Stopped),
+            Err(_) => {}
+        }
+        if control.stopped() {
+            return Err(Failure::Stopped);
+        }
+    }
+    let Transport { reader, mut writer } = open(&request.target, control, config)?;
+    // A write that fails is left to the reader, which reports the state of
+    // the connection.
+    let sent = writer.write_all(head).is_ok();
+    Ok((
+        BufReader::with_capacity(CHUNK_BYTES, reader),
+        sent.then_some(writer),
+    ))
+}
+
+/// Waits for the first byte of a response; `false` if the connection ended.
+fn answers(reader: &mut impl BufRead) -> bool {
+    loop {
+        match reader.fill_buf() {
+            Ok(bytes) => return !bytes.is_empty(),
+            Err(error) if error.kind() == ErrorKind::Interrupted => {}
+            Err(_) => return false,
+        }
     }
 }
 
@@ -253,7 +371,7 @@ fn request_head(request: &Request) -> (Vec<u8>, bool) {
             head.extend(b"transfer-encoding: chunked\r\n");
         }
     }
-    head.extend(b"connection: close\r\n\r\n");
+    head.extend(b"\r\n");
     (head, chunked)
 }
 
