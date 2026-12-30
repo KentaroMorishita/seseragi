@@ -155,3 +155,81 @@ fn the_defect_of_a_stream_that_happened_first_is_primary_on_both_backends() {
         }
     }
 }
+
+// When both sides stop at once, a defect is reported even if the other side
+// stops with a defect or a typed failure of its own.
+#[test]
+fn a_defect_of_either_side_is_reported_on_both_backends() {
+    let directory = tempfile::tempdir().unwrap();
+    let die = |name: &str| format!("stream.fromEffect (stop \"{name}\")");
+    let refuse = "stream.fromEffect (refuse ())".to_owned();
+    let programs = [
+        (
+            "zip-both",
+            "zip",
+            die("first"),
+            die("second"),
+            vec!["second", "first"],
+        ),
+        (
+            "zip-failure",
+            "zip",
+            die("first"),
+            refuse.clone(),
+            vec!["first"],
+        ),
+        (
+            "merge-both",
+            "merge",
+            die("first"),
+            die("second"),
+            vec!["second", "first"],
+        ),
+        (
+            "merge-failure",
+            "merge",
+            die("first"),
+            refuse,
+            vec!["first"],
+        ),
+    ];
+    for (name, operation, first, second, defects) in programs {
+        let input = directory.path().join(format!("{name}.ssrg"));
+        fs::write(
+            &input,
+            format!(
+                "import * as eff from \"std/effect\"
+import * as stream from \"std/stream\"
+
+effect fn stop name: String -> Int fails String = do {{
+  _ <- eff.die name
+  eff.succeed 1
+}}
+
+effect fn refuse -> Int fails String = eff.fail \"typed\"
+
+pub effect fn main = do {{
+  result <- eff.attempt (stream.runCollect (stream.{operation} ({first}) ({second})))
+  println (show result)
+}}
+"
+            ),
+        )
+        .unwrap();
+        for target in ["process", "native"] {
+            let output = Command::new(env!("CARGO_BIN_EXE_seseragi"))
+                .args(["run", "--target", target])
+                .arg(&input)
+                .output()
+                .unwrap();
+            let errors = String::from_utf8_lossy(&output.stderr);
+            assert_eq!(output.status.code(), Some(70), "{name} {target}: {errors}");
+            let reported: Vec<_> = errors
+                .lines()
+                .filter_map(|line| line.split_once("Defect: "))
+                .map(|(_, defect)| defect)
+                .collect();
+            assert_eq!(reported, defects, "{name} {target}: {errors}");
+        }
+    }
+}

@@ -410,7 +410,7 @@ export function zip<Environment, Failure, LeftValue, RightValue>(
     // still running; the second one waits for the first to finish.
     const close = onceAsync(async (): Promise<void> => {
       closed = true
-      await closeBranches([leftBranch, rightBranch])
+      await closeMergeBranches([leftBranch, rightBranch])
     })
     return Object.freeze({
       async next() {
@@ -440,9 +440,13 @@ export function zip<Environment, Failure, LeftValue, RightValue>(
           }
           // A failure wins over an end, and the left failure over the right
           // one. Either stops the pull still pending on the other side.
-          const failure = settled.find((outcome) => outcome?.kind === "failure")
-          if (failure?.kind === "failure") {
-            return await cleanupThenThrow(failure.error, [close])
+          const failed = branches.find(
+            (branch) => branch.settled?.kind === "failure"
+          )
+          if (failed?.settled?.kind === "failure") {
+            const { error } = failed.settled
+            failed.settled = undefined
+            return await cleanupThenThrow(error, [close])
           }
           if (
             settled.some(
@@ -505,7 +509,7 @@ export function merge<Environment, Failure, Value>(
     // still running; the second one waits for the first to finish.
     const close = onceAsync(async (): Promise<void> => {
       closed = true
-      await closeBranches(branches)
+      await closeMergeBranches(branches)
     })
     return Object.freeze({
       async next(pull = context) {
@@ -532,10 +536,12 @@ export function merge<Environment, Failure, Value>(
             passCheckpoint(pull)
             await settleTurn(allSettled)
           }
-          const failure = earliestArrival(branches, "failure")?.settled
-          if (failure?.kind === "failure") {
-            enterTurn(pull, failure.turn)
-            return await cleanupThenThrow(failure.error, [close])
+          const failed = earliestArrival(branches, "failure")
+          if (failed?.settled?.kind === "failure") {
+            const { error, turn } = failed.settled
+            failed.settled = undefined
+            enterTurn(pull, turn)
+            return await cleanupThenThrow(error, [close])
           }
           const ready = earliestArrival(branches, "result")
           if (ready?.settled?.kind === "result") {
@@ -1400,6 +1406,22 @@ async function closeBranches(
   branches: ReadonlyArray<Branch<unknown>>
 ): Promise<void> {
   await settleAll(branches.map(closeBranch))
+}
+
+// A branch may have ended with a defect that no pull took, because the other
+// one stopped the stream first. It is reported with those of the cleanup.
+async function closeMergeBranches(
+  branches: ReadonlyArray<MergeBranch<unknown>>
+): Promise<void> {
+  const defects = branches.flatMap(({ settled }) =>
+    settled?.kind === "failure" && !isEffectExit(settled.error)
+      ? [settled.error]
+      : []
+  )
+  defects.push(
+    ...(await collectCleanupDefects([() => closeBranches(branches)]))
+  )
+  if (defects.length > 0) throw defectWithSuppressed(defects)
 }
 
 type MergeSettlement<Value> =
