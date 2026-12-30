@@ -3725,5 +3725,30 @@ mod tests {
             .collect::<Vec<_>>();
         assert_eq!(rhs_entries.len(), 1, "{rhs_entries:?}");
         assert_eq!(rhs_entries[0].2.as_deref(), Some("Array<Int>"));
+
+        // Multi-generator comprehensions exclude later bindings from earlier clauses.
+        let multi1 = analyze_at("let xs = [a + b | a <- [1‸], b <- [a]]");
+        assert!(
+            !multi1.iter().any(|(n, _, _)| n == "a" || n == "b"),
+            "{multi1:?}"
+        );
+        let multi2 = analyze_at("let xs = [a + b | a <- [1], a‸ > 0, b <- [a]]");
+        assert!(multi2.iter().any(|(n, ns, _)| n == "a" && ns == "value"));
+        assert!(!multi2.iter().any(|(n, _, _)| n == "b"), "{multi2:?}");
+        let multi3 =
+            analyze_at("let b: String = \"s\"\nlet xs = [a + b | a <- [1], a‸ > 0, b <- [a]]")
+                .into_iter()
+                .filter(|(n, ns, _)| n == "b" && ns == "value")
+                .collect::<Vec<_>>();
+        assert_eq!(multi3.len(), 1, "{multi3:?}");
+        assert_eq!(multi3[0].2.as_deref(), Some("String"));
+        let multi4 = analyze_at("fn f x: Array<Int> -> Array<Int> = [x + y | x <- x‸, y <- [x]]");
+        let x4 = multi4
+            .iter()
+            .filter(|(n, ns, _)| n == "x" && ns == "value")
+            .collect::<Vec<_>>();
+        assert_eq!(x4.len(), 1, "{x4:?}");
+        assert_eq!(x4[0].2.as_deref(), Some("Array<Int>"));
+        assert!(!multi4.iter().any(|(n, _, _)| n == "y"), "{multi4:?}");
     }
 }

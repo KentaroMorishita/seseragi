@@ -266,6 +266,10 @@ pub(super) fn resolve_expression(
             clauses,
             span: comprehension_span,
         } => {
+            let first_clause_start = clauses.first().map(|clause| match clause {
+                SurfaceComprehensionClause::Generator { span, .. }
+                | SurfaceComprehensionClause::Guard { span, .. } => span.start,
+            });
             let mut clause_scope = scope;
             for clause in clauses {
                 match clause {
@@ -280,7 +284,16 @@ pub(super) fn resolve_expression(
                             ScopeKind::Comprehension,
                             *comprehension_span,
                         );
-                        resolver.exclude_from_scope(clause_scope, source.span());
+                        let source_span = source.span();
+                        let exclude_start = first_clause_start
+                            .map_or(source_span.start, |start| start.min(source_span.start));
+                        resolver.exclude_from_scope(
+                            clause_scope,
+                            seseragi_syntax::ByteSpan {
+                                start: exclude_start,
+                                end: source_span.end,
+                            },
+                        );
                         resolve_pattern(resolver, clause_scope, pattern);
                     }
                     SurfaceComprehensionClause::Guard { condition, .. } => {
