@@ -49,6 +49,7 @@ idThenData event "" Just "e" Nothing Just 7
 idThenData done
 retryZeros event "r" Nothing Nothing Just 15
 retryZeros done
+retryLater event "ok" Nothing Nothing Nothing
 retryLater failed SseMalformedRetry "later"
 retryEmpty failed SseMalformedRetry ""
 retrySafe event "s" Nothing Nothing Just 9007199254740991
@@ -87,7 +88,24 @@ fits event "cd" Nothing Nothing Nothing
 fits done
 pending failed SseEventTooLarge 10
 pendingEnd done
+pendingAtEnd event "ab" Nothing Nothing Nothing
 pendingAtEnd failed SseEventTooLarge 10
+sameRetry event "a" Nothing Nothing Nothing
+sameRetry failed SseMalformedRetry "x"
+splitRetry event "a" Nothing Nothing Nothing
+splitRetry failed SseMalformedRetry "x"
+sameId event "a" Nothing Nothing Nothing
+sameId event "b" Nothing Nothing Nothing
+sameId failed SseMalformedId
+sameUtf8 event "" Nothing Nothing Nothing
+sameUtf8 failed SseInvalidUtf8
+splitUtf8 event "" Nothing Nothing Nothing
+splitUtf8 failed SseInvalidUtf8
+endUtf8 event "" Nothing Nothing Nothing
+endUtf8 failed SseInvalidUtf8
+retryBeforeUtf8 failed SseMalformedRetry ""
+sameTooLarge event "ab" Nothing Nothing Nothing
+sameTooLarge failed SseEventTooLarge 10
 failing event "before" Nothing Nothing Nothing
 failing failed source network disconnected
 taken ["first"]

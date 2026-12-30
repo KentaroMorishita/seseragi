@@ -236,12 +236,17 @@ function eventSource<Environment, Failure>(
   let started = false
   let trailers = false
   let finished = false
+  let failure: SseParseError | undefined
   return Object.freeze({
     async pull() {
       while (true) {
         const queued = parser.shift()
         if (queued !== undefined) {
           return { done: false as const, value: queued }
+        }
+        // The events that were complete before the failure came first.
+        if (failure !== undefined) {
+          return await fail(Right(failure))(environment, context)
         }
         if (finished) return { done: true as const, value: undefined }
         const next = await attempt((() => source.next()) as Effect<
@@ -253,10 +258,8 @@ function eventSource<Environment, Failure>(
           return await fail(Left(next.value))(environment, context)
         }
         if (next.value.done) {
-          const failure = parser.finish()
-          if (failure !== undefined) {
-            return await fail(Right(failure))(environment, context)
-          }
+          failure = parser.finish()
+          if (failure !== undefined) continue
           if (!started) {
             return await fail(
               Right(SseMalformedHttpEvents("response did not start"))
@@ -267,7 +270,6 @@ function eventSource<Environment, Failure>(
           continue
         }
         const httpEvent = next.value.value
-        let failure: SseParseError | undefined
         switch (httpEvent.tag) {
           case "InformationalResponse":
             if (started) {
@@ -307,13 +309,60 @@ function eventSource<Environment, Failure>(
             }
             break
         }
-        if (failure !== undefined) {
-          return await fail(Right(failure))(environment, context)
-        }
       }
     },
     close: source.close,
   })
+}
+
+function joined(partial: Uint8Array, chunk: Uint8Array): Uint8Array {
+  if (partial.length === 0) return chunk
+  const bytes = new Uint8Array(partial.length + chunk.length)
+  bytes.set(partial)
+  bytes.set(chunk, partial.length)
+  return bytes
+}
+
+// The bytes at the end of valid UTF-8 that begin a longer sequence.
+function incompleteEnd(partial: Uint8Array, chunk: Uint8Array): Uint8Array {
+  const bytes = chunk.length < 3 ? joined(partial, chunk) : chunk
+  for (let size = 1; size <= Math.min(3, bytes.length); size += 1) {
+    const byte = bytes[bytes.length - size]!
+    if (byte < 0x80) break
+    if (byte >= 0xc0) {
+      const length = byte >= 0xf0 ? 4 : byte >= 0xe0 ? 3 : 2
+      if (size < length) return bytes.slice(bytes.length - size)
+      break
+    }
+  }
+  return new Uint8Array(0)
+}
+
+// The text before the first invalid UTF-8 sequence.
+function validPrefix(
+  partial: Uint8Array,
+  chunk: Uint8Array,
+  decoded: boolean
+): string {
+  const bytes = joined(partial, chunk)
+  const decode = (length: number): string | undefined => {
+    try {
+      return new TextDecoder("utf-8", {
+        fatal: true,
+        ignoreBOM: decoded,
+      }).decode(bytes.subarray(0, length), { stream: true })
+    } catch {
+      return undefined
+    }
+  }
+  let valid = 0
+  let invalid = bytes.length
+  while (valid + 1 < invalid) {
+    const middle = Math.floor((valid + invalid) / 2)
+    if (decode(middle) === undefined) invalid = middle
+    else valid = middle
+  }
+  return decode(valid) ?? ""
 }
 
 class EventStreamParser {
@@ -321,6 +370,10 @@ class EventStreamParser {
   readonly #limit: number
   readonly #events: Event[] = []
   #eventHead = 0
+  // The bytes of a UTF-8 sequence that the next chunk completes.
+  #partial: Uint8Array = new Uint8Array(0)
+  // Whether the decoder has read a character, or the BOM that it drops.
+  #decoded = false
   #text = ""
   #blockSize = 0
   #data: string[] = []
@@ -338,8 +391,12 @@ class EventStreamParser {
       const decoded = this.#decoder.decode(chunk, { stream: true })
       this.#text = this.#text.length === 0 ? decoded : this.#text + decoded
     } catch {
-      return SseInvalidUtf8
+      this.#text += validPrefix(this.#partial, chunk, this.#decoded)
+      return this.#drain(true) ?? SseInvalidUtf8
     }
+    const partial = incompleteEnd(this.#partial, chunk)
+    this.#decoded ||= this.#partial.length + chunk.length > partial.length
+    this.#partial = partial
     return this.#drain(false)
   }
 
@@ -350,7 +407,7 @@ class EventStreamParser {
         this.#text = this.#text.length === 0 ? decoded : this.#text + decoded
       }
     } catch {
-      return SseInvalidUtf8
+      return this.#drain(true) ?? SseInvalidUtf8
     }
     // The wire contract follows EventSource framing: EOF is not a blank line,
     // so an incomplete final block is deliberately discarded.

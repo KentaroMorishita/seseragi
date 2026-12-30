@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test"
 import { fromUint8Array, toUint8Array } from "../src/bytes"
-import { run } from "../src/effect"
 import {
   emptyHeaders,
   Http1_1,
@@ -17,13 +16,16 @@ import {
   event,
   events,
   SseEventTooLarge,
+  SseInvalidUtf8,
   SseMalformedId,
   SseMalformedRetry,
+  type SseParseError,
   withEventName,
   withId,
   withRetryMillis,
 } from "../src/sse"
-import { fromArray, runCollect } from "../src/stream"
+import { run, unit } from "../src/effect"
+import { fromArray, runCollect, runForEach } from "../src/stream"
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
@@ -59,6 +61,29 @@ async function decodeChunks(chunks: Uint8Array[], limitBytes?: number) {
     ...chunks.map((c) => ResponseBodyChunk(fromUint8Array(c))),
   ]
   return await run(runCollect(events(limit, fromArray(httpEvents))), undefined)
+}
+
+// The events that arrive, and the failure that ends them.
+async function readUntilFailure(chunks: Uint8Array[], limitBytes: number) {
+  const limit = decodeLimit(limitBytes)
+  if (limit.tag !== "Right") throw new Error("limit")
+  const seen: unknown[] = []
+  const source = fromArray<unknown, unknown, HttpEvent>([
+    makeHead(),
+    ...chunks.map((chunk) => ResponseBodyChunk(fromUint8Array(chunk))),
+  ])
+  const result = await run(
+    runForEach(
+      (value) => () => {
+        seen.push(value)
+        return unit
+      },
+      events(limit.value, source)
+    ),
+    undefined
+  )
+  if (result.kind !== "failure") throw new Error("the events did not fail")
+  return [...seen, (result.error as { value: unknown }).value]
 }
 
 describe("std/http/sse", () => {
@@ -160,6 +185,28 @@ describe("std/http/sse", () => {
         tag: "Right",
         value: SseMalformedRetry("12ms"),
       })
+    }
+  })
+
+  test("delivers the events before a failure however the chunks are split", async () => {
+    const first = encoder.encode("\uFEFFdata: あ\r\r")
+    const cases: [Uint8Array, SseParseError][] = [
+      [encoder.encode("retry: x\n\n"), SseMalformedRetry("x")],
+      [encoder.encode("id: a\0b\n\n"), SseMalformedId],
+      [encoder.encode(`data: ${"x".repeat(40)}`), SseEventTooLarge(20)],
+      [Uint8Array.of(0xe3, 0x81, 0x0a), SseInvalidUtf8],
+      [Uint8Array.of(0xe3, 0x81), SseInvalidUtf8],
+      [encoder.encode("retry: x\r\u{1F680}").slice(0, -1), SseMalformedRetry("x")],
+    ]
+    for (const [rest, error] of cases) {
+      const bytes = Uint8Array.of(...first, ...rest)
+      for (let size = 1; size <= bytes.length; size += 1) {
+        const chunks: Uint8Array[] = []
+        for (let at = 0; at < bytes.length; at += size) {
+          chunks.push(bytes.slice(at, at + size))
+        }
+        expect(await readUntilFailure(chunks, 20)).toEqual([event("あ"), error])
+      }
     }
   })
 
