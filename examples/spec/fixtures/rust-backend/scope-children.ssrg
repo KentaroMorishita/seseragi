@@ -1,0 +1,74 @@
+import * as d from "std/deferred"
+import * as e from "std/effect"
+import * as r from "std/ref"
+
+alias Log = r.Ref<String>
+
+effect fn note log: Log -> entry: String -> Unit = r.update (\s: String -> `${s}${entry} `) log
+
+// Its release waits before it is recorded.
+effect fn child log: Log -> name: String -> ready: d.Deferred<Never, Unit> -> Unit = do {
+  e.acquireRelease (e.succeed ()) (\_: Unit -> do {
+    e.yieldNow ()
+    e.yieldNow ()
+    note log name
+  })
+  _ <- d.succeed () ready
+  blocked <- d.make<Never, Unit> ()
+  d.await blocked
+}
+
+effect fn own log: Log -> name: String -> Unit =
+  e.acquireRelease (e.succeed ()) (\_: Unit -> note log name)
+
+// Starts one child between two resources of the parent.
+effect fn around log: Log -> Unit = do {
+  own log "first"
+  ready <- d.make<Never, Unit> ()
+  _ <- e.fork (child log "child" ready)
+  d.await ready
+  own log "second"
+}
+
+effect fn report label: String -> log: Log -> Unit with Console fails ConsoleError = do {
+  entries <- r.get log
+  println `${label}: ${entries}`
+}
+
+pub effect fn main = do {
+  success <- r.make ""
+  e.scoped (around success)
+  report "success" success
+
+  failure <- r.make ""
+  outcome <- e.attempt $ e.scoped (do {
+    around failure
+    e.fail "stop"
+  })
+  report (show outcome) failure
+
+  cancelled <- r.make ""
+  armed <- d.make<Never, Unit> ()
+  parent <- e.fork (e.scoped (do {
+    around cancelled
+    _ <- d.succeed () armed
+    blocked <- d.make<Never, Unit> ()
+    d.await blocked
+  }))
+  d.await armed
+  e.interrupt parent
+  report "cancelled" cancelled
+
+  several <- r.make ""
+  e.scoped (do {
+    one <- d.make<Never, Unit> ()
+    two <- d.make<Never, Unit> ()
+    _ <- e.fork (child several "child" one)
+    d.await one
+    own several "first"
+    _ <- e.fork (child several "child" two)
+    d.await two
+    own several "second"
+  })
+  report "several" several
+}
