@@ -8,7 +8,8 @@ use seseragi_driver::{
 };
 use seseragi_source::{EncodedPosition, LineIndex, PositionEncoding};
 use seseragi_syntax::{
-    is_custom_operator_candidate, lex, parse_surface_ast, ByteSpan, InferenceExplanation, TokenKind,
+    is_custom_operator_candidate, lex, parse_surface_ast, ByteSpan, InferenceExplanation,
+    TokenKind, Visibility,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -309,7 +310,8 @@ pub(crate) struct ImportedRenameEdits {
 
 /// Rename edits for named import items that bind `key`. When one item brings
 /// in both a type and a value (for example `import { Old as Legacy }`), keep
-/// the existing binding for the other symbol by inserting `new_name, ` first.
+/// the existing binding by inserting `new_name, ` first only when the import
+/// is public (`pub import`) or the other symbol is referenced in this file.
 pub(crate) fn imported_rename_edits(
     document: &DocumentState,
     key: &SymbolKey,
@@ -318,6 +320,7 @@ pub(crate) fn imported_rename_edits(
     let mut edits = Vec::new();
     let mut preserved_spans = Vec::new();
     for import in parse_surface_ast(&document.analysis.module, &document.source).imports {
+        let is_public = matches!(import.visibility, Visibility::Public);
         for item in import.items {
             if item.namespace == "namespace" {
                 continue;
@@ -330,7 +333,25 @@ pub(crate) fn imported_rename_edits(
             if !matched.iter().any(|symbol| symbol_key(symbol) == *key) {
                 continue;
             }
-            if matched.iter().any(|symbol| symbol_key(symbol) != *key) {
+            let keep_other = is_public
+                || matched
+                    .iter()
+                    .filter(|symbol| symbol_key(symbol) != *key)
+                    .any(|other| {
+                        let other_key = symbol_key(other);
+                        document.analysis.symbol_occurrences.iter().any(|occ| {
+                            let Some(occ_sym) = document.analysis.symbols.get(occ.symbol as usize)
+                            else {
+                                return false;
+                            };
+                            if symbol_key(occ_sym) != other_key {
+                                return false;
+                            }
+                            let span = precise_symbol_range(document, occ.range, occ_sym);
+                            span != item.name_span && span != local
+                        })
+                    });
+            if keep_other && matched.iter().any(|symbol| symbol_key(symbol) != *key) {
                 edits.push((
                     ByteSpan {
                         start: item.name_span.start,

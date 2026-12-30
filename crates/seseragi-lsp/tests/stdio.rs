@@ -5212,4 +5212,59 @@ fn renaming_one_half_of_a_same_alias_import_preserves_the_other() {
         .as_array()
         .unwrap();
     assert!(diags.is_empty(), "unexpected diagnostics: {diags:?}");
+
+    // Type-only usage: sibling constructor is unused, so replace without leaving Old as Legacy
+    let type_only =
+        "import { Old as Legacy } from \"./model\"\npub fn id2 x: Legacy -> Legacy = x\n";
+    let workspace = TempWorkspace::new();
+    workspace.write("model.ssrg", model);
+    workspace.write("main.ssrg", type_only);
+    let model_uri = file_uri(&workspace.path().join("model.ssrg"));
+    let main_uri = file_uri(&workspace.path().join("main.ssrg"));
+    let messages = run_server(&[
+        json!({"jsonrpc":"2.0","id":0,"method":"initialize","params":{"capabilities":{},"workspaceFolders":[{"uri":file_uri(workspace.path()),"name":"type-only"}]}}),
+        json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":model_uri,"languageId":"seseragi","version":1,"text":model}}}),
+        json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":main_uri,"languageId":"seseragi","version":1,"text":type_only}}}),
+        json!({"jsonrpc":"2.0","id":1,"method":"textDocument/rename","params":{"textDocument":{"uri":main_uri},"position":{"line":1,"character":24},"newName":"Fresh"}}),
+        json!({"jsonrpc":"2.0","id":2,"method":"shutdown"}),
+        json!({"jsonrpc":"2.0","method":"exit"}),
+    ]);
+    let changes = response(&messages, 1)["result"]["documentChanges"]
+        .as_array()
+        .unwrap();
+    for change in changes {
+        let uri = change["textDocument"]["uri"].as_str().unwrap();
+        let path = if uri == model_uri {
+            workspace.path().join("model.ssrg")
+        } else {
+            workspace.path().join("main.ssrg")
+        };
+        let current = std::fs::read_to_string(&path).unwrap();
+        let updated = apply_lsp_edits(&current, change["edits"].as_array().unwrap());
+        std::fs::write(&path, updated).unwrap();
+    }
+    assert_eq!(
+        std::fs::read_to_string(workspace.path().join("model.ssrg")).unwrap(),
+        "pub type Fresh = | Old Int\n"
+    );
+    let updated_main = std::fs::read_to_string(workspace.path().join("main.ssrg")).unwrap();
+    assert_eq!(
+        updated_main,
+        "import { Fresh as Fresh } from \"./model\"\npub fn id2 x: Fresh -> Fresh = x\n"
+    );
+    let verify = run_server(&[
+        json!({"jsonrpc":"2.0","id":0,"method":"initialize","params":{"capabilities":{},"workspaceFolders":[{"uri":file_uri(workspace.path()),"name":"type-only"}]}}),
+        json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":main_uri,"languageId":"seseragi","version":1,"text":updated_main}}}),
+        json!({"jsonrpc":"2.0","id":1,"method":"shutdown"}),
+        json!({"jsonrpc":"2.0","method":"exit"}),
+    ]);
+    let diags = verify
+        .iter()
+        .rfind(|m| {
+            m["method"] == "textDocument/publishDiagnostics" && m["params"]["uri"] == main_uri
+        })
+        .unwrap()["params"]["diagnostics"]
+        .as_array()
+        .unwrap();
+    assert!(diags.is_empty(), "unexpected diagnostics: {diags:?}");
 }
