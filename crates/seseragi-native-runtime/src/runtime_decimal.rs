@@ -8,6 +8,9 @@ impl TraceValue for NativeDecimal {
     fn edges(&self, _: &mut dyn FnMut(&V)) -> Result<(), &'static str> {
         Ok(())
     }
+    fn payload_bytes(&self) -> usize {
+        self.coefficient.capacity() + self.scale.capacity()
+    }
 }
 
 fn native_decimal_signed(negative: bool, digits: &str) -> String {

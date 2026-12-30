@@ -34,6 +34,52 @@ test("an offset with seconds keeps them in text", () => {
   )
 })
 
+test("an invalid signed year reports offset 0 even with trailing syntax errors", () => {
+  for (const [parse, suffix] of [
+    [time.parseLocalDate, ""],
+    [time.parseLocalDateTime, "T00:00:00"],
+    [time.parseOffsetDateTime, "T00:00:00Z"],
+  ] as const) {
+    for (const year of [
+      "+000001",
+      "-000000",
+      "+009999",
+      "+9007199254740992",
+      "-9007199254740993",
+      `+${"9".repeat(400)}`,
+    ]) {
+      for (const extra of ["", "x"]) {
+        expect(parse(`${year}-01-01${suffix}${extra}`)).toEqual({
+          tag: "Left",
+          value: time.InvalidDateTimeText({ offset: 0 }),
+        })
+      }
+    }
+    expect(parse(`+000010000-01-01${suffix}x`)).toEqual({
+      tag: "Left",
+      value: time.InvalidDateTimeText({ offset: 16 + suffix.length }),
+    })
+    expect(parse(`-000001-01-01${suffix}x`)).toEqual({
+      tag: "Left",
+      value: time.InvalidDateTimeText({ offset: 13 + suffix.length }),
+    })
+    expect(parse(`+01雪000-01-01${suffix}`)).toEqual({
+      tag: "Left",
+      value: time.InvalidDateTimeText({ offset: 3 }),
+    })
+    for (const incomplete of ["+000001", "+000001雪", "-000000"]) {
+      expect(parse(incomplete)).toEqual({
+        tag: "Left",
+        value: time.InvalidDateTimeText({ offset: 7 }),
+      })
+    }
+    expect(parse("+9007199254740992")).toEqual({
+      tag: "Left",
+      value: time.InvalidDateTimeText({ offset: 0 }),
+    })
+  }
+})
+
 test("a zone name resolves to the name that IANA has", () => {
   for (const [name, canonical] of [
     ["UTC", "Etc/UTC"],

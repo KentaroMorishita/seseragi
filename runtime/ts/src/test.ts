@@ -15,6 +15,7 @@ import {
   fail as effectFail,
   hasInternalTimer,
   isEffectCancellation,
+  onYieldEnd,
   run,
   type Unit,
   unit,
@@ -546,7 +547,16 @@ async function runCase(
   const timeoutMs = entry.timeoutMs ?? options.timeoutMs
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeoutSignal = new Promise<"timeout">((resolve) => {
-    timer = setTimeout(() => resolve("timeout"), timeoutMs)
+    const check = (): void => {
+      // A Fiber that lets the host take its turn can go on at once, and a
+      // case is not cut off while one can, except where a yield ends (spec
+      // 10.18).
+      if (hasInternalTimer()) {
+        timer = setTimeout(check, 0)
+        onYieldEnd(execution.context, () => resolve("timeout"))
+      } else resolve("timeout")
+    }
+    timer = setTimeout(check, timeoutMs)
   })
   const body = run(entry.body, environment, execution.context)
     .then((result) => ({ kind: "result" as const, result }))

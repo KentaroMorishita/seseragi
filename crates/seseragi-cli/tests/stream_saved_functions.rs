@@ -76,6 +76,16 @@ fn stream_saved_functions_keep_generic_returned_stages_and_cold_effects() {
 }
 
 #[test]
+fn stream_concat_opens_and_releases_in_order_however_it_is_nested() {
+    compare(
+        "stream-concat-nesting.ssrg",
+        include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-regressions/stream-concat-nesting.stdout"
+        ),
+    );
+}
+
+#[test]
 fn stream_saved_iterable_sources_keep_the_selected_dictionary() {
     let scratch = tempfile::Builder::new()
         .prefix("seseragi-stream-iterable-")
