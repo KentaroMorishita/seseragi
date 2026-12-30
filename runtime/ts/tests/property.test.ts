@@ -40,7 +40,9 @@ test("property generates only selected trials and replays from the full seed", a
       await t.runTestModules(modules, { ...options, filter: "draws" })
     ).toBe(0)
   }
-  expect(draws).toEqual([879972973, 26251145, 879972973, 26251145])
+  expect(draws).toEqual([
+    496452743748888, 882698540604443, 496452743748888, 882698540604443,
+  ])
   expect(
     await t.runTestModules(modules, { ...options, filter: "identity" })
   ).toBe(0)
