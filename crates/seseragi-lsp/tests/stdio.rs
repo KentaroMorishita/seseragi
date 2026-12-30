@@ -4284,6 +4284,12 @@ fn binary_selects_the_instance_by_the_trait_parameter_the_argument_fills() {
     );
 }
 
+fn assert_explanation_action(action: &Value) {
+    assert_eq!(action["kind"], "quickfix");
+    assert_eq!(action["command"]["command"], "seseragi.explainDiagnostic");
+    assert!(action.get("edit").is_none(), "{action:#?}");
+}
+
 #[test]
 fn binary_explains_a_missing_instance() {
     let uri = "untitled:explain.ssrg";
@@ -4303,12 +4309,11 @@ fn binary_explains_a_missing_instance() {
         json!({"jsonrpc": "2.0", "method": "exit"}),
     ]);
     let actions = response(&messages, 2)["result"].as_array().unwrap();
-    assert!(
-        actions
-            .iter()
-            .any(|action| action["title"] == "Explain the missing instance"),
-        "{actions:#?}"
-    );
+    let action = actions
+        .iter()
+        .find(|action| action["title"] == "Explain the missing instance")
+        .unwrap_or_else(|| panic!("{actions:#?}"));
+    assert_explanation_action(action);
     let nodes = response(&messages, 3)["result"]["nodes"]
         .as_array()
         .unwrap();
@@ -4365,6 +4370,7 @@ fn binary_explains_a_type_mismatch_from_the_saved_constraints() {
     );
     let actions = response(&messages, 2)["result"].as_array().unwrap();
     assert_eq!(actions.len(), 1, "{actions:#?}");
+    assert_explanation_action(&actions[0]);
     assert_eq!(
         actions[0]["command"]["arguments"],
         json!([{"uri": uri, "version": 1, "id": "d1"}])

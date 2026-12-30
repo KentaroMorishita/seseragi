@@ -113,8 +113,17 @@ signature helpを出しません。hoverは、引数の上では引数の型を�
 
 definitionはresolverのsymbol identityとdefinition rangeを使い、source text検索で同名bindingを推測しません。
 single-file adapterでdependency fileを開けないimport memberは、そのdocument内のimport bindingへ移動して
-出所を示します。diagnosticにversioned fixがある場合だけquick fixを返し、一つのfix group内のeditを欠落させて
-部分適用してはなりません。semantic tokenはshared symbol occurrenceをLSPの標準token typeへ写像し、TextMate
+出所を示します。
+
+文書を編集する quick fix は、診断にその文書の版に対応する修正案がある場合だけ返します。
+一つの修正案に含まれる編集はすべてまとめて返し、一部だけを適用してはなりません。
+
+型の不一致や必要な instance の不足を説明できる場合は、修正案がなくても
+[12.14](#1214-type-inference-explanation) の説明用の操作を返します。
+この操作も `kind` は `"quickfix"` ですが、`edit` は含まず、`command` で
+`seseragi.explainDiagnostic` を指定します。
+
+semantic tokenはshared symbol occurrenceをLSPの標準token typeへ写像し、TextMate
 tokenの字句境界を越えてはなりません。
 
 clientがnegotiationしたUTF-8 / UTF-16 / UTF-32でrequest positionとresponse rangeを相互変換します。line外、
