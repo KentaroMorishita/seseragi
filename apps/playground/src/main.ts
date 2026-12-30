@@ -18,7 +18,7 @@ import {
 } from "./compiler/wasm-driver"
 import { renderWorkspaceDiagnosticCards } from "./diagnostics/diagnostic-cards"
 import { toEditorDiagnostics } from "./diagnostics/editor-diagnostics"
-import { utf8RangeToUtf16 } from "./diagnostics/source-range"
+import { utf8RangeToEditorRange } from "./diagnostics/source-range"
 import {
   collectWorkspaceDiagnostics,
   type WorkspaceDiagnostic,
@@ -1677,7 +1677,7 @@ function navigateWorkspaceDiagnostic(
       message: `Opened diagnostic: ${path}`,
     })
   }
-  const range = utf8RangeToUtf16(
+  const range = utf8RangeToEditorRange(
     workspaceState.files.find((file) => file.path === path)?.source ?? "",
     byteRange
   )

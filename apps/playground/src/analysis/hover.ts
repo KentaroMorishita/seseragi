@@ -1,7 +1,7 @@
 import type { AnalysisDocument } from "../compiler/types"
 import {
-  utf8RangeToUtf16,
-  utf16OffsetToUtf8Byte,
+  editorOffsetToUtf8Byte,
+  utf8RangeToEditorRange,
 } from "../diagnostics/source-range"
 import { queryAnalysisAt } from "./document"
 
@@ -19,10 +19,10 @@ export type EditorHover = {
 export function analysisHoverAt(
   analysis: AnalysisDocument | undefined,
   source: string,
-  utf16Position: number
+  editorPosition: number
 ): EditorHover | undefined {
   if (analysis === undefined) return undefined
-  const bytePosition = utf16OffsetToUtf8Byte(source, utf16Position)
+  const bytePosition = editorOffsetToUtf8Byte(source, editorPosition)
   const query = queryAnalysisAt(analysis, bytePosition)
   if (
     query.symbol === undefined &&
@@ -33,7 +33,7 @@ export function analysisHoverAt(
   }
   const byteRange = query.range ?? query.symbol?.definition
   if (byteRange === undefined) return undefined
-  const range = utf8RangeToUtf16(source, byteRange)
+  const range = utf8RangeToEditorRange(source, byteRange)
   const callable = query.namedCallable
   const fallbackName = query.symbol?.name ?? "expression"
   const title =

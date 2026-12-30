@@ -100,3 +100,17 @@ test("diagnostic navigation can be followed by Format and another edit", async (
   await expect(page.locator("#output")).toHaveText("1")
   expect(errors).toEqual([])
 })
+
+test("shared CRLF source selects the marked identifier", async ({ page }) => {
+  const source = "// 🦀\r\npub effect fn main = missing\r\n"
+  await page.goto(`/?source=${encodeURIComponent(source)}`)
+  await page.locator("#run-button").click()
+  await expect(page.locator("#status-text")).toContainText("problem")
+  await expect(page.locator(".cm-lintRange-error").first()).toHaveText(
+    "missing"
+  )
+  await page.locator("#output button").first().click()
+  await expect
+    .poll(() => page.evaluate(() => getSelection()?.toString()))
+    .toBe("missing")
+})
