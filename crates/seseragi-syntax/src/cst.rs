@@ -270,7 +270,12 @@ impl CstParser<'_> {
                         break;
                     }
                 }
-                Some(TokenKind::KeywordFn) if depth == 1 => {
+                Some(TokenKind::KeywordFn)
+                    if depth == 1
+                        && self.previous_significant_token(index).is_none_or(|prev| {
+                            self.kind_at(prev) != Some(TokenKind::KeywordEffect)
+                        }) =>
+                {
                     if let Some(member) = member_start.replace(index) {
                         children.push(self.parse_impl_member(member, index));
                     }
@@ -1160,5 +1165,15 @@ mod tests {
             let diagnostics = crate::parse_diagnostics("probe.ssrg", valid).diagnostics;
             assert!(diagnostics.is_empty(), "{valid}: {diagnostics:?}");
         }
+
+        let effect_in_impl = "impl P { effect fn f self: P -> Unit = }";
+        let effect_cst = parse_cst("probe.ssrg", effect_in_impl);
+        assert!(effect_cst.errors.is_empty(), "{:?}", effect_cst.errors);
+        let effect_diagnostics = crate::parse_diagnostics("probe.ssrg", effect_in_impl).diagnostics;
+        assert_eq!(effect_diagnostics.len(), 1, "{effect_diagnostics:?}");
+        assert_ne!(
+            effect_diagnostics[0].message_key,
+            "parser.expected-expression"
+        );
     }
 }
