@@ -1,9 +1,11 @@
 import {
   awaitHost,
+  awaitHostTurn,
   createEffectExecution,
   type Effect,
   type EffectContext,
   fail,
+  overdueHostTurn,
   passCheckpoint,
   reachCheckpoint,
   throwIfCancelled,
@@ -95,8 +97,11 @@ function liftService<Environment, Failure, Success>(
 ): Effect<Environment, Failure, Success> {
   return async (environment, context) => {
     const activeContext = context ?? createEffectExecution().context
-    if (checkpoint) reachCheckpoint(activeContext)
-    else throwIfCancelled(activeContext)
+    if (checkpoint) {
+      reachCheckpoint(activeContext)
+      const turn = overdueHostTurn()
+      if (turn !== undefined) await awaitHostTurn(turn, activeContext)
+    } else throwIfCancelled(activeContext)
     const pending = operation(environment, activeContext)
     const result: unknown = await (hosted
       ? awaitHost(pending, activeContext)

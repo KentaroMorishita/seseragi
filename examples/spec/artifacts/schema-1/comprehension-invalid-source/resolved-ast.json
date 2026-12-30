@@ -121,9 +121,15 @@
       "parent": 1,
       "kind": "comprehension",
       "origin": {
-        "start": 58,
-        "end": 71
-      }
+        "start": 50,
+        "end": 72
+      },
+      "excludedOrigins": [
+        {
+          "start": 58,
+          "end": 71
+        }
+      ]
     }
   ],
   "symbols": [

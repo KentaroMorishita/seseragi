@@ -1,5 +1,17 @@
 # Change Log
 
+## [0.96.1] - 2026-12-30
+
+### Fixed
+
+- On the process target, `timeout` and Ctrl-C take effect while a program keeps running I/O that ends at once, such as `println` or SQLite. It used to hold them back (#2516).
+- On the process target, `decimal.quantize` returns at once for extremely small numbers, as on native. It used to stop with a defect or take seconds. Parsing a number with a long run of trailing zeros no longer takes time quadratic in their count (#2529).
+- The Playground keeps your edits when an official sample changes or is removed. Saved data that cannot be read is set aside, and can be downloaded, instead of being deleted (#2432).
+- The Playground and the Tour open when the browser refuses to store data. The Playground says that your code is not saved (#2527).
+- The syntax tree marks an unclosed bracket as missing and a closing bracket without an opening one as an error (#2513).
+- Completion offers function parameters and `match` variables at the end of an expression, shows the types of lambda parameters, and no longer lists outer names that an inner one hides (#2517).
+- Range formatting in editors formats a correct declaration even when the one before it is incomplete (#2520), and no longer indents declarations that follow an unclosed bracket (#2522).
+
 ## [0.96.0] - 2026-12-30
 
 ### Changed

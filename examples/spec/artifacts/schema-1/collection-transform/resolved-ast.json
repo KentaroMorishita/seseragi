@@ -1473,9 +1473,15 @@
       "parent": 6,
       "kind": "comprehension",
       "origin": {
-        "start": 409,
-        "end": 424
-      }
+        "start": 395,
+        "end": 425
+      },
+      "excludedOrigins": [
+        {
+          "start": 409,
+          "end": 424
+        }
+      ]
     },
     {
       "id": 8,
@@ -1491,9 +1497,15 @@
       "parent": 8,
       "kind": "comprehension",
       "origin": {
-        "start": 494,
-        "end": 509
-      }
+        "start": 480,
+        "end": 510
+      },
+      "excludedOrigins": [
+        {
+          "start": 494,
+          "end": 509
+        }
+      ]
     },
     {
       "id": 10,

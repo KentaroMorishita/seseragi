@@ -740,7 +740,8 @@
       "definition": {
         "start": 175,
         "end": 180
-      }
+      },
+      "typeName": "Int"
     },
     {
       "id": 41,
@@ -752,7 +753,8 @@
       "definition": {
         "start": 181,
         "end": 186
-      }
+      },
+      "typeName": "Int"
     },
     {
       "id": 42,
@@ -1246,6 +1248,20 @@
         "end": 284
       },
       "type": "Int -> Int -> ReduceStep<Int>"
+    },
+    {
+      "range": {
+        "start": 175,
+        "end": 180
+      },
+      "type": "Int"
+    },
+    {
+      "range": {
+        "start": 181,
+        "end": 186
+      },
+      "type": "Int"
     },
     {
       "range": {

@@ -39,6 +39,24 @@ export function connectThemeButton(
   }
 }
 
+/**
+ * 保存できたかを利用者に知らせる必要があるデータに使う。
+ * 保存が禁じられているときは、使うたびに例外になる。
+ */
+export function localStorageOrFailing(): Pick<
+  Storage,
+  "getItem" | "setItem" | "removeItem"
+> {
+  try {
+    return window.localStorage
+  } catch (error) {
+    const fail = (): never => {
+      throw error
+    }
+    return { getItem: fail, setItem: fail, removeItem: fail }
+  }
+}
+
 // localStorage は、プライベートな閲覧などで触っただけで例外になることがある。
 export function browserStorage(): Pick<
   Storage,

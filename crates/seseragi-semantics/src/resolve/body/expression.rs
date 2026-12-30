@@ -259,24 +259,41 @@ pub(super) fn resolve_expression(
         SurfaceExpr::ArrayComprehension {
             element,
             clauses,
-            span,
+            span: comprehension_span,
         }
         | SurfaceExpr::ListComprehension {
             element,
             clauses,
-            span,
+            span: comprehension_span,
         } => {
+            let first_clause_start = clauses.first().map(|clause| match clause {
+                SurfaceComprehensionClause::Generator { span, .. }
+                | SurfaceComprehensionClause::Guard { span, .. } => span.start,
+            });
             let mut clause_scope = scope;
             for clause in clauses {
                 match clause {
                     SurfaceComprehensionClause::Generator {
                         pattern,
                         source,
-                        span,
+                        span: _,
                     } => {
                         resolve_expression(resolver, clause_scope, source);
-                        clause_scope =
-                            resolver.new_scope(clause_scope, ScopeKind::Comprehension, *span);
+                        clause_scope = resolver.new_scope(
+                            clause_scope,
+                            ScopeKind::Comprehension,
+                            *comprehension_span,
+                        );
+                        let source_span = source.span();
+                        let exclude_start = first_clause_start
+                            .map_or(source_span.start, |start| start.min(source_span.start));
+                        resolver.exclude_from_scope(
+                            clause_scope,
+                            seseragi_syntax::ByteSpan {
+                                start: exclude_start,
+                                end: source_span.end,
+                            },
+                        );
                         resolve_pattern(resolver, clause_scope, pattern);
                     }
                     SurfaceComprehensionClause::Guard { condition, .. } => {
@@ -285,7 +302,8 @@ pub(super) fn resolve_expression(
                 }
             }
             if clauses.is_empty() {
-                clause_scope = resolver.new_scope(scope, ScopeKind::Comprehension, *span);
+                clause_scope =
+                    resolver.new_scope(scope, ScopeKind::Comprehension, *comprehension_span);
             }
             resolve_expression(resolver, clause_scope, element);
         }

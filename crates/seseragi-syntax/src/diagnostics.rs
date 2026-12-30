@@ -1904,6 +1904,10 @@ fn diagnostics_from_cst(cst: &CstArtifact, tokens: &[Token]) -> DiagnosticArtifa
         .errors
         .iter()
         .enumerate()
+        // Unclosed and unmatched brackets are recorded in the CST for tooling;
+        // surface validation and `mistakes::explain` own their diagnostics so
+        // declaration-header errors are not duplicated or downgraded.
+        .filter(|(index, _)| !cst.bracket_error_indices.contains(index))
         .map(|(index, error)| diagnostic_from_cst_error(index, error, &cst.missing, tokens))
         .collect();
 
