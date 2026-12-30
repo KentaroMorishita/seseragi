@@ -697,7 +697,11 @@ impl NativeScheduler {
                 self.ready.push_back(id);
             }
             NativeTurn::Complete(outcome) => {
-                native_http_server_task_ended(id, &outcome);
+                let outcome = if native_http_server_task_ended(id, &outcome) {
+                    Ok(V::Unit)
+                } else {
+                    outcome
+                };
                 native_ws_server_task_ended(id, &outcome);
                 task.handle.fiber().outcome.replace(Some(outcome.clone()));
                 self.wake(WaitKey::Fiber(id));

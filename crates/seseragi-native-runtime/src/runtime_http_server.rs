@@ -944,51 +944,52 @@ fn native_http_server_attach(rid: i64, task: usize) {
 }
 
 // A request Fiber ended: answer what its handler did not. A Defect is
-// reported and answered with 500 when no response has started, as on the TS
+// reported, and answered with 500 when no response has started, as on the TS
 // target's Bun host; a cancelled request closes its connection unanswered.
-fn native_http_server_task_ended(task: usize, outcome: &NativeOutcome) {
+// Returns whether the Fiber handled a request: its Defect ends here, and does
+// not reach the dispatcher that waits for it (spec 15.53).
+fn native_http_server_task_ended(task: usize, outcome: &NativeOutcome) -> bool {
     native_http_server_host(|host| {
         let Some(rid) = host.tasks.remove(&task) else {
-            return;
+            return false;
         };
         let Some(request) = host.requests.remove(&rid) else {
-            return;
+            return true;
         };
+        let defect = match outcome {
+            Err(NativeExit::Defect(errors)) => Some(
+                errors
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join("; "),
+            ),
+            Err(NativeExit::Failure(_)) => {
+                Some("HTTP server Handler<R, Never> produced an impossible typed failure".into())
+            }
+            _ => None,
+        };
+        // The request's resources can also fail after its whole response.
+        if let Some(message) = &defect {
+            eprintln!("native HTTP server: request handler failed: {message}");
+        }
         if !request.finished {
-            let defect = match outcome {
-                Err(NativeExit::Defect(errors)) => Some(
-                    errors
-                        .iter()
-                        .map(ToString::to_string)
-                        .collect::<Vec<_>>()
-                        .join("; "),
-                ),
-                Err(NativeExit::Failure(_)) => Some(
-                    "HTTP server Handler<R, Never> produced an impossible typed failure".into(),
-                ),
-                _ => None,
-            };
-            let reply = match defect {
-                Some(message) => {
-                    eprintln!("native HTTP server: request handler failed: {message}");
-                    if request.started {
-                        NativeHttpServerReply::Destroy
-                    } else {
-                        NativeHttpServerReply::Response {
-                            status: 500,
-                            headers: Vec::new(),
-                            body: Some(Vec::new()),
-                        }
-                    }
+            let reply = if defect.is_some() && !request.started {
+                NativeHttpServerReply::Response {
+                    status: 500,
+                    headers: Vec::new(),
+                    body: Some(Vec::new()),
                 }
-                None => NativeHttpServerReply::Destroy,
+            } else {
+                NativeHttpServerReply::Destroy
             };
             let _ = request.replies.send(reply);
         }
         if let Some(entry) = host.servers.get_mut(&request.server) {
             entry.running -= 1;
         }
-    });
+        true
+    })
 }
 
 fn native_http_server_status(status: &V) -> u16 {
