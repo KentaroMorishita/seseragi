@@ -530,9 +530,9 @@ impl NativeText {
 impl Shared<NativeText> {
     #[inline]
     fn take_unique_text_pair(&mut self) -> Option<(Shared<NativeText>, Shared<NativeText>)> {
-        let rc = self.0.as_mut()?;
+        let rc = self.0.as_ref()?;
         if Rc::strong_count(rc) == 1 {
-            Rc::get_mut(rc)?.value.concat.get_mut().take()
+            rc.value.concat.borrow_mut().take()
         } else {
             None
         }
@@ -1410,37 +1410,45 @@ mod tests {
     #[test]
     fn deep_text_concat_flattens_and_drops_without_recursion() {
         let count = 200_000;
-        for prepend in [false, true] {
-            std::thread::Builder::new()
-                .stack_size(256 * 1024)
-                .spawn(move || {
-                    let chunk = V::text("abcde");
-                    let mut text = V::text("");
-                    for _ in 0..count {
-                        text = if prepend {
-                            binary("+", chunk.clone(), text)
-                        } else {
-                            binary("+", text, chunk.clone())
+        for cycle_tracking in [false, true] {
+            for prepend in [false, true] {
+                std::thread::Builder::new()
+                    .stack_size(256 * 1024)
+                    .spawn(move || {
+                        if cycle_tracking {
+                            enable_cycle_collection();
+                        }
+                        let chunk = V::text("abcde");
+                        let mut text = V::text("");
+                        for _ in 0..count {
+                            text = if prepend {
+                                binary("+", chunk.clone(), text)
+                            } else {
+                                binary("+", text, chunk.clone())
+                            };
+                        }
+                        // Also verify dropping a chain directly without flattening.
+                        let unflattened = text.clone();
+                        let read = native_text(&text);
+                        assert_eq!(read.len(), count * 5);
+                        assert!(read.starts_with("abcde"));
+                        assert!(read.ends_with("abcde"));
+                        let V::Text(ref node) = text else {
+                            unreachable!()
                         };
-                    }
-                    // Also verify dropping a chain directly without flattening.
-                    let unflattened = text.clone();
-                    let read = native_text(&text);
-                    assert_eq!(read.len(), count * 5);
-                    assert!(read.starts_with("abcde"));
-                    assert!(read.ends_with("abcde"));
-                    let V::Text(ref node) = text else {
-                        unreachable!()
-                    };
-                    assert!(node.get().concat.borrow().is_none());
-                    drop(unflattened);
-                    drop(text);
-                    drop(chunk);
-                    assert_eq!(LIVE.with(Cell::get), 0);
-                })
-                .unwrap()
-                .join()
-                .unwrap();
+                        assert!(node.get().concat.borrow().is_none());
+                        drop(unflattened);
+                        drop(text);
+                        drop(chunk);
+                        assert_eq!(LIVE.with(Cell::get), 0);
+                        if cycle_tracking {
+                            assert_eq!(LIVE_BYTES.with(Cell::get), 0);
+                        }
+                    })
+                    .unwrap()
+                    .join()
+                    .unwrap();
+            }
         }
     }
     #[test]
