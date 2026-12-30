@@ -816,7 +816,7 @@ export function testEnvironment(
 // between chunks, and retry on the next turn while internal work drains.
 const maxTimerMs = 2_147_483_647
 
-function scheduleDeadline(
+export function scheduleDeadline(
   timeoutMs: number,
   expire: () => boolean
 ): () => void {
