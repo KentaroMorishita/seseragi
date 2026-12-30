@@ -5054,3 +5054,162 @@ fn a_file_that_does_not_load_leaves_the_rest_of_its_package_alone() {
         assert!(found[2].0.as_ref().is_some_and(|found| !found.is_empty()));
     }
 }
+
+fn apply_lsp_edits(source: &str, edits: &[Value]) -> String {
+    let offset = |position: &Value| {
+        source
+            .split_inclusive('\n')
+            .take(position["line"].as_u64().unwrap() as usize)
+            .map(str::len)
+            .sum::<usize>()
+            + position["character"].as_u64().unwrap() as usize
+    };
+    let mut mapped = edits
+        .iter()
+        .map(|edit| {
+            (
+                offset(&edit["range"]["start"]),
+                offset(&edit["range"]["end"]),
+                edit["newText"].as_str().unwrap(),
+            )
+        })
+        .collect::<Vec<_>>();
+    mapped.sort_unstable();
+    let mut text = source.to_owned();
+    for (start, end, new_text) in mapped.into_iter().rev() {
+        text.replace_range(start..end, new_text);
+    }
+    text
+}
+
+#[test]
+fn renaming_one_half_of_a_same_alias_import_preserves_the_other() {
+    let model = "pub type Old = | Old Int\n";
+    let main = "import { Old as Legacy } from \"./model\"\npub fn make -> Legacy = Legacy 1\n";
+    for (rename_col, expected_model, expected_main) in [
+        (
+            15,
+            "pub type Fresh = | Old Int\n",
+            "import { Fresh, Old as Legacy } from \"./model\"\npub fn make -> Fresh = Legacy 1\n",
+        ),
+        (
+            24,
+            "pub type Old = | Fresh Int\n",
+            "import { Fresh, Old as Legacy } from \"./model\"\npub fn make -> Legacy = Fresh 1\n",
+        ),
+    ] {
+        let workspace = TempWorkspace::new();
+        workspace.write("model.ssrg", model);
+        workspace.write("main.ssrg", main);
+        let model_uri = file_uri(&workspace.path().join("model.ssrg"));
+        let main_uri = file_uri(&workspace.path().join("main.ssrg"));
+        let messages = run_server(&[
+            json!({"jsonrpc":"2.0","id":0,"method":"initialize","params":{"capabilities":{},"workspaceFolders":[{"uri":file_uri(workspace.path()),"name":"same-alias"}]}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":model_uri,"languageId":"seseragi","version":1,"text":model}}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":main_uri,"languageId":"seseragi","version":1,"text":main}}}),
+            json!({"jsonrpc":"2.0","id":1,"method":"textDocument/rename","params":{"textDocument":{"uri":main_uri},"position":{"line":1,"character":rename_col},"newName":"Fresh"}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ]);
+        let changes = response(&messages, 1)["result"]["documentChanges"]
+            .as_array()
+            .unwrap();
+        for change in changes {
+            let uri = change["textDocument"]["uri"].as_str().unwrap();
+            let path = if uri == model_uri {
+                workspace.path().join("model.ssrg")
+            } else {
+                workspace.path().join("main.ssrg")
+            };
+            let current = std::fs::read_to_string(&path).unwrap();
+            let updated = apply_lsp_edits(&current, change["edits"].as_array().unwrap());
+            std::fs::write(&path, updated).unwrap();
+        }
+        assert_eq!(
+            std::fs::read_to_string(workspace.path().join("model.ssrg")).unwrap(),
+            expected_model
+        );
+        assert_eq!(
+            std::fs::read_to_string(workspace.path().join("main.ssrg")).unwrap(),
+            expected_main
+        );
+        let verify = run_server(&[
+            json!({"jsonrpc":"2.0","id":0,"method":"initialize","params":{"capabilities":{},"workspaceFolders":[{"uri":file_uri(workspace.path()),"name":"same-alias"}]}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":main_uri,"languageId":"seseragi","version":1,"text":expected_main}}}),
+            json!({"jsonrpc":"2.0","id":1,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ]);
+        let diags = verify
+            .iter()
+            .rfind(|m| {
+                m["method"] == "textDocument/publishDiagnostics" && m["params"]["uri"] == main_uri
+            })
+            .unwrap()["params"]["diagnostics"]
+            .as_array()
+            .unwrap();
+        assert!(diags.is_empty(), "unexpected diagnostics: {diags:?}");
+    }
+
+    // Re-export through relay.ssrg
+    let relay = "pub import { Old } from \"./model\"\n";
+    let main_relay = "import { Old } from \"./relay\"\npub fn make -> Old = Old 1\n";
+    let workspace = TempWorkspace::new();
+    workspace.write("model.ssrg", model);
+    workspace.write("relay.ssrg", relay);
+    workspace.write("main.ssrg", main_relay);
+    let model_uri = file_uri(&workspace.path().join("model.ssrg"));
+    let relay_uri = file_uri(&workspace.path().join("relay.ssrg"));
+    let main_uri = file_uri(&workspace.path().join("main.ssrg"));
+    let messages = run_server(&[
+        json!({"jsonrpc":"2.0","id":0,"method":"initialize","params":{"capabilities":{},"workspaceFolders":[{"uri":file_uri(workspace.path()),"name":"reexport"}]}}),
+        json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":model_uri,"languageId":"seseragi","version":1,"text":model}}}),
+        json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":relay_uri,"languageId":"seseragi","version":1,"text":relay}}}),
+        json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":main_uri,"languageId":"seseragi","version":1,"text":main_relay}}}),
+        json!({"jsonrpc":"2.0","id":1,"method":"textDocument/rename","params":{"textDocument":{"uri":main_uri},"position":{"line":1,"character":15},"newName":"Fresh"}}),
+        json!({"jsonrpc":"2.0","id":2,"method":"shutdown"}),
+        json!({"jsonrpc":"2.0","method":"exit"}),
+    ]);
+    let changes = response(&messages, 1)["result"]["documentChanges"]
+        .as_array()
+        .unwrap();
+    for change in changes {
+        let uri = change["textDocument"]["uri"].as_str().unwrap();
+        let path = if uri == model_uri {
+            workspace.path().join("model.ssrg")
+        } else if uri == relay_uri {
+            workspace.path().join("relay.ssrg")
+        } else {
+            workspace.path().join("main.ssrg")
+        };
+        let current = std::fs::read_to_string(&path).unwrap();
+        let updated = apply_lsp_edits(&current, change["edits"].as_array().unwrap());
+        std::fs::write(&path, updated).unwrap();
+    }
+    assert_eq!(
+        std::fs::read_to_string(workspace.path().join("model.ssrg")).unwrap(),
+        "pub type Fresh = | Old Int\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(workspace.path().join("relay.ssrg")).unwrap(),
+        "pub import { Fresh, Old } from \"./model\"\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(workspace.path().join("main.ssrg")).unwrap(),
+        "import { Fresh, Old } from \"./relay\"\npub fn make -> Fresh = Old 1\n"
+    );
+    let verify = run_server(&[
+        json!({"jsonrpc":"2.0","id":0,"method":"initialize","params":{"capabilities":{},"workspaceFolders":[{"uri":file_uri(workspace.path()),"name":"reexport"}]}}),
+        json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":main_uri,"languageId":"seseragi","version":1,"text":std::fs::read_to_string(workspace.path().join("main.ssrg")).unwrap()}}}),
+        json!({"jsonrpc":"2.0","id":1,"method":"shutdown"}),
+        json!({"jsonrpc":"2.0","method":"exit"}),
+    ]);
+    let diags = verify
+        .iter()
+        .rfind(|m| {
+            m["method"] == "textDocument/publishDiagnostics" && m["params"]["uri"] == main_uri
+        })
+        .unwrap()["params"]["diagnostics"]
+        .as_array()
+        .unwrap();
+    assert!(diags.is_empty(), "unexpected diagnostics: {diags:?}");
+}
