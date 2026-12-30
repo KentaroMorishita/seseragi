@@ -1,5 +1,22 @@
 # Change Log
 
+## [0.96.2] - 2026-12-30
+
+### Fixed
+
+- On the process target, `timeout` and Ctrl-C also take effect while a program keeps running Effects that never wait for the host, such as passing values through a `Queue` or updating a `Ref` (#2524).
+- On the native target, comparing or hashing very deep values and calling deeply nested closures end with a defect when they use up the stack. The process used to crash (#2532).
+- On the native target, programs that use `Ref`, Fibers or `Deferred` no longer slow down with the amount of data they keep. Unreachable cycles are now collected when the live values have doubled since the last collection (#2550).
+- `streams.concat` nested many times opens in time proportional to the depth instead of its square (#2547), and closing deeply nested streams such as `streams.zip` takes less time (#2551).
+- The date and time parsers of `std/time` report offset 0 for a year with an invalid sign even when a later part of the text is also wrong (#2535).
+- In the Tour course map, Tab and Shift+Tab move only among the visible buttons (#2534).
+- The syntax tree records where a type is missing in `trait` and `instance` methods (#2537), in record type fields (#2540), and in `impl` members and before `where` (#2542).
+- A duplicate or empty `deriving` clause is reported once, without a second error for the same declaration (#2553).
+
+### Documentation
+
+- The specification says when an inlay hint range may go past the end of the document (#2533), and tells quick fixes that explain a diagnostic apart from those that edit the document (#2539).
+
 ## [0.96.1] - 2026-12-30
 
 ### Fixed

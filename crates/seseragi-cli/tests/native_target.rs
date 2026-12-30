@@ -858,6 +858,89 @@ fn native_deep_recursion_reports_a_defect_like_the_ts_target() {
 }
 
 #[test]
+fn values_that_recurse_too_deeply_are_defects_on_both_targets() {
+    let scratch = tempfile::tempdir().unwrap();
+    let root = scratch.path();
+    let source = root.join("deep.ssrg");
+    // None of these recurse through a named function.
+    fs::write(
+        &source,
+        r#"import * as process from "std/process"
+import * as effects from "std/effect"
+import * as arrays from "std/array"
+import * as sets from "std/set"
+
+type Chain deriving Eq, Ord, Hash =
+  | End
+  | Link (Int, Chain)
+
+fn chain n: Int -> Chain =
+  reduce End (\next value -> Link (value, next)) (arrays.fromIterable (1..=n))
+
+fn nested n: Int -> (Int -> Int) =
+  reduce (\x -> x) (\previous _ -> \x -> 1 + previous x) (arrays.fromIterable (1..=n))
+
+fn answer operation: String -> n: Int -> String = match operation {
+  "eq" -> show (chain n == chain n)
+  "ord" -> show (chain n < chain n)
+  "hash" -> show (sets.size (sets.fromIterable [chain n, chain n]))
+  _ -> show ((nested n) 0)
+}
+
+pub effect fn main = do {
+  operations <- effects.mapError show (process.arguments ())
+  effects.mapError show (println (match operations {
+    [operation, "deep"] -> answer operation 500000
+    [operation, _] -> answer operation 50
+    _ -> "usage"
+  }))
+}
+"#,
+    )
+    .unwrap();
+    let native = root.join("native");
+    successful(bounded(
+        cli()
+            .arg("build")
+            .arg(&source)
+            .args(["--target", "native", "--out-dir"])
+            .arg(&native),
+        root,
+    ));
+    for (operation, shallow) in [
+        ("eq", "True\n"),
+        ("ord", "False\n"),
+        ("hash", "1\n"),
+        ("closure", "50\n"),
+    ] {
+        let run = |depth: &str| {
+            let ts = bounded(
+                cli().arg("run").arg(&source).args(["--", operation, depth]),
+                root,
+            );
+            let native = bounded(
+                Command::new(native.join("program")).args([operation, depth]),
+                root,
+            );
+            [ts, native]
+        };
+        for output in run("shallow") {
+            assert_eq!(output.status.code(), Some(0), "{operation}: {output:?}");
+            assert_eq!(String::from_utf8(output.stdout).unwrap(), shallow);
+        }
+        for output in run("deep") {
+            assert_eq!(output.status.code(), Some(70), "{operation}: {output:?}");
+            let error = String::from_utf8(output.stderr).unwrap();
+            assert!(
+                error.starts_with("deep.ssrg:")
+                    && error.ends_with(": Seseragi Defect: Maximum call stack size exceeded.\n"),
+                "{operation}: {error}"
+            );
+        }
+    }
+}
+
+#[test]
 fn native_run_starts_a_package_in_its_directory_as_ts_does() {
     let scratch = tempfile::tempdir().unwrap();
     let root = scratch.path();

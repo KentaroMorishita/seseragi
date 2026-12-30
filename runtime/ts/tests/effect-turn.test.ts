@@ -19,6 +19,9 @@ import {
   unit,
   yieldNow,
 } from "../src/effect"
+import { invokeForeignTask } from "../src/foreign"
+import * as queues from "../src/queue"
+import * as semaphores from "../src/semaphore"
 import { serviceEffect, serviceSuccess } from "../src/service"
 import * as streams from "../src/stream"
 import { Just, Left, Nothing, Right } from "../src/sum"
@@ -302,6 +305,11 @@ test("a left stream that ends in the earlier turn wins while it closes", async (
   }
 })
 
+const hostClock = {
+  sleep: () =>
+    new Promise<void>((resolve) => setTimeout(() => resolve(unit), 30)),
+}
+
 test("an operation that ends at once does not hold back a timeout", async () => {
   let count = 0
   const forever: Step = async (environment, context) => {
@@ -310,10 +318,6 @@ test("an operation that ends at once does not hold back a timeout", async () => 
       count += 1
     }
     return unit
-  }
-  const hostClock = {
-    sleep: () =>
-      new Promise<void>((resolve) => setTimeout(() => resolve(unit), 30)),
   }
   const result = await run(timeout(duration(30), forever), {
     clock: hostClock,
@@ -336,4 +340,142 @@ test("Fibers that repeat host operations still take turns", async () => {
     }
   await run(parallel([branch("a"), branch("b")]) as Step, {})
   expect(order.length).toBeGreaterThan(10)
+})
+
+type AnyEffect = Effect<unknown, unknown, unknown>
+
+const created = async <Value>(effect: AnyEffect): Promise<Value> => {
+  const result = await run(effect, {})
+  if (result.kind !== "success") throw new Error("not created")
+  return result.value as Value
+}
+
+const module = { load: async () => ({ tick: async (n: number) => n }) }
+const tick = invokeForeignTask(module, "tick", "function", [1], ["int"], "int")
+
+// Two Fibers that only ever wait for each other.
+const exchanges: Record<string, () => Promise<[AnyEffect, AnyEffect]>> = {
+  queue: async () => {
+    const there = await created<queues.Queue<number>>(queues.bounded(1))
+    const back = await created<queues.Queue<number>>(queues.bounded(1))
+    return [
+      flatMap(queues.offer(1, there), () => queues.take(back)),
+      flatMap(queues.take(there), () => queues.offer(1, back)),
+    ]
+  },
+  semaphore: async () => {
+    const semaphore = await created<semaphores.Semaphore>(semaphores.make(1))
+    const held = semaphores.withPermit(semaphore, async () => {
+      await Promise.resolve()
+      return unit
+    })
+    return [held, held]
+  },
+  deferred: async () => {
+    const step: AnyEffect = async (environment, context) => {
+      const gate = await deferreds.make<never, number>()(environment, context)
+      const waiting = deferreds.awaitDeferred(gate)(environment, context)
+      await deferreds.succeed(1, gate)(environment, context)
+      return await waiting
+    }
+    return [step, step]
+  },
+  foreign: async () => [tick, tick],
+  fork: async () => {
+    const step = flatMap(fork(succeed(unit)), join) as AnyEffect
+    return [step, step]
+  },
+  "step that never waits": async () => [succeed(unit), succeed(unit)],
+}
+
+// Each pass goes through the steps of an Effect, as a compiled program does.
+const forever = (step: AnyEffect): AnyEffect =>
+  flatMap(step, () => forever(step))
+
+for (const [name, make] of Object.entries(exchanges)) {
+  test(`waits on a ${name} do not hold back a timeout`, async () => {
+    const [left, right] = await make()
+    const result = await run(
+      timeout(duration(30), parallel([forever(left), forever(right)])),
+      { clock: hostClock }
+    )
+    expect(result).toEqual({ kind: "success", value: Nothing })
+  })
+}
+
+test("a cancelled exchange loses no value that a wait delivered", async () => {
+  for (let round = 0; round < 10; round += 1) {
+    const queue = await created<queues.Queue<number>>(queues.bounded(1))
+    let sent = 0
+    let taken = 0
+    const send = flatMap(
+      async (environment: unknown, context?: EffectContext) => {
+        await queues.offer(sent, queue)(environment, context)
+        sent += 1
+      },
+      () => succeed(unit)
+    )
+    const receive = flatMap(
+      async (environment: unknown, context?: EffectContext) => {
+        const value = await queues.take(queue)(environment, context)
+        expect(value).toBe(taken)
+        taken += 1
+      },
+      () => succeed(unit)
+    )
+    await run(
+      timeout(duration(30), parallel([forever(send), forever(receive)])),
+      { clock: hostClock }
+    )
+    const left = await created<number>(queues.size(queue))
+    expect(taken + left).toBe(sent)
+  }
+})
+
+const updates = (count: number): Step =>
+  count === 0 ? succeed(unit) : flatMap(succeed(unit), () => updates(count - 1))
+const expiresAtOnce = {
+  sleep: () =>
+    new Promise<void>((resolve) => setTimeout(() => resolve(unit), 0)),
+}
+
+test("a short body without a wait beats a timeout whatever ran before", async () => {
+  for (const count of [500, 2_000]) {
+    for (let round = 0; round < 40; round += 1) {
+      const result = await run(timeout(duration(0), updates(count)), {
+        clock: expiresAtOnce,
+      })
+      expect(result).toEqual({ kind: "success", value: Just(unit) })
+    }
+  }
+})
+
+test("a body that never waits is cut off after enough steps", async () => {
+  const result = await run(timeout(duration(0), updates(5_000_000)), {
+    clock: expiresAtOnce,
+  })
+  expect(result).toEqual({ kind: "success", value: Nothing })
+})
+
+test("a cancellation keeps what a foreign Task delivered", async () => {
+  let delivered = 0
+  const next = invokeForeignTask(
+    { load: async () => ({ next: async (_: number) => ++delivered }) },
+    "next",
+    "function",
+    [1],
+    ["int"],
+    "int"
+  )
+  for (let round = 0; round < 10; round += 1) {
+    const before = delivered
+    let taken = before
+    const step = flatMap(next, (value) => {
+      taken = value as number
+      return succeed(unit)
+    })
+    await run(timeout(duration(15), forever(step)), { clock: hostClock })
+    expect(delivered).toBeGreaterThan(before)
+    expect(taken).toBe(delivered)
+  }
 })
