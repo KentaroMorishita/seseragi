@@ -177,6 +177,11 @@ impl CstParser<'_> {
             children.push(self.parse_effect_fn_decl(decl_start, end));
         } else if self.raw_at(decl_start) == Some("type") {
             children.push(adt::parse_type_decl(self, decl_start, end));
+        } else if matches!(self.raw_at(decl_start), Some("trait" | "instance")) {
+            for (method, header_end) in crate::surface::method_headers(self.tokens, decl_start, end)
+            {
+                children.extend(self.signature_gap(method, header_end));
+            }
         } else if let Some(gap) = incomplete::gap_node(self, decl_start, end) {
             children.push(gap);
         }
@@ -317,21 +322,23 @@ impl CstParser<'_> {
         }
     }
 
+    fn signature_gap(&mut self, start: usize, end: usize) -> Option<CstNode> {
+        // The surface parser reports the diagnostic. Only record the insertion point here.
+        let (last, expected) = self.incomplete_fn_header(start, end)?;
+        let at_token = last + 1;
+        self.missing.push(CstMissing {
+            expected: expected.to_owned(),
+            at_token,
+            at_byte: self.tokens[last].end,
+        });
+        Some(CstNode::new("error-signature", at_token, at_token, vec![]))
+    }
+
     fn parse_fn_decl(&mut self, start: usize, end: usize) -> CstNode {
         let mut children = Vec::new();
         let equals =
             self.find_significant_token(start, end, |kind| kind == TokenKind::OperatorEquals);
-        // Header diagnostics come from the surface parser. Keep the insertion
-        // point here without emitting a second expression diagnostic.
-        if let Some((last, expected)) = self.incomplete_fn_header(start, equals.unwrap_or(end)) {
-            let at_token = last + 1;
-            children.push(CstNode::new("error-signature", at_token, at_token, vec![]));
-            self.missing.push(CstMissing {
-                expected: expected.to_owned(),
-                at_token,
-                at_byte: self.tokens[last].end,
-            });
-        }
+        children.extend(self.signature_gap(start, equals.unwrap_or(end)));
         if let Some(equals) = equals {
             let expression_start = self.next_significant_token(equals + 1, end);
             if expression_start.is_none() {
@@ -380,15 +387,7 @@ impl CstParser<'_> {
                     )
                 })
                 .unwrap_or(end);
-            if let Some((last, expected)) = self.incomplete_fn_header(fn_keyword, sig_end) {
-                let at_token = last + 1;
-                children.push(CstNode::new("error-signature", at_token, at_token, vec![]));
-                self.missing.push(CstMissing {
-                    expected: expected.to_owned(),
-                    at_token,
-                    at_byte: self.tokens[last].end,
-                });
-            }
+            children.extend(self.signature_gap(fn_keyword, sig_end));
         }
 
         let requirements_start = self.find_significant_token(start, end, |kind| {

@@ -124,3 +124,81 @@ fn incomplete_effect_function_headers_record_missing_tokens() {
         );
     }
 }
+
+#[test]
+fn method_type_gaps_preserve_the_next_declaration() {
+    for (head, method, marker) in [
+        ("trait T<A>", "fn f x: -> A", ":"),
+        ("trait T<A>", "fn f x: A ->", "->"),
+        ("instance T<Int>", "fn f x: -> Int = x", ":"),
+        ("instance T<Int>", "fn f x: Int -> = x", "->"),
+        ("trait T<A>", "fn f x: A -> A", ""),
+        ("instance T<Int>", "fn f x: Int -> Int = x", ""),
+    ] {
+        let source = format!("{head} {{\n  {method}\n}}\nfn g x: Int -> Int = x");
+        let tree = parse_cst("test", &source);
+        let tokens = lex("test", &source).tokens;
+        let diagnostics = parse_diagnostics("test", &source).diagnostics;
+        assert_eq!(tree.root.children.len(), 2);
+        let next = &tree.root.children[1];
+        assert_eq!(next.kind, "top-decl");
+        assert_eq!(tokens[next.start_token].start, source.find("fn g").unwrap());
+        let children = &tree.root.children[0].children;
+        assert!(tree.errors.is_empty());
+        if marker.is_empty() {
+            assert!(tree.missing.is_empty() && diagnostics.is_empty());
+            let decl = children
+                .iter()
+                .find(|n| n.kind == "complete-declaration")
+                .unwrap();
+            assert_eq!(decl.children[0].kind, "complete-member");
+            continue;
+        }
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(
+            diagnostics[0].message_key,
+            "parser.function-annotations-required"
+        );
+        assert_eq!(tree.missing.len(), 1, "{source}");
+        let gap = &tree.missing[0];
+        assert_eq!(
+            gap.expected,
+            if marker == ":" {
+                "parameter type"
+            } else {
+                "result type"
+            }
+        );
+        assert_eq!(gap.at_byte, source.find(marker).unwrap() + marker.len());
+        assert_eq!(tokens[gap.at_token].start, gap.at_byte);
+        assert!(children.iter().any(|n| n.kind == "error-signature"
+            && n.start_token == gap.at_token
+            && n.end_token == gap.at_token));
+    }
+}
+
+#[test]
+fn method_gaps_stop_at_sibling_boundaries() {
+    let source = "trait T<A> {
+  fn first x: A ->;
+  fn valid x: A -> A;
+  fn last x: -> A
+}";
+    let tree = parse_cst("test", source);
+    let gaps: Vec<_> = tree.missing.iter().map(|gap| gap.at_byte).collect();
+    assert_eq!(
+        gaps,
+        [source.find(';').unwrap(), source.rfind(':').unwrap() + 1]
+    );
+    let decl = tree.root.children[0]
+        .children
+        .iter()
+        .find(|n| n.kind == "complete-declaration")
+        .unwrap();
+    assert_eq!(decl.children.len(), 1);
+    let tokens = lex("test", source).tokens;
+    assert_eq!(
+        tokens[decl.children[0].start_token].start,
+        source.find("fn valid").unwrap()
+    );
+}
