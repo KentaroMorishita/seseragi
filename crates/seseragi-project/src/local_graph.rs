@@ -55,6 +55,8 @@ impl DiscoveryState {
         })?;
         let manifest = parse_manifest(&source)
             .map_err(|error| LocalPackageGraphError::manifest(&manifest_path, &source, error))?;
+        crate::manifest::validate_resolved_layout(&root, &manifest.layout)
+            .map_err(|error| LocalPackageGraphError::manifest(&manifest_path, &source, error))?;
         let implemented = Version::parse(IMPLEMENTED_LANGUAGE_VERSION)
             .expect("implemented language version is valid SemVer");
         if !manifest.package.language.matches(&implemented) {
