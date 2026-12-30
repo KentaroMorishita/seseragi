@@ -60,7 +60,7 @@ pub fn parse_cst_from_tokens(stream: TokenStream) -> CstArtifact {
     };
     let mut root = parser.parse_module();
     complete::enrich(&mut root, &stream);
-    parser.record_bracket_errors();
+    parser.record_bracket_errors(&root);
     if let Some(span) = crate::resource::exceeded() {
         let start_token = stream
             .tokens
@@ -341,9 +341,23 @@ impl CstParser<'_> {
         statements
     }
 
-    fn record_bracket_errors(&mut self) {
+    fn record_bracket_errors(&mut self, root: &CstNode) {
+        let mut cursor = 0usize;
+        for decl in &root.children {
+            if cursor < decl.start_token {
+                self.record_bracket_errors_in(cursor, decl.start_token);
+            }
+            self.record_bracket_errors_in(decl.start_token, decl.end_token);
+            cursor = decl.end_token;
+        }
+        if cursor < self.non_eof_token_count {
+            self.record_bracket_errors_in(cursor, self.non_eof_token_count);
+        }
+    }
+
+    fn record_bracket_errors_in(&mut self, start: usize, end: usize) {
         let mut open = Vec::new();
-        for index in 0..self.non_eof_token_count {
+        for index in start..end {
             let kind = self.tokens[index].kind;
             match kind {
                 TokenKind::PunctuationParenLeft
@@ -374,18 +388,31 @@ impl CstParser<'_> {
                 _ => {}
             }
         }
+        if open.is_empty() {
+            return;
+        }
+        // Place missing closing brackets after the last significant token of
+        // this range rather than past a trailing newline or into the next decl.
+        let (at_token, at_byte) = self
+            .previous_significant_token(end)
+            .filter(|&index| index >= start)
+            .map_or_else(
+                || {
+                    let at_byte = self
+                        .tokens
+                        .get(end)
+                        .map(|token| token.start)
+                        .unwrap_or_else(|| self.tokens.last().map(|token| token.end).unwrap_or(0));
+                    (end, at_byte)
+                },
+                |index| (index + 1, self.tokens[index].end),
+            );
         for opener in open {
             let expected = match self.tokens[opener].kind {
                 TokenKind::PunctuationParenLeft => ")",
                 TokenKind::PunctuationBraceLeft => "}",
                 _ => "]",
             };
-            let at_token = self.non_eof_token_count;
-            let at_byte = self
-                .tokens
-                .get(at_token)
-                .map(|token| token.start)
-                .unwrap_or_else(|| self.tokens.last().map(|token| token.end).unwrap_or(0));
             self.missing.push(CstMissing {
                 expected: expected.to_owned(),
                 at_token,
@@ -692,5 +719,48 @@ mod tests {
             assert!(cst.missing.is_empty(), "{balanced:?}");
             assert!(cst.errors.is_empty(), "{balanced:?}");
         }
+
+        // Declaration-header diagnostics must not gain a duplicate bracket diagnostic.
+        for source in [
+            "import { a from \"std/map\"",
+            "struct P {\npub fn f x: Int -> Int = x",
+            "fn f x: (Int -> Int = 1",
+        ] {
+            let cst = parse_cst("probe.ssrg", source);
+            assert!(!cst.missing.is_empty(), "{source:?}");
+            assert!(!cst.errors.is_empty(), "{source:?}");
+            let diagnostics = crate::parse_diagnostics("probe.ssrg", source).diagnostics;
+            assert_eq!(diagnostics.len(), 1, "{source:?}: {diagnostics:?}");
+            assert_ne!(
+                diagnostics[0].message_key, "parser.bracket-not-closed",
+                "{source:?}: {diagnostics:?}"
+            );
+        }
+
+        // Stray closing brackets at top level keep their module-statement message.
+        for source in [")", "}"] {
+            let cst = parse_cst("probe.ssrg", source);
+            assert_eq!(cst.errors.len(), 1, "{source:?}: {:?}", cst.errors);
+            let diagnostics = crate::parse_diagnostics("probe.ssrg", source).diagnostics;
+            assert_eq!(diagnostics.len(), 1, "{source:?}: {diagnostics:?}");
+            assert_eq!(
+                diagnostics[0].message_key, "parser.module-expression-statement",
+                "{source:?}: {diagnostics:?}"
+            );
+        }
+
+        // Bracket matching does not cross top-level declaration boundaries.
+        let mismatch = "let x = (1 + 2]\nlet y = 3)";
+        let mismatch_cst = parse_cst("probe.ssrg", mismatch);
+        assert_eq!(mismatch_cst.missing.len(), 1, "{:?}", mismatch_cst.missing);
+        assert_eq!(mismatch_cst.missing[0].expected, ")");
+        assert_eq!(mismatch_cst.missing[0].at_byte, "let x = (1 + 2]".len());
+        assert_eq!(mismatch_cst.errors.len(), 3, "{:?}", mismatch_cst.errors);
+
+        let unclosed_before_next = "let x = f (\nlet y = 2";
+        let unclosed_cst = parse_cst("probe.ssrg", unclosed_before_next);
+        assert_eq!(unclosed_cst.missing.len(), 1, "{:?}", unclosed_cst.missing);
+        assert_eq!(unclosed_cst.missing[0].expected, ")");
+        assert_eq!(unclosed_cst.missing[0].at_byte, "let x = f (".len());
     }
 }

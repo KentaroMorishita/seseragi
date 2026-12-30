@@ -1851,6 +1851,16 @@ fn diagnostics_from_cst(cst: &CstArtifact, tokens: &[Token]) -> DiagnosticArtifa
     let diagnostics = cst
         .errors
         .iter()
+        // Unclosed and unmatched brackets are recorded in the CST for tooling;
+        // surface validation and `mistakes::explain` own their diagnostics so
+        // declaration-header errors are not duplicated or downgraded.
+        .filter(|error| {
+            !(error.code == "SES-P0001"
+                && error.end_token == error.start_token + 1
+                && tokens
+                    .get(error.start_token)
+                    .is_some_and(|token| guidance::opens(token) || guidance::closes(token)))
+        })
         .enumerate()
         .map(|(index, error)| diagnostic_from_cst_error(index, error, &cst.missing, tokens))
         .collect();
