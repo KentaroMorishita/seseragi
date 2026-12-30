@@ -18,8 +18,10 @@ import {
   scoped,
   succeed,
   unit,
+  yieldNow,
 } from "../src/effect"
 import { type ServiceOperation, serviceSuccess } from "../src/service"
+import * as streams from "../src/stream"
 
 type Step<Value> = Effect<ConsoleEnvironment, never, Value>
 
@@ -70,5 +72,71 @@ for (const [name, output] of Object.entries(outputs)) {
     await execution.cancel()
     expect(await running).toBe("cancelled")
     expect(lines).toEqual(["first"])
+  })
+}
+
+const mixedLateConsole = (stdoutDelay: number, stderrDelay: number) => {
+  const lines: string[] = []
+  const write =
+    (delay: number) =>
+    (value: string): ServiceOperation<never, typeof unit> => {
+      lines.push(value)
+      return Bun.sleep(delay).then(() => serviceSuccess(unit))
+    }
+  const console = {
+    print: write(stdoutDelay),
+    println: write(stdoutDelay),
+    error: write(stderrDelay),
+    errorLine: write(stderrDelay),
+    flush: () => serviceSuccess(unit),
+  } as unknown as Console
+  return { console, lines }
+}
+
+for (const { label, yieldBetween, cancelAfterMs } of [
+  { label: "without yield", yieldBetween: false, cancelAfterMs: 50 },
+  { label: "with yield", yieldBetween: true, cancelAfterMs: 10 },
+]) {
+  test(`buffered stream cancellation releases consumer acquisition ${label}`, async () => {
+    const { console, lines } = mixedLateConsole(20, 100)
+    const sayOut = (value: string): Step<unknown> =>
+      recover(() => succeed(unit), println(value)) as Step<unknown>
+    const sayErr = (value: string): Step<typeof unit> =>
+      recover(() => succeed(unit), errorLine(value)) as Step<typeof unit>
+    const capacity = streams.bufferCapacity(1)
+    if (capacity.tag !== "Right") throw new Error("expected valid capacity")
+    const afterA = yieldBetween
+      ? flatMap(yieldNow(unit) as Step<typeof unit>, () => sayOut("b"))
+      : sayOut("b")
+    const producer = streams.concat(
+      streams.fromEffect(
+        flatMap(sayOut("a"), () =>
+          flatMap(afterA, () => succeed(2) as Step<number>)
+        )
+      ) as streams.Stream<ConsoleEnvironment, never, number>,
+      streams.singleton(1) as streams.Stream<ConsoleEnvironment, never, number>
+    )
+    const buffered = streams.buffer(capacity.value, producer)
+    const consumer = streams.runForEach(
+      () =>
+        scoped(
+          flatMap(
+            acquireRelease(sayErr("open"), () => sayErr("close")),
+            () => succeed(unit)
+          )
+        ) as Step<typeof unit>,
+      buffered
+    )
+    const execution = createEffectExecution()
+    const running = Promise.resolve(
+      consumer({ console }, execution.context as EffectContext)
+    ).catch(() => "cancelled")
+    await Bun.sleep(cancelAfterMs)
+    await execution.cancel()
+    expect(await running).toBe("cancelled")
+    expect(lines).toContain("a")
+    expect(lines).toContain("open")
+    expect(lines).toContain("close")
+    expect(lines.indexOf("close")).toBeGreaterThan(lines.indexOf("open"))
   })
 }
