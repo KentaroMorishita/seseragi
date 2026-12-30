@@ -274,6 +274,10 @@ impl Diagnostic {
             "parser.match-guard-if" => "A match guard is written with `when`".to_owned(),
             "parser.match-case" => "A match arm starts with its pattern".to_owned(),
             "parser.match-with" => "`match` takes no `with`".to_owned(),
+            "parser.function-in-do" => "A `do` block cannot declare a function".to_owned(),
+            "parser.declaration-in-body" => {
+                "This declaration belongs at the top level of the module".to_owned()
+            }
             "parser.match-arm-separator" => "Match arms are not separated with `,`".to_owned(),
             "parser.bind-with-let" => "`let` and `<-` cannot be combined".to_owned(),
             "parser.binding-without-let" => "A new name needs `let`".to_owned(),
@@ -629,6 +633,10 @@ impl Diagnostic {
             "parser.match-guard-if" => "Write the arm as `pattern when condition -> ...`.",
             "parser.match-case" => "Write the arm as `pattern -> ...`.",
             "parser.match-with" => "Write it as `match value { pattern -> ... }`.",
+            "parser.function-in-do" => {
+                "Move it to the top level. One that does not call itself can be a lambda: `let name = \\x: Int -> ...`."
+            }
+            "parser.declaration-in-body" => "Move it out of the body.",
             "parser.match-arm-separator" => "Put each arm on its own line, or write `;` between them.",
             "parser.bind-with-let" => {
                 "Write `name <- effect` to run an effect, or `let name = value` for a value."
