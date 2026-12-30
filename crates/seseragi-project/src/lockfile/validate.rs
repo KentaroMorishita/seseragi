@@ -378,6 +378,15 @@ fn validate_local_manifest_contract(
                 error,
             )))
         })?;
+        crate::manifest::validate_resolved_layout(&package_root, &manifest.layout).map_err(
+            |error| {
+                LockError::Packages(Box::new(LocalPackageGraphError::manifest(
+                    &manifest_path,
+                    &source,
+                    error,
+                )))
+            },
+        )?;
         expected_foreign_modules.extend(lock_foreign_modules(
             &package_root,
             &manifest.layout,

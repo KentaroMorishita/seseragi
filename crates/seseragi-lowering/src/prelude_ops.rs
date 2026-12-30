@@ -2186,6 +2186,22 @@ const RUNTIME_PRELUDE_DICTIONARIES: &[RuntimePreludeDictionary] = &[
         source_map_name: "durationEq",
     },
     RuntimePreludeDictionary {
+        semantic_identity: "Ord<std/time::Duration>",
+        runtime_feature: "time.duration.ord",
+        local_name: "_ssrg_durationOrd",
+        module: "@seseragi/runtime/equality",
+        export_name: "durationOrd",
+        source_map_name: "durationOrd",
+    },
+    RuntimePreludeDictionary {
+        semantic_identity: "Hash<std/time::Duration>",
+        runtime_feature: "time.duration.hash",
+        local_name: "_ssrg_durationHash",
+        module: "@seseragi/runtime/equality",
+        export_name: "durationHash",
+        source_map_name: "durationHash",
+    },
+    RuntimePreludeDictionary {
         semantic_identity: "Eq<std/time::UtcOffset>",
         runtime_feature: "time.utc-offset.eq",
         local_name: "_ssrg_utcOffsetEq",

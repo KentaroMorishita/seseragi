@@ -33,9 +33,15 @@ pub fn load_package(root: impl AsRef<Path>) -> Result<LoadedPackage, PackageLoad
         .map_err(|source| PackageLoadError::io("read manifest", manifest_path.clone(), source))?;
     let manifest =
         parse_manifest(&manifest_source).map_err(|error| PackageLoadError::Manifest {
-            path: manifest_path,
+            path: manifest_path.clone(),
             error,
         })?;
+    crate::manifest::validate_resolved_layout(&root, &manifest.layout).map_err(|error| {
+        PackageLoadError::Manifest {
+            path: manifest_path,
+            error,
+        }
+    })?;
     let implemented = semver::Version::parse(IMPLEMENTED_LANGUAGE_VERSION)
         .expect("implemented language version is valid SemVer");
     if !manifest.package.language.matches(&implemented) {

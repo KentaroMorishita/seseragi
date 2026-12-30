@@ -459,6 +459,69 @@ fn paths_overlap(left: &LayoutPath, right: &LayoutPath) -> bool {
     left.starts_with(&right) || right.starts_with(&left)
 }
 
+/// Checks layout root overlap after resolving symlinks within `package_root`.
+/// Links that escape `package_root` are skipped here so filesystem root loading
+/// continues to report them as root escapes.
+pub(crate) fn validate_resolved_layout(
+    package_root: &std::path::Path,
+    layout: &ManifestLayout,
+) -> Result<(), ManifestError> {
+    let package_root =
+        std::fs::canonicalize(package_root).unwrap_or_else(|_| package_root.to_owned());
+    let roots = [
+        ("layout.source", &layout.source),
+        ("layout.tests", &layout.tests),
+        ("layout.benchmarks", &layout.benchmarks),
+        ("layout.generated", &layout.generated),
+    ];
+    let resolved = roots
+        .iter()
+        .map(|(name, path)| (*name, canonicalize_layout_root(&package_root, path)))
+        .collect::<Vec<_>>();
+    for (index, (left_name, left)) in resolved.iter().enumerate() {
+        let Some(left) = left else {
+            continue;
+        };
+        for (right_name, right) in &resolved[index + 1..] {
+            let Some(right) = right else {
+                continue;
+            };
+            if left.starts_with(right) || right.starts_with(left) {
+                return Err(ManifestError::OverlappingLayoutRoots {
+                    left: left_name,
+                    right: right_name,
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+fn canonicalize_layout_root(
+    package_root: &std::path::Path,
+    layout: &LayoutPath,
+) -> Option<std::path::PathBuf> {
+    let mut current = package_root.join(layout.as_str());
+    let mut missing = Vec::new();
+    loop {
+        match std::fs::canonicalize(&current) {
+            Ok(mut canonical) => {
+                for segment in missing.into_iter().rev() {
+                    canonical.push(segment);
+                }
+                return canonical.starts_with(package_root).then_some(canonical);
+            }
+            Err(_) => {
+                let name = current.file_name()?.to_owned();
+                missing.push(name);
+                if !current.pop() || !current.starts_with(package_root) {
+                    return None;
+                }
+            }
+        }
+    }
+}
+
 fn parse_exports(
     raw: BTreeMap<toml::Spanned<String>, String>,
 ) -> Result<BTreeMap<String, ModulePath>, ManifestError> {

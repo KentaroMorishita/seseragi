@@ -17,3 +17,4 @@ pub use model::{
 };
 pub use parse::parse_manifest;
 pub use parse::valid_program_name;
+pub(crate) use parse::validate_resolved_layout;

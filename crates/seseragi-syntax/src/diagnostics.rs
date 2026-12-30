@@ -1207,12 +1207,22 @@ fn parse_diagnostics_from_tokens(
         return resource_diagnostics(source_name, span);
     }
     let mut artifact = diagnostics_from_cst(&cst, &source_tokens);
+    // Unterminated string literals are already reported with `literal.unterminated`
+    // below; drop the generic CST entry for the same token span to avoid duplicates.
+    artifact.diagnostics.retain(|diagnostic| {
+        diagnostic.message_key != "parser.expected-expression"
+            || !literal_diagnostics.iter().any(|literal| {
+                literal.message_key == "literal.unterminated"
+                    && literal.primary == diagnostic.primary
+            })
+    });
     let root_ranges = cst
         .root
         .children
         .iter()
         .filter_map(|top| byte_range_for_node(top, &source_tokens))
         .collect::<Vec<_>>();
+    let declaration_gaps = take_declaration_gaps(&mut artifact, &cst.root, &source_tokens);
     append_diagnostics(&mut artifact, bracket_template_diagnostics(&source_tokens));
     let surface_declaration_diagnostics = missing_surface_declaration_diagnostics(
         &cst.root,
@@ -1272,6 +1282,16 @@ fn parse_diagnostics_from_tokens(
         })
         .collect();
     append_diagnostics(&mut artifact, literal_diagnostics);
+    let declaration_gaps = declaration_gaps
+        .into_iter()
+        .filter(|(range, _)| {
+            !artifact.diagnostics.iter().any(|existing| {
+                range.start <= existing.primary.start && existing.primary.start <= range.end
+            })
+        })
+        .map(|(_, diagnostic)| diagnostic)
+        .collect();
+    append_diagnostics(&mut artifact, declaration_gaps);
     if let Some(span) = crate::resource::exceeded() {
         return resource_diagnostics(source_name, span);
     }
@@ -1471,7 +1491,7 @@ fn invalid_text_key(raw: &str, error: &LiteralDecodeError) -> &'static str {
 
 /// Whether a String or Char token stops at the end of the line or the file
 /// instead of at its closing quote.
-fn is_unterminated(raw: &str, quote: char) -> bool {
+pub(crate) fn is_unterminated(raw: &str, quote: char) -> bool {
     let Some(body) = raw[1..].strip_suffix(quote) else {
         return true;
     };
@@ -1589,6 +1609,38 @@ fn explains_declaration(message_key: &str) -> bool {
             | "parser.invalid-declaration-name"
             | "parser.type-variants-required"
     )
+}
+
+/// Takes out the errors of unfinished `import` and operator declarations, each
+/// with the range of its declaration. The declaration checks usually say more
+/// about them, so these are reported only where nothing else is.
+fn take_declaration_gaps(
+    artifact: &mut DiagnosticArtifact,
+    root: &CstNode,
+    tokens: &[Token],
+) -> Vec<(ByteRange, Diagnostic)> {
+    let ranges: Vec<_> = root
+        .children
+        .iter()
+        .filter(|top| {
+            top.children
+                .iter()
+                .any(|node| matches!(node.kind.as_str(), "error-import" | "error-operator"))
+        })
+        .filter_map(|top| byte_range_for_node(top, tokens))
+        .collect();
+    let mut gaps = Vec::new();
+    artifact.diagnostics.retain(|diagnostic| {
+        let start = diagnostic.primary.start;
+        let range = ranges
+            .iter()
+            .find(|range| range.start <= start && start <= range.end);
+        if let Some(range) = range {
+            gaps.push((*range, diagnostic.clone()));
+        }
+        range.is_none()
+    });
+    gaps
 }
 
 fn byte_range_for_node(node: &CstNode, tokens: &[Token]) -> Option<ByteRange> {

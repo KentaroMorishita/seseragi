@@ -1855,6 +1855,20 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
         identity: "Eq<std/time::Duration>",
     },
     PreludeStandardInstance {
+        trait_name: "Ord",
+        type_name: "Duration",
+        type_canonical: Some("std/time::Duration"),
+        type_arity: 0,
+        identity: "Ord<std/time::Duration>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Hash",
+        type_name: "Duration",
+        type_canonical: Some("std/time::Duration"),
+        type_arity: 0,
+        identity: "Hash<std/time::Duration>",
+    },
+    PreludeStandardInstance {
         trait_name: "Eq",
         type_name: "UtcOffset",
         type_canonical: Some("std/time::UtcOffset"),

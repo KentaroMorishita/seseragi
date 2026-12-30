@@ -61,6 +61,27 @@ export function createExecutionFrameDocument(
     )
 }
 
+// 接続中の iframe の srcdoc を変えると、親ページの「戻る」にも
+// 子フレームの遷移が加わる。切り離してから次の初期文書を設定する。
+export function resetPreviewFrame(
+  frame: HTMLIFrameElement,
+  document?: string
+): void {
+  if (
+    document === undefined &&
+    !frame.hasAttribute("srcdoc") &&
+    !frame.hasAttribute("src")
+  )
+    return
+  const parent = frame.parentNode
+  const next = frame.nextSibling
+  frame.remove()
+  frame.removeAttribute("src")
+  if (document === undefined) frame.removeAttribute("srcdoc")
+  else frame.srcdoc = document
+  parent?.insertBefore(frame, next)
+}
+
 export async function startIsolatedProject(
   frame: HTMLIFrameElement,
   request: IsolatedExecutionRequest,
@@ -115,8 +136,7 @@ export async function startIsolatedProject(
     // Do not retire a newer run that has already reused this iframe.
     if (frame.dataset.executionSession === session) {
       delete frame.dataset.executionSession
-      frame.removeAttribute("srcdoc")
-      frame.removeAttribute("src")
+      resetPreviewFrame(frame)
     }
   }
   const finish = (value: BrowserExecutionCompletion) => {
@@ -306,11 +326,9 @@ export async function startIsolatedProject(
       options.signal.addEventListener("abort", onAbort, { once: true })
       frame.setAttribute("sandbox", "allow-scripts allow-forms")
       frame.dataset.executionSession = session
-      frame.removeAttribute("src")
-      frame.srcdoc = createExecutionFrameDocument(
-        source,
-        session,
-        options.networkAllowed
+      resetPreviewFrame(
+        frame,
+        createExecutionFrameDocument(source, session, options.networkAllowed)
       )
       port.start()
     })

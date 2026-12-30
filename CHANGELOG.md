@@ -1,5 +1,31 @@
 # Change Log
 
+## [0.96.0] - 2026-12-30
+
+### Changed
+
+- A package whose source, tests, benchmarks or generated directory overlaps another one through a symbolic link is rejected with `SES-K0101`, as it already was when the paths themselves overlap. Such a package used to run, and `seseragi test` ran its ordinary source as tests. To migrate, give each of the four its own directory; links to directories inside the package that do not overlap still work (#2489).
+
+### Added
+
+- `Duration` from `std/time` has `Ord` and `Hash` instances. Durations can be compared, used as `Map` keys and `Set` elements, and held by types that derive `Ord` or `Hash` (#2474).
+
+### Fixed
+
+- On the process target, a defect that happens while a stream releases its resources no longer comes with a suppressed defect for the typed failure that stopped the stream (#2481).
+- Cancelling a running stream with `interrupt`, `timeout` or `race` reports a defect of its cleanup on the process target, as on native. It used to be dropped, and so was a defect of the stream when an enclosing `scoped` also failed to release a resource (#2482).
+- When a stream has several defects, the first one to happen is now the primary diagnostic on both targets. `zip` and `merge` used a fixed order, and the process target put a cleanup defect before the defect of the body (#2499).
+- On the process target, `zip` and `merge` report a defect of one side even when the other side stops at the same time. A typed failure of the left side used to hide it, and the program went on (#2504).
+- On the native target, a scope now waits for all of its child Fibers before it releases a resource, even one acquired after the `fork` (#2484).
+- Renaming one half of an import that binds a type and a constructor of the same name keeps the other half imported (#2479).
+- The language server keeps resolving imports of a package file that was deleted while the editor holds it with unsaved changes (#2483).
+- The syntax tree of an unterminated string records an error node and the missing quote. Range formatting leaves the declaration that holds such a string unchanged (#2485).
+- The syntax tree of an unfinished `import` or `operator` declaration marks what is missing and where. Diagnostics are unchanged. Range formatting leaves an `import {` without its closing brace, and the lines that it takes in, unchanged (#2486).
+- The syntax tree of a function signature marks a missing `>`, parameter type or result type. A missing `>` is also reported at the unclosed `<`, not in the next declaration (#2488).
+- Playground no longer applies a compile or Format result that started before you switched tabs and came back, and it clears `Compiling…` when a run is cancelled (#2475, #2478, #2480).
+- Running a program in Playground or Tour no longer adds entries to the browser history, so one Back returns to the previous page (#2487).
+- The Playground Explorer keeps keyboard focus on a folder row after you create, expand or collapse it (#2509).
+
 ## [0.95.1] - 2026-12-30
 
 ### Fixed

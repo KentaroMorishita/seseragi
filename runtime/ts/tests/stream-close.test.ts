@@ -4,6 +4,8 @@ import {
   createEffectExecution,
   type EffectContext,
   fail,
+  fork,
+  interrupt,
   registerResourceFinalizer,
   run,
   scoped,
@@ -916,3 +918,192 @@ test("a buffer stopped while closing its finished source keeps its failure", asy
     )
   ).rejects.toThrow("close failed")
 })
+
+test("a cleanup defect takes precedence over a stream typed failure without suppressing it", async () => {
+  const source = streams.fromEffect(async (environment, context) => {
+    await acquireRelease(succeed(unit), () => async () => {
+      throw new Error("cleanup")
+    })(environment, context)
+    return fail("body")(environment, context)
+  })
+  let caught: unknown
+  try {
+    await run(streams.runCollect(source), {})
+  } catch (error) {
+    caught = error
+  }
+  expect(caught).toBeInstanceOf(Error)
+  expect((caught as Error).message).toBe("cleanup")
+  expect(
+    Object.getOwnPropertyDescriptor(caught as object, "suppressed")?.value
+  ).toBeUndefined()
+})
+
+test("a stream typed failure is returned normally when cleanup succeeds", async () => {
+  const source = streams.fromEffect(async (environment, context) => {
+    await acquireRelease(succeed(unit), () => succeed(unit))(
+      environment,
+      context
+    )
+    return fail("body")(environment, context)
+  })
+  const result = await run(streams.runCollect(source), {})
+  expect(result).toEqual({ kind: "failure", error: "body" })
+})
+
+test("multiple cleanup defects keep LIFO suppression without adding a stream typed failure", async () => {
+  const source = streams.fromEffect(async (environment, context) => {
+    for (const name of ["A", "B", "C"]) {
+      await acquireRelease(succeed(unit), () => async () => {
+        throw new Error(name)
+      })(environment, context)
+    }
+    return fail("body")(environment, context)
+  })
+  let caught: unknown
+  try {
+    await run(streams.runCollect(source), {})
+  } catch (error) {
+    caught = error
+  }
+  expect(caught).toBeInstanceOf(Error)
+  expect((caught as Error).message).toBe("C")
+  const suppressed = Object.getOwnPropertyDescriptor(
+    caught as object,
+    "suppressed"
+  )?.value as ReadonlyArray<Error>
+  expect(suppressed.map((item) => item.message)).toEqual(["B", "A"])
+})
+
+for (const [name, stop] of [
+  ["interrupting its Fiber", "interrupt"],
+  ["cancelling its execution", "cancel"],
+] as const) {
+  test(`${name} reports the cleanup defect of a running stream once`, async () => {
+    const released: string[] = []
+    let started = (): void => undefined
+    const running = new Promise<void>((resolve) => {
+      started = resolve
+    })
+    const source = streams.fromEffect(async (environment, context) => {
+      for (const label of ["A", "B"]) {
+        await acquireRelease(succeed(unit), () => async () => {
+          released.push(label)
+          throw new Error(label)
+        })(environment, context)
+      }
+      started()
+      return await sleepUntilCancelled(context as EffectContext)
+    })
+    const root = createEffectExecution()
+    const collect = streams.runCollect(source)
+    let caught: unknown
+    try {
+      if (stop === "interrupt") {
+        const fiber = await fork(collect)({}, root.context)
+        await running
+        await interrupt(fiber)({}, root.context)
+      } else {
+        void collect({}, root.context).catch(() => undefined)
+        await running
+        await root.cancel()
+      }
+    } catch (error) {
+      caught = error
+    }
+    expect(released).toEqual(["B", "A"])
+    expect((caught as Error).message).toBe("B")
+    const suppressed = Object.getOwnPropertyDescriptor(
+      caught as object,
+      "suppressed"
+    )?.value as ReadonlyArray<Error>
+    expect(suppressed.map((item) => item.message)).toEqual(["A"])
+  })
+}
+
+function sleepUntilCancelled(context: EffectContext): Promise<never> {
+  return new Promise((_resolve, reject) => {
+    context.signal.addEventListener(
+      "abort",
+      () => reject(new Error("the body is no longer awaited")),
+      { once: true }
+    )
+  })
+}
+
+// One value whose release takes `delay` milliseconds and then fails.
+function defectiveRelease(name: string, delay: number, body?: Error) {
+  return streams.fromEffect(async (environment: unknown, context) => {
+    const acquire = acquireRelease(succeed(unit), () => async () => {
+      await new Promise((resolve) => setTimeout(resolve, delay))
+      throw new Error(name)
+    })
+    await acquire(environment, context)
+    if (body !== undefined) throw body
+    return 1
+  })
+}
+
+async function reportedDefects(
+  source: streams.Stream<unknown, never, unknown>
+): Promise<string[]> {
+  const error = (await run(streams.runCollect(source), {}).catch(
+    (reason) => reason
+  )) as Error & { suppressed?: Error[] }
+  return [error, ...(error.suppressed ?? [])].map((defect) => defect.message)
+}
+
+for (const [operation, join] of [
+  ["zip", streams.zip],
+  ["merge", streams.merge],
+] as const) {
+  test(`${operation} reports the cleanup defect that happened first`, async () => {
+    const pair = (left: number, right: number) =>
+      join(
+        defectiveRelease("A", left),
+        defectiveRelease("B", right)
+      ) as streams.Stream<unknown, never, unknown>
+    expect(await reportedDefects(pair(0, 30))).toEqual(["A", "B"])
+    expect(await reportedDefects(pair(30, 0))).toEqual(["B", "A"])
+  })
+}
+
+test("a defect of the body comes before those of its cleanup", async () => {
+  const source = defectiveRelease("cleanup", 0, new Error("body"))
+  expect(await reportedDefects(source)).toEqual(["body", "cleanup"])
+  expect(await reportedDefects(streams.zip(source, source))).toEqual([
+    "body",
+    "cleanup",
+    "cleanup",
+  ])
+})
+
+for (const [operation, join] of [
+  ["zip", streams.zip],
+  ["merge", streams.merge],
+] as const) {
+  test(`${operation} reports the defects of both sides`, async () => {
+    const stopping = (error: Error) =>
+      streams.fromEffect(async (_environment: unknown): Promise<number> => {
+        throw error
+      })
+    const both = join(stopping(new Error("A")), stopping(new Error("B")))
+    expect(
+      (
+        await reportedDefects(both as streams.Stream<unknown, never, unknown>)
+      ).sort()
+    ).toEqual(["A", "B"])
+  })
+
+  test(`${operation} reports a defect beside a typed failure`, async () => {
+    const stopping = streams.fromEffect(async (_environment: unknown) => {
+      throw new Error("defect")
+    })
+    const failing = streams.fromEffect(fail("typed"))
+    for (const source of [join(stopping, failing), join(failing, stopping)]) {
+      expect(
+        await reportedDefects(source as streams.Stream<unknown, never, unknown>)
+      ).toEqual(["defect"])
+    }
+  })
+}

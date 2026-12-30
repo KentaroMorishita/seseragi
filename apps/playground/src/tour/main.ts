@@ -26,6 +26,7 @@ import { createPreviewDocument } from "../preview-document"
 import type { BrowserExecution } from "../runtime/browser-execution"
 import {
   type IsolatedExecutionRequest,
+  resetPreviewFrame,
   startIsolatedProject,
 } from "../runtime/isolated-execution"
 import {
@@ -1642,8 +1643,7 @@ function clearHtmlPreview(): void {
   previewLinks.release()
   if (htmlPreviewUrl !== undefined) URL.revokeObjectURL(htmlPreviewUrl)
   htmlPreviewUrl = undefined
-  htmlPreview.removeAttribute("srcdoc")
-  htmlPreview.removeAttribute("src")
+  resetPreviewFrame(htmlPreview)
 }
 
 function setOutputMode(mode: "text" | "html"): void {
