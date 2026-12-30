@@ -202,3 +202,44 @@ fn method_gaps_stop_at_sibling_boundaries() {
         source.find("fn valid").unwrap()
     );
 }
+
+#[test]
+fn record_field_type_gaps_stay_in_the_annotation() {
+    for header in [
+        "fn f x: { a:| } -> Int = 1",
+        "fn f x: Int -> { a:| } = x",
+        "fn f x: { a:| , b: Int } -> Int = 1",
+        "fn f x: { a: { b:| } } -> Int = 1",
+        "let x: { a:| } = y",
+    ] {
+        let offset = header.find('|').unwrap();
+        for fill in ["", " Int"] {
+            let line = header.replace('|', fill);
+            let source = format!("{line}\nfn g x: Int -> Int = x");
+            let tokens = lex("test", &source).tokens;
+            let tree = parse_cst("test", &source);
+            assert_eq!(tree.root.children.len(), 2);
+            assert_eq!(
+                tokens[tree.root.children[1].start_token].start,
+                line.len() + 1
+            );
+            let diagnostics = parse_diagnostics("test", &source).diagnostics;
+            assert_eq!(diagnostics.len(), usize::from(fill.is_empty()), "{source}");
+            assert!(tree.errors.is_empty());
+            assert_eq!(tree.missing.len(), usize::from(fill.is_empty()), "{source}");
+            if fill.is_empty() {
+                let gap = &tree.missing[0];
+                assert_eq!(gap.expected, "field type");
+                assert_eq!(gap.at_byte, offset);
+                assert_eq!(tokens[gap.at_token].start, offset);
+                assert!(diagnostics[0].primary.end <= line.len());
+            }
+        }
+    }
+    for source in ["let x: Int = { a: }", "fn f x: Int -> Int = { a: }"] {
+        assert!(parse_cst("test", source)
+            .missing
+            .iter()
+            .all(|m| m.expected != "field type"));
+    }
+}

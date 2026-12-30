@@ -228,11 +228,44 @@ impl CstParser<'_> {
         }
     }
 
+    // The surface parser reports the malformed annotation. Only retain
+    // insertion points here, stopping before the initializer or body.
+    fn record_field_gaps(&mut self, start: usize, end: usize, children: &mut Vec<CstNode>) {
+        let mut braces = 0usize;
+        let mut annotated = false;
+        for index in start..end {
+            match self.kind_at(index) {
+                Some(TokenKind::PunctuationBraceLeft) => braces += 1,
+                Some(TokenKind::PunctuationBraceRight) => braces = braces.saturating_sub(1),
+                Some(TokenKind::PunctuationColon | TokenKind::OperatorArrow) if braces == 0 => {
+                    annotated = true;
+                }
+                Some(TokenKind::PunctuationColon) if annotated && braces > 0 => {
+                    let at_token = index + 1;
+                    let next = self.next_significant_token(at_token, end);
+                    if matches!(
+                        next.and_then(|i| self.kind_at(i)),
+                        Some(TokenKind::PunctuationComma | TokenKind::PunctuationBraceRight)
+                    ) {
+                        children.push(CstNode::new("error-type", at_token, at_token, vec![]));
+                        self.missing.push(CstMissing {
+                            expected: "field type".to_owned(),
+                            at_token,
+                            at_byte: self.tokens[index].end,
+                        });
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
     fn parse_let_decl(&mut self, start: usize, end: usize) -> CstNode {
         let mut children = Vec::new();
         if let Some(equals) =
             self.find_significant_token(start, end, |kind| kind == TokenKind::OperatorEquals)
         {
+            self.record_field_gaps(start, equals, &mut children);
             let expression_start = self.next_significant_token(equals + 1, end);
             if expression_start.is_none() {
                 let at_token = equals + 1;
@@ -338,6 +371,7 @@ impl CstParser<'_> {
         let mut children = Vec::new();
         let equals =
             self.find_significant_token(start, end, |kind| kind == TokenKind::OperatorEquals);
+        self.record_field_gaps(start, equals.unwrap_or(end), &mut children);
         children.extend(self.signature_gap(start, equals.unwrap_or(end)));
         if let Some(equals) = equals {
             let expression_start = self.next_significant_token(equals + 1, end);
@@ -387,6 +421,7 @@ impl CstParser<'_> {
                     )
                 })
                 .unwrap_or(end);
+            self.record_field_gaps(fn_keyword, sig_end, &mut children);
             children.extend(self.signature_gap(fn_keyword, sig_end));
         }
 
