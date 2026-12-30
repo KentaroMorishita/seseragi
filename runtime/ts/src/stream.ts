@@ -1090,10 +1090,10 @@ async function duringPull<Value>(
   // While opening, the execution belongs to the pull; afterwards, only the
   // pulls of the branches opened in it do.
   let opening = true
-  const forget = runsPullsIn(context, () => [
-    ...(opening ? [execution] : []),
-    ...pullsUnder(execution.context),
-  ])
+  const forget = runsPullsIn(context, (found) => {
+    if (opening) found.push(execution)
+    addPullsUnder(execution.context, found)
+  })
   let opened: StreamCursor<Value> | undefined
   try {
     opened = await open(execution.context)
@@ -1242,7 +1242,7 @@ async function openBranch<Environment, Failure, Value>(
       closing: undefined,
       closingAgain: undefined,
     }
-    forget = runsPullsIn(context, () => branchPulls(branch))
+    forget = runsPullsIn(context, (found) => addBranchPulls(branch, found))
     cancel = () => settleBranch(branch, "cancel")
     return branch
   } catch (error) {
@@ -1273,14 +1273,15 @@ async function pullBranch<Value>(
   }
 }
 
+// Adds the pulls it knows of to one shared list. Building a list at each
+// level instead would copy the deepest pulls once for every level above them.
+type AddPulls = (found: EffectExecution[]) => void
+
 // The pulls running in each context: those of the branches opened in it,
 // and of the branches opened under those.
-const pullsIn = new WeakMap<EffectContext, Set<() => EffectExecution[]>>()
+const pullsIn = new WeakMap<EffectContext, Set<AddPulls>>()
 
-function runsPullsIn(
-  context: EffectContext,
-  pulls: () => EffectExecution[]
-): () => void {
+function runsPullsIn(context: EffectContext, pulls: AddPulls): () => void {
   let entries = pullsIn.get(context)
   if (entries === undefined) {
     entries = new Set()
@@ -1292,16 +1293,17 @@ function runsPullsIn(
   }
 }
 
-function pullsUnder(context: EffectContext): EffectExecution[] {
-  return [...(pullsIn.get(context) ?? [])].flatMap((pulls) => pulls())
+function addPullsUnder(context: EffectContext, found: EffectExecution[]): void {
+  for (const add of pullsIn.get(context) ?? []) add(found)
 }
 
 // The branch's pull and those of the branches opened under it.
-function branchPulls(branch: Branch<unknown>): EffectExecution[] {
-  return [
-    ...(branch.pull === undefined ? [] : [branch.pull]),
-    ...pullsUnder(branch.execution.context),
-  ]
+function addBranchPulls(
+  branch: Branch<unknown>,
+  found: EffectExecution[]
+): void {
+  if (branch.pull !== undefined) found.push(branch.pull)
+  addPullsUnder(branch.execution.context, found)
 }
 
 // Waits for all of the work. The defect that happened first is the primary
@@ -1380,7 +1382,8 @@ async function runSettleBranch(
       return
     }
     // Every pull stops at once, so none resumes while another is stopping.
-    const pulls = branchPulls(branch)
+    const pulls: EffectExecution[] = []
+    addBranchPulls(branch, pulls)
     // An acquisition cannot be stopped, and it may wait for the cursor to
     // close, so a pull still acquiring lets the cursor close meanwhile.
     const acquiring = pulls.some(executionAcquiring)
