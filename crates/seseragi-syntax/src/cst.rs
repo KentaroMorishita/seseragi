@@ -60,6 +60,7 @@ pub fn parse_cst_from_tokens(stream: TokenStream) -> CstArtifact {
     };
     let mut root = parser.parse_module();
     complete::enrich(&mut root, &stream);
+    parser.record_bracket_errors();
     if let Some(span) = crate::resource::exceeded() {
         let start_token = stream
             .tokens
@@ -340,6 +341,64 @@ impl CstParser<'_> {
         statements
     }
 
+    fn record_bracket_errors(&mut self) {
+        let mut open = Vec::new();
+        for index in 0..self.non_eof_token_count {
+            let kind = self.tokens[index].kind;
+            match kind {
+                TokenKind::PunctuationParenLeft
+                | TokenKind::PunctuationBraceLeft
+                | TokenKind::PunctuationListLeft
+                | TokenKind::PunctuationSquareLeft => open.push(index),
+                TokenKind::PunctuationParenRight
+                | TokenKind::PunctuationBraceRight
+                | TokenKind::PunctuationSquareRight => {
+                    let expected = match open.last().map(|&idx| self.tokens[idx].kind) {
+                        Some(TokenKind::PunctuationParenLeft) => TokenKind::PunctuationParenRight,
+                        Some(TokenKind::PunctuationBraceLeft) => TokenKind::PunctuationBraceRight,
+                        Some(TokenKind::PunctuationListLeft | TokenKind::PunctuationSquareLeft) => {
+                            TokenKind::PunctuationSquareRight
+                        }
+                        _ => TokenKind::Eof,
+                    };
+                    if expected == kind {
+                        open.pop();
+                    } else {
+                        self.errors.push(CstError {
+                            code: "SES-P0001".to_owned(),
+                            start_token: index,
+                            end_token: index + 1,
+                        });
+                    }
+                }
+                _ => {}
+            }
+        }
+        for opener in open {
+            let expected = match self.tokens[opener].kind {
+                TokenKind::PunctuationParenLeft => ")",
+                TokenKind::PunctuationBraceLeft => "}",
+                _ => "]",
+            };
+            let at_token = self.non_eof_token_count;
+            let at_byte = self
+                .tokens
+                .get(at_token)
+                .map(|token| token.start)
+                .unwrap_or_else(|| self.tokens.last().map(|token| token.end).unwrap_or(0));
+            self.missing.push(CstMissing {
+                expected: expected.to_owned(),
+                at_token,
+                at_byte,
+            });
+            self.errors.push(CstError {
+                code: "SES-P0001".to_owned(),
+                start_token: opener,
+                end_token: opener + 1,
+            });
+        }
+    }
+
     fn find_significant_token(
         &self,
         start: usize,
@@ -586,5 +645,52 @@ mod tests {
         assert_eq!(cst.root.children[1].end_token, 21);
         assert_eq!(cst.root.children[1].children[0].kind, "decl-modifiers");
         assert_eq!(cst.root.children[1].children[1].kind, "let-decl");
+    }
+
+    #[test]
+    fn records_unclosed_and_unmatched_brackets_without_duplicate_diagnostics() {
+        for (source, expected_missing) in [
+            ("pub let x: Int = (1 + 2", Some(")")),
+            ("pub effect fn main = do { println \"hi\"", Some("}")),
+            ("pub let x: Array<Int> = [1, 2", Some("]")),
+            ("pub let x: List<Int> = #[1, 2", Some("]")),
+            ("pub let x: Int = 1 + 2)", None),
+            ("pub let x: Int = 1 + 2}", None),
+            ("pub let x: Int = 1 + 2]", None),
+        ] {
+            let cst = parse_cst("probe.ssrg", source);
+            assert_eq!(cst.errors.len(), 1, "{source:?}: {:?}", cst.errors);
+            assert_eq!(cst.errors[0].code, "SES-P0001", "{source:?}");
+            match expected_missing {
+                Some(closer) => {
+                    assert_eq!(cst.missing.len(), 1, "{source:?}");
+                    assert_eq!(cst.missing[0].expected, closer, "{source:?}");
+                    assert_eq!(cst.missing[0].at_byte, source.len(), "{source:?}");
+                }
+                None => assert!(cst.missing.is_empty(), "{source:?}: {:?}", cst.missing),
+            }
+            let diagnostics = crate::parse_diagnostics("probe.ssrg", source).diagnostics;
+            assert_eq!(diagnostics.len(), 1, "{source:?}: {diagnostics:?}");
+            assert_eq!(
+                diagnostics[0].message_key,
+                if expected_missing.is_some() {
+                    "parser.bracket-not-closed"
+                } else {
+                    "parser.bracket-without-opening"
+                },
+                "{source:?}"
+            );
+        }
+
+        for balanced in [
+            "pub let x: Int = (1 + 2)\n",
+            "pub effect fn main = do { println \"hi\" }\n",
+            "pub let x: Array<Int> = [1, 2]\n",
+            "pub let x: List<Int> = #[1, 2]\n",
+        ] {
+            let cst = parse_cst("probe.ssrg", balanced);
+            assert!(cst.missing.is_empty(), "{balanced:?}");
+            assert!(cst.errors.is_empty(), "{balanced:?}");
+        }
     }
 }
