@@ -14,6 +14,7 @@ import {
   defineProviderPackage,
   type ProviderPackageEntry,
 } from "@seseragi/runtime/provider-package"
+import { createHttpConnectionPool } from "./http-connection-pool"
 import { createDecodedHttpExchange } from "./http-content-decoding"
 import { createBunHttp1Exchange } from "./http1-stream"
 
@@ -28,6 +29,12 @@ export function createFetchHttpClientProvider(
   target: "bun-process" | "node-process",
   fetchHost: FetchHost = globalThis.fetch
 ): ProviderPackageEntry {
+  const pool = createHttpConnectionPool()
+  const exchangeOnPool = (
+    value: unknown,
+    observer: unknown,
+    attachment: unknown
+  ) => createBunHttp1Exchange(value, observer, attachment, pool)
   return defineProviderPackage({
     abi: providerRuntimeAbi,
     provider,
@@ -41,9 +48,7 @@ export function createFetchHttpClientProvider(
       },
       exchange(value, observer, attachment) {
         const rawExchange =
-          target === "bun-process"
-            ? createBunHttp1Exchange
-            : createNodeHttpExchange
+          target === "bun-process" ? exchangeOnPool : createNodeHttpExchange
         return shouldDecodeHttpClientResponse(attachment)
           ? createDecodedHttpExchange(rawExchange, value, observer, attachment)
           : rawExchange(value, observer, attachment)

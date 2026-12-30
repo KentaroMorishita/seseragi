@@ -202,6 +202,33 @@ pub(crate) enum Event {
     Trailers(Vec<(String, String)>),
 }
 
+/// What the end of a response says about its connection.
+#[derive(Debug, PartialEq)]
+pub(crate) enum After {
+    Close,
+    /// Another request may follow, within the time that the server offers.
+    Keep(Option<std::time::Duration>),
+}
+
+fn after(minor: u8, headers: &[(String, String)]) -> After {
+    let values = |wanted: &'static str| {
+        headers
+            .iter()
+            .filter(move |(name, _)| name == wanted)
+            .flat_map(|(_, value)| value.split(',').map(str::trim))
+    };
+    if minor == 0 || values("connection").any(|value| value.eq_ignore_ascii_case("close")) {
+        return After::Close;
+    }
+    After::Keep(values("keep-alive").find_map(|value| {
+        let (name, seconds) = value.split_once('=')?;
+        name.trim()
+            .eq_ignore_ascii_case("timeout")
+            .then(|| seconds.trim().parse().ok())?
+            .map(std::time::Duration::from_secs)
+    }))
+}
+
 // Reads one response and reports each head, body chunk (at most 64 KiB) and
 // non-empty trailer block in order, as the TS HTTP/1 reader does.
 pub(crate) fn read_events(
@@ -209,9 +236,10 @@ pub(crate) fn read_events(
     head_request: bool,
     on_final_head: &mut dyn FnMut(),
     emit: &mut dyn FnMut(Event) -> Result<(), ReadError>,
-) -> Result<(), ReadError> {
+) -> Result<After, ReadError> {
     let mut informational = 0;
-    let headers = loop {
+    let mut switched = false;
+    let (headers, after) = loop {
         let (minor, status, headers) = read_head(reader)?;
         framing(&headers)?;
         let final_head = !(100..200).contains(&status);
@@ -219,10 +247,16 @@ pub(crate) fn read_events(
             on_final_head();
         } else {
             informational += 1;
+            switched |= status == 101;
             if informational > INFORMATIONAL_LIMIT {
                 return protocol("HTTP informational response limit exceeded");
             }
         }
+        let after = if switched {
+            After::Close
+        } else {
+            after(minor, &headers)
+        };
         emit(Event::Head {
             informational: !final_head,
             minor,
@@ -231,9 +265,9 @@ pub(crate) fn read_events(
         })?;
         if final_head {
             if head_request || matches!(status, 204 | 304) {
-                return Ok(());
+                return Ok(after);
             }
-            break headers;
+            break (headers, after);
         }
     };
     let values = |name: &str| -> Vec<String> {
@@ -278,7 +312,7 @@ pub(crate) fn read_events(
                 if !trailers.is_empty() {
                     emit(Event::Trailers(trailers))?;
                 }
-                return Ok(());
+                return Ok(after);
             }
             while remaining > 0 {
                 let want = remaining.min(buffer.len());
@@ -315,8 +349,9 @@ pub(crate) fn read_events(
             }
             emit(Event::Chunk(buffer[..read].to_vec()))?;
         }
+        return Ok(After::Close);
     }
-    Ok(())
+    Ok(after)
 }
 
 #[cfg(test)]
@@ -356,7 +391,7 @@ mod tests {
                 Ok(())
             },
         )
-        .map(|()| response)
+        .map(|_| response)
         .map_err(|error| match error {
             ReadError::Io(error) => format!("io {error}"),
             ReadError::Protocol(message) => format!("protocol {message}"),
