@@ -3,7 +3,7 @@
 use super::{
     ResolvedModule, ResolvedReference, ResolvedScope, ResolvedSymbol, ScopeId, SymbolId, SymbolKind,
 };
-use seseragi_syntax::ByteSpan;
+use seseragi_syntax::{ByteSpan, SurfaceDecl};
 use std::{
     collections::{BTreeMap, HashMap},
     sync::OnceLock,
@@ -17,6 +17,7 @@ pub struct ResolvedIndex(OnceLock<Positions>);
 #[derive(Debug, Default)]
 struct Positions {
     ids: HashMap<SymbolId, usize>,
+    declarations: HashMap<(usize, usize), Vec<usize>>,
     scopes: HashMap<(usize, usize), Vec<usize>>,
     symbols: HashMap<(usize, usize), Vec<usize>>,
     spellings: HashMap<String, Vec<usize>>,
@@ -76,6 +77,13 @@ impl ResolvedModule {
                         .push(at);
                 }
             }
+            for (at, declaration) in self.declarations.iter().enumerate() {
+                positions
+                    .declarations
+                    .entry(key(declaration.span()))
+                    .or_default()
+                    .push(at);
+            }
             for (at, scope) in self.scopes.iter().enumerate() {
                 positions
                     .scopes
@@ -105,6 +113,16 @@ impl ResolvedModule {
         self.scopes
             .get(id.0 as usize)
             .filter(|scope| scope.id == id)
+    }
+
+    /// The declarations that take up exactly this part of the source.
+    pub fn declarations_at(&self, origin: ByteSpan) -> impl Iterator<Item = &SurfaceDecl> {
+        self.positions()
+            .declarations
+            .get(&key(origin))
+            .into_iter()
+            .flatten()
+            .map(|at| &self.declarations[*at])
     }
 
     /// The scopes of exactly this part of the source.

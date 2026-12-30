@@ -99,6 +99,20 @@ fn effects_without_a_written_type_above_the_ones_they_call() {
 }
 
 #[test]
+fn derived_instances() {
+    assert_follows_length("derived instances", |count| {
+        (0..count / 2).fold(String::new(), |mut source, at| {
+            writeln!(
+                source,
+                "type B{at}<A> deriving Eq, Show = | N{at} | S{at} A"
+            )
+            .unwrap();
+            source
+        })
+    });
+}
+
+#[test]
 fn lines_of_comments() {
     // A parser reads comments faster than code.
     assert_follows_length("comments", |count| {
