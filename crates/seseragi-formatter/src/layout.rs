@@ -738,6 +738,14 @@ fn should_join(
         return true;
     }
 
+    if matches!(
+        previous_token.kind,
+        TokenKind::KeywordMatch | TokenKind::KeywordDo
+    ) || delimiters.match_body_open(following)
+    {
+        return true;
+    }
+
     if let Some(open) = current.iter().rev().find(|index| {
         is_open_delimiter(tokens[**index].kind)
             && delimiters

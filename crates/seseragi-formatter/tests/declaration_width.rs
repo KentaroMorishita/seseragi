@@ -162,3 +162,35 @@ fn type_headers_ignore_optional_breaks() {
         }
     }
 }
+
+#[test]
+fn match_and_do_openers_converge_across_line_breaks() {
+    for (split, joined) in [
+        (
+            "match\ntrue { True -> 1; False -> 0 }",
+            "match true { True -> 1; False -> 0 }",
+        ),
+        (
+            "match true\n{ True -> 1; False -> 0 }",
+            "match true { True -> 1; False -> 0 }",
+        ),
+        ("do\n{ pure 1 }", "do { pure 1 }"),
+        (
+            "match\nx\n{\nSome a -> a\nNone -> 0\n}",
+            "match x {\nSome a -> a\nNone -> 0\n}",
+        ),
+    ] {
+        let expected = format(&format!("let a = {joined}\n")).unwrap();
+        assert_eq!(format(&format!("let a = {split}\n")).unwrap(), expected);
+        assert_eq!(format(&expected).unwrap(), expected);
+    }
+    for expr in [
+        "match // keep\nx { _ -> 0 }",
+        "do // keep\n{ pure 1 }",
+        "match x // keep\n{ _ -> 0 }",
+    ] {
+        let output = format(&format!("let a = {expr}\n")).unwrap();
+        assert!(output.contains("// keep\n"));
+        assert_eq!(format(&output).unwrap(), output);
+    }
+}
