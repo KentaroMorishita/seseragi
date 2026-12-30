@@ -207,6 +207,9 @@ impl<'a> Scan<'a> {
             self.levels.pop();
             return;
         }
+        if let Some(message_key) = self.misplaced_declaration(index) {
+            self.add(message_key, index, None);
+        }
         match token.kind {
             TokenKind::TriviaNewline => {
                 if !self.goes_on(index) {
@@ -262,6 +265,42 @@ impl<'a> Scan<'a> {
                 );
             }
             _ => {}
+        }
+    }
+
+    /// A `do` block takes no functions, and no body takes other declarations.
+    fn misplaced_declaration(&self, index: usize) -> Option<&'static str> {
+        let level = self.levels.last()?;
+        let open = level.open?;
+        if self.tokens[open].kind != TokenKind::PunctuationBraceLeft
+            || (level.statement..index)
+                .any(|before| self.tokens[before].kind != TokenKind::TriviaNewline)
+        {
+            return None;
+        }
+        let keyword = if self.tokens[index].raw == "pub" {
+            index + 1
+        } else {
+            index
+        };
+        let token = self.tokens.get(keyword)?;
+        match token.kind {
+            TokenKind::KeywordFn | TokenKind::KeywordEffect | TokenKind::KeywordRec => {
+                let block = self.previous(open)?;
+                (self.tokens[block].kind == TokenKind::KeywordDo).then_some("parser.function-in-do")
+            }
+            // These words are names too, but a type follows them here. `struct` is
+            // left out, since `struct T { a: Int }` is an application.
+            _ => {
+                let declares = matches!(
+                    token.raw.as_str(),
+                    "type" | "alias" | "newtype" | "trait" | "instance" | "impl"
+                );
+                let next = self.tokens.get(keyword + 1)?;
+                let names_a_type = next.kind == TokenKind::IdentifierUpper
+                    || (next.raw == "<" && next.start == token.end);
+                (declares && names_a_type).then_some("parser.declaration-in-body")
+            }
         }
     }
 
