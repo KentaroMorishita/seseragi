@@ -2011,6 +2011,9 @@ fn render_effect_sequence_with_result_renderer(
     result: &TypeScriptExpr,
     render_result: &dyn Fn(&TypeScriptExpr) -> String,
 ) -> String {
+    if let Some(flat) = try_render_flat_effect_sequence(statements, result, render_result) {
+        return flat;
+    }
     let Some((statement, rest)) = statements.split_first() else {
         return render_result(result);
     };
@@ -2083,6 +2086,227 @@ fn render_effect_sequence_with_result_renderer(
     }
 }
 
+fn try_render_flat_effect_sequence(
+    statements: &[TypeScriptStatement],
+    result: &TypeScriptExpr,
+    render_result: &dyn Fn(&TypeScriptExpr) -> String,
+) -> Option<String> {
+    const FLAT_DO_THRESHOLD: usize = 64;
+    if statements.len() <= FLAT_DO_THRESHOLD {
+        return None;
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for statement in statements {
+        match statement {
+            TypeScriptStatement::PureLet {
+                type_parameters,
+                name,
+                initializer_in_outer_scope,
+                ..
+            } => {
+                if !type_parameters.is_empty() || *initializer_in_outer_scope || !seen.insert(name)
+                {
+                    return None;
+                }
+            }
+            TypeScriptStatement::Const { name, .. } => {
+                if !seen.insert(name) {
+                    return None;
+                }
+            }
+            TypeScriptStatement::Effect { .. } => {}
+            TypeScriptStatement::LocalFunction { .. } => return None,
+        }
+    }
+
+    let first_effect = statements.iter().position(|statement| {
+        matches!(
+            statement,
+            TypeScriptStatement::Effect { .. } | TypeScriptStatement::Const { .. }
+        )
+    });
+    let Some(first_effect) = first_effect else {
+        let mut out = String::from("(() => {\n");
+        for statement in statements {
+            let TypeScriptStatement::PureLet {
+                name,
+                type_ref,
+                initializer,
+                ..
+            } = statement
+            else {
+                unreachable!()
+            };
+            out.push_str(&format!(
+                "const {name}: {} = {};\n",
+                render_typescript_type(type_ref),
+                render_typescript_expr(initializer)
+            ));
+        }
+        out.push_str(&format!("return {};\n}})()", render_result(result)));
+        return Some(out);
+    };
+
+    let (leading, tail) = statements.split_at(first_effect);
+    let (first_stmt, rest) = tail.split_first()?;
+    let (first_expr, first_bind) = match first_stmt {
+        TypeScriptStatement::Effect { value } => (render_typescript_expr(value), None),
+        TypeScriptStatement::Const {
+            name,
+            type_ref,
+            initializer,
+            ..
+        } => (
+            render_typescript_expr(initializer),
+            Some((name.as_str(), render_typescript_type(type_ref))),
+        ),
+        _ => unreachable!(),
+    };
+
+    let mut out = String::new();
+    if !leading.is_empty() {
+        out.push_str("(() => {\n");
+        for statement in leading {
+            let TypeScriptStatement::PureLet {
+                name,
+                type_ref,
+                initializer,
+                ..
+            } = statement
+            else {
+                unreachable!()
+            };
+            out.push_str(&format!(
+                "const {name}: {} = {};\n",
+                render_typescript_type(type_ref),
+                render_typescript_expr(initializer)
+            ));
+        }
+        out.push_str("return ");
+    }
+
+    let first_param = first_bind
+        .map(|(name, ty)| format!("{name}: {ty}"))
+        .unwrap_or_default();
+    out.push_str(&format!(
+        "_ssrg_effect_flatMap({first_expr}, ({first_param}) => {{\n"
+    ));
+
+    for statement in rest {
+        match statement {
+            TypeScriptStatement::PureLet { name, type_ref, .. }
+            | TypeScriptStatement::Const { name, type_ref, .. } => {
+                out.push_str(&format!(
+                    "let {name}!: {};\n",
+                    render_typescript_type(type_ref)
+                ));
+            }
+            TypeScriptStatement::Effect { .. } => {}
+            TypeScriptStatement::LocalFunction { .. } => unreachable!(),
+        }
+    }
+
+    let mut pending_lets: Vec<(&str, String)> = Vec::new();
+    let mut emitted_eff = false;
+    let mut flush_step = |out: &mut String,
+                          pending_lets: &mut Vec<(&str, String)>,
+                          bind: Option<(&str, String)>,
+                          body: String| {
+        if !emitted_eff {
+            emitted_eff = true;
+            if pending_lets.is_empty() {
+                out.push_str(&format!("let $ssrg$eff = {body};\n"));
+            } else {
+                out.push_str("let $ssrg$eff = (() => {\n");
+                for (name, init) in pending_lets.drain(..) {
+                    out.push_str(&format!("{name} = {init};\n"));
+                }
+                out.push_str(&format!("return {body};\n}})();\n"));
+            }
+        } else if let Some((bind_name, bind_ty)) = bind {
+            out.push_str(&format!(
+                "$ssrg$eff = _ssrg_effect_flatMap($ssrg$eff, ($ssrg$bound: {bind_ty}) => {{\n"
+            ));
+            out.push_str(&format!("{bind_name} = $ssrg$bound;\n"));
+            for (name, init) in pending_lets.drain(..) {
+                out.push_str(&format!("{name} = {init};\n"));
+            }
+            out.push_str(&format!("return {body};\n}});\n"));
+        } else if pending_lets.is_empty() {
+            out.push_str(&format!(
+                "$ssrg$eff = _ssrg_effect_flatMap($ssrg$eff, () => {body});\n"
+            ));
+        } else {
+            out.push_str("$ssrg$eff = _ssrg_effect_flatMap($ssrg$eff, () => {\n");
+            for (name, init) in pending_lets.drain(..) {
+                out.push_str(&format!("{name} = {init};\n"));
+            }
+            out.push_str(&format!("return {body};\n}});\n"));
+        }
+    };
+
+    let mut current_bind: Option<(&str, String)> = None;
+    for statement in rest {
+        match statement {
+            TypeScriptStatement::PureLet {
+                name, initializer, ..
+            } => {
+                pending_lets.push((name.as_str(), render_typescript_expr(initializer)));
+            }
+            TypeScriptStatement::Effect { value } => {
+                flush_step(
+                    &mut out,
+                    &mut pending_lets,
+                    current_bind.take(),
+                    render_typescript_expr(value),
+                );
+            }
+            TypeScriptStatement::Const {
+                name,
+                type_ref,
+                initializer,
+                ..
+            } => {
+                flush_step(
+                    &mut out,
+                    &mut pending_lets,
+                    current_bind.take(),
+                    render_typescript_expr(initializer),
+                );
+                current_bind = Some((name.as_str(), render_typescript_type(type_ref)));
+            }
+            TypeScriptStatement::LocalFunction { .. } => unreachable!(),
+        }
+    }
+
+    let final_body = render_result(result);
+    if !emitted_eff {
+        for (name, init) in pending_lets.drain(..) {
+            out.push_str(&format!("{name} = {init};\n"));
+        }
+        out.push_str(&format!("return {final_body};\n}})"));
+    } else if let Some((bind_name, bind_ty)) = current_bind {
+        out.push_str(&format!(
+            "return _ssrg_effect_flatMap($ssrg$eff, ($ssrg$bound: {bind_ty}) => {{\n"
+        ));
+        out.push_str(&format!("{bind_name} = $ssrg$bound;\n"));
+        for (name, init) in pending_lets.drain(..) {
+            out.push_str(&format!("{name} = {init};\n"));
+        }
+        out.push_str(&format!("return {final_body};\n}});\n}})"));
+    } else {
+        out.push_str("return _ssrg_effect_flatMap($ssrg$eff, () => {\n");
+        for (name, init) in pending_lets.drain(..) {
+            out.push_str(&format!("{name} = {init};\n"));
+        }
+        out.push_str(&format!("return {final_body};\n}});\n}})"));
+    }
+    if !leading.is_empty() {
+        out.push_str(";\n})()");
+    }
+    Some(out)
+}
+
 fn render_pure_let(
     name: &str,
     type_parameters: &[seseragi_syntax::TypeParameter],
@@ -2133,3 +2357,76 @@ fn render_pure_let(
     }
 }
 const ERASED_EVIDENCE_TYPE: &str = "Readonly<Record<string, (...args: any[]) => any>>";
+
+#[cfg(test)]
+mod flat_do_tests {
+    use super::*;
+
+    #[test]
+    fn emits_long_effect_do_sequences_without_deep_nesting() {
+        let mut statements = Vec::with_capacity(2000);
+        for index in 0..1000 {
+            statements.push(TypeScriptStatement::PureLet {
+                type_parameters: Vec::new(),
+                name: format!("x{index}"),
+                type_ref: crate::TypeScriptType::Number,
+                initializer: TypeScriptExpr::Number {
+                    value: format!("{index}"),
+                },
+                initializer_in_outer_scope: false,
+                origin: crate::SourceSpan {
+                    source: String::new(),
+                    start: 0,
+                    end: 0,
+                },
+            });
+            statements.push(TypeScriptStatement::Effect {
+                value: TypeScriptExpr::Identifier {
+                    name: format!("e{index}"),
+                },
+            });
+        }
+        let emitted = render_effect_sequence(&statements, &TypeScriptExpr::Undefined);
+        assert!(emitted.contains("const x0: number = 0;"));
+        assert!(emitted.contains("let x999!: number;"));
+        assert!(emitted.contains("$ssrg$eff = _ssrg_effect_flatMap($ssrg$eff,"));
+        // Nesting stays constant regardless of statement count.
+        let mut depth = 0usize;
+        let mut max_depth = 0usize;
+        for ch in emitted.chars() {
+            match ch {
+                '(' | '{' => {
+                    depth += 1;
+                    max_depth = max_depth.max(depth);
+                }
+                ')' | '}' => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+        }
+        assert!(max_depth <= 6, "unexpected nesting depth {max_depth}");
+    }
+
+    #[test]
+    fn flat_effect_do_assigns_const_bindings_into_outer_slots() {
+        let mut statements = Vec::with_capacity(80);
+        for index in 0..80 {
+            statements.push(TypeScriptStatement::Const {
+                name: format!("v{index}"),
+                type_ref: crate::TypeScriptType::Number,
+                initializer: TypeScriptExpr::Identifier {
+                    name: format!("get{index}"),
+                },
+                origin: crate::SourceSpan {
+                    source: String::new(),
+                    start: 0,
+                    end: 0,
+                },
+            });
+        }
+        let emitted = render_effect_sequence(&statements, &TypeScriptExpr::Undefined);
+        assert!(emitted.contains("_ssrg_effect_flatMap(get0, (v0: number) => {"));
+        assert!(emitted.contains("let v1!: number;"));
+        assert!(emitted.contains("v1 = $ssrg$bound;"));
+        assert!(emitted.contains("v79 = $ssrg$bound;"));
+    }
+}
