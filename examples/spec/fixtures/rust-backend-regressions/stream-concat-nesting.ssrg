@@ -1,0 +1,93 @@
+import * as e from "std/effect"
+import * as streams from "std/stream"
+import * as arrays from "std/array"
+
+effect fn say text: String -> Unit with Console =
+  e.recover (\_ -> e.succeed ()) (println text)
+
+fn part name: String -> streams.Stream<{ console: Console }, String, String> =
+  streams.fromEffect (e.acquireRelease (do {
+    say ("acquire " + name)
+    e.succeed name
+  }) (\_ -> say ("release " + name)))
+    |> streams.flatMap (\n -> streams.fromArray [
+      n + "1",
+      n + "2"
+    ])
+
+fn bad name: String -> streams.Stream<{ console: Console }, String, String> =
+  streams.fromEffect (e.fail name)
+
+fn each source: streams.Stream<{ console: Console }, String, String>
+  -> Effect<{ console: Console }, String, Unit> =
+  streams.runForEach (\v -> say v) source
+
+effect fn trace title: String -> work: Effect<{ console: Console }, String, Unit>
+  -> Unit
+with Console =
+  do {
+    say ("== " + title)
+    outcome <- e.attempt (e.scoped work)
+    say (match outcome { Right _ -> "ok"; Left error -> "failed " + error })
+  }
+
+fn after count: Int -> streams.Stream<{}, Never, Int> =
+  reduce (streams.singleton 0) (\all x -> streams.concat (streams.singleton x) all) (arrays.fromIterable (1 ..= count))
+
+fn before count: Int -> streams.Stream<{}, Never, Int> =
+  reduce (streams.singleton 0) (\all x -> streams.concat all (streams.singleton x)) (arrays.fromIterable (1 ..= count))
+
+effect fn sum source: streams.Stream<{}, Never, Int> -> Int =
+  streams.runFold 0 (\total value -> total + value) source
+
+pub effect fn main = do {
+  trace "all 0" (each (streams.concat (streams.concat (part "C") (part "B")) (part "A")))
+  trace "take 0" (
+    each
+      (streams.take 3 (streams.concat (streams.concat (part "C") (part "B")) (part "A")))
+  )
+  trace "all 1" (each (streams.concat (part "C") (streams.concat (part "B") (part "A"))))
+  trace "take 1" (
+    each
+      (streams.take 3 (streams.concat (part "C") (streams.concat (part "B") (part "A"))))
+  )
+  trace "fail 0" (
+    each (
+      streams.concat
+        (streams.concat (streams.concat (part "C") (bad "stop")) (streams.empty ()))
+        (part "A")
+    )
+  )
+  trace "fail 1" (
+    each (
+      streams.concat
+        (streams.concat (part "C") (streams.concat (bad "stop") (streams.empty ())))
+        (part "A")
+    )
+  )
+  trace "fail 2" (
+    each (
+      streams.concat (streams.concat (part "C") (bad "stop"))
+        (streams.concat (streams.empty ()) (part "A"))
+    )
+  )
+  trace "fail 3" (
+    each (
+      streams.concat (part "C")
+        (streams.concat (streams.concat (bad "stop") (streams.empty ())) (part "A"))
+    )
+  )
+  trace "fail 4" (
+    each (
+      streams.concat (part "C")
+        (streams.concat (bad "stop") (streams.concat (streams.empty ()) (part "A")))
+    )
+  )
+  let twice = (streams.concat (part "C") (streams.concat (part "B") (part "A")))
+  trace "again 1" (each twice)
+  trace "again 2" (each twice)
+  // Pulling through every layer would make these take minutes.
+  one <- sum (after 20000)
+  two <- sum (before 20000)
+  say (show (one, two))
+}

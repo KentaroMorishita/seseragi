@@ -1,0 +1,105 @@
+== all 0
+acquire A
+A1
+A2
+acquire B
+B1
+B2
+acquire C
+C1
+C2
+release C
+release B
+release A
+ok
+== take 0
+acquire A
+A1
+A2
+acquire B
+B1
+release B
+release A
+ok
+== all 1
+acquire A
+A1
+A2
+acquire B
+B1
+B2
+acquire C
+C1
+C2
+release C
+release B
+release A
+ok
+== take 1
+acquire A
+A1
+A2
+acquire B
+B1
+release B
+release A
+ok
+== fail 0
+acquire A
+A1
+A2
+release A
+failed stop
+== fail 1
+acquire A
+A1
+A2
+release A
+failed stop
+== fail 2
+acquire A
+A1
+A2
+release A
+failed stop
+== fail 3
+acquire A
+A1
+A2
+release A
+failed stop
+== fail 4
+acquire A
+A1
+A2
+release A
+failed stop
+== again 1
+acquire A
+A1
+A2
+acquire B
+B1
+B2
+acquire C
+C1
+C2
+release C
+release B
+release A
+ok
+== again 2
+acquire A
+A1
+A2
+acquire B
+B1
+B2
+acquire C
+C1
+C2
+release C
+release B
+release A
+ok
+(200010000, 200010000)

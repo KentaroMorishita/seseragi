@@ -16,6 +16,9 @@ fn stream_cell(value: V) -> V {
     V::Reference(Shared::new(RefCell::new(value)))
 }
 fn stream_open(source: &V) -> V {
+    if source.tagged(STREAM_CONCAT) {
+        return stream_concat_open(source.clone());
+    }
     let cursor = source.apply(V::Unit);
     if matches!(cursor, V::Effect(_)) {
         cursor
@@ -307,41 +310,79 @@ fn stream_chunk_fill(size: V, finished: V, source: V, values: V, count: V) -> V 
         },
     )
 }
-fn stream_concat_cursor(suffix: V, current: V) -> V {
+// `concat` keeps its suffix and prefix as a value of this tag. Opening one
+// walks its nested parts, so that a pull costs the same however many streams
+// are chained.
+const STREAM_CONCAT: &str = "std/stream::concat";
+
+// The first part of `source`, and a List of what follows it and then `rest`.
+fn stream_concat_first(mut source: V, mut rest: V) -> (V, V) {
+    while source.tagged(STREAM_CONCAT) {
+        let parts = source.payload();
+        rest = V::list_cons(parts.index(0), rest);
+        source = parts.index(1);
+    }
+    (source, rest)
+}
+
+fn stream_concat_open(source: V) -> V {
+    let (first, rest) = stream_concat_first(source, V::ListEmpty);
+    V::bind(
+        stream_open(&first),
+        V::fun(vec![rest], |captures, cursor| {
+            stream_pure(stream_concat_cursor(
+                stream_cell(captures[0].clone()),
+                stream_cell(cursor),
+            ))
+        }),
+    )
+}
+
+fn stream_concat_cursor(rest: V, current: V) -> V {
     let current_close = current.clone();
-    let pull = V::fun(vec![suffix, current], |captures, _| {
-        native_stream_defer(captures.to_vec(), |captures, _| {
-            V::bind(
-                stream_pull(&captures[1].read_reference()),
-                V::fun(captures.to_vec(), |captures, value| {
-                    if value.tagged("std/prelude::Just")
-                        || matches!(captures[0].read_reference(), V::Unit)
-                    {
-                        return stream_pure(value);
-                    }
-                    V::bind(
-                        stream_close(&captures[1].read_reference()),
-                        V::fun(captures.to_vec(), |captures, _| {
-                            V::bind(
-                                stream_open(&captures[0].read_reference()),
-                                V::fun(captures.to_vec(), |captures, suffix| {
-                                    captures[0].write_reference(V::Unit);
-                                    captures[1].write_reference(suffix.clone());
-                                    stream_pull(&suffix)
-                                }),
-                            )
-                        }),
-                    )
-                }),
-            )
-        })
-    });
     stream_cursor(
-        pull,
+        V::fun(vec![rest, current], |captures, _| {
+            stream_concat_pull(captures.to_vec())
+        }),
         V::fun(vec![current_close], |captures, _| {
             stream_close(&captures[0].read_reference())
         }),
     )
+}
+
+fn stream_concat_pull(captures: Vec<V>) -> V {
+    native_stream_defer(captures, |captures, _| {
+        V::bind(
+            stream_pull(&captures[1].read_reference()),
+            V::fun(captures.to_vec(), |captures, value| {
+                if value.tagged("std/prelude::Just")
+                    || captures[0].read_reference().list_cell().is_none()
+                {
+                    return stream_pure(value);
+                }
+                V::bind(
+                    stream_close(&captures[1].read_reference()),
+                    V::fun(captures.to_vec(), |captures, _| {
+                        let pending = captures[0].read_reference();
+                        let next = pending.list_cell().expect("a stream left to open");
+                        let (first, rest) =
+                            stream_concat_first(next.head.clone(), next.tail.clone());
+                        V::bind(
+                            stream_open(&first),
+                            V::fun(
+                                vec![captures[0].clone(), captures[1].clone(), rest],
+                                |captures, cursor| {
+                                    captures[0].write_reference(captures[2].clone());
+                                    captures[1].write_reference(cursor);
+                                    stream_concat_pull(captures[..2].to_vec())
+                                },
+                            ),
+                        )
+                    }),
+                )
+            }),
+        )
+    })
 }
 fn stream_terminal_loop(mode: i64, cursor: V, state: V, step: V) -> V {
     native_stream_defer(vec![V::Int(mode), cursor, state, step], |captures, _| {
@@ -601,19 +642,10 @@ pub fn native_stream_operation(name: &'static str, arguments: Vec<V>) -> V {
                 },
             ))
         }
-        ("std/stream::concat", [suffix, prefix]) => {
-            V::fun(vec![suffix.clone(), prefix.clone()], |captures, _| {
-                V::bind(
-                    stream_open(&captures[1]),
-                    V::fun(vec![captures[0].clone()], |captures, prefix| {
-                        stream_pure(stream_concat_cursor(
-                            stream_cell(captures[0].clone()),
-                            stream_cell(prefix),
-                        ))
-                    }),
-                )
-            })
-        }
+        ("std/stream::concat", [suffix, prefix]) => V::adt(
+            STREAM_CONCAT,
+            V::Tuple(Shared::new(vec![suffix.clone(), prefix.clone()])),
+        ),
         ("std/stream::runCollect", [source]) => {
             stream_terminal(0, source.clone(), V::Unit, V::Unit)
         }

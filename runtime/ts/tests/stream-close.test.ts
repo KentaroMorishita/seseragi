@@ -1107,3 +1107,45 @@ for (const [operation, join] of [
     }
   })
 }
+
+test("a nested concat closes each part before it opens the next one", async () => {
+  type Numbers = streams.Stream<unknown, never, number>
+  const nestings: ReadonlyArray<
+    (a: Numbers, b: Numbers, c: Numbers) => Numbers
+  > = [
+    (a, b, c) => streams.concat(c, streams.concat(b, a)),
+    (a, b, c) => streams.concat(streams.concat(c, b), a),
+  ]
+  for (const nest of nestings) {
+    const log: string[] = []
+    const part = (value: number): Numbers => ({
+      ...streams.singleton(value),
+      open: async () => {
+        log.push(`open ${value}`)
+        let left = 1
+        return streams.cursor(
+          async () =>
+            left-- > 0
+              ? { done: false, value }
+              : { done: true, value: undefined },
+          async () => {
+            log.push(`close ${value}`)
+          }
+        )
+      },
+    })
+    const result = await run(
+      streams.runCollect(nest(part(1), part(2), part(3))),
+      {}
+    )
+    expect(result).toEqual({ kind: "success", value: [1, 2, 3] })
+    expect(log).toEqual([
+      "open 1",
+      "close 1",
+      "open 2",
+      "close 2",
+      "open 3",
+      "close 3",
+    ])
+  }
+})
