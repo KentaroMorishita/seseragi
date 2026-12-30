@@ -17,7 +17,7 @@ fn die_calls_the_runtime_cold_defect_only_when_the_module_uses_it() {
     assert!(seseragi_backend_rust::native_runtime::SOURCE
         .contains("fn native_effect_die(message: V) -> V"));
     assert!(seseragi_backend_rust::native_runtime::SOURCE
-        .contains("Err(NativeExit::defects(vec![message.get().clone()]))"));
+        .contains("Err(NativeExit::defects(vec![message.get().as_str().to_owned()]))"));
 
     let plain = compile_core_module(CompileInput::new(
         "plain.ssrg",

@@ -241,10 +241,7 @@ mod array_rest_tests {
                 native_array_operation(name, vec![empty.clone()]).tagged("std/prelude::Nothing")
             );
         }
-        let singleton = native_array_operation(
-            "std/array::singleton",
-            vec![V::Text(Shared::new("雪🙂".into()))],
-        );
+        let singleton = native_array_operation("std/array::singleton", vec![V::text("雪🙂")]);
         assert_eq!(
             native_array_operation("std/array::head", vec![singleton.clone()])
                 .payload()
@@ -269,10 +266,7 @@ mod array_rest_tests {
             if number % 2 == 0 {
                 V::adt("std/prelude::Nothing", V::Unit)
             } else {
-                V::adt(
-                    "std/prelude::Just",
-                    V::Text(Shared::new(number.to_string())),
-                )
+                V::adt("std/prelude::Just", V::string(number.to_string()))
             }
         });
         assert_eq!(
@@ -291,8 +285,8 @@ mod array_rest_tests {
             };
             captures[0].write_reference(V::Int(previous * 10 + number));
             V::Array(Shared::new(vec![
-                V::Text(Shared::new(number.to_string())),
-                V::Text(Shared::new((number * 10).to_string())),
+                V::string(number.to_string()),
+                V::string((number * 10).to_string()),
             ]))
         });
         assert_eq!(

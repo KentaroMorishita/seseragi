@@ -135,7 +135,7 @@ mod either_operation_tests {
         native_sequence_collect(values, list)
     }
     fn text(value: &str) -> V {
-        V::Text(Shared::new(value.into()))
+        V::text(value)
     }
     fn number(value: &V) -> i64 {
         let V::Int(number) = value else {
