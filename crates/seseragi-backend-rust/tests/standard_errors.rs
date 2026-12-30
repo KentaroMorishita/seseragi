@@ -60,6 +60,7 @@ fn every_registered_standard_error_instance_is_available_to_native() {
             "Show" => ("show", "String", "value"),
             "Debug" => ("debug", "String", "value"),
             "Ord" => ("compare", "Ordering", "value value"),
+            "Hash" => ("hash", "Int", "value"),
             other => panic!("untested standard error instance: {owner} {other}"),
         };
         let import = if module == "std/prelude" {
@@ -82,7 +83,7 @@ fn every_registered_standard_error_instance_is_available_to_native() {
         }
         checked += 1;
     }
-    assert_eq!(checked, 252);
+    assert_eq!(checked, 254);
 }
 
 #[test]

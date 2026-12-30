@@ -3147,6 +3147,22 @@
       "identity": "Eq<std/time::Duration>"
     },
     {
+      "trait": "Ord",
+      "traitCanonical": "std/prelude::Ord",
+      "typeConstructor": "Duration",
+      "typeConstructorCanonical": "std/time::Duration",
+      "typeConstructorArity": 0,
+      "identity": "Ord<std/time::Duration>"
+    },
+    {
+      "trait": "Hash",
+      "traitCanonical": "std/prelude::Hash",
+      "typeConstructor": "Duration",
+      "typeConstructorCanonical": "std/time::Duration",
+      "typeConstructorArity": 0,
+      "identity": "Hash<std/time::Duration>"
+    },
+    {
       "trait": "Eq",
       "traitCanonical": "std/prelude::Eq",
       "typeConstructor": "UtcOffset",
@@ -8302,6 +8318,14 @@
       },
       {
         "trait": "Hash",
+        "head": "Duration",
+        "identity": "Hash<std/time::Duration>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Hash",
         "head": "Float",
         "status": "intentionally-unavailable",
         "classification": "unavailable",
@@ -8943,6 +8967,14 @@
         "trait": "Ord",
         "head": "Decimal",
         "identity": "std/decimal::Ord",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Ord",
+        "head": "Duration",
+        "identity": "Ord<std/time::Duration>",
         "status": "specified-and-implemented",
         "classification": "dictionary",
         "spec": "9.3 / 9.4"
