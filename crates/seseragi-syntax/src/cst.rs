@@ -180,7 +180,7 @@ impl CstParser<'_> {
         } else if matches!(self.raw_at(decl_start), Some("trait" | "instance")) {
             for (method, header_end) in crate::surface::method_headers(self.tokens, decl_start, end)
             {
-                children.extend(self.signature_gap(method, header_end));
+                self.record_signature_gaps(method, header_end, &mut children);
             }
         } else if self.raw_at(decl_start) == Some("impl") {
             let missing_before = self.missing.len();
@@ -345,15 +345,8 @@ impl CstParser<'_> {
         let equals =
             self.find_significant_token(start, end, |kind| kind == TokenKind::OperatorEquals);
         let sig_end = equals.unwrap_or(end);
-        if let Some((last, expected)) = self.incomplete_signature_types(start + 1, sig_end) {
-            let at_token = last + 1;
-            children.push(CstNode::new("error-signature", at_token, at_token, vec![]));
-            self.missing.push(CstMissing {
-                expected: expected.to_owned(),
-                at_token,
-                at_byte: self.tokens[last].end,
-            });
-        }
+        let signature_gap = self.incomplete_signature_types(start + 1, sig_end);
+        self.record_field_and_signature_gaps(start, sig_end, signature_gap, &mut children);
         CstNode::new("impl-operator-decl", start, end, children)
     }
 
@@ -438,24 +431,39 @@ impl CstParser<'_> {
         self.incomplete_signature_types(cursor, end)
     }
 
-    fn signature_gap(&mut self, start: usize, end: usize) -> Option<CstNode> {
-        // The surface parser reports the diagnostic. Only record the insertion point here.
-        let (last, expected) = self.incomplete_fn_header(start, end)?;
-        let at_token = last + 1;
-        self.missing.push(CstMissing {
-            expected: expected.to_owned(),
-            at_token,
-            at_byte: self.tokens[last].end,
-        });
-        Some(CstNode::new("error-signature", at_token, at_token, vec![]))
+    fn record_signature_gaps(&mut self, start: usize, end: usize, children: &mut Vec<CstNode>) {
+        let signature_gap = self.incomplete_fn_header(start, end);
+        self.record_field_and_signature_gaps(start, end, signature_gap, children);
+    }
+
+    fn record_field_and_signature_gaps(
+        &mut self,
+        start: usize,
+        end: usize,
+        signature_gap: Option<(usize, &'static str)>,
+        children: &mut Vec<CstNode>,
+    ) {
+        let missing_start = self.missing.len();
+        let child_start = children.len();
+        self.record_field_gaps(start, end, children);
+        if let Some((last, expected)) = signature_gap {
+            let at_token = last + 1;
+            self.missing.push(CstMissing {
+                expected: expected.to_owned(),
+                at_token,
+                at_byte: self.tokens[last].end,
+            });
+            children.push(CstNode::new("error-signature", at_token, at_token, vec![]));
+        }
+        self.missing[missing_start..].sort_by_key(|item| (item.at_token, item.at_byte));
+        children[child_start..].sort_by_key(|node| node.start_token);
     }
 
     fn parse_fn_decl(&mut self, start: usize, end: usize) -> CstNode {
         let mut children = Vec::new();
         let equals =
             self.find_significant_token(start, end, |kind| kind == TokenKind::OperatorEquals);
-        self.record_field_gaps(start, equals.unwrap_or(end), &mut children);
-        children.extend(self.signature_gap(start, equals.unwrap_or(end)));
+        self.record_signature_gaps(start, equals.unwrap_or(end), &mut children);
         if let Some(equals) = equals {
             let expression_start = self.next_significant_token(equals + 1, end);
             if expression_start.is_none() {
@@ -504,8 +512,7 @@ impl CstParser<'_> {
                     )
                 })
                 .unwrap_or(end);
-            self.record_field_gaps(fn_keyword, sig_end, &mut children);
-            children.extend(self.signature_gap(fn_keyword, sig_end));
+            self.record_signature_gaps(fn_keyword, sig_end, &mut children);
         }
 
         let requirements_start = self.find_significant_token(start, end, |kind| {
@@ -1214,5 +1221,56 @@ mod tests {
             effect_diagnostics[0].message_key,
             "parser.expected-expression"
         );
+    }
+
+    #[test]
+    fn records_missing_record_field_types_in_trait_instance_and_impl_operator_in_order() {
+        for source in [
+            "trait T<A> {\n  fn f x: { a: } -> Int\n}",
+            "instance T<P> {\n  fn f x: { a: } -> Int = 1\n}",
+            "impl P {\n  operator + x: { a: } -> Int = 1\n}",
+        ] {
+            let cst = parse_cst("probe.ssrg", source);
+            let at_byte = source.find("a:").unwrap() + 2;
+            let missing: Vec<_> = cst
+                .missing
+                .iter()
+                .map(|item| (item.expected.as_str(), item.at_byte))
+                .collect();
+            assert_eq!(missing, [("field type", at_byte)], "{source}");
+            assert!(cst.errors.is_empty(), "{source}: {:?}", cst.errors);
+        }
+
+        let ordered_source = "fn f x: -> y: { a: } -> Int = 1";
+        let ordered = parse_cst("probe.ssrg", ordered_source);
+        let param_byte = ordered_source.find("x:").unwrap() + 2;
+        let field_byte = ordered_source.find("a:").unwrap() + 2;
+        let missing: Vec<_> = ordered
+            .missing
+            .iter()
+            .map(|item| (item.expected.as_str(), item.at_byte))
+            .collect();
+        assert_eq!(
+            missing,
+            [("parameter type", param_byte), ("field type", field_byte)]
+        );
+        let fn_children = &ordered.root.children[0].children[0].children;
+        assert_eq!(fn_children.len(), 2);
+        assert!(fn_children[0].start_token < fn_children[1].start_token);
+        assert_eq!(fn_children[0].kind, "error-signature");
+        assert_eq!(fn_children[1].kind, "error-type");
+
+        for valid in [
+            "trait T<A> {\n  fn f x: { a: Int } -> Int\n}",
+            "instance T<P> {\n  fn f x: { a: Int } -> Int = 1\n}",
+            "impl P {\n  operator + self -> other: { a: Int } -> Int = 1\n}",
+            "fn f x: Int -> y: { a: Int } -> Int = 1",
+        ] {
+            let cst = parse_cst("probe.ssrg", valid);
+            assert!(cst.missing.is_empty(), "{valid}: {:?}", cst.missing);
+            assert!(cst.errors.is_empty(), "{valid}: {:?}", cst.errors);
+            let diagnostics = crate::parse_diagnostics("probe.ssrg", valid).diagnostics;
+            assert!(diagnostics.is_empty(), "{valid}: {diagnostics:?}");
+        }
     }
 }
