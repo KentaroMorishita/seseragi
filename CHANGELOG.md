@@ -15,11 +15,13 @@
 - On the process target, a defect that happens while a stream releases its resources no longer comes with a suppressed defect for the typed failure that stopped the stream (#2481).
 - Cancelling a running stream with `interrupt`, `timeout` or `race` reports a defect of its cleanup on the process target, as on native. It used to be dropped, and so was a defect of the stream when an enclosing `scoped` also failed to release a resource (#2482).
 - When a stream has several defects, the first one to happen is now the primary diagnostic on both targets. `zip` and `merge` used a fixed order, and the process target put a cleanup defect before the defect of the body (#2499).
+- On the process target, `zip` and `merge` report a defect of one side even when the other side stops at the same time. A typed failure of the left side used to hide it, and the program went on (#2504).
 - On the native target, a scope now waits for all of its child Fibers before it releases a resource, even one acquired after the `fork` (#2484).
 - Renaming one half of an import that binds a type and a constructor of the same name keeps the other half imported (#2479).
 - The language server keeps resolving imports of a package file that was deleted while the editor holds it with unsaved changes (#2483).
 - The syntax tree of an unterminated string records an error node and the missing quote. Range formatting leaves the declaration that holds such a string unchanged (#2485).
 - The syntax tree of an unfinished `import` or `operator` declaration marks what is missing and where. Diagnostics are unchanged. Range formatting leaves an `import {` without its closing brace, and the lines that it takes in, unchanged (#2486).
+- The syntax tree of a function signature marks a missing `>`, parameter type or result type. A missing `>` is also reported at the unclosed `<`, not in the next declaration (#2488).
 - Playground no longer applies a compile or Format result that started before you switched tabs and came back, and it clears `Compiling…` when a run is cancelled (#2475, #2478, #2480).
 - Running a program in Playground or Tour no longer adds entries to the browser history, so one Back returns to the previous page (#2487).
 - The Playground Explorer keeps keyboard focus on a folder row after you create, expand or collapse it (#2509).
