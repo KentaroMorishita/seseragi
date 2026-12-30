@@ -18,6 +18,7 @@ impl SurfaceParser<'_> {
     pub(super) fn report_header_parts(&self, diagnostics: &mut Vec<Diagnostic>) {
         let end = self.non_eof_token_count;
         let mut found = Vec::new();
+        let starts = self.top_level_declaration_starts();
         let mut braces = 0usize;
         for keyword in 0..end {
             match self.kind_at(keyword) {
@@ -31,7 +32,11 @@ impl SurfaceParser<'_> {
                     raw @ ("fn" | "type" | "alias" | "newtype" | "struct" | "trait" | "operator"
                     | "impl" | "instance"),
                 ) if self.starts_header(keyword, top_level) => {
-                    self.header_parts(keyword, raw, top_level, &mut found);
+                    let limit = starts
+                        .get(starts.partition_point(|&start| start <= keyword))
+                        .copied()
+                        .unwrap_or(end);
+                    self.header_parts(keyword, raw, top_level, limit, &mut found);
                 }
                 _ => {}
             }
@@ -96,6 +101,7 @@ impl SurfaceParser<'_> {
         keyword: usize,
         raw: &str,
         top_level: bool,
+        limit: usize,
         found: &mut Vec<Diagnostic>,
     ) {
         let end = self.non_eof_token_count;
@@ -129,7 +135,7 @@ impl SurfaceParser<'_> {
             Some((_, first))
                 if raw == "operator" && self.kind_at(first) != Some(TokenKind::IdentifierUpper) => {
             }
-            Some((open, _)) => found.extend(self.type_parameter_list(open)),
+            Some((open, _)) => found.extend(self.type_parameter_list(open, limit)),
             None if raw == "trait" => found.extend(self.part(
                 "parser.trait-type-parameter-required",
                 before_parameters,
@@ -200,8 +206,7 @@ impl SurfaceParser<'_> {
     /// Checks `type-params` of Appendix A from its `<`, and reports the first
     /// token that does not belong there. A parameter with its own list takes a
     /// type constructor: `F<_>`, or `F<_, _>` for two type arguments.
-    fn type_parameter_list(&self, open: usize) -> Option<Diagnostic> {
-        let end = self.non_eof_token_count;
+    fn type_parameter_list(&self, open: usize, end: usize) -> Option<Diagnostic> {
         let next = |index: usize| self.next_significant_token(index + 1, end);
         let invalid = |key: &str, index: Option<usize>| {
             let index = index.unwrap_or(open);

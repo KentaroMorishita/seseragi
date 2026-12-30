@@ -295,7 +295,7 @@ pub fn load_local_project_for_analysis(
 ) -> Result<LoadedLocalAnalysis, LocalProjectLoadError> {
     let packages =
         discover_local_package_graph(root.as_ref()).map_err(LocalProjectLoadError::Packages)?;
-    let overlays = normalize_overlays(overlays)?;
+    let overlays = normalize_overlays(overlays, true)?;
     let tools = [ModuleRoot::Test, ModuleRoot::Benchmark];
     // A fault in a test directory does not take the sources away.
     let mut state = SourceDiscovery::new_inner(&packages, overlays.clone(), &tools)
@@ -374,7 +374,7 @@ fn load_project_entry(
     module: Option<&crate::ModulePath>,
 ) -> Result<LoadedLocalProject, LocalProjectLoadError> {
     let packages = discover_local_package_graph(root).map_err(LocalProjectLoadError::Packages)?;
-    let overlays = normalize_overlays(overlays)?;
+    let overlays = normalize_overlays(overlays, false)?;
     let root = packages.root().clone();
     let entry_path = match module {
         Some(module) => module.clone(),
@@ -402,17 +402,53 @@ fn load_project_entry(
 
 fn normalize_overlays(
     overlays: impl IntoIterator<Item = SourceOverlay>,
+    allow_missing: bool,
 ) -> Result<BTreeMap<PathBuf, String>, LocalProjectLoadError> {
     let mut normalized = BTreeMap::new();
     for overlay in overlays {
-        let path =
-            fs::canonicalize(overlay.path()).map_err(|source| LocalProjectLoadError::Overlay {
-                path: overlay.path().to_owned(),
-                source,
-            })?;
+        let path = match fs::canonicalize(overlay.path()) {
+            Ok(path) => path,
+            Err(source) if allow_missing && source.kind() == std::io::ErrorKind::NotFound => {
+                canonicalize_missing_path(overlay.path(), source).map_err(|source| {
+                    LocalProjectLoadError::Overlay {
+                        path: overlay.path().to_owned(),
+                        source,
+                    }
+                })?
+            }
+            Err(source) => {
+                return Err(LocalProjectLoadError::Overlay {
+                    path: overlay.path().to_owned(),
+                    source,
+                });
+            }
+        };
         normalized.insert(path, overlay.source().to_owned());
     }
     Ok(normalized)
+}
+
+fn canonicalize_missing_path(
+    path: &Path,
+    original_error: std::io::Error,
+) -> Result<PathBuf, std::io::Error> {
+    let mut tail = Vec::new();
+    let mut current = path;
+    while !current.exists() {
+        let Some(file_name) = current.file_name() else {
+            return Err(original_error);
+        };
+        tail.push(file_name.to_owned());
+        let Some(parent) = current.parent() else {
+            return Err(original_error);
+        };
+        current = parent;
+    }
+    let mut resolved = fs::canonicalize(current)?;
+    for component in tail.into_iter().rev() {
+        resolved.push(component);
+    }
+    Ok(resolved)
 }
 
 #[derive(Clone)]
@@ -573,22 +609,46 @@ impl<'a> SourceDiscovery<'a> {
             .source_roots
             .get(&(module.package().clone(), module.root()))
             .expect("package graph has a filesystem root for every discovered module");
-        let source_path =
-            filesystem::resolve_module_file(source_root, module.path()).map_err(|error| {
-                LocalProjectLoadError::Filesystem {
+        let source_path = match filesystem::resolve_module_file(source_root, module.path()) {
+            Ok(path) => path,
+            Err(error) => {
+                if matches!(
+                    &error,
+                    PackageLoadError::Io { source, .. }
+                        if source.kind() == std::io::ErrorKind::NotFound
+                ) {
+                    let candidate = source_root.join(format!("{}.ssrg", module.path().as_str()));
+                    if candidate.starts_with(source_root) && self.overlays.contains_key(&candidate)
+                    {
+                        return Ok(candidate);
+                    }
+                }
+                return Err(LocalProjectLoadError::Filesystem {
                     package: Box::new(module.package().clone()),
                     error: Box::new(error),
-                }
-            })?;
-        let canonical_path =
-            fs::canonicalize(&source_path).map_err(|source| LocalProjectLoadError::Filesystem {
-                package: Box::new(module.package().clone()),
-                error: Box::new(PackageLoadError::io(
-                    "canonicalize module",
-                    source_path.clone(),
-                    source,
-                )),
-            })?;
+                });
+            }
+        };
+        let canonical_path = match fs::canonicalize(&source_path) {
+            Ok(path) => path,
+            Err(source)
+                if source.kind() == std::io::ErrorKind::NotFound
+                    && source_path.starts_with(source_root)
+                    && self.overlays.contains_key(&source_path) =>
+            {
+                source_path.clone()
+            }
+            Err(source) => {
+                return Err(LocalProjectLoadError::Filesystem {
+                    package: Box::new(module.package().clone()),
+                    error: Box::new(PackageLoadError::io(
+                        "canonicalize module",
+                        source_path.clone(),
+                        source,
+                    )),
+                });
+            }
+        };
         if !canonical_path.starts_with(source_root) {
             return Err(LocalProjectLoadError::Filesystem {
                 package: Box::new(module.package().clone()),

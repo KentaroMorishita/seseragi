@@ -783,6 +783,22 @@ class TypedFailureSignal<Failure> {
   }
 }
 
+export function isTypedFailureSignal(error: unknown): boolean {
+  return error instanceof TypedFailureSignal
+}
+
+/**
+ * Internal: registers what the body of `context` still has to do when a
+ * cancellation stops it, so that the cancellation waits for it and reports
+ * its defects.
+ */
+export function registerBodyExit(
+  context: EffectContext,
+  exit: EffectResourceFinalizer
+): EffectResourceRegistration {
+  return resourceScopeOf(context).registerBodyExit(exit)
+}
+
 async function runResourceFinalizer(
   finalizer: EffectResourceFinalizer
 ): Promise<void> {
@@ -2211,9 +2227,11 @@ export async function run<Environment, Failure, Success>(
   if (activeContext === undefined) {
     throw new TypeError("Effect execution context is unavailable")
   }
+  let result: EffectResult<Failure, Success> | undefined
+  let stopped: { readonly error: unknown } | undefined
   try {
     throwIfCancelled(activeContext)
-    return {
+    result = {
       kind: "success",
       value: await awaitWithCancellation(
         effect(environment, activeContext),
@@ -2221,16 +2239,22 @@ export async function run<Environment, Failure, Success>(
       ),
     }
   } catch (error) {
-    if (isEffectCancellation(error)) {
-      throw error
-    }
     if (error instanceof TypedFailureSignal) {
-      return { kind: "failure", error: error.error as Failure }
+      result = { kind: "failure", error: error.error as Failure }
+    } else {
+      stopped = { error }
     }
-    throw error
-  } finally {
-    await ownedExecution?.close()
   }
+  try {
+    await ownedExecution?.close()
+  } catch (cleanupDefect) {
+    // It follows a defect of the effect, which happened first.
+    throw stopped === undefined || isEffectCancellation(stopped.error)
+      ? cleanupDefect
+      : defectWithSuppressed([stopped.error, cleanupDefect])
+  }
+  if (stopped !== undefined) throw stopped.error
+  return result as EffectResult<Failure, Success>
 }
 
 async function runCancellationCleanup(

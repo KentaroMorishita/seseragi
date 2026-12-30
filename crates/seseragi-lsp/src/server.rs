@@ -1103,7 +1103,9 @@ impl State {
         }
         let mut document_changes = Vec::new();
         for (uri, candidate) in &self.documents {
-            let mut spans = candidate
+            let imported =
+                features::imported_rename_edits(candidate, &symbol_key, &params.new_name);
+            let mut edits = candidate
                 .analysis
                 .symbol_occurrences
                 .iter()
@@ -1120,15 +1122,17 @@ impl State {
                             )
                         })
                 })
-                .chain(features::imported_name_ranges(candidate, &symbol_key))
+                .filter(|span| !imported.preserved_spans.contains(span))
+                .map(|span| features::rename_edit(candidate, span, &symbol.name, &params.new_name))
+                .chain(imported.edits)
                 .collect::<Vec<_>>();
-            spans.sort_by_key(|span| (span.start, span.end));
-            spans.dedup();
-            let edits = spans
+            edits.sort_by(|left, right| {
+                (left.0.start, left.0.end, &left.1).cmp(&(right.0.start, right.0.end, &right.1))
+            });
+            edits.dedup();
+            let edits = edits
                 .into_iter()
-                .filter_map(|span| {
-                    let (span, text) =
-                        features::rename_edit(candidate, span, &symbol.name, &params.new_name);
+                .filter_map(|(span, text)| {
                     features::range_json(&candidate.source, span.start, span.end, encoding)
                         .map(|range| json!({"range": range, "newText": text}))
                 })
@@ -2103,6 +2107,134 @@ pub fn view -> html.Html<Never> =
             }))
             .unwrap();
         assert!(state.documents[&main_uri]
+            .analysis
+            .diagnostics
+            .diagnostics
+            .is_empty());
+    }
+
+    #[test]
+    fn deleted_unsaved_package_import_keeps_definition_and_rename_until_closed() {
+        let workspace = TempWorkspace::new();
+        workspace.write(
+            "seseragi.toml",
+            "[package]\nname=\"fixture/unsaved-delete\"\nversion=\"0.0.0\"\nlanguage=\">=0.1.0 <0.2.0\"\n\n[run]\nentry=\"main\"\ntarget=\"process\"\n",
+        );
+        let relay_disk = "pub fn other x: Int -> Int = 1\n";
+        let relay_unsaved = "\npub fn pk x: Int -> Int = 1\n";
+        let main = "import { pk } from \"./relay\"\npub let w: Int = pk 2\n";
+        workspace.write("src/relay.ssrg", relay_disk);
+        workspace.write("src/main.ssrg", main);
+        let root_uri = file_uri(workspace.path());
+        let relay_uri = file_uri(&workspace.path().join("src/relay.ssrg"));
+        let main_uri = file_uri(&workspace.path().join("src/main.ssrg"));
+        let mut state = State::default();
+
+        state
+            .handle(json!({
+                "jsonrpc": "2.0", "id": 1, "method": "initialize",
+                "params": {
+                    "capabilities": {"workspace": {"workspaceEdit": {"documentChanges": true}}},
+                    "rootUri": root_uri
+                }
+            }))
+            .unwrap();
+        state
+            .handle(json!({
+                "jsonrpc": "2.0", "method": "textDocument/didOpen",
+                "params": {"textDocument": {
+                    "uri": relay_uri, "languageId": "seseragi", "version": 1, "text": relay_disk
+                }}
+            }))
+            .unwrap();
+        state
+            .handle(json!({
+                "jsonrpc": "2.0", "method": "textDocument/didOpen",
+                "params": {"textDocument": {
+                    "uri": main_uri, "languageId": "seseragi", "version": 1, "text": main
+                }}
+            }))
+            .unwrap();
+        state
+            .handle(json!({
+                "jsonrpc": "2.0", "method": "textDocument/didChange",
+                "params": {
+                    "textDocument": {"uri": relay_uri, "version": 2},
+                    "contentChanges": [{"text": relay_unsaved}]
+                }
+            }))
+            .unwrap();
+
+        // Delete relay.ssrg on disk while it remains open with unsaved edits.
+        fs::remove_file(workspace.path().join("src/relay.ssrg")).unwrap();
+        state
+            .handle(json!({
+                "jsonrpc": "2.0", "method": "workspace/didChangeWatchedFiles",
+                "params": {"changes": [{"uri": relay_uri, "type": 3}]}
+            }))
+            .unwrap();
+        assert!(
+            state.documents[&main_uri]
+                .analysis
+                .diagnostics
+                .diagnostics
+                .is_empty(),
+            "unexpected diagnostics after delete: {:?}",
+            state.documents[&main_uri].analysis.diagnostics.diagnostics
+        );
+        let def = state
+            .handle(json!({
+                "jsonrpc": "2.0", "id": 2, "method": "textDocument/definition",
+                "params": {"textDocument": {"uri": main_uri}, "position": {"line": 1, "character": 18}}
+            }))
+            .unwrap();
+        assert_eq!(def[0]["result"]["uri"], relay_uri);
+        assert_eq!(def[0]["result"]["range"]["start"]["line"], 1);
+        assert_eq!(def[0]["result"]["range"]["start"]["character"], 7);
+        let ren = state
+            .handle(json!({
+                "jsonrpc": "2.0", "id": 3, "method": "textDocument/rename",
+                "params": {"textDocument": {"uri": main_uri}, "position": {"line": 1, "character": 18}, "newName": "fresh"}
+            }))
+            .unwrap();
+        let changes = ren[0]["result"]["documentChanges"].as_array().unwrap();
+        assert_eq!(changes.len(), 2, "{ren:?}");
+        let total_edits: usize = changes
+            .iter()
+            .map(|c| c["edits"].as_array().unwrap().len())
+            .sum();
+        assert_eq!(total_edits, 3, "{ren:?}");
+
+        // Recreating relay.ssrg keeps the unsaved overlay active.
+        workspace.write("src/relay.ssrg", relay_disk);
+        state
+            .handle(json!({
+                "jsonrpc": "2.0", "method": "workspace/didChangeWatchedFiles",
+                "params": {"changes": [{"uri": relay_uri, "type": 1}]}
+            }))
+            .unwrap();
+        assert!(state.documents[&main_uri]
+            .analysis
+            .diagnostics
+            .diagnostics
+            .is_empty());
+        let def2 = state
+            .handle(json!({
+                "jsonrpc": "2.0", "id": 4, "method": "textDocument/definition",
+                "params": {"textDocument": {"uri": main_uri}, "position": {"line": 1, "character": 18}}
+            }))
+            .unwrap();
+        assert_eq!(def2[0]["result"]["uri"], relay_uri);
+        assert_eq!(def2[0]["result"]["range"]["start"]["line"], 1);
+
+        // Closing relay.ssrg switches back to the recreated disk content (`other`).
+        state
+            .handle(json!({
+                "jsonrpc": "2.0", "method": "textDocument/didClose",
+                "params": {"textDocument": {"uri": relay_uri}}
+            }))
+            .unwrap();
+        assert!(!state.documents[&main_uri]
             .analysis
             .diagnostics
             .diagnostics

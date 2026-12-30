@@ -1,3 +1,4 @@
+import { type BigInt as BigIntValue, bigIntHash, bigIntOrd } from "./big-int"
 import type { Bytes } from "./bytes"
 import {
   type Duration,
@@ -8,6 +9,7 @@ import {
 import type { ReduceStep } from "./collection"
 import type { DomError, DomOptions, DomRuntimeError } from "./dom"
 import type { EffectExit, FiberExit } from "./effect"
+import type { Hash } from "./hash"
 import type { Headers } from "./http-client"
 import type { List, NonEmptyList } from "./list"
 import { type Path, render as renderPath } from "./path"
@@ -857,6 +859,20 @@ export const randomRangeErrorEq = /* @__PURE__ */ variantEq({
 export const durationEq: Eq<Duration> = /* @__PURE__ */ Object.freeze({
   eq: (a: Duration) => (b: Duration) =>
     durationNanoseconds(a) === durationNanoseconds(b),
+})
+const durationInteger = (value: Duration): BigIntValue =>
+  durationNanoseconds(value) as BigIntValue
+/** Orders durations by length. */
+export const durationOrd: Ord<Duration> & Eq<Duration> =
+  /* @__PURE__ */ Object.freeze({
+    eq: (a: Duration) => (b: Duration) =>
+      durationNanoseconds(a) === durationNanoseconds(b),
+    compare: (a: Duration) => (b: Duration) =>
+      bigIntOrd.compare(durationInteger(a))(durationInteger(b)),
+  })
+/** The hash of the nanoseconds, by the rule of `Hash<BigInt>`. */
+export const durationHash: Hash<Duration> = /* @__PURE__ */ Object.freeze({
+  hash: (value: Duration) => bigIntHash.hash(durationInteger(value)),
 })
 export const scheduleDecisionEq = /* @__PURE__ */ variantEq({
   ScheduleContinue: durationEq,

@@ -1,7 +1,13 @@
 import { describe, expect, test } from "bun:test"
 import { empty, fromUint8Array } from "../src/bytes"
 import { createDuration, createInstant } from "../src/clock-value"
-import { durationEq, headersEq, responseEq } from "../src/equality"
+import {
+  durationEq,
+  durationHash,
+  durationOrd,
+  headersEq,
+  responseEq,
+} from "../src/equality"
 import {
   appendHeader,
   emptyHeaders,
@@ -35,6 +41,18 @@ describe("standard value instances", () => {
     const d = createDuration(top)
     expect(durationEq.eq(d)(createDuration(top - 1n))).toBe(false)
     expect(durationShow.show(d)).toBe("9223372036854775807")
+  })
+
+  test("durations order and hash by exact nanoseconds", () => {
+    const top = createDuration(9223372036854775807n)
+    const below = createDuration(9223372036854775806n)
+    expect(durationOrd.compare(below)(top).tag).toBe("Less")
+    expect(durationOrd.compare(top)(below).tag).toBe("Greater")
+    expect(durationOrd.compare(top)(top).tag).toBe("Equal")
+    expect(durationHash.hash(createDuration(0n))).toBe(
+      durationHash.hash(createDuration(0n))
+    )
+    expect(durationHash.hash(top)).not.toBe(durationHash.hash(below))
   })
 
   test("zone snapshots include the version even at the same instant and offset", () => {

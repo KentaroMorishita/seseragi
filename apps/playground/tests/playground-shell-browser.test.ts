@@ -82,14 +82,52 @@ for (const engine of testEngines) {
         )
       const press = async (path: string) => {
         await page.locator(`[data-explorer-path="${path}"]`).focus()
-        // The first press expands the folder, the second one enters it.
+        // The first press expands the folder while keeping focus on it;
+        // the second one enters it if it has children.
         await page.keyboard.press("ArrowRight")
-        await page.locator(`[data-explorer-path="${path}"]`).focus()
+        expect(await focused()).toBe(path)
         await page.keyboard.press("ArrowRight")
         return focused()
       }
       expect(await press("empty")).toBe("empty")
       expect(await press("full")).toBe("full/inner.ssrg")
+    })
+  }, 30_000)
+
+  test(`${engine}: folder creation, expand, collapse, and Escape keep keyboard focus`, async () => {
+    await withPage(engine, async (page) => {
+      const focused = () =>
+        page.evaluate(() =>
+          document.activeElement?.getAttribute("data-explorer-path")
+        )
+      const expanded = (path: string) =>
+        page
+          .locator(`[data-explorer-path="${path}"]`)
+          .getAttribute("aria-expanded")
+
+      await page.locator("#new-folder").click()
+      await page.locator(".explorer-name-input").fill("lib")
+      await page.keyboard.press("Enter")
+      // Flush microtasks so a stale draft blur handler cannot steal focus.
+      await page.evaluate(
+        () => new Promise<void>((resolve) => queueMicrotask(resolve))
+      )
+      expect(await focused()).toBe("lib")
+
+      await page.keyboard.press("ArrowRight")
+      expect(await expanded("lib")).toBe("true")
+      expect(await focused()).toBe("lib")
+
+      await page.keyboard.press("ArrowLeft")
+      expect(await expanded("lib")).toBe("false")
+      expect(await focused()).toBe("lib")
+
+      await page.keyboard.press("ArrowRight")
+      expect(await expanded("lib")).toBe("true")
+      expect(await focused()).toBe("lib")
+
+      await page.keyboard.press("Escape")
+      expect(await page.locator("#panel").isHidden()).toBe(true)
     })
   }, 30_000)
 }
