@@ -332,6 +332,16 @@ type TestModuleSource =
       readonly load: () => Promise<Test>
     }>
 
+// CSI, control strings (including OSC links), and shorter escapes.
+// Stop unterminated strings at a line break so later lines survive.
+const terminalControls =
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: Match terminal controls.
+  /(?:\x1b\[|\x9b)[ -?]*[@-~]?|(?:\x1b[PX\]^_]|[\x90\x98\x9d-\x9f])[^\r\n]*?(?:\x07|\x9c|\x1b\\|(?=[\r\n]|$))|\x1b[ -/]*[0-~]?|\x9c/g
+
+function testReportText(stream: NodeJS.WriteStream, text: string): string {
+  return stream.isTTY ? text : text.replace(terminalControls, "")
+}
+
 /** The exit code of a run that Ctrl-C or a termination request stopped. */
 const INTERRUPTED = 130
 
@@ -351,7 +361,9 @@ export async function runTestModules(
     }
     cases = discover(modules)
   } catch (error) {
-    process.stderr.write(`seseragi: ${locatedDefectMessage(error)}\n`)
+    process.stderr.write(
+      `seseragi: ${testReportText(process.stderr, locatedDefectMessage(error))}\n`
+    )
     return 2
   }
   cases = cases.filter((entry) =>
@@ -400,26 +412,34 @@ export async function runTestModules(
   for (const result of results) {
     // An interrupted run does not start the cases that are left.
     if (result === undefined) continue
+    const name = testReportText(process.stdout, result.name)
+    const errorName = testReportText(process.stderr, result.name)
     if (result.status === "passed") {
       passed += 1
-      process.stdout.write(`PASS ${result.name}\n`)
+      process.stdout.write(`PASS ${name}\n`)
     } else if (result.status === "skipped") {
       skipped += 1
       process.stdout.write(
-        `SKIP ${result.name} -- ${result.reason ?? "skipped"}\n`
+        `SKIP ${name} -- ${testReportText(process.stdout, result.reason ?? "skipped")}\n`
       )
     } else {
       failed += 1
-      process.stdout.write(`FAIL ${result.name}\n`)
+      process.stdout.write(`FAIL ${name}\n`)
       if (result.detail !== undefined) {
-        process.stderr.write(`${result.name}: ${result.detail}\n`)
+        process.stderr.write(
+          `${errorName}: ${testReportText(process.stderr, result.detail)}\n`
+        )
       }
     }
     if (result.stdout.length > 0) {
-      process.stderr.write(`${result.name} stdout:\n${result.stdout}`)
+      process.stderr.write(
+        `${errorName} stdout:\n${testReportText(process.stderr, result.stdout)}`
+      )
     }
     if (result.stderr.length > 0) {
-      process.stderr.write(`${result.name} stderr:\n${result.stderr}`)
+      process.stderr.write(
+        `${errorName} stderr:\n${testReportText(process.stderr, result.stderr)}`
+      )
     }
   }
   process.stdout.write(

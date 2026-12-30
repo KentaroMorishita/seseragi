@@ -8,6 +8,11 @@ import type {
   ProviderSubscriptionObserver,
   ProviderSubscriptionRegistration,
 } from "@seseragi/runtime/provider"
+import {
+  discardSocket,
+  type HttpConnectionPool,
+  isRepeatableHttpRequest,
+} from "./http-connection-pool"
 import { createHttpProxyConnection } from "./http-proxy-connection"
 import { selectHttpProxy } from "./http-proxy-environment"
 import { originFormRequestTarget } from "./http-request-url"
@@ -44,7 +49,8 @@ const lineDelimiter = Buffer.from("\r\n")
 export function createBunHttp1Exchange(
   value: unknown,
   observerValue: unknown,
-  attachment: unknown
+  attachment: unknown,
+  pool?: HttpConnectionPool
 ): ProviderSubscriptionRegistration {
   const requestValue = validateRequest(value)
   const observer = observerValue as ProviderSubscriptionObserver
@@ -59,7 +65,14 @@ export function createBunHttp1Exchange(
     proxy === undefined
       ? undefined
       : createHttpProxyConnection(url, proxy, requestValue.headers)
-  let socket = proxy === undefined ? connect(url) : undefined
+  // Only a request that may be sent twice takes a connection from the pool,
+  // since the server can close it at any time.
+  const repeatable = isRepeatableHttpRequest(requestValue, body)
+  const kept = proxy === undefined && repeatable ? pool?.take(url) : undefined
+  let socket = kept ?? (proxy === undefined ? connect(url) : undefined)
+  let repeatAfterClose = kept !== undefined
+  let keepsAlive = false
+  let offeredWait: number | undefined
   let buffer: Buffer = Buffer.alloc(0)
   let demand = 0
   let bodyMode: BodyMode | undefined
@@ -70,8 +83,12 @@ export function createBunHttp1Exchange(
   let requestBodyDone = false
   let requestBodyCancelled = false
   let requestBodyCancellation: Promise<void> | undefined
+  let bodyPumped = false
+  // Takes off what this exchange listens to on its current socket.
+  let detachSocket = (): void => undefined
   let draining = false
   let informationalResponses = 0
+  let switched = false
 
   const cancelBody = (): Promise<void> => {
     if (requestBodyCancellation !== undefined) return requestBodyCancellation
@@ -92,9 +109,35 @@ export function createBunHttp1Exchange(
     if (terminal || stopped) return
     terminal = true
     buffer = Buffer.alloc(0)
+    const finished = socket
+    // The end reports a released connection, so the next request may use it.
+    if (
+      pool !== undefined &&
+      proxy === undefined &&
+      keepsAlive &&
+      requestBodyDone &&
+      !socketEnded &&
+      finished !== undefined
+    ) {
+      socket = undefined
+      detachSocket()
+      pool.put(url, finished, offeredWait)
+    }
     observer.complete()
     socket?.destroy()
     connection?.cancel()
+  }
+  // The server closed a connection from the pool before it answered.
+  const repeat = (): boolean => {
+    if (!repeatAfterClose || terminal || stopped) return false
+    repeatAfterClose = false
+    if (socket !== undefined) {
+      detachSocket()
+      discardSocket(socket)
+    }
+    socket = connect(url)
+    attachSocket(socket, false, requestValue.headers)
+    return true
   }
   const stopRequestBody = (): void => {
     if (requestBodyDone || requestBodyCancelled) return
@@ -181,6 +224,7 @@ export function createBunHttp1Exchange(
     }
     if (status >= 100 && status < 200) {
       informationalResponses += 1
+      if (status === 101) switched = true
       if (informationalResponses > informationalResponseLimit) {
         throw new TypeError("HTTP informational response limit exceeded")
       }
@@ -189,6 +233,14 @@ export function createBunHttp1Exchange(
 
     stopRequestBody()
     bodyMode = mode
+    keepsAlive =
+      mode.kind !== "until-close" &&
+      matched[1] === "1.1" &&
+      !switched &&
+      !listed(headers, "connection").some(
+        (option) => option.toLowerCase() === "close"
+      )
+    offeredWait = keepAliveSeconds(headers)
     return { kind: "ResponseStarted", head }
   }
 
@@ -279,8 +331,9 @@ export function createBunHttp1Exchange(
     requestTarget?: string
   ): void => {
     connectedSocket.pause()
-    connectedSocket.on("data", (chunk) => {
+    const onData = (chunk: Buffer): void => {
       if (terminal || stopped) return
+      repeatAfterClose = false
       try {
         if (bodyMode === undefined) {
           checkMetadataAppend(
@@ -321,31 +374,51 @@ export function createBunHttp1Exchange(
       }
       buffer = buffer.length === 0 ? chunk : Buffer.concat([buffer, chunk])
       drain()
-    })
-    connectedSocket.once("end", () => {
+    }
+    const onEnd = (): void => {
+      if (repeat()) return
       socketEnded = true
       drain()
-    })
-    connectedSocket.once("error", fail)
+    }
+    const onError = (cause: Error): void => {
+      if (!repeat()) fail(cause)
+    }
+    connectedSocket.on("data", onData)
+    connectedSocket.on("end", onEnd)
+    connectedSocket.on("error", onError)
+    detachSocket = () => {
+      connectedSocket.off("data", onData)
+      connectedSocket.off("end", onEnd)
+      connectedSocket.off("error", onError)
+    }
     const send = () => {
       void (async () => {
-        const framing = requestFraming(headers, body.knownLength)
+        const framing = requestFraming(
+          headers,
+          body.knownLength,
+          pool === undefined || proxy !== undefined
+        )
         await writeSocket(
           connectedSocket,
           requestHead(url, requestValue, framing.headers, requestTarget)
         )
-        await pumpBody(
-          connectedSocket,
-          body,
-          framing.chunked,
-          () => {
-            requestBodyDone = true
-          },
-          () => requestBodyCancelled
-        )
+        if (!bodyPumped) {
+          bodyPumped = true
+          await pumpBody(
+            connectedSocket,
+            body,
+            framing.chunked,
+            () => {
+              requestBodyDone = true
+            },
+            () => requestBodyCancelled
+          )
+        }
         if (demand > 0) connectedSocket.resume()
       })().catch((cause) => {
-        if (requestBodyCancelled || stopped) return
+        if (requestBodyCancelled || stopped || connectedSocket !== socket)
+          return
+        if (repeat()) return
         fail({
           tag: "HttpRequestBodyFailure",
           value: cause instanceof Error ? cause.message : "request body failed",
@@ -357,7 +430,7 @@ export function createBunHttp1Exchange(
   }
 
   if (connection === undefined) {
-    attachSocket(socket!, false, requestValue.headers)
+    attachSocket(socket!, kept !== undefined, requestValue.headers)
   } else {
     void connection.ready
       .then((opened) => {
@@ -388,6 +461,21 @@ export function createBunHttp1Exchange(
       await cancelBody()
     },
   })
+}
+
+function listed(headers: ReadonlyArray<Header>, name: string): string[] {
+  return headers
+    .filter((header) => header.name === name)
+    .flatMap((header) => header.value.split(","))
+    .map((value) => value.trim())
+}
+
+function keepAliveSeconds(headers: ReadonlyArray<Header>): number | undefined {
+  for (const value of listed(headers, "keep-alive")) {
+    const matched = /^timeout[ \t]*=[ \t]*([0-9]+)$/i.exec(value)
+    if (matched !== null) return Number(matched[1])
+  }
+  return undefined
 }
 
 function checkMetadataAppend(
@@ -486,7 +574,11 @@ function validateBridge(
   }
 }
 
-function requestFraming(headers: ReadonlyArray<Header>, knownLength?: number) {
+function requestFraming(
+  headers: ReadonlyArray<Header>,
+  knownLength: number | undefined,
+  closes: boolean
+) {
   const output = [...headers]
   const hasLength = headers.some((header) => header.name === "content-length")
   const chunked = !hasLength && knownLength === undefined
@@ -494,7 +586,7 @@ function requestFraming(headers: ReadonlyArray<Header>, knownLength?: number) {
     output.push({ name: "content-length", value: String(knownLength) })
   }
   if (chunked) output.push({ name: "transfer-encoding", value: "chunked" })
-  output.push({ name: "connection", value: "close" })
+  if (closes) output.push({ name: "connection", value: "close" })
   return { headers: output, chunked }
 }
 

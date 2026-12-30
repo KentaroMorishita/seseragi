@@ -379,7 +379,7 @@ pub fn native_prelude_collection(name: &str, dictionaries: Vec<V>, arguments: Ve
                         }
                         out.push_str(native_text(item));
                     }
-                    return V::Text(Shared::new(out));
+                    return V::string(out);
                 }
                 let mut out = String::new();
                 let mut first = true;
@@ -392,7 +392,7 @@ pub fn native_prelude_collection(name: &str, dictionaries: Vec<V>, arguments: Ve
                     out.push_str(text);
                     std::ops::ControlFlow::Continue(())
                 });
-                return V::Text(Shared::new(out));
+                return V::string(out);
             }
             // Persistent pieces keep each reduction step constant-time, even
             // when a provider retains or reuses an earlier accumulator.
@@ -416,7 +416,7 @@ pub fn native_prelude_collection(name: &str, dictionaries: Vec<V>, arguments: Ve
                 remaining = &cell.tail;
             }
             pieces.reverse();
-            V::Text(Shared::new(pieces.join(native_text(&separator))))
+            V::string(pieces.join(native_text(&separator)))
         }
         "std/prelude::forEach" => {
             let [iterable] = dictionaries.as_slice() else {

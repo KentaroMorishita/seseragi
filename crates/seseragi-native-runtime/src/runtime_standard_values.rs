@@ -86,7 +86,7 @@ pub fn native_standard_display_dictionary(
                         let V::Text(text) = captures[2 * index + 1].apply(value) else {
                             panic!("Rust ABI: display method must return String")
                         };
-                        text.get().clone()
+                        text.get().as_str().to_owned()
                     };
                     let payload = |index: usize, value: V| {
                         native_payload_text(

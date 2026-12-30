@@ -162,8 +162,14 @@ impl Line {
         }
     }
 
+    /// Lets go of the connection, so `stop` no longer reaches it.
+    pub(crate) fn release(&self) -> Option<TcpStream> {
+        let stream = self.stream.lock().unwrap().take();
+        stream.filter(|_| !self.stopped())
+    }
+
     /// Keeps the connection for `stop`, or refuses it when that came first.
-    fn keep(&self, stream: &TcpStream) -> Result<(), OpenError> {
+    pub(crate) fn keep(&self, stream: &TcpStream) -> Result<(), OpenError> {
         let shared = stream.try_clone().map_err(OpenError::connection)?;
         *self.stream.lock().unwrap() = Some(shared);
         if self.stopped() {

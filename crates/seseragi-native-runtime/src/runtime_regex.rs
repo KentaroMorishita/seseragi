@@ -465,7 +465,7 @@ fn native_regex_text(dictionary: &V, method: &str, value: V) -> String {
     let V::Text(text) = dictionary.field(method).apply(value) else {
         panic!("Rust ABI: display method must return String")
     };
-    text.get().clone()
+    text.get().as_str().to_owned()
 }
 
 fn native_regex_record_text(name: &str, value: &V, debug: bool) -> String {

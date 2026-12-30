@@ -3023,6 +3023,19 @@ HTTP/1 connectionは安全に再利用できなければcloseします。respons
 connectionだけをHttpClient poolへ戻します。exchange終了前にsocket / stream ownershipを必ず解放し、pool自体は
 HttpClient serviceのscopeに所属します。
 
+標準のnative・Node・Bun providerは、HTTP/1 connectionを次の規則で使い回します。
+
+- poolの接続を使うのは、本文のないGETとHEADだけです。ほかの要求は、いつも新しい接続で送ります。サーバーが
+  待機中の接続を閉じた直後に当たると、要求が処理されたかどうかを判断できないためです。
+- 使い回した接続が、応答を1バイトも受け取る前に切れたときに限り、同じ要求を新しい接続で1回だけ送り直します。
+  応答が遅いだけのときは送り直しません。
+- 次の接続はpoolへ戻さず、閉じます。HTTP/1.0の応答、`Connection: close`のある応答、101の応答、本文の終わりを
+  接続が閉じることで示す応答、終わりの後に余分なバイトが届いた応答、要求の本文を送り終えていない接続、取り消しや
+  失敗で終わった接続。HTTP proxyを通る接続をpoolへ戻すかどうかは、providerが決めます。
+- 待機中の接続は、4秒たつか、サーバーが`Keep-Alive`の`timeout`で示した時間がそれより短ければその時間で閉じます。
+  待機する接続は、scheme・host・portの組ごとに8本までです。全体の上限は、providerが決めます。
+- 待機中の接続は、programの終了を遅らせません。
+
 標準providerは、Transfer-EncodingとContent-Lengthが併存する応答、不正なheader名・値、
 safe integerで表せないContent-Length、100以上999以下でないstatusをHttpProtocolFailureとして拒否します。
 Bun HTTP/1 providerはTransfer-Encodingの最後がchunkedならchunk framingを除き、それ以外は
@@ -3044,7 +3057,8 @@ small-response APIの上限はdecode後のchunkに適用し、圧縮前のConten
 許可しません。response headersは受信した値を保つため、decodeされたbodyの長さ・形式を
 Content-LengthやContent-Encodingが表すとは限りません。
 
-redirect、cookie jar、authentication、retry、timeoutは自動適用しません。redirectは
+redirect、cookie jar、authentication、retry、timeoutは自動適用しません。例外は、使い回した接続が応答の前に切れた
+ときの、上に書いた1回の送り直しだけです。redirectは
 3xx ResponseとLocationをapplicationが明示処理し、retry / timeoutはEffectまたはSchedule combinatorで包みます。
 JSON decodeは`std/json` Decoder、text decodeはcharsetを確認するadapterを明示的に使います。
 
@@ -3154,6 +3168,17 @@ listenerのbind / acquire / startに失敗した場合だけが`HttpServerError`
 変換できない場合はboundary defect、response writeのhost failureとhandler defectもrequest executionのdefectです。
 これらはruntime diagnosticへ記録し、server起動Effectのtyped failureや捏造したresponseへ変換しません。
 client disconnect、server close、root cancellationはcancellationであり、Eのconstructorではありません。
+
+native serverは、HTTP/1.1のrequestへ応答した後も接続を保ち、次のrequestを受けます。続けて届いたrequestには、
+届いた順に応答します。次のrequestを5秒待っても届かなければ閉じます。応答には `Connection: keep-alive` と
+`Keep-Alive: timeout=5` を付けます。次の場合は `Connection: close` を付け、応答の後に閉じます。
+
+- HTTP/1.0のrequest、または `Connection: close` のあるrequestかresponse
+- 形の誤ったrequest、または上限を超えたrequest
+- `serveOnce`、またはserverを閉じている間
+- 開いている接続が多すぎるとき。上限の大きさは保証しません。
+
+serverを閉じるときは、次のrequestを待つだけの接続をすぐに閉じます。Bun / Nodeでは、hostのserverの既定に従います。
 
 requestごとのscope、server resourceとの親子関係、shutdown順、late completionは15.53に従います。request / responseは
 application-owned opaque valueで、Bun / Node object、Promise、AbortSignal、provider identityを公開しません。

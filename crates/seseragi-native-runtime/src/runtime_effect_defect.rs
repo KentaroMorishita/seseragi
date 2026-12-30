@@ -7,7 +7,7 @@ pub fn native_effect_die(message: V) -> V {
                 "Rust ABI: die expected String".into()
             ]));
         };
-        Err(NativeExit::defects(vec![message.get().clone()]))
+        Err(NativeExit::defects(vec![message.get().as_str().to_owned()]))
     })
 }
 

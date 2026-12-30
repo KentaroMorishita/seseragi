@@ -180,6 +180,64 @@ fn source_runtime_imports(source: &str) -> String {
     output
 }
 
+// The other hosts look for input again at intervals.
+#[cfg(unix)]
+#[test]
+fn a_line_that_arrives_after_a_rest_is_read_at_once() {
+    use std::io::{BufRead, BufReader};
+    let scratch = tempfile::tempdir().unwrap();
+    let scratch = scratch.path();
+    let source = scratch.join("echo.ssrg");
+    fs::write(
+        &source,
+        r#"import * as effects from "std/effect"
+import * as stdin from "std/stdin"
+
+effect fn echo -> Unit with Console, Stdin fails String = do {
+  line <- effects.mapError show (stdin.readLine ())
+  match line {
+    Nothing -> succeed ()
+    Just value -> do {
+      effects.mapError show (println value)
+      echo ()
+    }
+  }
+}
+
+pub effect fn main -> Unit with Console, Stdin fails String = echo ()
+"#,
+    )
+    .unwrap();
+    let program = native_program(&source, scratch);
+    let mut child = program
+        .command()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap());
+    let mut waits: Vec<Duration> = (0..40)
+        .map(|_| {
+            // The program rests by now. The uneven time keeps the lines from
+            // falling into step with a program that looks at intervals.
+            std::thread::sleep(Duration::from_micros(23_700));
+            let start = Instant::now();
+            input.write_all(b"line\n").unwrap();
+            let mut line = String::new();
+            output.read_line(&mut line).unwrap();
+            assert_eq!(line, "line\n");
+            start.elapsed()
+        })
+        .collect();
+    drop(input);
+    assert!(child.wait().unwrap().success());
+    // A busy host delays some of the lines, but not most of them.
+    waits.sort();
+    assert!(waits[10] < Duration::from_micros(1500), "{waits:?}");
+}
+
 #[test]
 fn saved_standard_stdin_functions_execute_natively_with_the_shared_cursor() {
     let scratch = tempfile::tempdir().unwrap();

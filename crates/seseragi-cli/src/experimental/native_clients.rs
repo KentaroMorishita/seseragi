@@ -54,6 +54,7 @@ const FILES: &[(&str, &str)] = &[
         include_str!("../../../seseragi-native-runtime/src/runtime_http_url.rs"),
     ),
     crate_file!("src/http1.rs"),
+    crate_file!("src/pool.rs"),
     crate_file!("src/transport.rs"),
     crate_file!("src/websocket.rs"),
     crate_file!("ring/Cargo.toml"),

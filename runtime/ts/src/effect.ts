@@ -249,6 +249,10 @@ type Turn = {
   resumed: boolean
   /** How many releases, which a cancellation does not stop, are running. */
   masked: number
+  /** The turn in which the outermost running release began. */
+  releasedIn: number
+  /** The last releases that passed a checkpoint; see `interruptFiberState`. */
+  readonly releases: { readonly began: number; readonly ended: number }[]
   /** Starts the cancellation that waits for the next checkpoint. */
   postponed: (() => void) | undefined
   /** How many Effects ran since the last checkpoint. */
@@ -278,6 +282,8 @@ function turnOf(context: EffectContext): Turn {
     owner: context.signal,
     resumed: false,
     masked: 0,
+    releasedIn: 0,
+    releases: [],
     postponed: undefined,
     steps: 0,
     untilHostCheck: hostCheckSteps,
@@ -349,6 +355,7 @@ async function runMasked(
   release: () => Promise<Unit> | Unit
 ): Promise<void> {
   const turn = turnOf(owner)
+  if (turn.masked === 0) turn.releasedIn = turn.id
   turn.masked += 1
   try {
     await release()
@@ -357,8 +364,16 @@ async function runMasked(
   }
 }
 
+// Fibers get only a few turns ahead of one that waits for a timer of the
+// runtime, so more releases than this are not asked about.
+const keptReleases = 16
+
 function unmask(turn: Turn): void {
   turn.masked -= 1
+  if (turn.masked === 0 && turn.id > turn.releasedIn) {
+    turn.releases.push({ began: turn.releasedIn, ended: turn.id })
+    if (turn.releases.length > keptReleases) turn.releases.shift()
+  }
   if (turn.masked === 0 && turn.postponed !== undefined) {
     void startPostponedWhenQuiet(turn)
   }
@@ -480,6 +495,8 @@ function startedTurn(parent: Turn, context: EffectContext): Turn {
     // Work that starts runs to its first checkpoint, as after a wait.
     resumed: true,
     masked: 0,
+    releasedIn: 0,
+    releases: [],
     postponed: undefined,
     steps: 0,
     untilHostCheck: hostCheckSteps,
@@ -1586,9 +1603,13 @@ function fiberState<Failure, Success>(
   return state as FiberState<Failure, Success>
 }
 
+// `decidedIn` is the turn in which the interruption was decided. The timers
+// that a cancellation takes are no checkpoints, but the other Fibers go on
+// meanwhile, so this one may be in a later turn or have ended by now.
 async function interruptFiberState<Failure, Success>(
   state: FiberState<Failure, Success>,
-  context: EffectContext
+  context: EffectContext,
+  decidedIn = turnOf(context).id
 ): Promise<void> {
   const owner = turnOf(context)
   const interruptedIn = state.turn.id
@@ -1604,6 +1625,12 @@ async function interruptFiberState<Failure, Success>(
     // Its turn counts only when its cleanup passed a checkpoint.
     if (state.turn.id > interruptedIn) {
       owner.id = Math.max(owner.id, state.turn.id)
+    }
+    // A release that was running in that turn is waited for to its end.
+    for (const { began, ended } of state.turn.releases) {
+      if (began <= decidedIn && decidedIn < ended) {
+        owner.id = Math.max(owner.id, ended)
+      }
     }
   }
 }
@@ -1965,12 +1992,12 @@ async function raceFibers<Environment, Failure, Left, Right>(
           context
         )
     if (leftWins) {
-      await interruptFiberState(rightState, context)
+      await interruptFiberState(rightState, context, leftState.turn.id)
       const exit = await awaitFiberState(leftState, context)
       completeWait(context)
       return { side: "left", exit }
     }
-    await interruptFiberState(leftState, context)
+    await interruptFiberState(leftState, context, rightState.turn.id)
     const exit = await awaitFiberState(rightState, context)
     completeWait(context)
     return { side: "right", exit }
