@@ -4,6 +4,8 @@ import {
   createEffectExecution,
   type EffectContext,
   fail,
+  fork,
+  interrupt,
   registerResourceFinalizer,
   run,
   scoped,
@@ -972,3 +974,59 @@ test("multiple cleanup defects keep LIFO suppression without adding a stream typ
   )?.value as ReadonlyArray<Error>
   expect(suppressed.map((item) => item.message)).toEqual(["B", "A"])
 })
+
+for (const [name, stop] of [
+  ["interrupting its Fiber", "interrupt"],
+  ["cancelling its execution", "cancel"],
+] as const) {
+  test(`${name} reports the cleanup defect of a running stream once`, async () => {
+    const released: string[] = []
+    let started = (): void => undefined
+    const running = new Promise<void>((resolve) => {
+      started = resolve
+    })
+    const source = streams.fromEffect(async (environment, context) => {
+      for (const label of ["A", "B"]) {
+        await acquireRelease(succeed(unit), () => async () => {
+          released.push(label)
+          throw new Error(label)
+        })(environment, context)
+      }
+      started()
+      return await sleepUntilCancelled(context as EffectContext)
+    })
+    const root = createEffectExecution()
+    const collect = streams.runCollect(source)
+    let caught: unknown
+    try {
+      if (stop === "interrupt") {
+        const fiber = await fork(collect)({}, root.context)
+        await running
+        await interrupt(fiber)({}, root.context)
+      } else {
+        void collect({}, root.context).catch(() => undefined)
+        await running
+        await root.cancel()
+      }
+    } catch (error) {
+      caught = error
+    }
+    expect(released).toEqual(["B", "A"])
+    expect((caught as Error).message).toBe("B")
+    const suppressed = Object.getOwnPropertyDescriptor(
+      caught as object,
+      "suppressed"
+    )?.value as ReadonlyArray<Error>
+    expect(suppressed.map((item) => item.message)).toEqual(["A"])
+  })
+}
+
+function sleepUntilCancelled(context: EffectContext): Promise<never> {
+  return new Promise((_resolve, reject) => {
+    context.signal.addEventListener(
+      "abort",
+      () => reject(new Error("the body is no longer awaited")),
+      { once: true }
+    )
+  })
+}

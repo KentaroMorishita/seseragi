@@ -787,6 +787,18 @@ export function isTypedFailureSignal(error: unknown): boolean {
   return error instanceof TypedFailureSignal
 }
 
+/**
+ * Internal: registers what the body of `context` still has to do when a
+ * cancellation stops it, so that the cancellation waits for it and reports
+ * its defects.
+ */
+export function registerBodyExit(
+  context: EffectContext,
+  exit: EffectResourceFinalizer
+): EffectResourceRegistration {
+  return resourceScopeOf(context).registerBodyExit(exit)
+}
+
 async function runResourceFinalizer(
   finalizer: EffectResourceFinalizer
 ): Promise<void> {
