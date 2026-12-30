@@ -60,6 +60,23 @@ pub fn parse_cst_from_tokens(stream: TokenStream) -> CstArtifact {
     };
     let mut root = parser.parse_module();
     complete::enrich(&mut root, &stream);
+    for (index, token) in stream.tokens.iter().take(non_eof_token_count).enumerate() {
+        if token.kind == TokenKind::LiteralString
+            && token.raw.starts_with('"')
+            && crate::diagnostics::is_unterminated(&token.raw, '"')
+        {
+            parser.missing.push(CstMissing {
+                expected: "\"".to_owned(),
+                at_token: index + 1,
+                at_byte: token.end,
+            });
+            parser.errors.push(CstError {
+                code: "SES-P0001".to_owned(),
+                start_token: index,
+                end_token: index + 1,
+            });
+        }
+    }
     if let Some(span) = crate::resource::exceeded() {
         let start_token = stream
             .tokens
@@ -586,5 +603,73 @@ mod tests {
         assert_eq!(cst.root.children[1].end_token, 21);
         assert_eq!(cst.root.children[1].children[0].kind, "decl-modifiers");
         assert_eq!(cst.root.children[1].children[1].kind, "let-decl");
+    }
+
+    #[test]
+    fn records_unterminated_string_at_line_end_and_eof() {
+        fn has_complete_error(node: &CstNode, start_token: usize, end_token: usize) -> bool {
+            (node.kind == "complete-error"
+                && node.start_token == start_token
+                && node.end_token == end_token)
+                || node
+                    .children
+                    .iter()
+                    .any(|child| has_complete_error(child, start_token, end_token))
+        }
+
+        let two_lines = "pub let x: String = \"a\npub let y: Int = 1";
+        let cst = parse_cst("probe.ssrg", two_lines);
+        assert_eq!(cst.root.end_token, 25);
+        assert_eq!(cst.root.children.len(), 2);
+        assert_eq!(cst.missing.len(), 1);
+        assert_eq!(cst.missing[0].expected, "\"");
+        assert_eq!(cst.missing[0].at_token, 12);
+        assert_eq!(cst.missing[0].at_byte, 22);
+        assert_eq!(cst.errors.len(), 1);
+        assert_eq!(cst.errors[0].code, "SES-P0001");
+        assert_eq!(cst.errors[0].start_token, 11);
+        assert_eq!(cst.errors[0].end_token, 12);
+        assert!(has_complete_error(&cst.root.children[0], 11, 12));
+
+        let diagnostics = crate::parse_diagnostics("probe.ssrg", two_lines);
+        assert_eq!(diagnostics.diagnostics.len(), 1);
+        assert_eq!(diagnostics.diagnostics[0].code, "SES-P0001");
+        assert_eq!(
+            diagnostics.diagnostics[0].message_key,
+            "literal.unterminated"
+        );
+        assert_eq!(diagnostics.diagnostics[0].primary.start, 20);
+        assert_eq!(diagnostics.diagnostics[0].primary.end, 22);
+
+        let eof_source = "pub let x: String = \"a";
+        let eof_cst = parse_cst("probe.ssrg", eof_source);
+        assert_eq!(eof_cst.root.end_token, 12);
+        assert_eq!(eof_cst.root.children.len(), 1);
+        assert_eq!(eof_cst.missing.len(), 1);
+        assert_eq!(eof_cst.missing[0].expected, "\"");
+        assert_eq!(eof_cst.missing[0].at_token, 12);
+        assert_eq!(eof_cst.missing[0].at_byte, 22);
+        assert_eq!(eof_cst.errors.len(), 1);
+        assert_eq!(eof_cst.errors[0].code, "SES-P0001");
+        assert_eq!(eof_cst.errors[0].start_token, 11);
+        assert_eq!(eof_cst.errors[0].end_token, 12);
+        assert!(has_complete_error(&eof_cst.root.children[0], 11, 12));
+
+        let eof_diagnostics = crate::parse_diagnostics("probe.ssrg", eof_source);
+        assert_eq!(eof_diagnostics.diagnostics.len(), 1);
+        assert_eq!(eof_diagnostics.diagnostics[0].code, "SES-P0001");
+        assert_eq!(
+            eof_diagnostics.diagnostics[0].message_key,
+            "literal.unterminated"
+        );
+
+        let closed = "pub let x: String = \"a\"\npub let y: Int = 1";
+        let closed_cst = parse_cst("probe.ssrg", closed);
+        assert!(closed_cst.missing.is_empty());
+        assert!(closed_cst.errors.is_empty());
+        assert!(!has_complete_error(&closed_cst.root, 11, 12));
+        assert!(crate::parse_diagnostics("probe.ssrg", closed)
+            .diagnostics
+            .is_empty());
     }
 }

@@ -1207,6 +1207,15 @@ fn parse_diagnostics_from_tokens(
         return resource_diagnostics(source_name, span);
     }
     let mut artifact = diagnostics_from_cst(&cst, &source_tokens);
+    // Unterminated string literals are already reported with `literal.unterminated`
+    // below; drop the generic CST entry for the same token span to avoid duplicates.
+    artifact.diagnostics.retain(|diagnostic| {
+        diagnostic.message_key != "parser.expected-expression"
+            || !literal_diagnostics.iter().any(|literal| {
+                literal.message_key == "literal.unterminated"
+                    && literal.primary == diagnostic.primary
+            })
+    });
     let root_ranges = cst
         .root
         .children
@@ -1471,7 +1480,7 @@ fn invalid_text_key(raw: &str, error: &LiteralDecodeError) -> &'static str {
 
 /// Whether a String or Char token stops at the end of the line or the file
 /// instead of at its closing quote.
-fn is_unterminated(raw: &str, quote: char) -> bool {
+pub(crate) fn is_unterminated(raw: &str, quote: char) -> bool {
     let Some(body) = raw[1..].strip_suffix(quote) else {
         return true;
     };
