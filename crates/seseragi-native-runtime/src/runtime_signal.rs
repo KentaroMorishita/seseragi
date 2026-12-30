@@ -6,13 +6,16 @@ const SIGNAL_DISTINCT: i64 = 4;
 const SIGNAL_SWITCH: i64 = 5;
 const SIGNAL_APPLY: i64 = 6;
 
+type SignalSubscribers = BTreeMap<i64, Weak<Node<RefCell<V>>>>;
+
 // Signals own their upstream values. Scopes own subscriptions, while the
 // publication registry keeps weak handles. Unsubscribe clears captured values.
 thread_local! {
     static SIGNAL_SUBSCRIPTION_ORDER: Cell<i64> = const { Cell::new(0) };
     static SIGNAL_EPOCH: Cell<i64> = const { Cell::new(0) };
     static SIGNAL_PUBLICATION: Cell<bool> = const { Cell::new(false) };
-    static SIGNAL_SUBSCRIBERS: RefCell<Vec<Weak<Node<RefCell<V>>>>> = const { RefCell::new(Vec::new()) };
+    // By the source and then by the number of the subscription.
+    static SIGNAL_SUBSCRIBERS: RefCell<BTreeMap<usize, SignalSubscribers>> = const { RefCell::new(BTreeMap::new()) };
     static SIGNAL_TRANSACTIONS: RefCell<std::collections::VecDeque<V>> = const { RefCell::new(std::collections::VecDeque::new()) };
 }
 
@@ -47,12 +50,17 @@ fn signal_dependencies(signal: &V) -> Vec<V> {
     values.get().clone()
 }
 fn signal_node(kind: i64, mapper: V, dependencies: Vec<V>, cached: V) -> V {
+    let depth = signal_depth_above(&dependencies);
     V::reference(signal_record(vec![
         ("kind", V::Int(kind)),
         ("mapper", mapper),
         ("dependencies", V::Array(Shared::new(dependencies))),
+        ("depth", V::Int(depth)),
+        // The value and the revision are those of this epoch. Read them through
+        // `signal_current` and `signal_revision`, which bring them up to date.
         ("cached", cached),
         ("epoch", V::Int(-1)),
+        // The epoch in which the value last changed.
         ("revision", V::Int(0)),
         ("sourceRevision", V::Int(0)),
         ("innerRevision", V::Int(0)),
@@ -61,146 +69,235 @@ fn signal_node(kind: i64, mapper: V, dependencies: Vec<V>, cached: V) -> V {
     ]))
 }
 fn signal_revision(signal: &V) -> i64 {
-    match signal_int(signal, "kind") {
-        SIGNAL_MAP | SIGNAL_COMBINE | SIGNAL_CONSTANT | SIGNAL_APPLY => signal_dependencies(signal)
-            .iter()
-            .map(signal_revision)
-            .sum(),
-        SIGNAL_DISTINCT | SIGNAL_SWITCH => {
-            signal_current(signal);
-            signal_int(signal, "revision")
-        }
-        _ => signal_int(signal, "revision"),
-    }
+    signal_settle(signal);
+    signal_int(signal, "revision")
 }
 fn signal_current(signal: &V) -> V {
-    let kind = signal_int(signal, "kind");
+    signal_settle(signal);
+    signal_field(signal, "cached")
+}
+fn signal_needs_refresh(signal: &V, epoch: i64) -> bool {
+    signal_int(signal, "kind") != SIGNAL_SOURCE && signal_int(signal, "epoch") != epoch
+}
+// Signals can be derived from one another to any depth, so this keeps its own
+// stack. Each signal is evaluated at most once in an epoch.
+fn signal_settle(signal: &V) {
     let epoch = SIGNAL_EPOCH.with(Cell::get);
-    if kind == SIGNAL_SOURCE || signal_int(signal, "epoch") == epoch {
-        return signal_field(signal, "cached");
+    if !signal_needs_refresh(signal, epoch) {
+        return;
     }
+    let mut waiting = vec![signal.clone()];
+    while let Some(signal) = waiting.last() {
+        if signal_needs_refresh(signal, epoch) {
+            if let Some(unsettled) = signal_refresh(signal, epoch) {
+                waiting.push(unsettled);
+                continue;
+            }
+        }
+        waiting.pop();
+    }
+}
+// Brings the signal up to date, or returns one that must be up to date first.
+fn signal_refresh(signal: &V, epoch: i64) -> Option<V> {
+    let kind = signal_int(signal, "kind");
     let mut dependencies = signal_dependencies(signal);
+    // Whether the inner signal of `switchMap` matters is not known yet.
+    let required = if kind == SIGNAL_SWITCH {
+        1
+    } else {
+        dependencies.len()
+    };
+    if let Some(unsettled) = dependencies[..required]
+        .iter()
+        .find(|dependency| signal_needs_refresh(dependency, epoch))
+    {
+        return Some(unsettled.clone());
+    }
+    let settled = |dependency: &V| signal_field(dependency, "cached");
     let mapper = signal_field(signal, "mapper");
+    let mut revision = signal_int(signal, "revision");
     let value = match kind {
-        SIGNAL_MAP => mapper.apply(signal_current(&dependencies[0])),
+        SIGNAL_MAP => mapper.apply(settled(&dependencies[0])),
         SIGNAL_COMBINE => mapper
-            .apply(signal_current(&dependencies[0]))
-            .apply(signal_current(&dependencies[1])),
-        SIGNAL_CONSTANT => signal_field(signal, "cached"),
-        SIGNAL_APPLY => signal_current(&dependencies[0]).apply(signal_current(&dependencies[1])),
+            .apply(settled(&dependencies[0]))
+            .apply(settled(&dependencies[1])),
+        SIGNAL_CONSTANT => settled(signal),
+        SIGNAL_APPLY => settled(&dependencies[0]).apply(settled(&dependencies[1])),
         SIGNAL_DISTINCT => {
-            let next_revision = signal_revision(&dependencies[0]);
-            let mut cached = signal_field(signal, "cached");
+            let mut cached = settled(signal);
+            let next_revision = signal_int(&dependencies[0], "revision");
             if next_revision != signal_int(signal, "sourceRevision") {
-                let next = signal_current(&dependencies[0]);
+                let next = settled(&dependencies[0]);
                 let equal = mapper.apply(cached.clone()).apply(next.clone()).boolean();
                 signal_fields(signal, vec![("sourceRevision", V::Int(next_revision))]);
                 if !equal {
                     cached = next;
-                    signal_fields(
-                        signal,
-                        vec![("revision", V::Int(signal_int(signal, "revision") + 1))],
-                    );
+                    revision = epoch;
                 }
             }
             cached
         }
         SIGNAL_SWITCH => {
-            let outer_revision = signal_revision(&dependencies[0]);
-            let changed = if outer_revision != signal_int(signal, "sourceRevision") {
-                dependencies[1] = mapper.apply(signal_current(&dependencies[0]));
+            let outer_revision = signal_int(&dependencies[0], "revision");
+            if outer_revision != signal_int(signal, "sourceRevision") {
+                dependencies[1] = mapper.apply(settled(&dependencies[0]));
                 signal_fields(
                     signal,
                     vec![
                         ("sourceRevision", V::Int(outer_revision)),
-                        ("innerRevision", V::Int(signal_revision(&dependencies[1]))),
+                        // No revision equals this, so the new signal counts as
+                        // a change.
+                        ("innerRevision", V::Int(-1)),
+                        ("depth", V::Int(signal_depth_above(&dependencies))),
                         ("dependencies", V::Array(Shared::new(dependencies.clone()))),
                     ],
                 );
-                true
-            } else {
-                let revision = signal_revision(&dependencies[1]);
-                let changed = revision != signal_int(signal, "innerRevision");
-                signal_fields(signal, vec![("innerRevision", V::Int(revision))]);
-                changed
-            };
-            let value = signal_current(&dependencies[1]);
-            if changed {
-                signal_fields(
-                    signal,
-                    vec![("revision", V::Int(signal_int(signal, "revision") + 1))],
-                );
             }
-            value
+            if signal_needs_refresh(&dependencies[1], epoch) {
+                return Some(dependencies[1].clone());
+            }
+            let inner_revision = signal_int(&dependencies[1], "revision");
+            if inner_revision != signal_int(signal, "innerRevision") {
+                signal_fields(signal, vec![("innerRevision", V::Int(inner_revision))]);
+                revision = epoch;
+            }
+            settled(&dependencies[1])
         }
         _ => panic!("Rust ABI: Signal kind"),
     };
+    if !matches!(kind, SIGNAL_DISTINCT | SIGNAL_SWITCH) {
+        revision = dependencies
+            .iter()
+            .map(|dependency| signal_int(dependency, "revision"))
+            .max()
+            .unwrap_or(0);
+    }
     signal_fields(
         signal,
-        vec![("cached", value.clone()), ("epoch", V::Int(epoch))],
+        vec![
+            ("cached", value),
+            ("revision", V::Int(revision)),
+            ("epoch", V::Int(epoch)),
+        ],
     );
-    value
+    None
 }
-fn signal_depth(signal: &V) -> usize {
-    signal_dependencies(signal)
+fn signal_depth_above(dependencies: &[V]) -> i64 {
+    dependencies
         .iter()
-        .map(signal_depth)
+        .map(|dependency| signal_int(dependency, "depth") + 1)
         .max()
-        .map_or(0, |depth| depth + 1)
+        .unwrap_or(0)
 }
 fn signal_affected(
     signal: &V,
     changed: &std::collections::BTreeSet<usize>,
     memo: &mut BTreeMap<usize, bool>,
 ) -> bool {
-    let id = signal.node_id().unwrap();
-    if changed.contains(&id) {
-        return true;
+    let id = |signal: &V| signal.node_id().unwrap();
+    let mut waiting = vec![signal.clone()];
+    while let Some(signal) = waiting.last() {
+        if !memo.contains_key(&id(signal)) {
+            let dependencies = signal_dependencies(signal);
+            let affected = changed.contains(&id(signal))
+                || dependencies
+                    .iter()
+                    .any(|dependency| memo.get(&id(dependency)) == Some(&true));
+            if !affected {
+                if let Some(unknown) = dependencies
+                    .iter()
+                    .find(|dependency| !memo.contains_key(&id(dependency)))
+                {
+                    waiting.push(unknown.clone());
+                    continue;
+                }
+            }
+            memo.insert(id(signal), affected);
+        }
+        waiting.pop();
     }
-    if let Some(affected) = memo.get(&id) {
-        return *affected;
-    }
-    let affected = signal_dependencies(signal)
-        .iter()
-        .any(|dependency| signal_affected(dependency, changed, memo));
-    memo.insert(id, affected);
-    affected
+    memo[&id(signal)]
 }
-fn signal_subscribers() -> Vec<V> {
-    SIGNAL_SUBSCRIBERS.with(|subscribers| {
-        let mut subscribers = subscribers.borrow_mut();
-        subscribers.retain(|weak| weak.strong_count() > 0);
-        subscribers
-            .iter()
-            .filter_map(Weak::upgrade)
-            .map(|node| V::Reference(Shared(Some(node))))
-            .collect()
-    })
+fn signal_live_subscribers(subscribers: &mut SignalSubscribers) -> Vec<V> {
+    subscribers.retain(|_, weak| weak.strong_count() > 0);
+    subscribers
+        .values()
+        .filter_map(Weak::upgrade)
+        .map(|node| V::Reference(Shared(Some(node))))
+        .collect()
 }
-fn signal_unsubscribe(subscription: &V) {
-    subscription.write_reference(V::Unit);
-    let id = subscription.node_id().unwrap();
+fn signal_subscribers(source: &V) -> Vec<V> {
     SIGNAL_SUBSCRIBERS.with(|subscribers| {
         subscribers
             .borrow_mut()
-            .retain(|weak| weak.strong_count() > 0 && weak.as_ptr() as usize != id)
+            .get_mut(&source.node_id().unwrap())
+            .map_or_else(Vec::new, signal_live_subscribers)
+    })
+}
+// The signals with a subscriber, in the order in which they got their first.
+fn signal_subscribed_sources() -> Vec<V> {
+    let subscribers = SIGNAL_SUBSCRIBERS.with(|subscribers| {
+        let mut subscribers = subscribers.borrow_mut();
+        subscribers.retain(|_, own| {
+            own.retain(|_, weak| weak.strong_count() > 0);
+            !own.is_empty()
+        });
+        subscribers
+            .values()
+            .filter_map(|own| own.values().next().and_then(Weak::upgrade))
+            .map(|node| V::Reference(Shared(Some(node))))
+            .collect::<Vec<_>>()
+    });
+    let mut sources = subscribers
+        .iter()
+        .map(|subscription| signal_field(subscription, "source"))
+        .collect::<Vec<_>>();
+    sources.sort_by_key(|source| signal_int(source, "subscriptionOrder"));
+    sources
+}
+fn signal_unsubscribe(subscription: &V) {
+    if matches!(subscription.read_reference(), V::Unit) {
+        return;
+    }
+    let source = signal_field(subscription, "source").node_id().unwrap();
+    let number = signal_int(subscription, "number");
+    subscription.write_reference(V::Unit);
+    SIGNAL_SUBSCRIBERS.with(|subscribers| {
+        let mut subscribers = subscribers.borrow_mut();
+        if let Some(own) = subscribers.get_mut(&source) {
+            own.remove(&number);
+            if own.is_empty() {
+                subscribers.remove(&source);
+            }
+        }
     });
 }
-fn signal_subscribe(source: V, observer: V, context: &mut NativeContext) -> V {
-    let subscribers = signal_subscribers();
-    if !subscribers
-        .iter()
-        .any(|s| signal_field(s, "source").node_id() == source.node_id())
+fn signal_drop_last_cancelled(subscriptions: &mut Vec<V>) {
+    while subscriptions
+        .last()
+        .is_some_and(|last| matches!(last.read_reference(), V::Unit))
     {
-        let order = SIGNAL_SUBSCRIPTION_ORDER.with(|order| {
-            order.set(order.get() + 1);
-            order.get()
-        });
+        subscriptions.pop();
+    }
+}
+fn signal_subscribe(source: V, observer: V, context: &mut NativeContext) -> V {
+    let source_id = source.node_id().unwrap();
+    let number = SIGNAL_SUBSCRIPTION_ORDER.with(|order| {
+        order.set(order.get() + 1);
+        order.get()
+    });
+    let subscribed = SIGNAL_SUBSCRIBERS.with(|subscribers| {
+        subscribers
+            .borrow()
+            .get(&source_id)
+            .is_some_and(|own| own.values().any(|weak| weak.strong_count() > 0))
+    });
+    if !subscribed {
         signal_fields(
             &source,
             vec![
                 ("published", V::Int(signal_revision(&source))),
-                ("subscriptionOrder", V::Int(order)),
+                ("subscriptionOrder", V::Int(number)),
             ],
         );
     }
@@ -208,6 +305,7 @@ fn signal_subscribe(source: V, observer: V, context: &mut NativeContext) -> V {
     // publisher, as on the TS target.
     let subscription = V::reference(signal_record(vec![
         ("source", source),
+        ("number", V::Int(number)),
         ("observer", observer),
         ("environment", context.environment.clone()),
         // The epoch of the last commit the subscriber has already seen. A
@@ -223,15 +321,23 @@ fn signal_subscribe(source: V, observer: V, context: &mut NativeContext) -> V {
     SIGNAL_SUBSCRIBERS.with(|subscribers| {
         subscribers
             .borrow_mut()
-            .push(Rc::downgrade(handle.0.as_ref().unwrap()))
+            .entry(source_id)
+            .or_default()
+            .insert(number, Rc::downgrade(handle.0.as_ref().unwrap()));
     });
     let scope = context
         .scopes
         .last_mut()
         .expect("Signal subscription scope");
-    scope
-        .subscriptions
-        .retain(|s| !matches!(s.read_reference(), V::Unit));
+    signal_drop_last_cancelled(&mut scope.subscriptions);
+    // Drop the others only when the list would grow, and leave as much
+    // room as is in use, so that this costs little for each subscription.
+    if scope.subscriptions.len() == scope.subscriptions.capacity() {
+        scope
+            .subscriptions
+            .retain(|s| !matches!(s.read_reference(), V::Unit));
+        scope.subscriptions.reserve(scope.subscriptions.len() + 1);
+    }
     scope.subscriptions.push(subscription.clone());
     subscription
 }
@@ -304,12 +410,12 @@ fn signal_commit(changes: V, context: &mut NativeContext) -> NativeOutcome {
     let V::Array(changes) = changes else {
         panic!("Rust ABI: SignalChange array")
     };
-    let mut staged: Vec<(V, V)> = Vec::new();
+    let mut staged = Vec::<(V, V)>::new();
+    let mut positions = BTreeMap::<usize, usize>::new();
     for change in changes.get() {
         let target = change.field("target");
-        let index = staged
-            .iter()
-            .position(|(s, _)| s.node_id() == target.node_id());
+        let id = target.node_id().unwrap();
+        let index = positions.get(&id).copied();
         let value = if change.field("update").boolean() {
             let previous = index.map_or_else(|| signal_current(&target), |i| staged[i].1.clone());
             change.field("value").apply(previous)
@@ -319,6 +425,7 @@ fn signal_commit(changes: V, context: &mut NativeContext) -> NativeOutcome {
         if let Some(index) = index {
             staged[index].1 = value;
         } else {
+            positions.insert(id, staged.len());
             staged.push((target, value));
         }
     }
@@ -327,31 +434,21 @@ fn signal_commit(changes: V, context: &mut NativeContext) -> NativeOutcome {
         .iter()
         .map(|(s, _)| s.node_id().unwrap())
         .collect::<std::collections::BTreeSet<_>>();
+    let epoch = SIGNAL_EPOCH.with(Cell::get) + 1;
     for (target, value) in staged {
         signal_fields(
             &target,
-            vec![
-                ("cached", value),
-                ("revision", V::Int(signal_int(&target, "revision") + 1)),
-            ],
+            vec![("cached", value), ("revision", V::Int(epoch))],
         );
     }
     if !changed.is_empty() {
-        SIGNAL_EPOCH.with(|epoch| epoch.set(epoch.get() + 1));
+        SIGNAL_EPOCH.with(|current| current.set(epoch));
     }
-    let subscribers = signal_subscribers();
-    let mut candidates = Vec::<V>::new();
     let mut affected = BTreeMap::new();
-    for subscription in &subscribers {
-        let source = signal_field(subscription, "source");
-        if !candidates.iter().any(|s| s.node_id() == source.node_id())
-            && signal_affected(&source, &changed, &mut affected)
-        {
-            candidates.push(source);
-        }
-    }
+    let mut candidates = signal_subscribed_sources();
+    candidates.retain(|source| signal_affected(source, &changed, &mut affected));
     for source in &candidates {
-        signal_current(source);
+        signal_settle(source);
     }
     candidates.retain(|source| {
         let revision = signal_revision(source);
@@ -361,12 +458,8 @@ fn signal_commit(changes: V, context: &mut NativeContext) -> NativeOutcome {
         signal_fields(source, vec![("published", V::Int(revision))]);
         true
     });
-    candidates.sort_by_key(|source| {
-        (
-            signal_depth(source),
-            signal_int(source, "subscriptionOrder"),
-        )
-    });
+    // The sort is stable, so signals of one depth keep their order.
+    candidates.sort_by_key(|source| signal_int(source, "depth"));
     Ok(V::Array(Shared::new(candidates)))
 }
 
@@ -423,10 +516,8 @@ impl SignalPublication {
             }
             if let Some((source, epoch)) = self.sources.pop_front() {
                 let value = signal_current(&source);
-                for subscriber in signal_subscribers() {
-                    if signal_field(&subscriber, "source").node_id() == source.node_id()
-                        && signal_int(&subscriber, "since") < epoch
-                    {
+                for subscriber in signal_subscribers(&source) {
+                    if signal_int(&subscriber, "since") < epoch {
                         self.notifications
                             .push_back(V::Tuple(Shared::new(vec![subscriber, value.clone()])));
                     }
@@ -522,9 +613,7 @@ pub fn native_signal_operation(name: &str, mut args: Vec<V>) -> V {
         "std/signal::unsubscribe" => V::leaf(args, |c, context| {
             signal_unsubscribe(&c[0]);
             for scope in &mut context.scopes {
-                scope
-                    .subscriptions
-                    .retain(|s| !matches!(s.read_reference(), V::Unit));
+                signal_drop_last_cancelled(&mut scope.subscriptions);
             }
             Ok(V::Unit)
         }),
@@ -641,7 +730,7 @@ mod signal_tests {
         native_signal_operation("std/signal::subscribe", vec![observer, source])
     }
     fn clean() {
-        assert!(signal_subscribers().is_empty());
+        assert!(signal_subscribed_sources().is_empty());
         assert!(!SIGNAL_PUBLICATION.with(Cell::get));
         assert!(SIGNAL_TRANSACTIONS.with(|q| q.borrow().is_empty()));
         clear_dictionaries();
@@ -690,6 +779,98 @@ mod signal_tests {
         assert_eq!(signal_current(&sum).render(), "14");
         drop((source, left, right, sum, calls, log, context));
         clean();
+    }
+
+    #[test]
+    fn signals_that_join_many_times_are_evaluated_once_and_keep_changes_beside_them() {
+        enable_cycle_collection();
+        let source = make(1);
+        let beside = make(0);
+        let calls = V::reference(V::Int(0));
+        let mut joined = source.clone();
+        for _ in 0..100 {
+            let mapper = V::fun(vec![calls.clone()], |c, left| {
+                c[0].write_reference(binary("+", c[0].read_reference(), V::Int(1)));
+                V::fun(vec![left], |c, _| c[0].clone())
+            });
+            joined = native_signal_operation(
+                "std/signal::combine",
+                vec![mapper, joined.clone(), joined],
+            );
+        }
+        let sum = native_signal_operation(
+            "std/signal::combine",
+            vec![
+                V::fun(vec![], |_, left| {
+                    V::fun(vec![left], |c, right| binary("+", c[0].clone(), right))
+                }),
+                joined,
+                beside.clone(),
+            ],
+        );
+        let log = V::reference(changes(vec![]));
+        let plan = then(
+            subscribe(observer(log.clone()), sum.clone()),
+            then(
+                transaction(vec![set(V::Int(20), source.clone())]),
+                transaction(vec![set(V::Int(300), beside.clone())]),
+            ),
+        );
+        let mut context = NativeContext::default();
+        assert!(matches!(context.root(plan), Ok(V::Unit)));
+        assert_eq!(log.read_reference().render(), "[1, 20, 320]");
+        // Once for each value of the source, and once more for the change
+        // beside it.
+        assert_eq!(calls.read_reference().render(), "300");
+        drop((source, beside, sum, calls, log, context));
+        clean();
+    }
+
+    #[test]
+    fn signals_derived_to_any_depth_settle_in_a_small_stack() {
+        std::thread::Builder::new()
+            .stack_size(256 * 1024)
+            .spawn(|| {
+                enable_cycle_collection();
+                let count = 20_000;
+                for kind in ["map", "distinct", "switchMap"] {
+                    let source = make(0);
+                    let mut last = source.clone();
+                    for _ in 0..count {
+                        let mapper = match kind {
+                            "map" => V::fun(vec![], |_, value| binary("+", value, V::Int(1))),
+                            "distinct" => V::fun(vec![], |_, left| {
+                                V::fun(vec![left], |c, right| binary("==", c[0].clone(), right))
+                            }),
+                            _ => V::fun(vec![last.clone()], |c, _| c[0].clone()),
+                        };
+                        let upstream = if kind == "switchMap" {
+                            source.clone()
+                        } else {
+                            last
+                        };
+                        last = native_signal_operation(
+                            &format!("std/signal::{kind}"),
+                            vec![mapper, upstream],
+                        );
+                    }
+                    let added = if kind == "map" { count } else { 0 };
+                    let log = V::reference(changes(vec![]));
+                    let plan = then(
+                        subscribe(observer(log.clone()), last.clone()),
+                        transaction(vec![set(V::Int(5), source.clone())]),
+                    );
+                    let mut context = NativeContext::default();
+                    assert!(matches!(context.root(plan), Ok(V::Unit)));
+                    let expected = format!("[{added}, {}]", added + 5);
+                    assert_eq!(log.read_reference().render(), expected);
+                    drop((source, last, log, context));
+                }
+                clean();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
     }
 
     // The observer of `first` subscribes to `second` while the transaction
@@ -888,7 +1069,7 @@ mod signal_tests {
             let result = context.root(plan);
             assert_eq!(result.is_ok(), outcome == 0);
             assert!(weak.upgrade().is_none());
-            assert!(signal_subscribers().is_empty());
+            assert!(signal_subscribed_sources().is_empty());
             drop((result, source, context));
             clean();
         }
@@ -975,7 +1156,10 @@ mod signal_lifetime_tests {
                 });
                 subscriptions.push(signal_subscribe(source.clone(), observer, &mut context));
             }
-            assert_eq!(SIGNAL_SUBSCRIBERS.with(|s| s.borrow().len()), 1024);
+            assert_eq!(
+                SIGNAL_SUBSCRIBERS.with(|s| s.borrow().values().map(BTreeMap::len).sum::<usize>()),
+                1024
+            );
             assert!(ALLOCATIONS.with(Cell::get) - allocations <= 4097);
             assert!(PEAK.with(Cell::get) <= baseline + 4098);
             assert!(LIVE.with(Cell::get) <= baseline + 4096);
