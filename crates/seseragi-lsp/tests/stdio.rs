@@ -4918,7 +4918,7 @@ fn hover_signature_help_and_completion_follow_the_argument_at_the_cursor() {
         .iter()
         .find(|item| item["label"] == "unsolved")
         .unwrap();
-    assert_eq!(unsolved["detail"], "unknown");
+    assert_eq!(unsolved["detail"], "A");
 }
 
 /// Opens files of a package that has a library, a test and a benchmark, and
