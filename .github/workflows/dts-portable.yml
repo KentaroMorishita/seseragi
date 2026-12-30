@@ -34,7 +34,10 @@ on:
       - "examples/spec/artifacts/provider-manifest-schema-1/**"
       - "package.json"
       - "bun.lock"
+      - "examples/spec/fixtures/semantic-interop-schema-1/npm/**"
+      - "examples/spec/artifacts/semantic-interop-schema-1/npm/**"
       - "scripts/check-dts-wasm.ts"
+      - "scripts/check-real-package-interop.ts"
       - "scripts/check-scoped.sh"
       - "scripts/portable-parser-environment.ts"
       - "scripts/run-portable-parser.ts"
@@ -79,7 +82,10 @@ on:
       - "examples/spec/artifacts/provider-manifest-schema-1/**"
       - "package.json"
       - "bun.lock"
+      - "examples/spec/fixtures/semantic-interop-schema-1/npm/**"
+      - "examples/spec/artifacts/semantic-interop-schema-1/npm/**"
       - "scripts/check-dts-wasm.ts"
+      - "scripts/check-real-package-interop.ts"
       - "scripts/check-scoped.sh"
       - "scripts/portable-parser-environment.ts"
       - "scripts/run-portable-parser.ts"
@@ -142,6 +148,12 @@ jobs:
           cargo test --locked -p seseragi-cli --test dts
           cargo test --locked -p seseragi-wasm
           cargo test --locked -p seseragi-conformance --bin seseragi-conformance runtime_package::http_server::tests
+      # Runs before the browser artifact check, which stops this job on a pull
+      # request that has not rebuilt the artifact yet.
+      - name: Compare the conversion of pinned npm packages
+        run: |
+          bun install --frozen-lockfile
+          bun run check:dts:npm
       - name: Build and execute converter without host imports
         run: bun run check:dts:wasm
       - uses: jetli/wasm-pack-action@v0.4.0

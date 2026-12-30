@@ -342,7 +342,7 @@ fn compile_file(
     };
     let exports = &selection.names;
     let source = format!("{original}{}", bindings.extension);
-    let checked = compile_core_module(CompileInput::new(path, "experimental/main", &source))
+    let checked = compile_core_module(CompileInput::new(path, "single-file/main", &source))
         .map_err(|mut diagnostics| {
             bindings.relocate(&original, &mut diagnostics);
             seseragi_driver::render_terminal_diagnostics(&diagnostics, &source)
@@ -357,10 +357,10 @@ fn compile_file(
     }
     let artifact = seseragi_backend_rust::emit_program_wasm_with_options(
         &[&checked.core_ir],
-        "experimental/main",
+        "single-file/main",
         exports,
         [(
-            "experimental/main".to_owned(),
+            "single-file/main".to_owned(),
             seseragi_backend_rust::RustSourceFile {
                 path: seseragi_project::standalone_runtime_source_path(path),
                 text: source.clone(),

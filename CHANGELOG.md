@@ -1,5 +1,18 @@
 # Change Log
 
+## [0.95.1] - 2026-12-30
+
+### Fixed
+
+- `std/time.atTimeZone` keeps the previous UTC offset through the last fraction of a second before a time zone transition earlier than 1970, in the TypeScript and native runtimes (#2437).
+- HTTP clients keep an empty query at the end of a URL. A request to `/q?` used to reach the server as `/q`, so `requestQuery` returned `Nothing` instead of `Just ""` (#2476).
+- SemVer ranges with `^` and `~` no longer reach past the next major, minor or patch version when a component is at its maximum value (#2467).
+- Run entries, export names and export targets of a manifest reject a path that starts with a Windows drive prefix after Unicode NFC normalization, such as `K:/lib` with the Kelvin sign, on every platform (#2460).
+- The language server resolves `self/` imports when the editor opens only a subfolder of a package. It looks for the nearest `seseragi.toml` above the opened folder too (#2471).
+- Playground tooltips show `unknown` for a declaration whose type cannot be inferred, as the expression tooltip does (#2439).
+- Playground diagnostic cards, editor markers and tooltips point to the right source range in files with CRLF line endings (#2468).
+- Diagnostics that name the module of a single file, such as `SES-T0202`, read the same for the process and native targets. The native target used to call the module `experimental/main` (#2473).
+
 ## [0.95.0] - 2026-12-27
 
 ### Changed

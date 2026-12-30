@@ -65,7 +65,7 @@
 | `namespaced-reduce-rejection` | `diagnostic` | `cli-build`, `wasm-project` | `crates/seseragi-cli/tests/build.rs`<br>`apps/playground/tests/playground.integration.test.ts` |
 | `opaque-struct` | `run` | `cli-run` | `crates/seseragi-cli/tests/run.rs` |
 | `package-invalid-manifest` | `diagnostic` | `cli-lint` | `crates/seseragi-cli/tests/project_fixtures.rs` |
-| `package-path-dependency` | `run` | `project-loader` | `crates/seseragi-project/src/local_project/tests.rs`<br>`crates/seseragi-driver/src/local_project.rs` |
+| `package-path-dependency` | `run` | `project-loader` | `crates/seseragi-project/src/local_project/tests.rs` |
 | `package-path-dependency-basic` | `run` | `cli-run`, `project-loader` | `crates/seseragi-cli/tests/run.rs`<br>`crates/seseragi-driver/src/local_project.rs` |
 | `package-stale-lock` | `diagnostic` | `project-loader` | `crates/seseragi-project/src/lockfile/tests.rs` |
 | `package-undeclared-dependency` | `diagnostic` | `cli-lint` | `crates/seseragi-cli/tests/project_fixtures.rs` |

@@ -442,6 +442,27 @@ fn benchmark_settings_have_validated_defaults_and_safe_integers() {
 }
 
 #[test]
+fn rejects_module_drive_prefixes_created_by_nfc() {
+    let header = "[package]\nname='acme/app'\nversion='1.0.0'\nlanguage='^0.1.0'\n";
+    for path in ["\u{212A}:/lib", "\u{212A}:lib"] {
+        for field in [
+            format!("[run]\nentry='{path}'"),
+            format!("[exports]\n'.'='{path}'"),
+            format!("[exports]\n'{path}'='lib'"),
+        ] {
+            let error = parse_manifest(&format!("{header}{field}")).unwrap_err();
+            assert_eq!(error.code(), "SES-K0101", "{field}");
+            assert!(
+                error
+                    .to_string()
+                    .contains("module path must be relative to its root"),
+                "{error}"
+            );
+        }
+    }
+}
+
+#[test]
 fn package_paths_reject_windows_drive_prefixes_on_every_host() {
     let header = "[package]\nname='acme/app'\nversion='1.0.0'\nlanguage='^0.1.0'\n";
     for path in ["C:/dir", "d:dir", "E:"] {
@@ -577,4 +598,39 @@ fn normalized_export_keeps_the_original_target_location() {
         &source[super::export_target_range(source, "café").unwrap()],
         "'missing'"
     );
+}
+
+#[test]
+fn language_and_registry_ranges_keep_bounds_at_u64_max() {
+    let max = u64::MAX;
+    let prev = max - 1;
+    for (range, candidate, expected) in [
+        (format!("^0.0.{max}"), Version::new(0, 1, 0), false),
+        (format!("^0.{max}.0"), Version::new(1, 0, 0), false),
+        (format!("~1.{max}.0"), Version::new(2, 0, 0), false),
+        (format!("~1.{max}.0"), Version::new(1, max, 1), true),
+        (format!("^0.0.{prev}"), Version::new(0, 1, 0), false),
+        (format!("^0.0.{prev}"), Version::new(0, 0, max), false),
+        (format!("^0.0.{max}+ci"), Version::new(0, 0, max), true),
+        (format!("^0.0.{max}"), Version::new(0, 0, prev), false),
+        (format!("^0.{max}.0"), Version::new(0, max, 1), true),
+        (format!("^{max}.0.0"), Version::new(max, 1, 0), true),
+        (format!("~1.{prev}.0"), Version::new(1, max, 0), false),
+    ] {
+        let manifest = parse_manifest(&format!(
+            "[package]\nname='acme/app'\nversion='1.0.0'\nlanguage='{range}'\n[dependencies]\n'acme/lib'='{range}'"
+        )).unwrap();
+        let ManifestDependency::Registry { version, .. } = &manifest.dependencies["acme/lib"]
+        else {
+            panic!("expected a registry dependency");
+        };
+        assert_eq!(
+            (
+                manifest.package.language.matches(&candidate),
+                version.matches(&candidate)
+            ),
+            (expected, expected),
+            "{range} with {candidate}"
+        );
+    }
 }

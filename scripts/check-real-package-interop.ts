@@ -72,6 +72,20 @@ const destination = path.join(
   "examples/spec/artifacts/semantic-interop-schema-1/npm"
 )
 mkdirSync(destination, { recursive: true })
+/**
+ * A release changes the converter version, and with it the graph digest, while
+ * the conversion stays the same. The records hold fixed text in their place.
+ * Both also occur inside embedded JSON text, where quotes are escaped.
+ */
+function withoutConverterVersion(record: string): string {
+  return record
+    .replace(
+      /(\\?"name\\?": \\?"seseragi-dts\\?",(?:\\n|\s)*\\?"version\\?": \\?")[^"\\]+/g,
+      "$1<converter version>"
+    )
+    .replace(/(\\?"graphDigest\\?": \\?")[0-9a-f]{64}/g, "$1<graph digest>")
+}
+const drifted: string[] = []
 for (const item of cases) {
   const packageRoot = path.join(modules, item.package)
   const declaration = path.join(packageRoot, item.declaration)
@@ -146,13 +160,15 @@ for (const item of cases) {
     targets: item.targets,
   }
   const expected = path.join(destination, `${item.package}.json`)
-  const actual = `${JSON.stringify(data, null, 2)}\n`
+  const actual = withoutConverterVersion(`${JSON.stringify(data, null, 2)}\n`)
   if (write) writeFileSync(expected, actual)
   if (!existsSync(expected) || readFileSync(expected, "utf8") !== actual)
-    throw new Error(
-      `Real package semantic/projection drift in ${item.package}; inspect reasons and registry provenance before --write`
-    )
+    drifted.push(item.package)
   console.log(
     `${metadata.name}@${metadata.version}: ${data.surfaceStatus}; ${Object.keys(data.interpretation?.symbols ?? {}).length} interpreted public symbols; generated=${data.conversion.generated !== null}`
   )
 }
+if (drifted.length > 0)
+  throw new Error(
+    `Real package semantic/projection drift in ${drifted.join(", ")}; run \`bun run check:dts:npm --write\`, then inspect reasons and registry provenance in the diff before committing`
+  )

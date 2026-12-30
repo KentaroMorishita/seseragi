@@ -61,11 +61,11 @@
           "default"
         ]
       },
-      "graphDigest": "f3606cfd624559048dcc3e146ca5c41e05793c2de0fbde1993dc9504e3533273",
+      "graphDigest": "<graph digest>",
       "identity": {
         "frontend": {
           "name": "seseragi-dts",
-          "version": "0.61.26"
+          "version": "<converter version>"
         },
         "runtimeContractDigest": null,
         "settingsDigest": "2ab0c863a5490f6d94d1c78bf7aa9ecab2bec34fd8c821c72abc59463b00c5c3",
@@ -3406,7 +3406,7 @@
                 "name": "seseragi-binding-settings",
                 "version": "sha256:2ab0c863a5490f6d94d1c78bf7aa9ecab2bec34fd8c821c72abc59463b00c5c3"
               },
-              "reason": "generic constraints and defaults require a semantic projection policy; emitting unconstrained parameters would erase their meaning",
+              "reason": "generic constraints require a semantic projection policy; emitting unconstrained parameters would erase their meaning",
               "rule": "SES-F0102",
               "typeRef": 63
             },
@@ -5158,7 +5158,7 @@
         "code": "SES-F0102",
         "end": 1373,
         "file": "declaration.d.ts",
-        "message": "generic constraints and defaults require a semantic projection policy; emitting unconstrained parameters would erase their meaning",
+        "message": "generic constraints require a semantic projection policy; emitting unconstrained parameters would erase their meaning",
         "severity": "Error",
         "start": 1268,
         "symbol": "default"
@@ -5169,7 +5169,7 @@
       "identity": {
         "frontend": {
           "name": "seseragi-dts",
-          "version": "0.61.26"
+          "version": "<converter version>"
         },
         "runtimeContractDigest": null,
         "settingsDigest": "2ab0c863a5490f6d94d1c78bf7aa9ecab2bec34fd8c821c72abc59463b00c5c3",
@@ -6685,11 +6685,11 @@
         "default"
       ]
     },
-    "graphDigest": "f3606cfd624559048dcc3e146ca5c41e05793c2de0fbde1993dc9504e3533273",
+    "graphDigest": "<graph digest>",
     "identity": {
       "frontend": {
         "name": "seseragi-dts",
-        "version": "0.61.26"
+        "version": "<converter version>"
       },
       "runtimeContractDigest": null,
       "settingsDigest": "2ab0c863a5490f6d94d1c78bf7aa9ecab2bec34fd8c821c72abc59463b00c5c3",

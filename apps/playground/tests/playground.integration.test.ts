@@ -2782,7 +2782,7 @@ describe("Playground sample catalog", () => {
 
     expect(main).toContain("renderWorkspaceDiagnosticCards(")
     expect(main).toContain("activateWorkspaceFile(workspaceState, path)")
-    expect(main).toContain("utf8RangeToUtf16(")
+    expect(main).toContain("utf8RangeToEditorRange(")
     expect(main).toContain('mobilePanels.show("code")')
     expect(cards).toContain("diagnostic.message")
     expect(cards).not.toContain("diagnostic.messageKey")
@@ -2861,6 +2861,16 @@ describe("Playground sample catalog", () => {
     )
     expect(formItems.map((item) => item.signature).join("\n")).not.toMatch(
       /\bMsg\b/
+    )
+  })
+
+  test("shows unknown on both the declaration and the unresolved expression", async () => {
+    const source = "let x = missing"
+    const analysis = await analyze(source)
+    expect(analysis.diagnostics.diagnostics).toHaveLength(1)
+    expect(analysisHoverAt(analysis, source, 4)?.title).toBe("x: unknown")
+    expect(analysisHoverAt(analysis, source, 8)?.title).toBe(
+      "expression: unknown"
     )
   })
 

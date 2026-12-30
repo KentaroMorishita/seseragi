@@ -155,7 +155,21 @@ async function validateInventory(): Promise<Inventory> {
           `${name} evidence is missing: ${evidence}`
         )
         assert(
-          (await Bun.file(path).text()).includes(name),
+          /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(path) || path.endsWith(".rs"),
+          `${name} evidence must be a test source: ${evidence}`
+        )
+        const source = await Bun.file(path).text()
+        assert(
+          path.endsWith(".rs")
+            ? /^\s*#\[(?:\w+::)*test(?:\(.*\))?\]/m.test(source)
+            : /^\s*(?:test|it)\s*[.(]/m.test(source),
+          `${name} evidence has no tests: ${evidence}`
+        )
+        const literals = source.matchAll(/(["'`])([^"'`\r\n]*)\1/g)
+        assert(
+          Array.from(literals).some((match) =>
+            match[2]?.split("/").includes(name)
+          ),
           `${name} evidence does not reference the fixture: ${evidence}`
         )
       }
