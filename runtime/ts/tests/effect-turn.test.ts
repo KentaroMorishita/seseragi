@@ -479,3 +479,59 @@ test("a cancellation keeps what a foreign Task delivered", async () => {
     expect(taken).toBe(delivered)
   }
 })
+
+const later: Effect<unknown, string, unknown> = yieldNow()
+const failLater = (name: string, turns: number): typeof later =>
+  turns === 0
+    ? fail(name)
+    : flatMap(yieldNow(), () => failLater(name, turns - 1))
+const low = fail("low")
+const high = fail("high")
+
+// An inner race or parallel asks which of its Fibers end in the turn, and
+// cancels the others, before it fails in that turn itself.
+for (const [name, effect] of [
+  ["parallel in parallel", parallel([parallel([later, low]), high])],
+  ["parallel in race", race(parallel([later, low]), high)],
+  ["race in parallel", parallel([race(later, low), high])],
+  ["race in race in race", race(race(later, race(low, later)), high)],
+  [
+    "timeout around a race in parallel",
+    parallel([
+      parallel([later, timeout(duration(60_000), race(later, low))]),
+      high,
+    ]),
+  ],
+  [
+    "a race that others overtake",
+    parallel([failLater("high", 1), race(later, low)]),
+  ],
+  [
+    "a parallel that answers together with the outer one",
+    parallel([
+      then(yielding, yielding),
+      parallel([later, failLater("high", 2), low]),
+      race(high, succeed(1)),
+    ]),
+  ],
+  [
+    "a parallel that an ended race overtakes",
+    race(parallel([later, low, succeed(1)]), race(later, later)),
+  ],
+] as ReadonlyArray<readonly [string, typeof later]>) {
+  test(`nested Fibers keep the failure of the earliest turn: ${name}`, async () => {
+    expect(await successOf(effect as Effect<never, string, unknown>)).toEqual(
+      Left("low")
+    )
+  })
+}
+
+test("a Fiber that fails in a later turn is not waited for", async () => {
+  const effect = parallel([
+    parallel([failLater("low", 3), succeed(1)]),
+    race(later, high),
+  ] as ReadonlyArray<typeof later>)
+  expect(await successOf(effect as Effect<never, string, unknown>)).toEqual(
+    Left("high")
+  )
+})
