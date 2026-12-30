@@ -4141,9 +4141,15 @@
       "parent": 0,
       "kind": "comprehension",
       "origin": {
-        "start": 1946,
-        "end": 1986
-      }
+        "start": 1936,
+        "end": 1987
+      },
+      "excludedOrigins": [
+        {
+          "start": 1946,
+          "end": 1986
+        }
+      ]
     },
     {
       "id": 23,

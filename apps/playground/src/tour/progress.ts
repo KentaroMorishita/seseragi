@@ -52,7 +52,13 @@ export function loadTourProgress(
     currentLessonId,
     completedLessonIds: [...new Set(completedLessonIds)],
   }
-  if (legacy !== null) saveTourProgress(storage, progress)
+  if (legacy !== null) {
+    try {
+      saveTourProgress(storage, progress)
+    } catch {
+      // The legacy data stays, so the next visit can migrate it again.
+    }
+  }
   return progress
 }
 

@@ -485,9 +485,21 @@ const MAX_FINITE_FLOAT = makeDecimal(((1n << 53n) - 1n) << 971n, 0n)
 
 function makeDecimal(coefficient: bigint, scale: bigint): Decimal {
   if (coefficient === 0n) return ZERO
-  while (coefficient % 1_000_000_000n === 0n) {
-    coefficient /= 1_000_000_000n
-    scale -= 9n
+  if (coefficient % 1_000_000_000n === 0n) {
+    // Squaring the divisor removes n zeros in O(log n) divisions. Every power
+    // is then tried once more, from the largest down, on what is left.
+    const powers = [1_000_000_000n]
+    while (coefficient % powers.at(-1)! === 0n) {
+      const power = powers.at(-1)!
+      coefficient /= power
+      scale -= 9n << BigInt(powers.length - 1)
+      powers.push(power * power)
+    }
+    for (let index = powers.length - 2; index >= 0; index -= 1) {
+      if (coefficient % powers[index]! !== 0n) continue
+      coefficient /= powers[index]!
+      scale -= 9n << BigInt(index)
+    }
   }
   while (coefficient % 10_000n === 0n) {
     coefficient /= 10_000n
@@ -506,7 +518,14 @@ function quantizeAtScale(
   value: Decimal
 ): Decimal {
   if (targetScale >= value.scale) return value
-  const divisor = powerOfTen(value.scale - targetScale)
+  let dropped = value.scale - targetScale
+  if (dropped > POW10_CACHE_MAX) {
+    // Dropping more digits than there are leaves a nonzero part below one
+    // half however many they are, so a huge power is never materialized.
+    const digits = absBigInt(value.coefficient).toString().length
+    if (dropped > digits) dropped = BigInt(digits + 1)
+  }
+  const divisor = powerOfTen(dropped)
   return makeDecimal(
     roundQuotient(value.coefficient, divisor, mode),
     targetScale

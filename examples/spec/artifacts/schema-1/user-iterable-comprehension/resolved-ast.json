@@ -1520,9 +1520,15 @@
       "parent": 10,
       "kind": "comprehension",
       "origin": {
-        "start": 616,
-        "end": 631
-      }
+        "start": 599,
+        "end": 648
+      },
+      "excludedOrigins": [
+        {
+          "start": 616,
+          "end": 631
+        }
+      ]
     },
     {
       "id": 12,

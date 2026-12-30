@@ -536,9 +536,15 @@
       "parent": 1,
       "kind": "comprehension",
       "origin": {
-        "start": 67,
-        "end": 82
-      }
+        "start": 49,
+        "end": 99
+      },
+      "excludedOrigins": [
+        {
+          "start": 67,
+          "end": 82
+        }
+      ]
     },
     {
       "id": 3,

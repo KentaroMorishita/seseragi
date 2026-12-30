@@ -166,6 +166,42 @@ describe("explicit Decimal rounding", () => {
     ).toBe("500")
   })
 
+  test("quantize drops any number of digits without building the power", () => {
+    const modes = [
+      [HalfEven, "0", "0"],
+      [HalfUp, "0", "0"],
+      [TowardZero, "0", "0"],
+      [AwayFromZero, "0.01", "-0.01"],
+      [Floor, "0", "-0.01"],
+      [Ceiling, "0.01", "0"],
+    ] as const
+    for (const tiny of ["9e-50", "99e-2000000000", "1e-99999999999999999999"]) {
+      for (const [mode, positive, negative] of modes) {
+        expect(format(quantize(2, mode, value(tiny)))).toBe(positive)
+        expect(format(quantize(2, mode, value(`-${tiny}`)))).toBe(negative)
+      }
+    }
+    expect(format(quantize(-2_000_000_000, HalfEven, value("123")))).toBe("0")
+    // Dropping exactly the digits there are can still round up.
+    const long = "6".padEnd(60, "1")
+    expect(format(quantize(0, HalfUp, value(`0.${long}`)))).toBe("1")
+    expect(format(quantize(0, HalfUp, value(`0.0${long}`)))).toBe("0")
+  })
+
+  test("removes every trailing zero from the coefficient", () => {
+    for (let zeros = 0; zeros <= 200; zeros += 1) {
+      const text = `1${"0".repeat(zeros)}`
+      expect(decimalEq.eq(value(`-${text}e-${zeros}`))(value("-1"))).toBe(true)
+      expect(format(value(`${text}7`))).toBe(`${text}7`)
+    }
+  })
+
+  test("parses a long run of trailing zeros quickly", () => {
+    const started = performance.now()
+    expect(format(value(`1.${"0".repeat(300_000)}`))).toBe("1")
+    expect(performance.now() - started).toBeLessThan(2_000)
+  })
+
   test("implements all six quantize directions for both signs", () => {
     const positive = value("2.5")
     const negative = value("-2.5")

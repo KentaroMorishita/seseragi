@@ -98,7 +98,11 @@ import { exampleEntries, lessonEntries } from "./ui/search-index"
 import { connectSearchPalette, type SearchCommand } from "./ui/search-palette"
 import { connectSheetDrag } from "./ui/sheet-drag"
 import { createThemeController } from "./ui/theme"
-import { browserStorage, connectThemeButton } from "./ui/theme-button"
+import {
+  browserStorage,
+  connectThemeButton,
+  localStorageOrFailing,
+} from "./ui/theme-button"
 import { createWorkspaceEditorSessions } from "./workspace/editor-session"
 import {
   connectWorkspaceTabs,
@@ -121,8 +125,11 @@ import {
   type WorkspaceState,
 } from "./workspace/model"
 import {
+  blankWorkspaceOrigin,
   confirmDirtyWorkspaceSwitch,
+  discardUnreadableWorkspace,
   persistWorkspace,
+  readUnreadableWorkspace,
   restoreWorkspace,
 } from "./workspace/persistence"
 import {
@@ -133,6 +140,7 @@ import {
   workspaceProjectRevision,
 } from "./workspace/project-request"
 import { playgroundSession } from "./workspace/shared-session"
+import { createUnreadableWorkspaceNotice } from "./workspace/unreadable-notice"
 
 type WorkspaceAnalysisResult = Readonly<{
   activeDocument?: AnalysisDocument
@@ -333,17 +341,20 @@ const defaultSample = samples.find((sample) => sample.id === "weather-advice")
 if (defaultSample === undefined) {
   throw new Error("first example weather-advice is missing")
 }
-const blankWorkspaceOrigin = {
-  id: "playground-blank",
-  workspaceHash: "workspace:blank-v1",
-}
 const session = playgroundSession(window.location.href)
+const workspaceStorage = localStorageOrFailing()
 const restoredWorkspace = restoreWorkspace(
-  localStorage,
+  workspaceStorage,
   [...samples, blankWorkspaceOrigin],
   session.persistenceKey
 )
 const linkedSource = session.linkedSource
+const unreadableWorkspace =
+  restoredWorkspace.status === "recovered"
+    ? restoredWorkspace.unreadable
+    : undefined
+// 読めない保存データを別の場所へ移せなかった間は、上書きしないように保存を止める
+let savingHeld = unreadableWorkspace?.state === "held"
 let applicationId =
   restoredWorkspace.status === "restored" && linkedSource === undefined
     ? (restoredWorkspace.applicationId ?? crypto.randomUUID())
@@ -416,7 +427,7 @@ let workspaceState =
     : restoredWorkspace.status === "restored"
       ? restoredWorkspace.workspace
       : setWorkspaceExplorer(createWorkspace(defaultSample.workspace), {
-          width: readExplorerWidth(localStorage),
+          width: readExplorerWidth(browserStorage()),
         })
 let applyingWorkspaceSource = false
 let outputMode: "text" | "html" = initialSample?.outputMode ?? "text"
@@ -430,7 +441,8 @@ let compilingRun = false
 let analysisGeneration = 0
 let currentSample = initialSample
 let latestAnalysis: AnalysisDocument | undefined
-let persistenceFailureShown = false
+let persistenceFailureShown =
+  restoredWorkspace.status === "recovered" && unreadableWorkspace === undefined
 let editorEditable: boolean | undefined
 
 // Search（⌘K）は、例・レッスン・API・設定を一つにまとめる入口（DESIGN.md「探す場所は一つ」）。
@@ -512,7 +524,7 @@ const editor = createEditor(
 const editorSessions = createWorkspaceEditorSessions(editor, (source) =>
   createEditorState(source, handleEditorChange, editorHoverAt)
 )
-const preferences = createEditorPreferencesStore(localStorage, window)
+const preferences = createEditorPreferencesStore(browserStorage(), window)
 let showWhitespace = preferences.get().showWhitespace
 preferences.subscribe(({ showWhitespace: visible }) =>
   setWhitespaceVisible(visible)
@@ -697,9 +709,40 @@ if (
   notice.textContent = `復元時にファイル名またはフォルダー名を変更しました（${restoredWorkspace.renamedRoots.join("、")}）。コードや設定内の参照を確認してください。`
   document.querySelector("main.workspace")!.before(notice)
 }
-if (restoredWorkspace.status === "recovered") {
-  showTextOutput(restoredWorkspace.diagnostic)
-  setStatus("ready", "Workspace recovered")
+const unreadableRaw =
+  unreadableWorkspace?.raw ??
+  readUnreadableWorkspace(workspaceStorage, session.persistenceKey)
+if (unreadableRaw !== undefined) {
+  const notice = createUnreadableWorkspaceNotice({
+    document,
+    messages: () => localeController.messages(),
+    held: savingHeld,
+    onDownload: () => downloadText("seseragi-workspace.json", unreadableRaw),
+    onDiscard: () => {
+      discardUnreadableWorkspace(workspaceStorage, session.persistenceKey)
+      if (!savingHeld) return
+      savingHeld = false
+      persistCurrentWorkspace()
+    },
+  })
+  document.querySelector("main.workspace")!.before(notice.element)
+  localeController.subscribe(notice.refreshLocale)
+}
+if (
+  restoredWorkspace.status === "recovered" &&
+  unreadableWorkspace === undefined
+) {
+  // 出力欄に出すと、最初の自動実行の結果で消えてしまう
+  const notice = document.createElement("p")
+  notice.className = "workspace-notice"
+  notice.dataset.testid = "storage-unavailable"
+  notice.setAttribute("role", "status")
+  const refreshLocale = (): void => {
+    notice.textContent = localeController.messages().storageUnavailable
+  }
+  refreshLocale()
+  localeController.subscribe(refreshLocale)
+  document.querySelector("main.workspace")!.before(notice)
 }
 
 const bindingConversion = createBindingConversion(
@@ -1222,8 +1265,15 @@ function handleEditorChange(nextSource: string): void {
 }
 
 function persistCurrentWorkspace(reportFailure = false): boolean {
+  if (savingHeld) {
+    if (reportFailure) {
+      showTextOutput(localeController.messages().unreadableWorkspaceHeld)
+      setStatus("error", "Local save unavailable")
+    }
+    return false
+  }
   const result = persistWorkspace(
-    localStorage,
+    workspaceStorage,
     currentSample ?? blankWorkspaceOrigin,
     workspaceState,
     stdinInput.value,
@@ -1243,6 +1293,17 @@ function persistCurrentWorkspace(reportFailure = false): boolean {
   showTextOutput(result.diagnostic)
   setStatus("error", "Local save unavailable")
   return false
+}
+
+function downloadText(name: string, text: string): void {
+  const url = URL.createObjectURL(
+    new Blob([text], { type: "application/json" })
+  )
+  const link = document.createElement("a")
+  link.href = url
+  link.download = name
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
 function editorHoverAt(position: number) {
