@@ -6,6 +6,7 @@ import {
   attempt,
   type Effect,
   type EffectContext,
+  ensuring,
   fail,
   flatMap,
   fork,
@@ -534,4 +535,18 @@ test("a Fiber that fails in a later turn is not waited for", async () => {
   expect(await successOf(effect as Effect<never, string, unknown>)).toEqual(
     Left("high")
   )
+})
+
+// The inner race is decided in the first turn, but cancels the slower Fiber
+// first. That takes a timer, during which the release of the other one ends.
+test("a release that ended while another Fiber was cancelled still counts", async () => {
+  const releasing = ensuring(yieldNow(), fail("released"))
+  const first = race(succeed(24), later)
+  for (const inner of [race(first, releasing), race(releasing, first)]) {
+    expect(
+      await successOf(
+        race(inner, succeed(67)) as Effect<never, string, unknown>
+      )
+    ).toEqual(Right(67))
+  }
 })
