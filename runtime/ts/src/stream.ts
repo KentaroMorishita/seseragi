@@ -367,31 +367,63 @@ export function chunk<Environment, Failure, Value>(
   )
 }
 
+// A stream that `concat` made keeps its parts. Opening it walks the nested
+// ones, so that a pull costs the same however many streams are chained.
+const concatParts: unique symbol = Symbol("seseragi.stream.concat")
+
+type Concatenated<Environment, Failure, Value> = Stream<
+  Environment,
+  Failure,
+  Value
+> & {
+  readonly [concatParts]?: Readonly<{
+    suffix: Stream<Environment, Failure, Value>
+    prefix: Stream<Environment, Failure, Value>
+  }>
+}
+
 export function concat<Environment, Failure, Value>(
   suffix: Stream<Environment, Failure, Value>,
   prefix: Stream<Environment, Failure, Value>
 ): Stream<Environment, Failure, Value> {
-  return makeStream(async (environment, context) => {
-    const prefixCursor = await prefix.open(environment, context)
-    let current: OwnedCursor<Value> = {
-      cursor: prefixCursor,
-      close: prefixCursor.close,
+  type Part = Concatenated<Environment, Failure, Value>
+  const open: Part["open"] = async (environment, context) => {
+    // The streams still to open; the next one is the last.
+    const rest: Part[] = [suffix]
+    const firstPart = (part: Part): Part => {
+      let first = part
+      for (
+        let parts = first[concatParts];
+        parts !== undefined;
+        parts = first[concatParts]
+      ) {
+        rest.push(parts.suffix)
+        first = parts.prefix
+      }
+      return first
     }
-    let suffixStarted = false
+    const opened = await firstPart(prefix).open(environment, context)
+    let current: OwnedCursor<Value> = { cursor: opened, close: opened.close }
     return cursor(
       async (pull = context) => {
-        const result = await current.cursor.next(pull)
-        if (!result.done || suffixStarted) return result
-        await current.close()
-        suffixStarted = true
-        current = (await duringPull(context, pull, async (opening) =>
-          suffix.open(environment, opening)
-        )) as OwnedCursor<Value>
-        return current.cursor.next(pull)
+        while (true) {
+          const result = await current.cursor.next(pull)
+          if (!result.done) return result
+          const following = rest.pop()
+          if (following === undefined) return result
+          await current.close()
+          current = (await duringPull(context, pull, async (opening) =>
+            firstPart(following).open(environment, opening)
+          )) as OwnedCursor<Value>
+        }
       },
       () => current.close()
     )
-  })
+  }
+  return Object.freeze({
+    open,
+    [concatParts]: Object.freeze({ suffix, prefix }),
+  }) as Part
 }
 
 export function zip<Environment, Failure, LeftValue, RightValue>(
