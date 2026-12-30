@@ -127,9 +127,10 @@ const main = (argv: string[]): number => {
     `Shard ${shard.index}/${shard.count}: ${selected.length} of ${total} tests from ${targets.length} targets`
   )
   if (selected.length === 0) return 0
+  // A failing suite must not hide the results of the suites after it.
   return run(
     "cargo",
-    ["test", ...cargoArgs, "--", "--exact", ...selected],
+    ["test", ...cargoArgs, "--no-fail-fast", "--", "--exact", ...selected],
     false
   ).status
 }
