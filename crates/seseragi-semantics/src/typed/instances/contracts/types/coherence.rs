@@ -19,10 +19,7 @@ pub(crate) fn local_head(
     resolved: &ResolvedModule,
     instance: &TypedInstance,
 ) -> Option<CoherenceHead> {
-    let declaration = resolved
-        .declarations
-        .iter()
-        .find(|declaration| declaration.span() == instance.origin)?;
+    let declaration = resolved.declarations_at(instance.origin).next()?;
     let arguments = if let SurfaceDecl::Instance {
         arguments,
         type_parameters,
@@ -105,6 +102,31 @@ pub(crate) enum HeadRelation {
 }
 
 impl CoherenceHead {
+    /// The nominal type whose arguments alone tell this head from the others of
+    /// the trait. Heads with different ones are `Disjoint`: no substitution
+    /// turns one of the types into the other.
+    pub(in crate::typed::instances) fn sole_nominal(
+        &self,
+        trait_identity: &str,
+    ) -> Option<TypeIdentity> {
+        let [argument] = self.arguments.as_slice() else {
+            return None;
+        };
+        if crate::prelude::determining_instance_arguments(trait_identity)
+            .is_some_and(|count| count != 1)
+        {
+            return None;
+        }
+        let mut head = term(argument, &self.parameters, false)?;
+        while let Term::Apply(constructor, _) = head {
+            head = *constructor;
+        }
+        match head {
+            Term::Named(identity) => Some(identity),
+            _ => None,
+        }
+    }
+
     pub(crate) fn relation(&self, other: &Self, trait_identity: &str) -> HeadRelation {
         if self.arguments.len() != other.arguments.len() {
             return HeadRelation::Unproved;

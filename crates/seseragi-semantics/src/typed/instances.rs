@@ -1,5 +1,6 @@
 use crate::{ResolvedModule, TypedInstance, TypedType};
 use seseragi_syntax::ByteSpan;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::TypedResolution;
 
@@ -13,6 +14,7 @@ mod user;
 pub(crate) use crate::instance_identity::{
     canonical_instance_head_identity, canonical_instance_head_key, canonical_instance_identity,
 };
+use contracts::TypeIdentity;
 pub(crate) use contracts::{
     alias_constructor_omitted_suffix, alias_constructor_type_function, analyze_instance_contracts,
     dependency_head, has_trait_operator_contract, CoherenceHead, HeadRelation,
@@ -126,21 +128,37 @@ pub(crate) fn analyze_instances(
             }
         }
     }
+    let owners = declared_owners(resolved);
     for instance in &instances {
         // The head of an `operator` in an `impl` repeats the types of its
         // signature. One that is already reported there leaves the head open.
-        let reported = resolved.declarations.iter().any(|declaration| {
-            matches!(declaration, seseragi_syntax::SurfaceDecl::Instance { span, arguments, .. }
-                if *span == instance.origin
-                    && arguments.iter().any(|argument| resolution.arity_mismatches().within(argument)))
-        });
+        let reported = resolved
+            .declarations_at(instance.origin)
+            .any(|declaration| {
+                let seseragi_syntax::SurfaceDecl::Instance { arguments, .. } = declaration else {
+                    return false;
+                };
+                arguments
+                    .iter()
+                    .any(|argument| resolution.arity_mismatches().within(argument))
+            });
         if reported {
             continue;
         }
-        let erased_parameter = resolved.declarations.iter().any(|declaration| {
-            matches!(declaration, seseragi_syntax::SurfaceDecl::Instance { span, type_parameters, arguments, .. }
-                if *span == instance.origin && contracts::has_unrepresented_parameters(resolved, *span, type_parameters, arguments))
-        });
+        let erased_parameter = resolved
+            .declarations_at(instance.origin)
+            .any(|declaration| {
+                let seseragi_syntax::SurfaceDecl::Instance {
+                    span,
+                    type_parameters,
+                    arguments,
+                    ..
+                } = declaration
+                else {
+                    return false;
+                };
+                contracts::has_unrepresented_parameters(resolved, *span, type_parameters, arguments)
+            });
         if erased_parameter || instance.arguments.iter().any(|argument| matches!(argument, TypedType::Hole)) {
             issues.push(DerivedInstanceIssue::UnresolvedInstanceHead { primary: instance.origin });
         } else if has_structural_head_without_nominal(instance)
@@ -150,7 +168,7 @@ pub(crate) fn analyze_instances(
             issues.push(DerivedInstanceIssue::StructuralInstanceHead {
                 identity: instance.identity.clone(), primary: instance.origin,
             });
-        } else if !owns_instance_head(resolved, instance)
+        } else if !owns_instance_head(&owners, instance)
             && !issues.iter().any(|issue| matches!(issue,
                 DerivedInstanceIssue::OverlappingStandardInstance { primary, .. } if *primary == instance.origin))
         {
@@ -187,38 +205,71 @@ fn has_structural_head_without_nominal(instance: &TypedInstance) -> bool {
     structural && !nominal
 }
 
-fn owns_instance_head(resolved: &ResolvedModule, instance: &TypedInstance) -> bool {
-    resolved.declarations.iter().any(|declaration| {
-        let (origin, is_trait) = match declaration {
-            seseragi_syntax::SurfaceDecl::Trait { name_span, .. } => (*name_span, true),
+/// The canonical names of the traits and of the types that the module declares.
+fn declared_owners(resolved: &ResolvedModule) -> (BTreeSet<&str>, BTreeSet<&str>) {
+    let mut traits = BTreeSet::new();
+    let mut types = BTreeSet::new();
+    for declaration in &resolved.declarations {
+        let (origin, namespace, owners) = match declaration {
+            seseragi_syntax::SurfaceDecl::Trait { name_span, .. } => {
+                (*name_span, crate::SymbolNamespace::Trait, &mut traits)
+            }
             seseragi_syntax::SurfaceDecl::Type { name_span, .. }
             | seseragi_syntax::SurfaceDecl::Newtype { name_span, .. }
-            | seseragi_syntax::SurfaceDecl::Struct { name_span, .. } => (*name_span, false),
-            _ => return false,
+            | seseragi_syntax::SurfaceDecl::Struct { name_span, .. } => {
+                (*name_span, crate::SymbolNamespace::Type, &mut types)
+            }
+            _ => continue,
         };
-        let namespace = if is_trait {
-            crate::SymbolNamespace::Trait
-        } else {
-            crate::SymbolNamespace::Type
+        owners.extend(
+            resolved
+                .symbols_at(origin)
+                .find(|symbol| symbol.namespace == namespace)
+                .and_then(|symbol| symbol.canonical.as_deref()),
+        );
+    }
+    (traits, types)
+}
+
+fn owns_instance_head(
+    (traits, types): &(BTreeSet<&str>, BTreeSet<&str>),
+    instance: &TypedInstance,
+) -> bool {
+    traits.contains(instance.trait_identity.as_str())
+        || instance.argument_identities.iter().any(|argument| {
+            let owner = argument.split('<').next().unwrap_or(argument);
+            types.contains(owner)
+        })
+}
+
+/// The earlier instances of one trait, in their order. Two that each have a
+/// nominal type of their own (see `CoherenceHead::sole_nominal`) are disjoint,
+/// so they are never compared.
+#[derive(Default)]
+struct SeenInstances {
+    nominal: BTreeMap<TypeIdentity, Vec<usize>>,
+    other: Vec<usize>,
+    all: Vec<usize>,
+}
+
+impl SeenInstances {
+    fn comparable(&self, nominal: Option<&TypeIdentity>) -> Vec<usize> {
+        let Some(nominal) = nominal else {
+            return self.all.clone();
         };
-        let Some(owner) = resolved
-            .symbols_at(origin)
-            .find(|symbol| symbol.namespace == namespace)
-            .and_then(|symbol| symbol.canonical.as_deref())
-        else {
-            return false;
-        };
-        if is_trait {
-            instance.trait_identity == owner
-        } else {
-            instance.argument_identities.iter().any(|argument| {
-                argument == owner
-                    || argument
-                        .strip_prefix(owner)
-                        .is_some_and(|suffix| suffix.starts_with('<'))
-            })
+        let mut comparable = self.other.clone();
+        comparable.extend(self.nominal.get(nominal).into_iter().flatten());
+        comparable.sort_unstable();
+        comparable
+    }
+
+    fn add(&mut self, nominal: Option<TypeIdentity>, index: usize) {
+        self.all.push(index);
+        match nominal {
+            Some(nominal) => self.nominal.entry(nominal).or_default().push(index),
+            None => self.other.push(index),
         }
-    })
+    }
 }
 
 fn local_instance_conflicts(
@@ -230,11 +281,20 @@ fn local_instance_conflicts(
         .map(|instance| contracts::local_head(resolved, instance))
         .collect::<Vec<_>>();
     let mut issues = Vec::new();
+    let mut traits = BTreeMap::new();
     for (index, instance) in local_instances.iter().enumerate() {
-        let first = local_instances[..index]
-            .iter()
-            .enumerate()
-            .find_map(|(previous, first)| {
+        let trait_identity = canonical_trait(&instance.trait_identity);
+        let nominal = heads[index]
+            .as_ref()
+            .and_then(|head| head.sole_nominal(&trait_identity));
+        let seen = traits
+            .entry(trait_identity)
+            .or_insert_with(SeenInstances::default);
+        let first = seen
+            .comparable(nominal.as_ref())
+            .into_iter()
+            .find_map(|previous| {
+                let first = &local_instances[previous];
                 let exact =
                     canonical_instance_head_key(&first.trait_identity, &first.argument_identities)
                         == canonical_instance_head_key(
@@ -256,6 +316,7 @@ fn local_instance_conflicts(
                 };
                 (relation != HeadRelation::Disjoint).then_some((first, relation))
             });
+        seen.add(nominal, index);
         if let Some((first, relation)) = first {
             let issue = if relation == HeadRelation::Unproved {
                 DerivedInstanceIssue::UnprovedInstanceCoherence {

@@ -1,13 +1,14 @@
 use crate::{ExternalTypeBinding, TypedParameter, TypedRecordField, TypedType};
 use seseragi_syntax::{InterfaceRecordField, InterfaceType};
+use std::rc::Rc;
 
 #[derive(Clone)]
 pub(super) struct InterfaceTypes<'a> {
     bindings: &'a [ExternalTypeBinding],
     canonical_unit: bool,
     parameters: std::collections::BTreeSet<String>,
-    local_nominals: std::collections::BTreeMap<String, (String, String)>,
-    nominal_owners: std::collections::BTreeMap<String, (String, String)>,
+    local_nominals: Rc<std::collections::BTreeMap<String, (String, String)>>,
+    nominal_owners: Rc<std::collections::BTreeMap<String, (String, String)>>,
 }
 
 impl<'a> InterfaceTypes<'a> {
@@ -32,7 +33,7 @@ impl<'a> InterfaceTypes<'a> {
                         .iter()
                         .any(|sum| sum.name == *name && sum.canonical == *symbol)
                 {
-                    self.local_nominals
+                    Rc::make_mut(&mut self.local_nominals)
                         .insert(symbol.clone(), (module.module.clone(), name.clone()));
                 }
             }
@@ -57,7 +58,11 @@ impl<'a> InterfaceTypes<'a> {
             }
         }
         for foreign in &module.foreign_modules {
-            collect(&foreign.members, &module.module, &mut self.local_nominals);
+            collect(
+                &foreign.members,
+                &module.module,
+                Rc::make_mut(&mut self.local_nominals),
+            );
         }
         self
     }
@@ -89,7 +94,7 @@ impl<'a> InterfaceTypes<'a> {
             if let crate::TypedDecl::Struct { symbol, name, .. }
             | crate::TypedDecl::Adt { symbol, name, .. } = declaration
             {
-                self.nominal_owners
+                Rc::make_mut(&mut self.nominal_owners)
                     .insert(name.clone(), (symbol.clone(), module.module.clone()));
             }
         }
