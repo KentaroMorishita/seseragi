@@ -5,6 +5,8 @@
 // unsupported.
 thread_local! {
     static CYCLE_TRACKING: Cell<bool> = const { Cell::new(false) };
+    // The payload bytes of the live values, counted only while tracking.
+    static LIVE_BYTES: Cell<usize> = const { Cell::new(0) };
     static NODES: RefCell<BTreeMap<usize, Weak<dyn TraceNode>>> = const { RefCell::new(BTreeMap::new()) };
 }
 
@@ -12,6 +14,11 @@ pub trait TraceValue {
     fn edges(&self, visit: &mut dyn FnMut(&V)) -> Result<(), &'static str>;
     fn sever_reference(&self) -> Option<V> {
         None
+    }
+    /// The bytes of a buffer that the value owns, when it can be large. The
+    /// answer must stay the same while the value lives.
+    fn payload_bytes(&self) -> usize {
+        0
     }
 }
 trait TraceNode {
@@ -30,16 +37,25 @@ impl TraceValue for String {
     fn edges(&self, _: &mut dyn FnMut(&V)) -> Result<(), &'static str> {
         Ok(())
     }
+    fn payload_bytes(&self) -> usize {
+        self.capacity()
+    }
 }
 impl TraceValue for Vec<u8> {
     fn edges(&self, _: &mut dyn FnMut(&V)) -> Result<(), &'static str> {
         Ok(())
+    }
+    fn payload_bytes(&self) -> usize {
+        self.capacity()
     }
 }
 impl TraceValue for Vec<V> {
     fn edges(&self, visit: &mut dyn FnMut(&V)) -> Result<(), &'static str> {
         self.iter().for_each(visit);
         Ok(())
+    }
+    fn payload_bytes(&self) -> usize {
+        self.capacity() * size_of::<V>()
     }
 }
 impl TraceValue for Fields {
@@ -232,22 +248,30 @@ pub fn collect_cycles() -> Result<CycleCollection, &'static str> {
 }
 
 // A collection looks at every live value, so a running program collects again
-// only once its values have doubled since the last one. The total work then
-// follows how many values the program makes, not how long it keeps them, and
-// unreachable cycles never outnumber the values kept by the last collection,
-// or this minimum.
-const MINIMUM_COLLECTED_HEAP: usize = 1024;
+// only once its values have doubled since the last one, in number or in bytes.
+// The total work then follows how much the program makes, not how long it keeps
+// it. Unreachable cycles never outgrow what the last collection kept, or these
+// minimums.
+const MINIMUM_COLLECTED_VALUES: usize = 1024;
+const MINIMUM_COLLECTED_BYTES: usize = 16 * 1024 * 1024;
 thread_local! {
-    static NEXT_COLLECTION: Cell<usize> = const { Cell::new(MINIMUM_COLLECTED_HEAP) };
+    static NEXT_COLLECTION: Cell<(usize, usize)> =
+        const { Cell::new((MINIMUM_COLLECTED_VALUES, MINIMUM_COLLECTED_BYTES)) };
 }
 
 pub fn collect_grown_cycles() -> Result<CycleCollection, &'static str> {
-    if LIVE.with(Cell::get) < NEXT_COLLECTION.with(Cell::get) {
+    let (values, bytes) = NEXT_COLLECTION.with(Cell::get);
+    if LIVE.with(Cell::get) < values && LIVE_BYTES.with(Cell::get) < bytes {
         return Ok(CycleCollection::default());
     }
     let collection = collect_cycles()?;
-    let kept = LIVE.with(Cell::get);
-    NEXT_COLLECTION.with(|next| next.set(MINIMUM_COLLECTED_HEAP.max(kept.saturating_mul(2))));
+    let twice = |kept: usize| kept.saturating_mul(2);
+    NEXT_COLLECTION.with(|next| {
+        next.set((
+            MINIMUM_COLLECTED_VALUES.max(twice(LIVE.with(Cell::get))),
+            MINIMUM_COLLECTED_BYTES.max(twice(LIVE_BYTES.with(Cell::get))),
+        ));
+    });
     Ok(collection)
 }
 
@@ -270,11 +294,38 @@ mod trace_tests {
         assert_eq!(LIVE.with(Cell::get), 0);
     }
     #[test]
+    fn cycles_that_hold_large_payloads_are_collected_by_their_bytes() {
+        enable_cycle_collection();
+        const MIB: usize = 1024 * 1024;
+        type Payload = fn() -> V;
+        let payloads: [Payload; 3] = [
+            || V::Text(Shared::new("x".repeat(MIB))),
+            || V::Bytes(Shared::new(vec![0; MIB])),
+            || V::Array(Shared::new(vec![V::Int(0); MIB / size_of::<V>()])),
+        ];
+        for payload in payloads {
+            // The kept values alone would allow thousands of cycles.
+            let kept: Vec<_> = (0..5000).map(|_| V::reference(V::Unit)).collect();
+            let mut peak = 0;
+            for _ in 0..200 {
+                let cell = V::reference(V::Unit);
+                cell.write_reference(V::fun(vec![cell.clone(), payload()], |c, _| c[0].clone()));
+                drop(cell);
+                peak = peak.max(LIVE_BYTES.with(Cell::get));
+                collect_grown_cycles().unwrap();
+            }
+            assert!(peak <= MINIMUM_COLLECTED_BYTES + MIB, "{peak}");
+            drop(kept);
+            collect_cycles().unwrap();
+            assert_eq!(LIVE_BYTES.with(Cell::get), 0);
+        }
+    }
+    #[test]
     fn a_program_that_keeps_making_cycles_stays_within_a_bounded_heap() {
         enable_cycle_collection();
         for kept in [0, 5000] {
             let kept: Vec<_> = (0..kept).map(|_| V::reference(V::Unit)).collect();
-            let limit = MINIMUM_COLLECTED_HEAP.max(kept.len() * 2) + 2;
+            let limit = MINIMUM_COLLECTED_VALUES.max(kept.len() * 2) + 2;
             let (mut peak, mut scanned) = (0, 0);
             for _ in 0..50_000 {
                 unreachable_cycle();

@@ -27,6 +27,7 @@ impl<T: TraceValue> Drop for Node<T> {
     fn drop(&mut self) {
         let _ = LIVE.try_with(|n| n.set(n.get() - 1));
         if CYCLE_TRACKING.try_with(Cell::get).unwrap_or(false) {
+            let _ = LIVE_BYTES.try_with(|n| n.set(n.get() - self.value.payload_bytes()));
             let id = self as *const Self as usize;
             let _ = NODES.try_with(|nodes| nodes.borrow_mut().remove(&id));
         }
@@ -46,6 +47,7 @@ impl<T: TraceValue + 'static> Shared<T> {
         ALLOCATIONS.with(|n| n.set(n.get() + 1));
         let node = Rc::new(Node { value });
         if CYCLE_TRACKING.with(Cell::get) {
+            LIVE_BYTES.with(|n| n.set(n.get() + node.value.payload_bytes()));
             let erased: Rc<dyn TraceNode> = node.clone();
             NODES.with(|nodes| {
                 nodes
