@@ -1270,10 +1270,14 @@ fn parse_diagnostics_from_tokens(
                     |primary: &ByteRange| range.start <= primary.start && primary.end <= range.end;
                 inside(&diagnostic.primary)
                     && header_part_diagnostics.iter().any(inside)
-                    && source_tokens
-                        .iter()
-                        .find(|token| token.start == range.start)
-                        .is_some_and(|token| token.raw == "newtype")
+                    && {
+                        let start =
+                            source_tokens.partition_point(|token| token.start < range.start);
+                        let end = source_tokens.partition_point(|token| token.start < range.end);
+                        crate::declaration::declaration_prefix(&source_tokens, start, end)
+                            .is_ok_and(|prefix| source_tokens[prefix.keyword].raw == "newtype")
+                    }
+                    && crate::surface::is_valid_type_ref(&source_tokens, diagnostic.primary.clone())
             })
         })
         .collect::<Vec<_>>();
@@ -1281,16 +1285,17 @@ fn parse_diagnostics_from_tokens(
     // check tells what, its error stands alone.
     artifact.diagnostics.retain(|diagnostic| {
         if diagnostic.message_key == "parser.invalid-type-declaration" {
-            return !declaration_diagnostics.iter().any(|declaration| {
-                matches!(
-                    declaration.message_key.as_str(),
-                    "parser.duplicate-clause"
-                        | "parser.empty-clause"
-                        | "parser.empty-type-parameters"
-                        | "parser.invalid-type-parameters"
-                ) && diagnostic.primary.start <= declaration.primary.start
-                    && declaration.primary.end <= diagnostic.primary.end
-            });
+            return guidance::has_variant_payloads(&source_tokens, diagnostic.primary.clone())
+                || !declaration_diagnostics.iter().any(|declaration| {
+                    matches!(
+                        declaration.message_key.as_str(),
+                        "parser.duplicate-clause"
+                            | "parser.empty-clause"
+                            | "parser.empty-type-parameters"
+                            | "parser.invalid-type-parameters"
+                    ) && diagnostic.primary.start <= declaration.primary.start
+                        && declaration.primary.end <= diagnostic.primary.end
+                });
         }
         diagnostic.message_key != "parser.expected-expression"
             || !root_ranges.iter().any(|range| {
@@ -2669,6 +2674,12 @@ pub fn text parts: Array<String> -> String =
                 "parser.duplicate-clause",
             ),
             ("newtype N deriving = Int\n", "parser.empty-clause"),
+            ("pub newtype N deriving = Int\n", "parser.empty-clause"),
+            ("opaque newtype N deriving = Int\n", "parser.empty-clause"),
+            (
+                "pub opaque newtype N deriving Eq deriving Show = Int\n",
+                "parser.duplicate-clause",
+            ),
             (
                 "struct S deriving Eq deriving Show { x: Int }\n",
                 "parser.duplicate-clause",
@@ -2686,6 +2697,34 @@ pub fn text parts: Array<String> -> String =
             let diagnostics = parse_diagnostics("main.ssrg", source).diagnostics;
             assert_eq!(diagnostics.len(), 1, "{source}: {diagnostics:?}");
             assert_eq!(diagnostics[0].message_key, expected_key, "{source}");
+        }
+
+        for (source, first_key, second_key) in [
+            (
+                "newtype N deriving = Array<Int\n",
+                "parser.invalid-type",
+                "parser.empty-clause",
+            ),
+            (
+                "newtype N<> = Maybe<1>\n",
+                "parser.invalid-type",
+                "parser.empty-type-parameters",
+            ),
+            (
+                "type N deriving = | A Int Int\n",
+                "parser.variant-payloads",
+                "parser.empty-clause",
+            ),
+        ] {
+            let diagnostics = parse_diagnostics("main.ssrg", source).diagnostics;
+            let mut keys: Vec<_> = diagnostics
+                .iter()
+                .map(|diagnostic| diagnostic.message_key.as_str())
+                .collect();
+            keys.sort();
+            let mut expected = vec![first_key, second_key];
+            expected.sort();
+            assert_eq!(keys, expected, "{source}: {diagnostics:?}");
         }
 
         let missing_target = parse_diagnostics("main.ssrg", "newtype N deriving =\n").diagnostics;

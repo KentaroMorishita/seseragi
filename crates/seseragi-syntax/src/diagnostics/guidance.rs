@@ -4,6 +4,19 @@
 use super::{ByteRange, Diagnostic, DiagnosticEdit, DiagnosticFix};
 use crate::{SurfaceDecl, Token, TokenKind};
 
+pub(super) fn has_variant_payloads(tokens: &[Token], primary: ByteRange) -> bool {
+    let tokens = tokens
+        .iter()
+        .filter(|token| {
+            !matches!(
+                token.kind,
+                TokenKind::TriviaComment | TokenKind::TriviaSpace | TokenKind::Eof
+            )
+        })
+        .collect::<Vec<_>>();
+    variant_payloads(&tokens, primary).is_some()
+}
+
 pub(super) fn guide(
     diagnostics: &mut Vec<Diagnostic>,
     tokens: &[Token],

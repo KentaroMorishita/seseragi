@@ -147,6 +147,23 @@ pub(crate) fn parse_surface_ast_from_tokens(stream: &crate::token::TokenStream) 
     }
 }
 
+pub(crate) fn is_valid_type_ref(tokens: &[Token], range: crate::ByteRange) -> bool {
+    let start = tokens.partition_point(|token| token.start < range.start);
+    let end = tokens.partition_point(|token| token.start < range.end);
+    if start >= end {
+        return false;
+    }
+    let parser = SurfaceParser {
+        tokens,
+        non_eof_token_count: end,
+    };
+    let trimmed_end = parser.trim_trailing_semicolons(start, end);
+    let Some((_, after)) = parser.parse_type_ref(start, trimmed_end) else {
+        return false;
+    };
+    parser.next_significant_token(after, trimmed_end).is_none()
+}
+
 struct SurfaceParser<'tokens> {
     tokens: &'tokens [Token],
     non_eof_token_count: usize,
