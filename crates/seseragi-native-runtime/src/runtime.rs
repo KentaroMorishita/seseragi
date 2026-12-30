@@ -677,6 +677,7 @@ pub fn native_text_concat(left: &Shared<NativeText>, right: &Shared<NativeText>)
 pub fn native_text_concat_parts(parts: &[V]) -> V {
     let mut total = 0usize;
     let mut non_empty = 0usize;
+    let mut has_long = false;
     let mut last_non_empty = None;
     for part in parts {
         let V::Text(text) = part else {
@@ -687,6 +688,9 @@ pub fn native_text_concat_parts(parts: &[V]) -> V {
             total = total
                 .checked_add(len)
                 .expect("Rust ABI: String length overflow");
+            if len > INLINE_TEXT_CONCAT_BYTES {
+                has_long = true;
+            }
             non_empty += 1;
             last_non_empty = Some(text);
         }
@@ -697,7 +701,7 @@ pub fn native_text_concat_parts(parts: &[V]) -> V {
     if non_empty == 1 {
         return V::Text(last_non_empty.unwrap().clone());
     }
-    if total <= INLINE_TEXT_CONCAT_BYTES {
+    if !has_long || total <= INLINE_TEXT_CONCAT_BYTES {
         let mut out = String::with_capacity(total);
         for part in parts {
             let V::Text(text) = part else { unreachable!() };
@@ -708,11 +712,33 @@ pub fn native_text_concat_parts(parts: &[V]) -> V {
         return V::string(out);
     }
     let mut acc: Option<Shared<NativeText>> = None;
+    let mut short = String::new();
+    let flush_short = |acc: &mut Option<Shared<NativeText>>, short: &mut String| {
+        if short.is_empty() {
+            return;
+        }
+        let V::Text(node) = V::string(std::mem::take(short)) else {
+            unreachable!()
+        };
+        *acc = Some(match acc.take() {
+            None => node,
+            Some(prev) => match native_text_concat(&prev, &node) {
+                V::Text(joined) => joined,
+                _ => unreachable!(),
+            },
+        });
+    };
     for part in parts {
         let V::Text(text) = part else { unreachable!() };
-        if text.get().byte_len() == 0 {
+        let len = text.get().byte_len();
+        if len == 0 {
             continue;
         }
+        if len <= INLINE_TEXT_CONCAT_BYTES {
+            short.push_str(text.get().as_str());
+            continue;
+        }
+        flush_short(&mut acc, &mut short);
         acc = Some(match acc {
             None => text.clone(),
             Some(prev) => match native_text_concat(&prev, text) {
@@ -721,6 +747,7 @@ pub fn native_text_concat_parts(parts: &[V]) -> V {
             },
         });
     }
+    flush_short(&mut acc, &mut short);
     V::Text(acc.unwrap())
 }
 
@@ -1419,16 +1446,21 @@ mod tests {
                             enable_cycle_collection();
                         }
                         let chunk = V::text("abcde");
-                        let mut text = V::text("");
-                        for _ in 0..count {
-                            text = if prepend {
-                                binary("+", chunk.clone(), text)
-                            } else {
-                                binary("+", text, chunk.clone())
-                            };
-                        }
-                        // Also verify dropping a chain directly without flattening.
-                        let unflattened = text.clone();
+                        let build_chain = || {
+                            let mut text = V::text("");
+                            for _ in 0..count {
+                                text = if prepend {
+                                    binary("+", chunk.clone(), text)
+                                } else {
+                                    binary("+", text, chunk.clone())
+                                };
+                            }
+                            text
+                        };
+                        // Verify dropping a fresh chain directly without flattening.
+                        let unflattened = build_chain();
+                        drop(unflattened);
+                        let text = build_chain();
                         let read = native_text(&text);
                         assert_eq!(read.len(), count * 5);
                         assert!(read.starts_with("abcde"));
@@ -1437,7 +1469,6 @@ mod tests {
                             unreachable!()
                         };
                         assert!(node.get().concat.borrow().is_none());
-                        drop(unflattened);
                         drop(text);
                         drop(chunk);
                         assert_eq!(LIVE.with(Cell::get), 0);
@@ -1471,6 +1502,14 @@ mod tests {
         assert_eq!(a.get().cmp(b.get()), std::cmp::Ordering::Equal);
         assert_eq!(native_hash_str(a.get()), native_hash_str(b.get()));
         assert_eq!(joined.render(), flat.render());
+        // Multiple short parts totaling > 128 bytes stay flat in one allocation.
+        let p = V::text(&"a".repeat(60));
+        let many_short = native_text_concat_parts(&[p.clone(), p.clone(), p.clone()]);
+        let V::Text(ref many_short_node) = many_short else {
+            unreachable!()
+        };
+        assert!(many_short_node.get().concat.borrow().is_none());
+        assert_eq!(many_short_node.get().as_str().len(), 180);
     }
     #[test]
     fn text_payload_bytes_track_flat_and_flattened_cycles_without_double_counting() {
