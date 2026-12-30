@@ -495,4 +495,27 @@ mod regex_tests {
             assert!(matches!(found, V::Bool(false)), "{pattern}");
         }
     }
+
+    #[test]
+    fn patterns_with_thousands_of_quantifiers_and_nested_counts_match() {
+        let words = (0..4_000)
+            .map(|index| format!("word{index};"))
+            .collect::<Vec<_>>()
+            .join("|");
+        for (pattern, input, expected) in [
+            (words.as_str(), "word3999;", true),
+            (&format!("^{}$", "a?".repeat(4_000)), "aaa", true),
+            ("^(?:(?:a{2}b){2}c){2}$", "aabaabcaabaabc", true),
+            ("^(?:(?:a{2}b){2}c){2}$", "aabaabcaabc", false),
+        ] {
+            let found = native_regex_operation(
+                "std/regex::isMatch",
+                vec![compiled(pattern), V::text(input)],
+            );
+            assert!(
+                matches!(found, V::Bool(value) if value == expected),
+                "{input}"
+            );
+        }
+    }
 }

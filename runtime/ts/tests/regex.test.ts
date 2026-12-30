@@ -251,4 +251,26 @@ describe("portable regex runtime", () => {
       expect(isMatch(compiled(source), input)).toBe(false)
     }
   })
+
+  test("handles patterns with thousands of alternatives and quantifiers", () => {
+    const words = compiled(
+      Array.from({ length: 4_000 }, (_, i) => `word${i};`).join("|")
+    )
+    expect(findAll(words, "word3999; aaa").map((m) => m.text)).toEqual([
+      "word3999;",
+    ])
+    const optional = compiled("a?".repeat(4_000))
+    expect(findAll(optional, "aaa").map((m) => m.text)).toEqual(["aaa", ""])
+  })
+
+  test("restores the outer repetition after an inner one ends", () => {
+    const matched = findAll(compiled("(?:(a){2}(b)?){2}c"), "aabaac")
+    expect(matched.map((m) => m.text)).toEqual(["aabaac"])
+    expect(isMatch(compiled("^(?:(?:a{2}b){2}c){2}$"), "aabaabcaabaabc")).toBe(
+      true
+    )
+    expect(isMatch(compiled("^(?:(?:a{2}b){2}c){2}$"), "aabaabcaabc")).toBe(
+      false
+    )
+  })
 })

@@ -4,16 +4,15 @@ enum NativeRegexInstruction {
     Split(usize, usize),
     Save(usize, usize),
     Assert(NativeRegexAssertion, usize),
-    Reset(usize, usize),
+    Reset(usize),
     CounterSplit {
-        counter: usize,
         minimum: i64,
         maximum: Option<i64>,
         body: usize,
         exit: usize,
         slots: Vec<usize>,
     },
-    Increment(usize, usize),
+    Increment(usize),
     Accept,
 }
 
@@ -27,9 +26,17 @@ struct NativeRegexThread {
     instruction: usize,
     start: usize,
     captures: Vec<Option<usize>>,
-    counts: Vec<i64>,
-    iteration_starts: Vec<Option<usize>>,
-    iteration_captures: Vec<Option<Vec<Option<usize>>>>,
+    // The quantifiers that the thread is inside, the innermost last. The
+    // instruction alone tells which quantifiers these are.
+    loops: Vec<NativeRegexLoop>,
+}
+
+#[derive(Clone)]
+struct NativeRegexLoop {
+    count: i64,
+    iteration_start: Option<usize>,
+    // Only for a body that captures.
+    iteration_captures: Option<Rc<Vec<Option<usize>>>>,
 }
 
 struct NativeRegexMatch {
@@ -71,7 +78,7 @@ impl NativeRegex {
                 | NativeRegexInstruction::Jump(next)
                 | NativeRegexInstruction::Save(_, next)
                 | NativeRegexInstruction::Assert(_, next)
-                | NativeRegexInstruction::Reset(_, next)
+                | NativeRegexInstruction::Reset(next)
                     if !exit =>
                 {
                     next
@@ -114,13 +121,9 @@ impl NativeRegex {
                     .map(|branch| self.compile_node(branch))
                     .collect();
                 let mut result = fragments.pop().unwrap();
-                for mut first in fragments.into_iter().rev() {
-                    let start = self.emit(I::Split(first.start, result.start));
-                    first.exits.extend(result.exits);
-                    result = NativeRegexFragment {
-                        start,
-                        exits: first.exits,
-                    };
+                for first in fragments.into_iter().rev() {
+                    result.start = self.emit(I::Split(first.start, result.start));
+                    result.exits.extend(first.exits);
                 }
                 result
             }
@@ -136,13 +139,11 @@ impl NativeRegex {
                 }
             }
             N::Repeat(child, minimum, maximum) => {
-                let counter = self.counter_count;
                 self.counter_count += 1;
-                let reset = self.emit(I::Reset(counter, usize::MAX));
+                let reset = self.emit(I::Reset(usize::MAX));
                 let mut slots = vec![];
                 child.capture_slots(&mut slots);
                 let split = self.emit(I::CounterSplit {
-                    counter,
                     minimum: *minimum,
                     maximum: *maximum,
                     body: usize::MAX,
@@ -150,7 +151,7 @@ impl NativeRegex {
                     slots,
                 });
                 let body = self.compile_node(child);
-                let increment = self.emit(I::Increment(counter, split));
+                let increment = self.emit(I::Increment(split));
                 self.patch(vec![(reset, false)], split);
                 let I::CounterSplit { body: target, .. } = &mut self.instructions[split] else {
                     unreachable!()
@@ -198,8 +199,7 @@ impl NativeRegex {
 // that would add a state per scalar.
 enum NativeRegexSeen {
     Gen { marks: Vec<u32>, current: u32 },
-    One(std::collections::HashSet<(usize, i64, bool)>),
-    Many(std::collections::HashSet<(usize, Vec<(i64, bool)>)>),
+    Loops(std::collections::HashSet<(usize, Vec<(i64, bool)>)>),
 }
 
 impl NativeRegexSeen {
@@ -209,8 +209,7 @@ impl NativeRegexSeen {
                 marks: vec![0; instruction_count],
                 current: 0,
             },
-            1 => Self::One(std::collections::HashSet::new()),
-            _ => Self::Many(std::collections::HashSet::new()),
+            _ => Self::Loops(std::collections::HashSet::new()),
         }
     }
 
@@ -224,8 +223,7 @@ impl NativeRegexSeen {
                     *current += 1;
                 }
             }
-            Self::One(set) => set.clear(),
-            Self::Many(set) => set.clear(),
+            Self::Loops(set) => set.clear(),
         }
     }
 
@@ -240,18 +238,12 @@ impl NativeRegexSeen {
                     true
                 }
             }
-            Self::One(set) => set.insert((
-                thread.instruction,
-                thread.counts[0],
-                thread.iteration_starts[0] == Some(position),
-            )),
-            Self::Many(set) => set.insert((
+            Self::Loops(set) => set.insert((
                 thread.instruction,
                 thread
-                    .counts
+                    .loops
                     .iter()
-                    .zip(&thread.iteration_starts)
-                    .map(|(count, start)| (*count, *start == Some(position)))
+                    .map(|entered| (entered.count, entered.iteration_start == Some(position)))
                     .collect(),
             )),
         }
@@ -327,40 +319,44 @@ impl NativeRegex {
                         scratch.stack.push(thread);
                     }
                 }
-                I::Reset(counter, next) => {
+                I::Reset(next) => {
                     thread.instruction = *next;
-                    thread.counts[*counter] = 0;
-                    thread.iteration_starts[*counter] = None;
-                    thread.iteration_captures[*counter] = None;
+                    thread.loops.push(NativeRegexLoop {
+                        count: 0,
+                        iteration_start: None,
+                        iteration_captures: None,
+                    });
                     scratch.stack.push(thread);
                 }
                 I::CounterSplit {
-                    counter,
                     minimum,
                     maximum,
                     body,
                     exit,
                     slots,
                 } => {
-                    let count = thread.counts[*counter];
+                    let count = thread.current_loop().count;
                     let enter_body = count < *minimum || maximum.is_none_or(|m| count < m);
                     if count >= *minimum {
                         let mut exiting = thread.clone();
-                        exiting.exit_counter(*counter, *exit);
+                        exiting.exit_loop(*exit);
                         scratch.stack.push(exiting);
                     }
                     if enter_body {
                         thread.instruction = *body;
-                        thread.iteration_captures[*counter] = Some(thread.captures.clone());
+                        let before = (!slots.is_empty()).then(|| Rc::new(thread.captures.clone()));
                         for &slot in slots {
                             thread.captures[slot] = None;
                         }
-                        thread.iteration_starts[*counter] = Some(position);
+                        let entered = thread.current_loop();
+                        entered.iteration_captures = before;
+                        entered.iteration_start = Some(position);
                         scratch.stack.push(thread);
                     }
                 }
-                I::Increment(counter, split) => {
-                    let previous = thread.counts[*counter];
+                I::Increment(split) => {
+                    let entered = thread.current_loop();
+                    let previous = entered.count;
                     let I::CounterSplit {
                         minimum,
                         maximum,
@@ -371,16 +367,16 @@ impl NativeRegex {
                         unreachable!()
                     };
                     let count = (previous + 1).min(maximum.unwrap_or(*minimum));
-                    if thread.iteration_starts[*counter] == Some(position) {
+                    if entered.iteration_start == Some(position) {
                         if previous >= *minimum {
-                            if let Some(captures) = thread.iteration_captures[*counter].take() {
-                                thread.captures = captures;
+                            if let Some(captures) = entered.iteration_captures.take() {
+                                thread.captures = Rc::unwrap_or_clone(captures);
                             }
                         }
-                        thread.exit_counter(*counter, *exit);
+                        thread.exit_loop(*exit);
                     } else {
+                        entered.count = count;
                         thread.instruction = *split;
-                        thread.counts[*counter] = count;
                     }
                     scratch.stack.push(thread);
                 }
@@ -420,21 +416,7 @@ impl NativeRegex {
                     } else {
                         vec![None; self.capture_count * 2]
                     },
-                    counts: if self.counter_count == 0 {
-                        Vec::new()
-                    } else {
-                        vec![-1; self.counter_count]
-                    },
-                    iteration_starts: if self.counter_count == 0 {
-                        Vec::new()
-                    } else {
-                        vec![None; self.counter_count]
-                    },
-                    iteration_captures: if self.counter_count == 0 {
-                        Vec::new()
-                    } else {
-                        vec![None; self.counter_count]
-                    },
+                    loops: Vec::new(),
                 });
             }
             matched = self.closure(input, position, scratch, matched);
@@ -488,10 +470,12 @@ impl NativeRegex {
 }
 
 impl NativeRegexThread {
-    fn exit_counter(&mut self, counter: usize, exit: usize) {
+    fn current_loop(&mut self) -> &mut NativeRegexLoop {
+        self.loops.last_mut().expect("inside a quantifier")
+    }
+
+    fn exit_loop(&mut self, exit: usize) {
         self.instruction = exit;
-        self.counts[counter] = -1;
-        self.iteration_starts[counter] = None;
-        self.iteration_captures[counter] = None;
+        self.loops.pop();
     }
 }
