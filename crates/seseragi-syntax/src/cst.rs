@@ -39,6 +39,10 @@ pub struct CstArtifact {
     pub root: CstNode,
     pub missing: Vec<CstMissing>,
     pub errors: Vec<CstError>,
+    /// Indices into `errors` produced by `record_bracket_errors`, which are
+    /// kept in the CST for tooling without adding duplicate diagnostics.
+    #[serde(skip)]
+    pub(crate) bracket_error_indices: Vec<usize>,
 }
 
 pub fn parse_cst(source_name: impl Into<String>, source: &str) -> CstArtifact {
@@ -57,6 +61,7 @@ pub fn parse_cst_from_tokens(stream: TokenStream) -> CstArtifact {
         non_eof_token_count,
         missing: Vec::new(),
         errors: Vec::new(),
+        bracket_error_indices: Vec::new(),
     };
     let mut root = parser.parse_module();
     complete::enrich(&mut root, &stream);
@@ -84,6 +89,7 @@ pub fn parse_cst_from_tokens(stream: TokenStream) -> CstArtifact {
         root,
         missing: parser.missing,
         errors: parser.errors,
+        bracket_error_indices: parser.bracket_error_indices,
     }
 }
 
@@ -92,6 +98,7 @@ struct CstParser<'tokens> {
     non_eof_token_count: usize,
     missing: Vec<CstMissing>,
     errors: Vec<CstError>,
+    bracket_error_indices: Vec<usize>,
 }
 
 impl CstParser<'_> {
@@ -378,6 +385,7 @@ impl CstParser<'_> {
                     if expected == kind {
                         open.pop();
                     } else {
+                        self.bracket_error_indices.push(self.errors.len());
                         self.errors.push(CstError {
                             code: "SES-P0001".to_owned(),
                             start_token: index,
@@ -418,6 +426,7 @@ impl CstParser<'_> {
                 at_token,
                 at_byte,
             });
+            self.bracket_error_indices.push(self.errors.len());
             self.errors.push(CstError {
                 code: "SES-P0001".to_owned(),
                 start_token: opener,
@@ -762,5 +771,19 @@ mod tests {
         assert_eq!(unclosed_cst.missing.len(), 1, "{:?}", unclosed_cst.missing);
         assert_eq!(unclosed_cst.missing[0].expected, ")");
         assert_eq!(unclosed_cst.missing[0].at_byte, "let x = f (".len());
+
+        // `adt.rs` errors that happen to sit on a bracket token keep their diagnostics.
+        for (source, expected_key) in [
+            ("type T = | { x: Int }", "parser.expected-expression"),
+            ("type T = | )A Int", "parser.bracket-without-opening"),
+            ("type) T = | A", "parser.bracket-without-opening"),
+        ] {
+            let diagnostics = crate::parse_diagnostics("probe.ssrg", source).diagnostics;
+            assert_eq!(diagnostics.len(), 1, "{source:?}: {diagnostics:?}");
+            assert_eq!(
+                diagnostics[0].message_key, expected_key,
+                "{source:?}: {diagnostics:?}"
+            );
+        }
     }
 }
