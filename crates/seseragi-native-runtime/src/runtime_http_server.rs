@@ -547,6 +547,74 @@ fn native_http_server_connection(
     fail(&progress);
 }
 
+/// How long a server waits for a connection before it looks whether it closed.
+const NATIVE_SERVER_ACCEPT_WAIT: std::time::Duration = std::time::Duration::from_millis(5);
+
+// Waits after a non-blocking `listener` gave `error` instead of a connection.
+// A connection that arrives ends the wait. Any other error, such as too many
+// open files, may stay while a connection is there, so it waits in full.
+fn native_server_accept_wait(listener: &std::net::TcpListener, error: &std::io::Error) {
+    if error.kind() != std::io::ErrorKind::WouldBlock || !native_server_acceptable(listener) {
+        std::thread::sleep(NATIVE_SERVER_ACCEPT_WAIT);
+    }
+}
+
+// Waits until `listener` has a connection or the time is up. False if the
+// host cannot wait for that.
+#[cfg(unix)]
+fn native_server_acceptable(listener: &std::net::TcpListener) -> bool {
+    use std::os::fd::AsRawFd;
+    #[repr(C)]
+    struct PollFd {
+        fd: i32,
+        events: i16,
+        revents: i16,
+    }
+    #[cfg(any(target_os = "linux", target_os = "illumos", target_os = "solaris"))]
+    type PollCount = usize;
+    #[cfg(not(any(target_os = "linux", target_os = "illumos", target_os = "solaris")))]
+    type PollCount = u32;
+    unsafe extern "C" {
+        fn poll(fds: *mut PollFd, count: PollCount, timeout: i32) -> i32;
+    }
+    let mut fd = PollFd {
+        fd: listener.as_raw_fd(),
+        // POLLIN
+        events: 1,
+        revents: 0,
+    };
+    let wait = NATIVE_SERVER_ACCEPT_WAIT.as_millis() as i32;
+    unsafe { poll(&mut fd, 1, wait) >= 0 }
+}
+
+#[cfg(windows)]
+fn native_server_acceptable(listener: &std::net::TcpListener) -> bool {
+    use std::os::windows::io::AsRawSocket;
+    #[repr(C)]
+    struct PollFd {
+        socket: usize,
+        events: i16,
+        revents: i16,
+    }
+    #[link(name = "ws2_32")]
+    unsafe extern "system" {
+        fn WSAPoll(fds: *mut PollFd, count: u32, timeout: i32) -> i32;
+    }
+    let mut fd = PollFd {
+        socket: listener.as_raw_socket() as usize,
+        // POLLRDNORM
+        events: 0x0100,
+        revents: 0,
+    };
+    let wait = NATIVE_SERVER_ACCEPT_WAIT.as_millis() as i32;
+    unsafe { WSAPoll(&mut fd, 1, wait) >= 0 }
+}
+
+#[cfg(not(any(unix, windows)))]
+fn native_server_acceptable(_: &std::net::TcpListener) -> bool {
+    false
+}
+
 fn native_http_server_accept_loop(
     shared: std::sync::Arc<NativeHttpServerShared>,
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
@@ -583,7 +651,7 @@ fn native_http_server_accept_loop(
                     }
                 }
             }
-            Err(_) => std::thread::sleep(std::time::Duration::from_millis(5)),
+            Err(error) => native_server_accept_wait(&listener, &error),
         }
     }
 }
@@ -1670,6 +1738,39 @@ mod http_server_tests {
         );
         assert_eq!(native_http_server_method("get".into()), "GET");
         assert_eq!(native_http_server_method("patch".into()), "patch");
+    }
+
+    #[test]
+    fn a_connection_ends_the_wait_for_one() {
+        use std::net::{TcpListener, TcpStream};
+        use std::time::{Duration, Instant};
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let empty = listener.accept().unwrap_err();
+
+        // Without a connection the wait lasts its full time.
+        let start = Instant::now();
+        native_server_accept_wait(&listener, &empty);
+        assert!(start.elapsed() >= Duration::from_millis(3));
+
+        // A connection that is there already needs no wait. One slow turn of
+        // a busy host does not matter, so the fastest of them counts.
+        let _client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let fastest = (0..20)
+            .map(|_| {
+                let start = Instant::now();
+                native_server_accept_wait(&listener, &empty);
+                start.elapsed()
+            })
+            .min()
+            .unwrap();
+        assert!(fastest < Duration::from_millis(2), "{fastest:?}");
+
+        // Another error may last while a connection is there.
+        let start = Instant::now();
+        native_server_accept_wait(&listener, &std::io::Error::other("no files left"));
+        assert!(start.elapsed() >= Duration::from_millis(3));
     }
 
     #[test]

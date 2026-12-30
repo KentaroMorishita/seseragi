@@ -267,7 +267,7 @@ fn native_ws_server_accept_loop(
                     }
                 }
             }
-            Err(_) => std::thread::sleep(std::time::Duration::from_millis(5)),
+            Err(error) => native_server_accept_wait(&listener, &error),
         }
     }
 }
