@@ -531,41 +531,57 @@ impl AnalysisDocument {
     /// The names that can be written at `position` without a module alias, with
     /// the symbol each one means. An import with `as` gives its new name.
     pub fn visible_names(&self, position: usize) -> Vec<(&str, &AnalysisSymbol)> {
-        let Some(scope) = self.innermost_scope(position) else {
+        let Some(scope) = self.innermost_scope_for_completion(position) else {
             return Vec::new();
         };
-        let mut visible_scopes = BTreeSet::new();
+        let mut visible_scopes = Vec::new();
         let mut next = Some(scope);
         while let Some(scope_id) = next {
-            visible_scopes.insert(scope_id);
+            visible_scopes.push(scope_id);
             next = self
                 .scopes
                 .get(scope_id.0 as usize)
                 .and_then(|scope| scope.parent);
         }
-        // A module alias also adds symbols to the module, for its types to be
-        // checked. They have no name of their own here.
+        // Walk from innermost scope outward so an inner binding shadows an
+        // outer binding with the same name and namespace, while distinct
+        // namespaces (e.g. type vs value) both remain visible.
         let mut seen = BTreeSet::new();
-        let mut names = self
-            .scoped_names
-            .bindings
-            .iter()
-            .filter(|binding| {
-                binding
-                    .scope
-                    .is_none_or(|scope| visible_scopes.contains(&scope))
-            })
-            .filter_map(|binding| {
-                let symbol = self.symbols.get(binding.symbol.0 as usize)?;
-                let qualified = symbol.namespace != "operator" && binding.name.contains('.');
-                (!qualified
-                    && symbol.kind != "inherent-method"
-                    && symbol.kind != "operator-implementation"
-                    && (symbol.scope == ScopeId(0) || symbol.definition.start <= position)
-                    && seen.insert((binding.name.as_str(), symbol.id)))
-                .then_some((binding.name.as_str(), symbol))
-            })
-            .collect::<Vec<_>>();
+        let mut names = Vec::new();
+        for scope_id in visible_scopes {
+            let allow_later_binding = self
+                .scopes
+                .get(scope_id.0 as usize)
+                .is_some_and(|scope| scope.kind == crate::ScopeKind::Comprehension);
+            let mut scope_names = self
+                .scoped_names
+                .bindings
+                .iter()
+                .filter(|binding| {
+                    binding
+                        .scope
+                        .is_none_or(|binding_scope| binding_scope == scope_id)
+                        && (binding.scope.is_some() || scope_id == ScopeId(0))
+                })
+                .filter_map(|binding| {
+                    let symbol = self.symbols.get(binding.symbol.0 as usize)?;
+                    let qualified = symbol.namespace != "operator" && binding.name.contains('.');
+                    (!qualified
+                        && symbol.kind != "inherent-method"
+                        && symbol.kind != "operator-implementation"
+                        && (symbol.scope == ScopeId(0)
+                            || allow_later_binding
+                            || symbol.definition.start <= position))
+                        .then_some((binding.name.as_str(), symbol))
+                })
+                .collect::<Vec<_>>();
+            scope_names.sort_by_key(|(_, symbol)| symbol.id);
+            for (name, symbol) in scope_names {
+                if seen.insert((name, symbol.namespace.as_str())) {
+                    names.push((name, symbol));
+                }
+            }
+        }
         names.sort_by_key(|(_, symbol)| symbol.id);
         names
     }
@@ -608,6 +624,54 @@ impl AnalysisDocument {
 
     pub fn standard_library_catalog(&self) -> &[AnalysisReferenceItem] {
         self.standard_library
+    }
+
+    fn innermost_scope_for_completion(&self, position: usize) -> Option<ScopeId> {
+        let matches = self
+            .scopes
+            .iter()
+            .filter(|scope| {
+                (contains(scope.origin, position)
+                    || (scope.origin.start < position && position == scope.origin.end))
+                    && !scope
+                        .excluded_origins
+                        .iter()
+                        .any(|span| span.start <= position && position <= span.end)
+            })
+            .collect::<Vec<_>>();
+        // Prefer a child scope ending at `position` (e.g. `fn f x: Int = x‸\n...`)
+        // over a strictly enclosing ancestor scope, while letting a sibling scope
+        // that starts at `position` beat one ending there.
+        matches
+            .iter()
+            .filter(|candidate| {
+                !matches.iter().any(|other| {
+                    other.id != candidate.id && self.is_ancestor(candidate.id, other.id)
+                })
+            })
+            .min_by_key(|scope| {
+                (
+                    position == scope.origin.end,
+                    span_length(scope.origin),
+                    std::cmp::Reverse(self.scope_depth(scope.id)),
+                )
+            })
+            .map(|scope| scope.id)
+            .or(Some(ScopeId(0)))
+    }
+
+    fn is_ancestor(&self, ancestor: ScopeId, mut scope: ScopeId) -> bool {
+        while let Some(parent) = self
+            .scopes
+            .get(scope.0 as usize)
+            .and_then(|scope| scope.parent)
+        {
+            if parent == ancestor {
+                return true;
+            }
+            scope = parent;
+        }
+        false
     }
 
     fn innermost_scope(&self, position: usize) -> Option<ScopeId> {
@@ -1087,7 +1151,10 @@ fn collect_symbol_metadata(
                 }
             }
             TypedDecl::Let {
-                bindings, scheme, ..
+                bindings,
+                scheme,
+                value,
+                ..
             } => {
                 for binding in bindings {
                     if let Some(id) = symbol_by_canonical(resolved, &binding.symbol) {
@@ -1108,6 +1175,7 @@ fn collect_symbol_metadata(
                         }
                     }
                 }
+                collect_local_symbol_types(resolved, value, &mut types);
             }
             TypedDecl::Fn {
                 symbol,
@@ -3544,5 +3612,143 @@ mod tests {
             .modules
             .iter()
             .all(|module| module.specifier != "std/http/bun"));
+    }
+
+    #[test]
+    fn visible_names_include_scope_end_bindings_and_shadow_outer_names() {
+        let analyze_at = |source_with_cursor: &str| {
+            let cursor = source_with_cursor.find('‸').expect("cursor marker");
+            let source = source_with_cursor.replacen('‸', "", 1);
+            let diagnostics = seseragi_syntax::parse_diagnostics("probe.ssrg", &source);
+            let resolved = crate::resolve_module("probe.ssrg", &source);
+            let typed = crate::type_module("probe.ssrg", &source);
+            let doc = analysis_document(diagnostics, resolved, &typed);
+            let names = doc
+                .visible_names(cursor)
+                .into_iter()
+                .map(|(name, symbol)| {
+                    (
+                        name.to_owned(),
+                        symbol.namespace.clone(),
+                        symbol.type_name.clone(),
+                    )
+                })
+                .collect::<Vec<_>>();
+            names
+        };
+
+        // Case 1: function parameter at EOF, before newline, and before `}`.
+        for source in [
+            "fn f customer: String -> String = cust‸",
+            "fn f customer: String -> String = cust‸\nlet next: Int = 1",
+            "fn f customer: String -> String = { cust‸ }",
+        ] {
+            let names = analyze_at(source);
+            assert!(
+                names
+                    .iter()
+                    .any(|(n, ns, _)| n == "customer" && ns == "value"),
+                "{source}: {names:?}"
+            );
+        }
+        // Outside scope, `customer` must not appear.
+        let outside = analyze_at("fn f customer: String -> String = customer\nlet next: Int = ‸1");
+        assert!(
+            !outside.iter().any(|(n, _, _)| n == "customer"),
+            "{outside:?}"
+        );
+
+        // Case 2: lambda parameter at EOF, before newline, and before `}`.
+        for source in [
+            "let g = \\customer: Int -> cust‸",
+            "let g = \\customer: Int -> cust‸\nlet next: Int = 1",
+            "let g = \\customer: Int -> { cust‸ }",
+        ] {
+            let names = analyze_at(source);
+            assert!(
+                names
+                    .iter()
+                    .any(|(n, ns, _)| n == "customer" && ns == "value"),
+                "{source}: {names:?}"
+            );
+        }
+
+        // Case 3: match arm binding at end of branch, and not in sibling branch.
+        let match_src = "type Pet =\n  | Cat\n  | Dog Int\n\nfn f p: Pet -> Int = match p {\n  Cat -> 0\n  Dog inner -> inn‸\n}";
+        let names = analyze_at(match_src);
+        assert!(
+            names.iter().any(|(n, ns, _)| n == "inner" && ns == "value"),
+            "{names:?}"
+        );
+        let sibling_src = "type Pet =\n  | Cat\n  | Dog Int\n\nfn f p: Pet -> Int = match p {\n  Cat -> ‸0\n  Dog inner -> inner\n}";
+        let sibling_names = analyze_at(sibling_src);
+        assert!(
+            !sibling_names.iter().any(|(n, _, _)| n == "inner"),
+            "{sibling_names:?}"
+        );
+
+        // Case 4: comprehension element and guard both see the generator binding.
+        for source in [
+            "let xs: Array<Int> = [item‸ + 1 | item <- [1, 2]]",
+            "let xs: Array<Int> = [item | item <- [1, 2], item‸ > 1]",
+        ] {
+            let names = analyze_at(source);
+            assert!(
+                names.iter().any(|(n, ns, _)| n == "item" && ns == "value"),
+                "{source}: {names:?}"
+            );
+        }
+
+        // Case 5: inner binding shadows outer binding in the same namespace.
+        let shadow_src = "let name: Int = 1\nfn f name: String -> String = name‸ + \"\"";
+        let shadow_names = analyze_at(shadow_src)
+            .into_iter()
+            .filter(|(n, ns, _)| n == "name" && ns == "value")
+            .collect::<Vec<_>>();
+        assert_eq!(shadow_names.len(), 1, "{shadow_names:?}");
+        assert_eq!(shadow_names[0].2.as_deref(), Some("String"));
+
+        // Case 6: lambda parameter inside `let` preserves its declared type.
+        let lambda_type_src = "let g = \\value: Int -> value‸ + 0";
+        let value_entries = analyze_at(lambda_type_src)
+            .into_iter()
+            .filter(|(n, ns, _)| n == "value" && ns == "value")
+            .collect::<Vec<_>>();
+        assert_eq!(value_entries.len(), 1, "{value_entries:?}");
+        assert_eq!(value_entries[0].2.as_deref(), Some("Int"));
+
+        // Comprehension generator RHS sees the outer binding, not the new binding.
+        let comp_rhs_src = "let x: Array<Int> = [1, 2]\nlet ys: Array<Int> = [x | x <- x‸]";
+        let rhs_entries = analyze_at(comp_rhs_src)
+            .into_iter()
+            .filter(|(n, ns, _)| n == "x" && ns == "value")
+            .collect::<Vec<_>>();
+        assert_eq!(rhs_entries.len(), 1, "{rhs_entries:?}");
+        assert_eq!(rhs_entries[0].2.as_deref(), Some("Array<Int>"));
+
+        // Multi-generator comprehensions exclude later bindings from earlier clauses.
+        let multi1 = analyze_at("let xs = [a + b | a <- [1‸], b <- [a]]");
+        assert!(
+            !multi1.iter().any(|(n, _, _)| n == "a" || n == "b"),
+            "{multi1:?}"
+        );
+        let multi2 = analyze_at("let xs = [a + b | a <- [1], a‸ > 0, b <- [a]]");
+        assert!(multi2.iter().any(|(n, ns, _)| n == "a" && ns == "value"));
+        assert!(!multi2.iter().any(|(n, _, _)| n == "b"), "{multi2:?}");
+        let multi3 =
+            analyze_at("let b: String = \"s\"\nlet xs = [a + b | a <- [1], a‸ > 0, b <- [a]]")
+                .into_iter()
+                .filter(|(n, ns, _)| n == "b" && ns == "value")
+                .collect::<Vec<_>>();
+        assert_eq!(multi3.len(), 1, "{multi3:?}");
+        assert_eq!(multi3[0].2.as_deref(), Some("String"));
+        let multi4 = analyze_at("fn f x: Array<Int> -> Array<Int> = [x + y | x <- x‸, y <- [x]]");
+        let x4 = multi4
+            .iter()
+            .filter(|(n, ns, _)| n == "x" && ns == "value")
+            .collect::<Vec<_>>();
+        assert_eq!(x4.len(), 1, "{x4:?}");
+        assert_eq!(x4[0].2.as_deref(), Some("Array<Int>"));
+        assert!(!multi4.iter().any(|(n, _, _)| n == "y"), "{multi4:?}");
     }
 }

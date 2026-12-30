@@ -2406,9 +2406,15 @@
       "parent": 7,
       "kind": "comprehension",
       "origin": {
-        "start": 346,
-        "end": 361
-      }
+        "start": 332,
+        "end": 362
+      },
+      "excludedOrigins": [
+        {
+          "start": 346,
+          "end": 361
+        }
+      ]
     },
     {
       "id": 9,
@@ -2424,9 +2430,15 @@
       "parent": 9,
       "kind": "comprehension",
       "origin": {
-        "start": 431,
-        "end": 446
-      }
+        "start": 417,
+        "end": 447
+      },
+      "excludedOrigins": [
+        {
+          "start": 431,
+          "end": 446
+        }
+      ]
     },
     {
       "id": 11,

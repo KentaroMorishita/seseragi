@@ -237,18 +237,30 @@
       "parent": 1,
       "kind": "comprehension",
       "origin": {
-        "start": 70,
-        "end": 84
-      }
+        "start": 50,
+        "end": 129
+      },
+      "excludedOrigins": [
+        {
+          "start": 70,
+          "end": 84
+        }
+      ]
     },
     {
       "id": 3,
       "parent": 2,
       "kind": "comprehension",
       "origin": {
-        "start": 92,
-        "end": 109
-      }
+        "start": 50,
+        "end": 129
+      },
+      "excludedOrigins": [
+        {
+          "start": 70,
+          "end": 109
+        }
+      ]
     }
   ],
   "symbols": [

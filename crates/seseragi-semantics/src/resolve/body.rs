@@ -280,6 +280,7 @@ impl Resolver {
                 parent: None,
                 kind: ScopeKind::Module,
                 origin,
+                excluded_origins: Vec::new(),
             }],
             symbols: Vec::new(),
             references: Vec::new(),
@@ -380,8 +381,15 @@ impl Resolver {
             parent: Some(parent),
             kind,
             origin,
+            excluded_origins: Vec::new(),
         });
         id
+    }
+
+    pub(super) fn exclude_from_scope(&mut self, scope: ScopeId, origin: ByteSpan) {
+        if let Some(resolved) = self.scopes.get_mut(scope.0 as usize) {
+            resolved.excluded_origins.push(origin);
+        }
     }
 
     pub(super) fn register(

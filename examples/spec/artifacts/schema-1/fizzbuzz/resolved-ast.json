@@ -465,9 +465,15 @@
       "parent": 6,
       "kind": "comprehension",
       "origin": {
-        "start": 237,
-        "end": 253
-      }
+        "start": 218,
+        "end": 254
+      },
+      "excludedOrigins": [
+        {
+          "start": 237,
+          "end": 253
+        }
+      ]
     }
   ],
   "symbols": [
