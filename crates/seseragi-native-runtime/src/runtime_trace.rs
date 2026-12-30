@@ -231,9 +231,63 @@ pub fn collect_cycles() -> Result<CycleCollection, &'static str> {
     })
 }
 
+// A collection looks at every live value, so a running program collects again
+// only once its values have doubled since the last one. The total work then
+// follows how many values the program makes, not how long it keeps them, and
+// unreachable cycles never outnumber the values kept by the last collection,
+// or this minimum.
+const MINIMUM_COLLECTED_HEAP: usize = 1024;
+thread_local! {
+    static NEXT_COLLECTION: Cell<usize> = const { Cell::new(MINIMUM_COLLECTED_HEAP) };
+}
+
+pub fn collect_grown_cycles() -> Result<CycleCollection, &'static str> {
+    if LIVE.with(Cell::get) < NEXT_COLLECTION.with(Cell::get) {
+        return Ok(CycleCollection::default());
+    }
+    let collection = collect_cycles()?;
+    let kept = LIVE.with(Cell::get);
+    NEXT_COLLECTION.with(|next| next.set(MINIMUM_COLLECTED_HEAP.max(kept.saturating_mul(2))));
+    Ok(collection)
+}
+
 #[cfg(test)]
 mod trace_tests {
     use super::*;
+    fn unreachable_cycle() {
+        let cell = V::reference(V::Unit);
+        cell.write_reference(V::fun(vec![cell.clone()], |c, _| c[0].clone()));
+    }
+    #[test]
+    fn a_heap_that_does_not_grow_is_not_scanned_again() {
+        enable_cycle_collection();
+        let kept: Vec<_> = (0..5000).map(|_| V::reference(V::Unit)).collect();
+        let scanned: usize = (0..10_000)
+            .map(|_| collect_grown_cycles().unwrap().scanned)
+            .sum();
+        assert_eq!(scanned, 5000);
+        drop(kept);
+        assert_eq!(LIVE.with(Cell::get), 0);
+    }
+    #[test]
+    fn a_program_that_keeps_making_cycles_stays_within_a_bounded_heap() {
+        enable_cycle_collection();
+        for kept in [0, 5000] {
+            let kept: Vec<_> = (0..kept).map(|_| V::reference(V::Unit)).collect();
+            let limit = MINIMUM_COLLECTED_HEAP.max(kept.len() * 2) + 2;
+            let (mut peak, mut scanned) = (0, 0);
+            for _ in 0..50_000 {
+                unreachable_cycle();
+                peak = peak.max(LIVE.with(Cell::get));
+                scanned += collect_grown_cycles().unwrap().scanned;
+            }
+            assert!(peak <= limit, "{peak} live values, limit {limit}");
+            // 100,000 values were made. Each scan reclaims about half of them.
+            assert!(scanned < 300_000, "{scanned}");
+        }
+        collect_cycles().unwrap();
+        assert_eq!(LIVE.with(Cell::get), 0);
+    }
     #[test]
     fn global_roots_retain_cycles_until_the_program_releases_them() {
         enable_cycle_collection();
