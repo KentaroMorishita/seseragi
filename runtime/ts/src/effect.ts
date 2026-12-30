@@ -464,10 +464,7 @@ export async function awaitIdle(
       setTimeout(resolve, activity.hosted > 0 ? 1 : 0)
     )
     const busy =
-      activity.yielding > 0 ||
-      activity.hosted > 0 ||
-      internalTimers > 0 ||
-      turnEndWaiters.size > 0
+      activity.yielding > 0 || activity.hosted > 0 || internalTimers > 0
     quiet = busy ? 0 : quiet + 1
   }
 }
@@ -1678,7 +1675,7 @@ let quietSteps = -1
 // so no Fiber resumes from a timer or host event. Only the quiet timer turn that
 // ends a cancellation is waited for, as it is no checkpoint.
 async function endsInTurn(
-  state: FiberState<unknown, unknown>,
+  state: { readonly turn: Turn; readonly ended: boolean },
   limit: number,
   context: EffectContext
 ): Promise<boolean> {
@@ -1715,6 +1712,25 @@ async function endsInTurn(
     effectSteps += 1
     if (quiet) quietSteps = effectSteps
   }
+}
+
+/**
+ * Internal: whether the work of `branch` settles no later than in the turn
+ * `limit`; see `endsInTurn`.
+ */
+export function settlesInTurn(
+  branch: EffectContext,
+  settled: () => boolean,
+  limit: number,
+  context: EffectContext
+): Promise<boolean> {
+  const state = {
+    turn: turnOf(branch),
+    get ended() {
+      return settled()
+    },
+  }
+  return endsInTurn(state, limit, context)
 }
 
 /** Internal: counts a step that is no Effect, such as a pull of a stream. */
@@ -1872,28 +1888,6 @@ export function interrupt<Failure, Success>(
   }
 }
 
-// Waiters for the end of the current scheduler turn. When a `yieldNow` timer
-// fires while some wait, they are released first and the yielded Fiber
-// resumes in a later macrotask, as native code resumes a yielded Fiber only
-// after the others have reached a wait.
-const turnEndWaiters = new Set<() => void>()
-
-export function awaitTurnEnd(): Promise<void> {
-  return new Promise<void>((resolve) => {
-    const release = (): void => {
-      if (turnEndWaiters.delete(release)) resolve()
-    }
-    turnEndWaiters.add(release)
-    nextMacrotask(release)
-  })
-}
-
-function releaseTurnEndWaiters(): boolean {
-  if (turnEndWaiters.size === 0) return false
-  for (const release of [...turnEndWaiters]) release()
-  return true
-}
-
 export function yieldNow(_unit?: Unit): Effect<unknown, never, Unit> {
   return async (_environment, context) => {
     const activeContext = context ?? createEffectExecution().context
@@ -1904,11 +1898,8 @@ export function yieldNow(_unit?: Unit): Effect<unknown, never, Unit> {
       await awaitWithCancellation(
         new Promise<void>((resolve) => {
           const resume = (): void => {
-            if (releaseTurnEndWaiters()) nextMacrotask(resume)
-            else {
-              activity.yieldEnds?.()
-              resolve()
-            }
+            activity.yieldEnds?.()
+            resolve()
           }
           nextMacrotask(resume)
         }),

@@ -1,3 +1,17 @@
+zip end, zip failure: failed right
+zip failure, zip end: failed left
+zip end, merge failure: failed right
+zip both fail: failed left
+zip end, later failure: failed right
+zip end before failure: []
+zip failure before end: failed left
+merge failure: failed right
+race zip: [3]
+race zip of zip: [6]
+race merge: [1]
+race zip failure: failed right
+race later zip: [9]
+race later merge: [9]
 DropLatest after 0 yields
 got 1
 got 2
