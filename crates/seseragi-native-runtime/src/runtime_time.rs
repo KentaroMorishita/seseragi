@@ -336,8 +336,14 @@ fn native_time_take_shape(bytes: &[u8], index: &mut usize, shape: NativeTimeShap
         && native_time_take(bytes, index, b"Z").is_none()
         && native_time_take_sign(bytes, index)
     {
-        native_time_take(bytes, index, b"00:00")?;
-        native_time_take(bytes, index, b":00");
+        native_time_take(bytes, index, b"00")?;
+        for _ in 0..2 {
+            native_time_take(bytes, index, b":00")?;
+            if bytes[*index - 2] >= b'6' {
+                *index -= 2;
+                return None;
+            }
+        }
     }
     Some(())
 }
@@ -893,6 +899,17 @@ mod time_calendar_tests {
             (native_time_parse_local, "🙂TT", 0),
             (native_time_parse_offset, "2024-01-01T00:00:00+00:60", 23),
             (native_time_parse_offset, "2024-01-01T🙂+00:60", 11),
+            (native_time_parse_offset, "2020-01-01T00:00:00+00:60", 23),
+            (native_time_parse_offset, "2020-01-01T00:00:00+00:60x", 23),
+            (native_time_parse_offset, "2020-01-01T00:00:00-00:99🙂", 23),
+            (native_time_parse_offset, "2020-01-01T00:00:00+00:60:", 23),
+            (native_time_parse_offset, "2020-01-01T00:00:00-00:61:1", 23),
+            (native_time_parse_offset, "2020-01-01T00:00:00-00:00:60🙂", 26),
+            (native_time_parse_offset, "2020-01-01T00:00:00+00:59:99x", 26),
+            (native_time_parse_offset, "2020-01-01T00:00:00-00:59:59🙂", 28),
+            (native_time_parse_offset, "2020-01-01T00:00:00+00:59:6", 27),
+            (native_time_parse_offset, "2020-01-01T00:00:00.123+00:60x", 27),
+            (native_time_parse_offset, "2020-01-01T00:🙂:00+00:60x", 14),
             (native_time_parse_offset, "🙂", 0),
             (native_time_parse_offset, "2024-01-01t00:00:00z", 10),
             (native_time_parse_offset, "2024-01-01T00:00:00+0900", 22),
