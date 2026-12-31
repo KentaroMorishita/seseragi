@@ -91,6 +91,12 @@ struct NativeWsSubscription {
     answered: bool,
 }
 
+// The capacity of a receive buffer counts messages, so the close, which is the
+// last event, always has a place.
+fn native_ws_overflows(event: &NativeWsEvent, held: usize, capacity: usize) -> bool {
+    !matches!(event, NativeWsEvent::Closed(..)) && held >= capacity
+}
+
 impl NativeWsSubscription {
     fn next(&mut self, event: NativeWsEvent, capacity: usize) {
         if self.terminal.is_some() {
@@ -99,7 +105,11 @@ impl NativeWsSubscription {
         if self.demand {
             self.demand = false;
             self.answered = true;
-        } else if self.queue.len() - usize::from(self.answered) >= capacity {
+        } else if native_ws_overflows(
+            &event,
+            self.queue.len() - usize::from(self.answered),
+            capacity,
+        ) {
             self.terminate(Some(native_ws_overflow(capacity)));
             return;
         }
@@ -200,7 +210,7 @@ impl NativeWsShared {
             }
             return false;
         }
-        if self.queue.len() >= self.capacity {
+        if native_ws_overflows(&event, self.queue.len(), self.capacity) {
             self.fail(native_ws_overflow(self.capacity));
             return true;
         }
@@ -1129,6 +1139,28 @@ mod websocket_tests {
         assert!(observer.terminal.is_none() && observer.queue.len() == 3);
         observer.next(NativeWsEvent::Text("d".into()), 2);
         assert!(matches!(observer.terminal, Some(Some(_))) && observer.queue.is_empty());
+    }
+
+    #[test]
+    fn a_close_takes_no_place_in_a_full_queue() {
+        let mut waiting = NativeWsShared::new(1);
+        assert!(!waiting.message(NativeWsEvent::Text("a".into())));
+        waiting.remote_closed(1000, "bye".into(), true);
+        waiting.attach_observer();
+        let mut reading = NativeWsShared::new(1);
+        reading.attach_observer();
+        assert!(!reading.message(NativeWsEvent::Text("a".into())));
+        reading.remote_closed(1000, "bye".into(), true);
+        for shared in [waiting, reading] {
+            let mut observer = shared.observer.expect("an open Stream");
+            assert!(matches!(observer.terminal, Some(None)));
+            assert!(matches!(observer.take(), Some(NativeWsEvent::Text(_))));
+            assert!(matches!(
+                observer.take(),
+                Some(NativeWsEvent::Closed(1000, reason, true)) if reason == "bye"
+            ));
+            assert!(observer.take().is_none());
+        }
     }
 
     #[test]

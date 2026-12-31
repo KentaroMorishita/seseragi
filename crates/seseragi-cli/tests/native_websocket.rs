@@ -190,7 +190,10 @@ fn session(mut stream: TcpStream, received: &Mutex<String>) {
         .map(|protocol| format!("Sec-WebSocket-Protocol: {protocol}\r\n"))
         .unwrap_or_default();
     let _ = stream.write_all(format!("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n{protocol}\r\n").as_bytes());
-    let sent_close = matches!(path.as_str(), "/script" | "/empty-close" | "/received");
+    let sent_close = matches!(
+        path.as_str(),
+        "/script" | "/empty-close" | "/received" | "/full"
+    );
     let script: Vec<u8> = match path.as_str() {
         // A client fails these handshakes. Node's WebSocket then reports the
         // socket closed but keeps the TCP connection open, so the server
@@ -220,6 +223,12 @@ fn session(mut stream: TcpStream, received: &Mutex<String>) {
         "/masked" => vec![0x81, 0x81, 1, 2, 3, 4, 0x61 ^ 1],
         "/short-close" => frame(8, true, &[3]),
         "/reserved" => vec![0x83, 0],
+        "/full" => [
+            frame(1, true, b"m0"),
+            frame(1, true, b"m1"),
+            close(4001, "bye"),
+        ]
+        .concat(),
         "/flood" => (0..5)
             .flat_map(|index| frame(1, true, format!("m{index}").as_bytes()))
             .collect(),

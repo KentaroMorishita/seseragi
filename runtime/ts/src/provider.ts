@@ -243,6 +243,8 @@ export type ProviderInvocation = Readonly<{
 export type ProviderPushBuffer = Readonly<{
   capacity: number
   overflowFailure: unknown
+  /** Whether an event takes a place in the buffer. Without it, all do. */
+  takesPlace?: (event: unknown) => boolean
 }>
 
 export type ProviderSubscriptionInvocation = ProviderInvocation &
@@ -490,7 +492,11 @@ export function openProviderSubscription(
       if (terminal !== undefined || closing) return
       if (outstandingDemand <= 0) {
         if (invocation.pushBuffer !== undefined) {
-          if (queue.length >= invocation.pushBuffer.capacity) {
+          const { capacity, takesPlace } = invocation.pushBuffer
+          if (
+            queue.length >= capacity &&
+            (takesPlace === undefined || takesPlace(value))
+          ) {
             terminate({
               kind: "failure",
               error: invocation.pushBuffer.overflowFailure,

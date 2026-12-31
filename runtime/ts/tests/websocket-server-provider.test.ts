@@ -66,6 +66,39 @@ test("WebSocket server isolates malformed input and handler failures in real Nod
   }
 }, 30_000)
 
+test("a close takes no place in the full queue of a server connection", () => {
+  const closes: unknown[] = []
+  const connection = new ServerConnectionToken(
+    {
+      protocol: "",
+      write: async () => undefined,
+      close: (...input) => closes.push(input),
+    },
+    1
+  )
+  connection.emit({ tag: "TextMessage", text: "a" })
+  connection.emit({
+    tag: "RemoteClosed",
+    close: { code: 1000, reason: "bye", wasClean: true },
+  })
+  const events: unknown[] = []
+  connection.subscribe({
+    next: (event) => events.push(event),
+    complete: () => events.push("complete"),
+    failure: (cause) => events.push(cause),
+    defect: (cause) => events.push(cause),
+  })
+  expect(events).toEqual([
+    { tag: "TextMessage", text: "a" },
+    {
+      tag: "RemoteClosed",
+      close: { code: 1000, reason: "bye", wasClean: true },
+    },
+    "complete",
+  ])
+  expect(closes).toEqual([])
+})
+
 test("a failed WebSocket releases pending send slots and drops queued sends", async () => {
   let rejectWrite = (_cause: Error): void => undefined
   let writes = 0

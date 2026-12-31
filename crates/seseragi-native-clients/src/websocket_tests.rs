@@ -248,6 +248,39 @@ fn untrusted_certificates_fail_before_the_handshake_is_sent() {
 }
 
 #[test]
+fn a_close_takes_no_place_in_a_full_receive_buffer() {
+    let (answer, answered) = mpsc::channel();
+    let port = tls_server(LOCALHOST, rustls::DEFAULT_VERSIONS, move |mut peer| {
+        accept(&mut peer, "");
+        for _ in 0..2 {
+            peer.write_all(&native_ws_encode(1, b"m", None)).unwrap();
+        }
+        let close = native_ws_close_payload(1000, "bye");
+        peer.write_all(&native_ws_encode(8, &close, None)).unwrap();
+        let end = native_ws_read_frames(&mut peer, true, |_| panic!());
+        answer
+            .send(matches!(end, NativeWsEnd::Closed(1000, _)))
+            .unwrap();
+    });
+    let provider = provider(test_roots);
+    let connection = connect(&provider, options(port, &[], 2));
+    // The client answers the close only once it arrived.
+    assert!(answered.recv_timeout(WAIT).unwrap());
+    let subscription = receive(&provider, &connection, 3);
+    for _ in 0..2 {
+        assert_eq!(
+            next(&subscription),
+            Value::variant("TextMessage", Value::String("m".into()))
+        );
+    }
+    assert_eq!(next(&subscription), remote_closed(1000, "bye", true));
+    assert!(matches!(
+        subscription.next(),
+        Some(SubscriptionEvent::Complete)
+    ));
+}
+
+#[test]
 fn a_message_past_the_receive_buffer_fails_and_closes_the_connection() {
     let (answer, answered) = mpsc::channel();
     let port = tls_server(LOCALHOST, rustls::DEFAULT_VERSIONS, move |mut peer| {

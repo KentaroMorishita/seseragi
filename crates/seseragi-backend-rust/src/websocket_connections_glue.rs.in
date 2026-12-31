@@ -197,7 +197,7 @@
     /// receive buffer and one more, and each delivered value adds one: the
     /// buffer holds that many values while no pull waits, and a waiting pull
     /// takes one more, as on the built-in host. A pull that finds more
-    /// values than the buffer fails the Stream with
+    /// messages than the buffer, not counting the close, fails the Stream with
     /// `WebSocketBufferOverflow` and closes the connection (spec 10).
     struct Pull {
         subscription: i64,
@@ -306,7 +306,10 @@
                 let values = receiver
                     .queue
                     .iter()
-                    .filter(|event| matches!(event, SubscriptionEvent::Next(_)))
+                    .filter(|event| match event {
+                        SubscriptionEvent::Next(Value::Variant { tag, .. }) => tag != "RemoteClosed",
+                        event => matches!(event, SubscriptionEvent::Next(_)),
+                    })
                     .count() as u64;
                 if values > receiver.capacity {
                     let capacity = receiver.capacity;

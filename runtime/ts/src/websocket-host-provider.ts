@@ -101,14 +101,17 @@ class ConnectionToken {
     const event = eventValue as HostCloseEvent
     this.#delivery = this.#delivery.then(() => {
       if (this.#terminal) return
-      this.#emit({
+      const closed = {
         tag: "RemoteClosed",
         close: {
           code: event.code,
           reason: event.reason,
           wasClean: event.wasClean,
         },
-      })
+      }
+      // The capacity counts messages, so the close always has a place.
+      if (this.#observer === undefined) this.#queue.push(closed)
+      else this.#observer.next(closed)
       this.#terminal = true
       this.#observer?.complete()
       this.#detach()
