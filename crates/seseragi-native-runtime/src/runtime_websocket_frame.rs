@@ -194,13 +194,16 @@ pub(crate) fn native_ws_read_frames(
                 return NativeWsEnd::Lost;
             }
             length = u64::from(u16::from_be_bytes(extended));
+            if length < 126 {
+                return NativeWsEnd::Violation(1002, "");
+            }
         } else if length == 127 {
             let mut extended = [0u8; 8];
             if reader.read_exact(&mut extended).is_err() {
                 return NativeWsEnd::Lost;
             }
             length = u64::from_be_bytes(extended);
-            if length >> 63 != 0 {
+            if length >> 63 != 0 || length < 65_536 {
                 return NativeWsEnd::Violation(1002, "");
             }
         }
@@ -326,6 +329,40 @@ mod websocket_frame_tests {
             // Only a client's frames are masked.
             let end = native_ws_read_frames(&mut frame.as_slice(), false, |_| panic!());
             assert!(matches!(end, NativeWsEnd::Violation(1002, _)));
+        }
+    }
+
+    #[test]
+    fn non_minimal_extended_payload_lengths_are_rejected() {
+        for length in [0u16, 125] {
+            let mut frame = vec![0x82, 126];
+            frame.extend_from_slice(&length.to_be_bytes());
+            frame.resize(frame.len() + usize::from(length), 0);
+            let end = native_ws_read_frames(&mut frame.as_slice(), false, |_| panic!());
+            assert!(matches!(end, NativeWsEnd::Violation(1002, _)), "16-bit {length}");
+        }
+        for length in [0u64, 126, 65_535] {
+            let mut frame = vec![0x82, 127];
+            frame.extend_from_slice(&length.to_be_bytes());
+            frame.resize(frame.len() + length as usize, 0);
+            let end = native_ws_read_frames(&mut frame.as_slice(), false, |_| panic!());
+            assert!(matches!(end, NativeWsEnd::Violation(1002, _)), "64-bit {length}");
+        }
+        for (marker, encoded, length) in [
+            (126u8, 126u16.to_be_bytes().to_vec(), 126usize),
+            (127u8, 65_536u64.to_be_bytes().to_vec(), 65_536usize),
+        ] {
+            let mut frame = vec![0x82, marker];
+            frame.extend_from_slice(&encoded);
+            frame.resize(frame.len() + length, 9);
+            let mut received = Vec::new();
+            let end = native_ws_read_frames(&mut frame.as_slice(), false, |incoming| {
+                if let NativeWsIncoming::Message(NativeWsEvent::Bytes(bytes)) = incoming {
+                    received.push(bytes.len());
+                }
+            });
+            assert!(matches!(end, NativeWsEnd::Lost));
+            assert_eq!(received, [length]);
         }
     }
 }
