@@ -62,6 +62,7 @@ if (target === "node" && (scenario === "all" || scenario === "upgrade")) {
   await assertMalformedUpgrade()
 }
 if (scenario === "all" || scenario === "ending") await assertEndings()
+if (target === "bun" && scenario === "idle") await assertBunIdleClose()
 if (target === "bun" && scenario === "drain") await assertBunDrainClose()
 if (scenario === "all") await assertProviderShutdown()
 await loader.shutdown()
@@ -140,6 +141,51 @@ async function assertProviderShutdown(): Promise<void> {
     undefined,
     true
   )
+}
+
+// Bun names a reason when a silent peer timed out, but the connection was lost.
+async function assertBunIdleClose(): Promise<void> {
+  const host = (
+    globalThis as unknown as {
+      Bun: { serve: (options: { websocket: object }) => unknown }
+    }
+  ).Bun
+  const original = host.serve
+  host.serve = (options) =>
+    original.call(host, {
+      ...options,
+      websocket: { ...options.websocket, idleTimeout: 8 },
+    })
+  let ended: Event | undefined
+  let failures = 0
+  try {
+    await withServer(
+      ({ token }) =>
+        new Promise<void>((resolve) => {
+          token.subscribe({
+            next: (event) => {
+              ended = event as Event
+            },
+            complete: resolve,
+            failure: () => {
+              failures += 1
+              resolve()
+            },
+            defect: () => resolve(),
+          })
+        }),
+      async (_handle, port) => {
+        const socket = await rawUpgrade(port)
+        // It takes the pings and answers none.
+        socket.resume()
+        await once(socket, "close")
+      }
+    )
+  } finally {
+    host.serve = original
+  }
+  assert.equal(failures, 0)
+  assert.equal(ended?.close?.code, 1006)
 }
 
 async function assertBunDrainClose(): Promise<void> {

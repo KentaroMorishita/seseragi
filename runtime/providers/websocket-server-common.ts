@@ -157,6 +157,8 @@ export class ServerConnectionToken {
     this.#terminal = true
     this.#queued.length = 0
     this.#failure = failureValue
+    // The host may not end their writes for a while.
+    for (const end of this.#pendingSends) end()
     this.#observer?.failure(failureValue)
   }
 }

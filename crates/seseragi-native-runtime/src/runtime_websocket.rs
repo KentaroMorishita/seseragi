@@ -462,9 +462,24 @@ fn native_ws_read(
         }
         NativeWsEnd::Lost => NativeWsArrival::Closed(1006, String::new(), false),
     };
-    let _ = shutdown.shutdown_both();
+    let broken = matches!(arrival, NativeWsArrival::Broken);
     native_ws_lock(&state).inbox.push_back(arrival);
     runtime.unpark();
+    if broken {
+        // Closing a socket with unread data resets it, and the client may then
+        // lose the close frame. So the rest is read for a moment.
+        let limit = shutdown.clone();
+        let started = std::thread::Builder::new()
+            .name("seseragi-websocket-close".into())
+            .spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(1));
+                let _ = limit.shutdown_both();
+            });
+        if started.is_ok() {
+            let _ = std::io::copy(&mut reader, &mut std::io::sink());
+        }
+    }
+    let _ = shutdown.shutdown_both();
 }
 
 struct NativeWsConnection {

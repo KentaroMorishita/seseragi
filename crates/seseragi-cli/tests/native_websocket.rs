@@ -579,13 +579,19 @@ fn drive(port: u16) -> Vec<String> {
     d.stream.write_all(&[0x81, 1, b'x']).unwrap();
     d.rest("d", &mut t);
     pause();
-    // A frame that says it is one byte longer than a message may be.
+    // A message one byte longer than one may be. The client hears why, although
+    // it is still sending.
     let mut h = Client::open(port, "chat.v1", &mut t, "h");
     let mut long = vec![0x82, 0x80 | 127];
     long.extend_from_slice(&(16 * 1024 * 1024 + 1u64).to_be_bytes());
-    long.extend_from_slice(&[0; 4]);
-    h.stream.write_all(&long).unwrap();
+    long.resize(14 + 16 * 1024 * 1024 + 1, 0);
+    let mut sending = h.stream.try_clone().unwrap();
+    let sender = std::thread::spawn(move || {
+        // The server may close before it took everything.
+        let _ = sending.write_all(&long);
+    });
     h.rest("h", &mut t);
+    sender.join().unwrap();
     pause();
     // A connection lost without a close.
     let e = Client::open(port, "chat.v1", &mut t, "e");
