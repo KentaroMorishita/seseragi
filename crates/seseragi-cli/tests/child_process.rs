@@ -272,6 +272,8 @@ fn child_execution_matches_strict_ts_bun_node_and_native() {
         std::os::unix::fs::symlink(&node, directory.join("child-node")).unwrap();
         fs::create_dir_all(directory.join("other/target")).unwrap();
         std::os::unix::fs::symlink("other/target", directory.join("link")).unwrap();
+        // `link/..` is `other`, the only directory with this name.
+        std::os::unix::fs::symlink(&node, directory.join("other/parent-node")).unwrap();
         cases.push(("relative-parent", "ChildExited 7:68f09f998200:7761726e\n"));
     }
     let mut failures = Vec::new();

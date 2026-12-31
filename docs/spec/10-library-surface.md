@@ -2454,6 +2454,11 @@ parseは`.` と `..` を含むsegmentを保持します。normalizeだけが空s
 ある `..` を相殺します。absolute pathでrootより上へ出る `..` はrootに留め、relative path先頭の `..` は
 保持します。filesystemへ渡す前のnormalizeはsecurity boundaryではなく、symlinkを解決しません。
 
+`std/fs` は、受け取ったPathの `..` を自分では相殺せず、hostへそのまま渡します。`link/../a` は、linkの先の
+親directoryにある `a` です。linkの前のdirectoryにある `a` を使うときは、先にnormalizeします。`a/../b` の `a` が
+なければ、存在しないPathとして扱います。createDirectoriesだけは `a` も作ります。Windowsでは、host自身が `..` を
+文字列だけで相殺します。
+
 `join child base` はrelative childだけをbase末尾へ加え、absolute childをAbsoluteChildPathとして拒否します。
 どちらかがcurrent（`.`）なら、もう一方をそのまま返します。
 `child name base` はseparator、`.`、`..` を含まない単一segmentだけを加えます。baseがcurrentでも省かず、`child "a" current` は `./a` です。currentはrelativeな `.` です。
@@ -2604,8 +2609,9 @@ listの順序はfilesystem依存で、deterministic処理はnameを明示sortし
 FileSystemError、既存failureまたはcancellation後のclose失敗はdiagnosticへ添付します。
 
 createDirectoryはparentが存在する場合だけ一階層を作り、createDirectoriesは欠けたancestorも作ります。
-createDirectoriesは対象が既存directoryなら成功します。removeFileはregular fileまたはsymlinkだけ、
-removeDirectoryは空directoryだけを削除し、どちらもsymlinkを辿りません。moveはdestinationが存在すれば
+createDirectoriesは対象が既存directoryなら成功します。removeFileはregular fileまたはsymlinkだけを削除し、
+directoryにはIsADirectoryを返します。removeDirectoryは空directoryだけを削除します。どちらもsymlinkを
+辿りません。moveはdestinationが存在すれば
 FileAlreadyExists、別filesystemならCrossDeviceMoveで、copy-and-deleteへ暗黙fallbackしません。同じfilesystemで
 成功するmoveは他processからatomicに観測できなければなりません。
 

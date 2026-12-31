@@ -307,10 +307,12 @@ function executableFor(command: CommandRequest): string {
     return command.executable.value
   }
   if (isAbsolute(command.executable.value)) return command.executable.value
-  return resolve(
-    command.hasDirectory ? command.directory : nodeProcess.cwd(),
-    command.executable.value
-  )
+  const path = command.hasDirectory
+    ? `${command.directory}/${command.executable.value}`
+    : command.executable.value
+  if (!path.split("/").includes("..")) return resolve(path)
+  // Only the host knows where `link/..` leads, so `resolve` must not drop it.
+  return isAbsolute(path) ? path : `${nodeProcess.cwd()}/${path}`
 }
 
 function environmentFor(command: CommandRequest): NodeJS.ProcessEnv {

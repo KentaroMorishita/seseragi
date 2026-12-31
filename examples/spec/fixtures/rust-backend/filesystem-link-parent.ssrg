@@ -1,0 +1,62 @@
+import * as processes from "std/child-process"
+import * as effects from "std/effect"
+import * as fs from "std/fs"
+import * as paths from "std/path"
+import * as streams from "std/stream"
+import * as text from "std/text"
+import { ChildProcesses } from "std/child-process"
+import { FileSystem, FileSystemError } from "std/fs"
+
+fn at name: String -> paths.Path = match paths.parse name {
+  Right path -> path
+  Left _ -> paths.current ()
+}
+
+effect fn say<A> label: String
+  -> action: Effect<{ fileSystem: FileSystem }, FileSystemError, A> -> Unit
+with Console, FileSystem
+fails ConsoleError
+where Show<A> =
+  do {
+    result <- effects.attempt action
+    println (
+      label + ": " + (match result { Right value -> show value;
+          Left error -> show error.kind })
+    )
+  }
+
+effect fn run command: processes.Command -> Unit
+with Console, ChildProcesses
+fails ConsoleError =
+  do {
+    ran <- effects.attempt (
+      processes.runCaptured (processes.defaultCaptureLimit ()) (text.encodeUtf8 "")
+        command
+    )
+    println (match ran {
+      Right output -> "run: " + show (text.decodeUtf8 output.stdout)
+      Left error -> "run: " + show error
+    })
+  }
+
+pub effect fn main -> Unit with Console, FileSystem, ChildProcesses fails ConsoleError =
+  do {
+    read <- effects.attempt (fs.readTextUtf8 (at "up/../text"))
+    println ("read: " + show read)
+    say "remove" (fs.removeFile (at "up/../removed"))
+    say "move" (fs.move (at "up/../target") (at "up/../moved"))
+    say "replace" (fs.writeAtomic (text.encodeUtf8 "new") (at "up/../replaced"))
+    say "directories" (fs.createDirectories (at "up/../made/inner"))
+    entries <- effects.attempt (streams.runCollect (fs.list (at "up/../made")))
+    println (match entries {
+      Right values -> show (map (\entry -> paths.render entry.path) values)
+      Left error -> show error.kind
+    })
+    say "missing parent" (fs.metadata (at "none/../text"))
+    say "directories at a dangling link" (fs.createDirectories (at "dangling"))
+    say "remove a directory" (fs.removeFile (at "far"))
+    match processes.command (processes.ExecutablePath (at "up/../tool")) {
+      Left error -> println (show error)
+      Right command -> run command
+    }
+  }
