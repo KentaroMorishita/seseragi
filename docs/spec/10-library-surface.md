@@ -3575,6 +3575,7 @@ decodeした結果がUTF-8にならないpercent escapeを`InvalidPercentEncodin
 `push` / `replace`は変更後の`Location`を返し、同じ変更を`locationSignal`へ通知します。`back` / `forward`は
 history traversalを要求するだけで、entryがない場合に架空のentryやtyped failureを生成しません。実際にlocationが
 変わったときだけhostのnavigation eventが`locationSignal`へ現れます。
+購読の処理中に場所が続けて変わったとき、`locationSignal`は途中の場所を省くことがあります。最後の場所は必ず届きます。
 
 Provider Contractは`current`、`push`、`replace`、`back`、`forward`、一件の変更を待つcancellableな
 `nextChange`を所有します。`Navigation`はcanonical registryでbrowser target-bound serviceとし、browser

@@ -30,6 +30,7 @@ import {
 } from "../../../runtime/ts/src/navigation"
 import { createProviderNavigation } from "../../../runtime/ts/src/provider-navigation"
 import { ProviderPackageLoader } from "../../../runtime/ts/src/provider-package"
+import { subscribe } from "../../../runtime/ts/src/signal"
 import type { Either } from "../../../runtime/ts/src/sum"
 
 function right<Failure, Value>(value: Either<Failure, Value>): Value {
@@ -190,5 +191,80 @@ describe("browser Navigation provider vertical slice", () => {
     await pendingExecution.cancel()
     expect(isEffectCancellation(await pending)).toBe(true)
     await cancelled.loader.shutdown()
+  })
+
+  test("the Signal reaches the last location when it changes during an observer", async () => {
+    const pause = (ms: number) =>
+      new Promise<void>((resolve) => setTimeout(resolve, ms))
+    const at = (path: string) => right(parseUrl(`https://example.test${path}`))
+    const observed = async (
+      observer: (path: string, go: (path: string) => Promise<void>) => unknown,
+      act: (
+        fixture: ReturnType<typeof browserNavigation>,
+        go: (path: string) => Promise<void>
+      ) => Promise<void>
+    ) => {
+      const fixture = browserNavigation("https://example.test/start")
+      const environment = { navigation: await fixture.load() }
+      const execution = createEffectExecution()
+      const go = async (path: string) => {
+        await run(push(at(path)), environment, execution.context)
+      }
+      const result = await run(locationSignal(), environment, execution.context)
+      if (result.kind !== "success") throw new Error("expected a Signal")
+      const seen: string[] = []
+      const path = (location: ReturnType<typeof result.value.current>) =>
+        `/${pathSegments(locationUrl(location)).join("/")}`
+      await run(
+        subscribe(
+          (location) => async () => {
+            seen.push(path(location))
+            await observer(path(location), go)
+            return undefined
+          },
+          result.value
+        ),
+        environment,
+        execution.context
+      )
+      await pause(0)
+      await act(fixture, go)
+      await pause(100)
+      const last = path(result.value.current())
+      await execution.cancel()
+      await fixture.loader.shutdown()
+      return { last, seen }
+    }
+
+    // An observer that sends the user elsewhere.
+    expect(
+      await observed(
+        (path, go) => (path === "/private" ? go("/login") : undefined),
+        (_, go) => go("/private")
+      )
+    ).toEqual({ last: "/login", seen: ["/start", "/private", "/login"] })
+    // The back button, while an observer is still busy.
+    expect(
+      await observed(
+        () => pause(20),
+        async (fixture) => {
+          for (const path of ["/one", "/two", "/three"]) {
+            fixture.emit(`https://example.test${path}`)
+            await pause(5)
+          }
+        }
+      )
+    ).toEqual({ last: "/three", seen: ["/start", "/one", "/three"] })
+    // A push of the same URL is still a change.
+    expect(
+      await observed(
+        () => undefined,
+        async (_, go) => {
+          await go("/one")
+          await pause(5)
+          await go("/one")
+        }
+      )
+    ).toEqual({ last: "/one", seen: ["/start", "/one", "/one"] })
   })
 })

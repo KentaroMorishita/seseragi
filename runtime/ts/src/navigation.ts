@@ -298,7 +298,7 @@ export function locationSignal(
     const initial = await environment.navigation.current(context)
     if (initial.kind === "failure") return initial
     const source = await make(initial.value)(environment, context)
-    void pumpLocationChanges(environment, context, source)
+    void pumpLocationChanges(environment, context, source, initial.value)
     return serviceSuccess(source)
   })
 }
@@ -334,15 +334,32 @@ export function locationFromHref(href: string): Location {
   })
 }
 
+// `set` waits for the observers, and the browser can move on meanwhile. Reading
+// the location after the wait for the next change starts leaves no gap: the
+// Signal can skip a location, but it always reaches the last one.
 async function pumpLocationChanges(
   environment: NavigationEnvironment,
   context: EffectContext,
-  source: MutableSignal<Location>
+  source: MutableSignal<Location>,
+  initial: Location
 ): Promise<void> {
   try {
+    let published = initial.url.href
+    let changed = false
     while (!context.cancelled) {
-      const next = await environment.navigation.nextChange(context)
-      await set(next, source)(environment, context)
+      const change = environment.navigation.nextChange(context)
+      // The loop can end before it waits for this change.
+      change.catch(() => undefined)
+      const now = await environment.navigation.current(context)
+      if (
+        now.kind === "success" &&
+        (changed || now.value.url.href !== published)
+      ) {
+        published = now.value.url.href
+        await set(now.value, source)(environment, context)
+      }
+      await change
+      changed = true
     }
   } catch {
     // A Signal cannot acquire a new typed failure after construction. Provider
