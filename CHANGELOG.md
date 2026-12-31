@@ -1,5 +1,16 @@
 # Change Log
 
+## [0.97.0] - 2027-01-01
+
+### Changed
+
+- The `Random` that `seseragi test` provides follows the same algorithm as `seseragi run`, so one seed gives the same values in both. `property` passes integers from `-2^52` to `2^52-1` instead of 32-bit ones. A test that expects particular values for a fixed `--seed` needs new values (#2583).
+- A `std/websocket/server` connection accepts messages of up to 16 MiB on Bun, Node and native. A longer message closes the connection with code 1009, and `messages` fails with `WebSocketConnectionFailed` (#2717).
+
+### Fixed
+
+- On Bun and native, `messages` of a `std/websocket/server` connection fails with `WebSocketConnectionFailed` when the peer sends a frame that breaks the protocol, as on Node (#2717).
+
 ## [0.96.11] - 2027-01-01
 
 ### Changed
