@@ -6,7 +6,11 @@ import {
   run,
 } from "./effect"
 import { locatedDefectMessage } from "./runtime-diagnostic"
-import { testEnvironment, validateName as validateTestName } from "./test"
+import {
+  scheduleDeadline,
+  testEnvironment,
+  validateName as validateTestName,
+} from "./test"
 
 export type BenchmarkModule = {
   readonly name: string
@@ -187,8 +191,7 @@ async function cleanup(
   work: Promise<void>,
   milliseconds: number
 ): Promise<"done" | "timeout" | { error: unknown }> {
-  const deadline = Date.now() + milliseconds
-  let timer: ReturnType<typeof setTimeout> | undefined
+  let stopTimer: (() => void) | undefined
   try {
     return await Promise.race([
       work.then(
@@ -196,21 +199,16 @@ async function cleanup(
         (error: unknown) => ({ error })
       ),
       new Promise<"timeout">((resolve) => {
-        const check = (): void => {
-          // Wait behind internal drain timers so cleanup that neither waits nor
-          // yields finishes even when cleanup_grace_ms is 0 (spec 10.18).
-          const remaining = deadline - Date.now()
-          if (remaining > 0 || hasInternalTimer()) {
-            timer = setTimeout(check, Math.max(0, remaining))
-            return
-          }
+        stopTimer = scheduleDeadline(milliseconds, () => {
+          // Let internal drains finish even with zero grace (spec 10.18).
+          if (hasInternalTimer()) return false
           resolve("timeout")
-        }
-        timer = setTimeout(check, milliseconds)
+          return true
+        })
       }),
     ])
   } finally {
-    if (timer !== undefined) clearTimeout(timer)
+    stopTimer?.()
   }
 }
 async function invoke(
@@ -225,7 +223,7 @@ async function invoke(
   }
   host.signal?.addEventListener("abort", cancel, { once: true })
   if (host.signal?.aborted) cancel()
-  let timer: ReturnType<typeof setTimeout> | undefined
+  let stopTimer: (() => void) | undefined
   let failure: NonNullable<BenchmarkCaseResult["failure"]> | undefined
   try {
     const outcome = await Promise.race([
@@ -234,7 +232,10 @@ async function invoke(
         (error: unknown) => ({ kind: "error" as const, error })
       ),
       new Promise<{ kind: "timeout" }>((resolve) => {
-        timer = setTimeout(() => resolve({ kind: "timeout" }), config.timeoutMs)
+        stopTimer = scheduleDeadline(config.timeoutMs, () => {
+          resolve({ kind: "timeout" })
+          return true
+        })
       }),
     ])
     if (outcome.kind === "timeout")
@@ -247,7 +248,7 @@ async function invoke(
     else if (outcome.result.kind === "failure")
       failure = { kind: "typed-failure", detail: outcome.result.error.value }
   } finally {
-    if (timer !== undefined) clearTimeout(timer)
+    stopTimer?.()
     const clean = await cleanup(
       failure && failure.kind !== "typed-failure"
         ? execution.cancel()

@@ -359,7 +359,7 @@ test("every warmup, calibration and sample invocation owns a fresh resource scop
         ),
       },
     ],
-    config,
+    { ...config, cleanupGraceMs: 0 },
     metadata,
     {
       nowNs: () => {
@@ -424,4 +424,44 @@ test("discovery uses Unicode whitespace at the edges and forbids C0 and DEL anyw
   }
   const name = "\ufeff雪 🙂\ufeff"
   expect(discover(name)[0]?.name).toBe(`main::${name}`)
+})
+
+test("long benchmark body and cleanup timers respect the host limit and are cancelled", async () => {
+  const script = `
+    import { benchmark } from "../src/benchmark"
+    import { runBenchmarks } from "../src/benchmark-runner"
+    import { acquireRelease, flatMap } from "../src/effect"
+    const limit = 2147483647
+    const schedule = globalThis.setTimeout
+    globalThis.setTimeout = (fn, ms, ...args) => {
+      if (ms > limit) throw new Error("oversized timer: " + ms)
+      return schedule(fn, ms, ...args)
+    }
+    const wait = () => new Promise(resolve => setTimeout(resolve, 5))
+    for (const [timeoutMs, cleanupGraceMs] of [[limit, limit], [limit + 1, 1000], [1000, limit + 1]]) {
+      let released = 0
+      const resource = acquireRelease(() => 1, () => async () => {
+        await wait()
+        released++
+      })
+      const report = await runBenchmarks(
+        [{ name: "basic", benchmarks: benchmark("slow", flatMap(resource, () => wait)) }],
+        { ...${JSON.stringify(config)}, warmup: 0, timeoutMs, cleanupGraceMs },
+        ${JSON.stringify(metadata)}, { nowNs: () => performance.now() * 1e6 }
+      )
+      if (report.cases[0].status !== "passed" || released < 4)
+        throw new Error(JSON.stringify(report.cases))
+    }
+  `
+  const proc = Bun.spawn([process.execPath, "-e", script], {
+    cwd: import.meta.dir,
+    stderr: "pipe",
+    timeout: 4000,
+  })
+  const [code, stderr] = await Promise.all([
+    proc.exited,
+    new Response(proc.stderr).text(),
+  ])
+  expect(stderr).toBe("")
+  expect(code).toBe(0)
 })
