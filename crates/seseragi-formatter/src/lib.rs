@@ -1,6 +1,6 @@
 //! Canonical source layout over the shared lossless syntax artifacts.
 //!
-//! This crate never reparses expressions or assigns operator precedence. It
+//! This crate has no grammar of its own and assigns no operator precedence. It
 //! renders the shared lossless token/CST artifacts into a deterministic layout:
 //! two-space indentation, normalized token spacing, compact groups that fit
 //! the requested source width, and stable structural breaks for signatures,
@@ -12,7 +12,7 @@ mod layout;
 mod range;
 pub use range::{format_cst_range, FormatEdit};
 
-use seseragi_syntax::{CstArtifact, CstNode, TokenStream};
+use seseragi_syntax::{lex, parse_cst_from_tokens, CstArtifact, CstNode, TokenStream};
 
 pub const DEFAULT_LINE_WIDTH: usize = 88;
 
@@ -54,18 +54,50 @@ pub fn format_cst_with_options(
     options: FormatOptions,
 ) -> FormattedSource {
     let original = tokens.reconstructed_text();
-    if !cst.errors.is_empty() || !cst.missing.is_empty() || has_error_node(&cst.root) {
+    if !is_complete(cst) {
         return FormattedSource {
             text: original,
             changed: false,
         };
     }
 
-    let text = layout::format_valid_module(tokens, cst, options.line_width);
+    let text = settled_layout(tokens, cst, options.line_width);
     FormattedSource {
         changed: text != original,
         text,
     }
+}
+
+/// How often a layout is laid out again at most. Every known source settles
+/// after the first time.
+const RELAYOUT_LIMIT: usize = 4;
+
+/// Lays out a module until its layout no longer changes, so that formatting
+/// the result again leaves it as it is. One layout chooses some breaks by the
+/// lines of the source, and splitting a long line can make room for a group
+/// that it opened. A source that is already formatted is laid out only once.
+fn settled_layout(tokens: &TokenStream, cst: &CstArtifact, line_width: usize) -> String {
+    let mut text = layout::format_valid_module(tokens, cst, line_width);
+    if !is_complete(cst) || text == tokens.reconstructed_text() {
+        return text;
+    }
+    for _ in 0..RELAYOUT_LIMIT {
+        let tokens = lex(tokens.source.clone(), &text);
+        let cst = parse_cst_from_tokens(tokens.clone());
+        if !is_complete(&cst) {
+            break;
+        }
+        let next = layout::format_valid_module(&tokens, &cst, line_width);
+        if next == text {
+            break;
+        }
+        text = next;
+    }
+    text
+}
+
+fn is_complete(cst: &CstArtifact) -> bool {
+    cst.errors.is_empty() && cst.missing.is_empty() && !has_error_node(&cst.root)
 }
 
 /// Whether the tree recovered from an error, such as a match arm that has no
