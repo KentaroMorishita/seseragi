@@ -306,9 +306,12 @@ pub(super) fn type_index(
         }
         SemanticTypeKey::Adt { owner, arguments }
             if arguments.len() == 1
-                && context.resolution.resolved().symbols.iter().any(|symbol| {
-                    symbol.id == *owner && symbol.canonical.as_deref() == Some("std/prelude::Maybe")
-                }) =>
+                && context
+                    .resolution
+                    .resolved()
+                    .symbol(*owner)
+                    .into_iter()
+                    .any(|symbol| symbol.canonical.as_deref() == Some("std/prelude::Maybe")) =>
         {
             Some(arguments[0].clone())
         }
@@ -378,9 +381,8 @@ pub(super) fn type_index(
     let result_key = context
         .resolution
         .resolved()
-        .symbols
-        .iter()
-        .find(|symbol| symbol.canonical.as_deref() == Some("std/prelude::Maybe"))
+        .symbols_named("std/prelude::Maybe")
+        .next()
         .map_or_else(
             || SemanticTypeKey::NamedGeneric {
                 name: "Maybe".to_owned(),

@@ -54,10 +54,9 @@ impl SemanticTypeCatalog {
                 .iter()
                 .filter_map(|parameter| {
                     let canonical = format!("{owner_canonical}::{}", parameter.name);
-                    resolved.symbols.iter().find(|symbol| {
-                        symbol.kind == SymbolKind::TypeParameter
-                            && symbol.canonical.as_deref() == Some(canonical.as_str())
-                    })
+                    resolved
+                        .symbols_named(canonical.as_str())
+                        .find(|symbol| symbol.kind == SymbolKind::TypeParameter)
                 })
                 .collect::<Vec<_>>();
             if type_parameters.len() != owner_import.export.scheme.type_parameters.len() {
@@ -138,10 +137,9 @@ impl SemanticTypeCatalog {
                 .iter()
                 .filter_map(|parameter| {
                     let canonical = format!("{owner_canonical}::{}", parameter.name);
-                    resolved.symbols.iter().find(|symbol| {
-                        symbol.kind == SymbolKind::TypeParameter
-                            && symbol.canonical.as_deref() == Some(canonical.as_str())
-                    })
+                    resolved
+                        .symbols_named(canonical.as_str())
+                        .find(|symbol| symbol.kind == SymbolKind::TypeParameter)
                 })
                 .collect::<Vec<_>>();
             if type_parameters.len() != owner_import.export.scheme.type_parameters.len() {

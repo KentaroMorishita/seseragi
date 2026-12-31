@@ -344,9 +344,10 @@ fn direct_supertrait_constraints_inner(
         .target(trait_origin, SymbolNamespace::Trait)
         .and_then(|target| resolution.symbol(target))
         .or_else(|| {
-            resolution.resolved().symbols.iter().find(|symbol| {
-                symbol.namespace == SymbolNamespace::Trait && symbol.origin == trait_origin
-            })
+            resolution
+                .resolved()
+                .symbols_at(trait_origin)
+                .find(|symbol| symbol.namespace == SymbolNamespace::Trait)
         })?;
     if let Some(identity) = symbol.canonical.as_deref() {
         if crate::prelude::trait_by_canonical(identity).is_some() {
@@ -1408,7 +1409,7 @@ fn primitive_display_parameter_is_shadowed(
     type_ref: &TypedType,
     resolution: &TypedResolution<'_>,
 ) -> bool {
-    matches!(type_ref, TypedType::Named {name, arguments} if arguments.is_empty() && matches!(name.as_str(), "Unit" | "Bool" | "Int" | "Float" | "Char" | "String") && resolution.resolved().symbols.iter().any(|symbol| symbol.kind == crate::SymbolKind::TypeParameter && symbol.spelling == *name))
+    matches!(type_ref, TypedType::Named {name, arguments} if arguments.is_empty() && matches!(name.as_str(), "Unit" | "Bool" | "Int" | "Float" | "Char" | "String") && resolution.resolved().symbols_spelled(name).any(|symbol| symbol.kind == crate::SymbolKind::TypeParameter))
 }
 
 fn standard_instance_identity(constraint: &TypedConstraint) -> Option<String> {

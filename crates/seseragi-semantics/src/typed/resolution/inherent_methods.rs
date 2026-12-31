@@ -36,9 +36,7 @@ impl InherentMethodCatalog {
                 continue;
             };
             let Some(owner_identity) = resolved
-                .symbols
-                .iter()
-                .find(|symbol| symbol.id == owner)
+                .symbol(owner)
                 .and_then(|symbol| symbol.canonical.as_deref())
             else {
                 continue;

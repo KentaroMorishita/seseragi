@@ -41,6 +41,9 @@ pub(crate) struct TypedResolution<'a> {
     primitive_named_parameters: BTreeMap<String, SymbolId>,
     binding_facts: std::cell::RefCell<Option<source_facts::BindingFacts>>,
     prelude_never: TypedType,
+    /// By the derived trait; see `derived_parameter_needs`.
+    derived_parameter_needs:
+        std::cell::RefCell<BTreeMap<String, std::rc::Rc<super::instances::DerivedParameterNeeds>>>,
     /// The method that each `value.method<A>` names, by the start and end of
     /// that expression, when the number of type arguments is right. Only typing
     /// the receiver finds it.
@@ -97,6 +100,7 @@ impl<'a> TypedResolution<'a> {
             primitive_named_parameters,
             binding_facts: std::cell::RefCell::new(None),
             prelude_never: prelude_never_type(resolved),
+            derived_parameter_needs: std::cell::RefCell::default(),
             instantiated_methods: std::cell::RefCell::default(),
         };
         resolution.infer_compact_effect_callables();
@@ -104,19 +108,22 @@ impl<'a> TypedResolution<'a> {
         resolution
     }
 
+    /// Infers the Effect functions without a written type. One that calls
+    /// another needs its type first, so a called function comes before its
+    /// callers. The rounds after the first one are for the functions that no
+    /// such order puts right.
     fn infer_compact_effect_callables(&mut self) {
-        for _ in 0..self.resolved.declarations.len().max(1) {
-            let inferred = self
-                .resolved
-                .declarations
-                .iter()
-                .filter_map(|declaration| self.compact_effect_callable(declaration))
-                .collect::<Vec<_>>();
-            if inferred.is_empty() {
-                break;
+        let order = effect_functions::inferred_effect_order(self.resolved);
+        loop {
+            let mut changed = false;
+            for declaration in &order {
+                if let Some((symbol, callable)) = self.compact_effect_callable(declaration) {
+                    self.callables.insert(symbol, callable);
+                    changed = true;
+                }
             }
-            for (symbol, callable) in inferred {
-                self.callables.insert(symbol, callable);
+            if !changed {
+                return;
             }
         }
     }
@@ -143,9 +150,10 @@ impl<'a> TypedResolution<'a> {
         if !requirements.is_empty() || failure.is_some() || !constraints.is_empty() {
             return None;
         }
-        let symbol = self.resolved.symbols.iter().find(|symbol| {
-            symbol.kind == SymbolKind::EffectFunction && symbol.origin == *name_span
-        })?;
+        let symbol = self
+            .resolved
+            .symbols_at(*name_span)
+            .find(|symbol| symbol.kind == SymbolKind::EffectFunction)?;
         if self.callables.contains_key(&symbol.id) {
             return None;
         }
@@ -342,30 +350,27 @@ impl<'a> TypedResolution<'a> {
         kind: SymbolKind,
     ) -> Option<&ResolvedSymbol> {
         self.resolved
-            .symbols
-            .iter()
-            .find(|symbol| symbol.kind == kind && symbol.origin == origin)
+            .symbols_at(origin)
+            .find(|symbol| symbol.kind == kind)
     }
 
     pub(crate) fn target(&self, origin: ByteSpan, namespace: SymbolNamespace) -> Option<SymbolId> {
         self.resolved
-            .references
-            .iter()
-            .find(|reference| reference.namespace == namespace && reference.origin == origin)
+            .references_at(origin)
+            .find(|reference| reference.namespace == namespace)
             .and_then(|reference| reference.target)
     }
 
     pub(crate) fn candidates(&self, origin: ByteSpan, namespace: SymbolNamespace) -> &[SymbolId] {
         self.resolved
-            .references
-            .iter()
-            .find(|reference| reference.namespace == namespace && reference.origin == origin)
+            .references_at(origin)
+            .find(|reference| reference.namespace == namespace)
             .map(|reference| reference.candidates.as_slice())
             .unwrap_or_default()
     }
 
     pub(crate) fn symbol(&self, id: SymbolId) -> Option<&ResolvedSymbol> {
-        self.resolved.symbols.iter().find(|symbol| symbol.id == id)
+        self.resolved.symbol(id)
     }
 
     pub(crate) fn top_level_value_type(&self, id: SymbolId) -> Option<&TypedType> {
@@ -419,9 +424,8 @@ impl<'a> TypedResolution<'a> {
                 };
                 let identity = self
                     .resolved
-                    .symbols
-                    .iter()
-                    .find(|symbol| symbol.kind == SymbolKind::Trait && symbol.origin == *name_span)?
+                    .symbols_at(*name_span)
+                    .find(|symbol| symbol.kind == SymbolKind::Trait)?
                     .canonical
                     .clone()?;
                 let parameters = type_parameters
@@ -466,9 +470,8 @@ impl<'a> TypedResolution<'a> {
                 };
                 let identity = self
                     .resolved
-                    .symbols
-                    .iter()
-                    .find(|symbol| symbol.kind == SymbolKind::Trait && symbol.origin == *name_span)?
+                    .symbols_at(*name_span)
+                    .find(|symbol| symbol.kind == SymbolKind::Trait)?
                     .canonical
                     .as_ref()?;
                 Some(
@@ -540,10 +543,8 @@ impl<'a> TypedResolution<'a> {
                                 .map(|p| (&p.name, p.arity))
                                 .eq(callable.type_parameters.iter().map(|p| (&p.name, p.arity)))
                         })
-            }) && self.resolved.symbols.iter().any(|symbol| {
-                symbol.kind == SymbolKind::Trait
-                    && symbol.origin == *name_span
-                    && symbol.canonical.as_ref() == Some(identity)
+            }) && self.resolved.symbols_at(*name_span).any(|symbol| {
+                symbol.kind == SymbolKind::Trait && symbol.canonical.as_ref() == Some(identity)
             })
         });
         if !declared {
@@ -717,6 +718,23 @@ impl<'a> TypedResolution<'a> {
         lacks_field_name(requirement, self.resolved, &self.semantic_types)
     }
 
+    /// The parameters of each type that a derived `trait_name` needs, which
+    /// `find` works out from the whole module once.
+    pub(crate) fn derived_parameter_needs(
+        &self,
+        trait_name: &str,
+        find: impl FnOnce() -> super::instances::DerivedParameterNeeds,
+    ) -> std::rc::Rc<super::instances::DerivedParameterNeeds> {
+        if let Some(needs) = self.derived_parameter_needs.borrow().get(trait_name) {
+            return needs.clone();
+        }
+        let needs = std::rc::Rc::new(find());
+        self.derived_parameter_needs
+            .borrow_mut()
+            .insert(trait_name.to_owned(), needs.clone());
+        needs
+    }
+
     pub(crate) fn external_type_bindings(&self) -> Vec<ExternalTypeBinding> {
         type_bindings::collect_external_type_bindings(self.resolved)
     }
@@ -753,9 +771,8 @@ impl<'a> TypedResolution<'a> {
     /// owner instead, so it never captures the bare spelling.
     pub(crate) fn type_parameter_reuses_spelling(&self, name: &str) -> bool {
         self.resolved
-            .symbols
-            .iter()
-            .any(|symbol| symbol.kind == SymbolKind::TypeParameter && symbol.spelling == name)
+            .symbols_spelled(&name)
+            .any(|symbol| symbol.kind == SymbolKind::TypeParameter)
     }
 
     /// A type parameter for each builtin primitive type whose name one of this
@@ -912,9 +929,10 @@ fn collect_callables(
                 constraints,
                 ..
             } => {
-                let Some(symbol) = resolved.symbols.iter().find(|symbol| {
-                    symbol.kind == SymbolKind::Function && symbol.origin == *name_span
-                }) else {
+                let Some(symbol) = resolved
+                    .symbols_at(*name_span)
+                    .find(|symbol| symbol.kind == SymbolKind::Function)
+                else {
                     continue;
                 };
                 let (parameters, semantic_parameters) =
@@ -971,9 +989,10 @@ fn collect_callables(
                 constraints,
                 ..
             } => {
-                let Some(symbol) = resolved.symbols.iter().find(|symbol| {
-                    symbol.kind == SymbolKind::EffectFunction && symbol.origin == *name_span
-                }) else {
+                let Some(symbol) = resolved
+                    .symbols_at(*name_span)
+                    .find(|symbol| symbol.kind == SymbolKind::EffectFunction)
+                else {
                     continue;
                 };
                 let Some(canonical) = symbol.canonical.clone() else {
@@ -1030,9 +1049,10 @@ fn collect_callables(
                 constraints,
                 ..
             } if !parameters.is_empty() => {
-                let Some(symbol) = resolved.symbols.iter().find(|symbol| {
-                    symbol.kind == SymbolKind::Operator && symbol.origin == *spelling_span
-                }) else {
+                let Some(symbol) = resolved
+                    .symbols_at(*spelling_span)
+                    .find(|symbol| symbol.kind == SymbolKind::Operator)
+                else {
                     continue;
                 };
                 let Some(canonical) = symbol.canonical.clone() else {
@@ -1121,9 +1141,8 @@ fn collect_callables(
                 _ => return None,
             };
             let owner = resolved
-                .symbols
-                .iter()
-                .find(|symbol| symbol.kind == SymbolKind::Type && symbol.origin == *name_span)?;
+                .symbols_at(*name_span)
+                .find(|symbol| symbol.kind == SymbolKind::Type)?;
             Some((owner.id, parameters.clone()))
         })
         .collect::<BTreeMap<_, _>>();
@@ -1346,14 +1365,12 @@ fn collect_callable_alias(
         return;
     }
     let Some(target) = resolved
-        .references
-        .iter()
+        .references_at(value.span())
         .find(|reference| {
-            reference.origin == value.span()
-                && matches!(
-                    reference.namespace,
-                    SymbolNamespace::Value | SymbolNamespace::Operator
-                )
+            matches!(
+                reference.namespace,
+                SymbolNamespace::Value | SymbolNamespace::Operator
+            )
         })
         .and_then(|reference| reference.target)
     else {
@@ -1367,10 +1384,10 @@ fn collect_callable_alias(
     if signature.type_parameters.is_empty() || !signature.constraints.is_empty() {
         return;
     }
-    let Some(symbol) = resolved.symbols.iter().find(|symbol| {
-        symbol.origin == *name_span
-            && matches!(symbol.kind, SymbolKind::Let | SymbolKind::PatternBinding)
-    }) else {
+    let Some(symbol) = resolved
+        .symbols_at(*name_span)
+        .find(|symbol| matches!(symbol.kind, SymbolKind::Let | SymbolKind::PatternBinding))
+    else {
         return;
     };
     signature.symbol = symbol
@@ -1434,9 +1451,10 @@ fn collect_local_callables(
                         value,
                         ..
                     } => {
-                        if let Some(symbol) = resolved.symbols.iter().find(|symbol| {
-                            symbol.kind == SymbolKind::Function && symbol.origin == *name_span
-                        }) {
+                        if let Some(symbol) = resolved
+                            .symbols_at(*name_span)
+                            .find(|symbol| symbol.kind == SymbolKind::Function)
+                        {
                             let (parameters, semantic_parameters) =
                                 callable_parameter_types(parameters, resolved, semantic_types);
                             callables.insert(
@@ -1652,9 +1670,8 @@ fn implicit_unit_value_type(resolved: &ResolvedModule) -> SemanticValueType {
             && import.export.symbol != "std/prelude::Unit"
             && !super::semantic_types::closed_alias_is_intrinsic_unit(resolved, import.symbol)
     });
-    let local_shadow = resolved.symbols.iter().any(|symbol| {
-        symbol.spelling == "Unit"
-            && matches!(symbol.kind, SymbolKind::Type | SymbolKind::TypeParameter)
+    let local_shadow = resolved.symbols_spelled("Unit").any(|symbol| {
+        matches!(symbol.kind, SymbolKind::Type | SymbolKind::TypeParameter)
             && symbol.canonical.as_deref() != Some("std/prelude::Unit")
             && !resolved
                 .imports
@@ -1676,9 +1693,8 @@ fn implicit_unit_value_type(resolved: &ResolvedModule) -> SemanticValueType {
 /// bare spelling names that type, so the Prelude `Never` that standard
 /// signatures and compiler defaults supply must keep its canonical owner.
 pub(crate) fn never_is_shadowed(resolved: &ResolvedModule) -> bool {
-    resolved.symbols.iter().any(|symbol| {
-        symbol.spelling == "Never"
-            && matches!(symbol.kind, SymbolKind::Type | SymbolKind::TypeParameter)
+    resolved.symbols_spelled("Never").any(|symbol| {
+        matches!(symbol.kind, SymbolKind::Type | SymbolKind::TypeParameter)
             && symbol.canonical.as_deref() != Some("std/prelude::Never")
     }) || resolved.imports.iter().any(|import| {
         import.in_scope
@@ -1789,11 +1805,8 @@ fn implicit_service_type(
 ) -> TypedType {
     match implicit_service(requirement, |span| {
         resolved
-            .references
-            .iter()
-            .find(|reference| {
-                reference.namespace == SymbolNamespace::Type && reference.origin == span
-            })
+            .references_at(span)
+            .find(|reference| reference.namespace == SymbolNamespace::Type)
             .and_then(|reference| reference.target)
     }) {
         Some((module, service)) => TypedType::ExternalNamed {
@@ -1855,10 +1868,8 @@ fn lacks_field_name(
     let SurfaceRequirement::Shorthand { span, .. } = requirement else {
         return false;
     };
-    let is_bound = resolved.references.iter().any(|reference| {
-        reference.namespace == SymbolNamespace::Type
-            && reference.origin == *span
-            && reference.target.is_some()
+    let is_bound = resolved.references_at(*span).any(|reference| {
+        reference.namespace == SymbolNamespace::Type && reference.target.is_some()
     });
     if !is_bound {
         return false;
@@ -2638,9 +2649,10 @@ fn collect_local_trait_methods(
             continue;
         };
         for method in methods {
-            let Some(symbol) = resolved.symbols.iter().find(|symbol| {
-                symbol.kind == SymbolKind::TraitMethod && symbol.origin == method.name_span
-            }) else {
+            let Some(symbol) = resolved
+                .symbols_at(method.name_span)
+                .find(|symbol| symbol.kind == SymbolKind::TraitMethod)
+            else {
                 continue;
             };
             let Some(canonical) = symbol.canonical.clone() else {
@@ -2732,18 +2744,10 @@ fn collect_local_trait_methods(
 
 fn constraint_identity(resolved: &ResolvedModule, origin: ByteSpan) -> Option<String> {
     let target = resolved
-        .references
-        .iter()
-        .find(|reference| {
-            reference.namespace == SymbolNamespace::Trait && reference.origin == origin
-        })?
+        .references_at(origin)
+        .find(|reference| reference.namespace == SymbolNamespace::Trait)?
         .target?;
-    resolved
-        .symbols
-        .iter()
-        .find(|symbol| symbol.id == target)?
-        .canonical
-        .clone()
+    resolved.symbol(target)?.canonical.clone()
 }
 
 fn collect_semantic_value_types(
@@ -2761,18 +2765,20 @@ fn collect_semantic_value_types(
                 ..
             } => {
                 for parameter in parameters {
-                    if let Some(symbol) = resolved.symbols.iter().find(|symbol| {
-                        symbol.kind == SymbolKind::Parameter && symbol.origin == parameter.name_span
-                    }) {
+                    if let Some(symbol) = resolved
+                        .symbols_at(parameter.name_span)
+                        .find(|symbol| symbol.kind == SymbolKind::Parameter)
+                    {
                         values.insert(
                             symbol.id,
                             semantic_types.key_from_type_ref(resolved, &parameter.type_ref),
                         );
                     }
                 }
-                if let Some(symbol) = resolved.symbols.iter().find(|symbol| {
-                    symbol.kind == SymbolKind::Function && symbol.origin == *name_span
-                }) {
+                if let Some(symbol) = resolved
+                    .symbols_at(*name_span)
+                    .find(|symbol| symbol.kind == SymbolKind::Function)
+                {
                     values.insert(
                         symbol.id,
                         semantic_types.key_from_type_ref(resolved, return_type),
@@ -2781,9 +2787,10 @@ fn collect_semantic_value_types(
             }
             SurfaceDecl::EffectFn { parameters, .. } => {
                 for parameter in parameters {
-                    if let Some(symbol) = resolved.symbols.iter().find(|symbol| {
-                        symbol.kind == SymbolKind::Parameter && symbol.origin == parameter.name_span
-                    }) {
+                    if let Some(symbol) = resolved
+                        .symbols_at(parameter.name_span)
+                        .find(|symbol| symbol.kind == SymbolKind::Parameter)
+                    {
                         values.insert(
                             symbol.id,
                             semantic_types.key_from_type_ref(resolved, &parameter.type_ref),
@@ -2794,10 +2801,10 @@ fn collect_semantic_value_types(
             SurfaceDecl::Trait { methods, .. } | SurfaceDecl::Instance { methods, .. } => {
                 for method in methods {
                     for parameter in &method.parameters {
-                        if let Some(symbol) = resolved.symbols.iter().find(|symbol| {
-                            symbol.kind == SymbolKind::Parameter
-                                && symbol.origin == parameter.name_span
-                        }) {
+                        if let Some(symbol) = resolved
+                            .symbols_at(parameter.name_span)
+                            .find(|symbol| symbol.kind == SymbolKind::Parameter)
+                        {
                             values.insert(
                                 symbol.id,
                                 semantic_types.key_from_type_ref(resolved, &parameter.type_ref),
@@ -2812,10 +2819,10 @@ fn collect_semantic_value_types(
                         continue;
                     };
                     for parameter in &method.parameters {
-                        if let Some(symbol) = resolved.symbols.iter().find(|symbol| {
-                            symbol.kind == SymbolKind::Parameter
-                                && symbol.origin == parameter.name_span
-                        }) {
+                        if let Some(symbol) = resolved
+                            .symbols_at(parameter.name_span)
+                            .find(|symbol| symbol.kind == SymbolKind::Parameter)
+                        {
                             values.insert(
                                 symbol.id,
                                 semantic_types.key_from_type_ref(resolved, &parameter.type_ref),

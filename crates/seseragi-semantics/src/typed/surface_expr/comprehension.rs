@@ -5,7 +5,6 @@ use crate::typed::semantic_types::{
 use crate::typed::type_ref::{inferred_type_from_expr, typed_type_contains_hole};
 use crate::{TypedComprehensionClause, TypedExpr, TypedType};
 use seseragi_syntax::{ByteSpan, SurfaceComprehensionClause, SurfaceExpr};
-use std::collections::BTreeMap;
 
 use super::pattern::type_pattern;
 use super::{
@@ -80,7 +79,7 @@ fn type_comprehension(
     let mut children = Vec::new();
     let mut match_issues = Vec::new();
     let mut missing_instance = None;
-    let mut locals = BTreeMap::new();
+    let mut locals = context.scoped_locals();
     let mut generator_count = 0usize;
 
     if !matches!(
@@ -128,7 +127,9 @@ fn type_comprehension(
                 );
                 match_issues.extend(pattern_analysis.issues);
                 locals.extend(pattern_analysis.locals);
-                current_context = context.with_locals(locals.clone()).without_expected();
+                current_context = context
+                    .with_scope(&mut locals, &context.scoped_callables())
+                    .without_expected();
                 typed_clauses.push(TypedComprehensionClause::Generator {
                     pattern: pattern_analysis.typed,
                     source: source_analysis.value.clone(),

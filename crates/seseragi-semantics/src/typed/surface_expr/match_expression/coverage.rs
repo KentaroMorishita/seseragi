@@ -590,24 +590,19 @@ fn name_in_scope(
         return imports().find_map(|import| {
             let members = format!("{}::*", import.module);
             resolved
-                .symbols
-                .iter()
-                .find(|symbol| {
-                    symbol.kind == SymbolKind::ModuleImport
-                        && symbol.canonical.as_ref() == Some(&members)
-                })
+                .symbols_named(&members)
+                .find(|symbol| symbol.kind == SymbolKind::ModuleImport)
                 .map(|symbol| format!("{}.{}", symbol.spelling, import.export.name))
         });
     }
     let spelling = spelling(symbol, context)?;
     // A name declared here can hide one of the prelude.
-    let hidden = resolved.symbols.iter().any(|other| {
+    let hidden = resolved.symbols_spelled(&spelling).any(|other| {
         other.namespace == namespace
             && !matches!(
                 other.kind,
                 SymbolKind::PatternBinding | SymbolKind::TypeParameter
             )
-            && other.spelling == spelling
             && other.id != symbol
     });
     (!hidden).then_some(spelling)
@@ -616,9 +611,7 @@ fn name_in_scope(
 fn spelling(symbol: SymbolId, context: &PureExpressionContext<'_>) -> Option<String> {
     context
         .resolved()
-        .symbols
-        .iter()
-        .find(|candidate| candidate.id == symbol)
+        .symbol(symbol)
         .map(|symbol| symbol.spelling.clone())
 }
 

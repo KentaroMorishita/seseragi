@@ -100,11 +100,8 @@ pub(crate) fn typed_type_from_type_ref(resolved: &ResolvedModule, type_ref: &Typ
                 .map(typed)
                 .collect();
             let owner = resolved
-                .references
-                .iter()
-                .find(|reference| {
-                    reference.namespace == SymbolNamespace::Type && reference.origin == *span
-                })
+                .references_at(*span)
+                .find(|reference| reference.namespace == SymbolNamespace::Type)
                 .and_then(|reference| reference.target);
             match owner {
                 Some(owner) => nominal_type_ref(resolved, owner, name, arguments),

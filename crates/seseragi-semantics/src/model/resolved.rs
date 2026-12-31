@@ -1,10 +1,12 @@
 use serde::{Deserialize, Serialize};
 use seseragi_syntax::{InterfaceDependency, InterfaceExport, SurfaceDecl, SurfaceForeignModule};
 
+mod index;
 mod instances;
 mod interface;
 mod names;
 
+pub use index::ResolvedIndex;
 pub use instances::ResolvedDependencyInstance;
 pub use interface::{ResolvedInterface, ResolvedInterfaceDecl};
 pub use names::{
@@ -53,6 +55,8 @@ pub struct ResolvedModule {
     /// are not part of the artifact.
     #[serde(skip)]
     pub namespace_exports: Vec<NamespaceExports>,
+    #[serde(skip)]
+    pub index: ResolvedIndex,
 }
 
 /// The names a module alias can be followed by, whether or not the source uses

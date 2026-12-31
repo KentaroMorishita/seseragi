@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import {
   type Effect,
+  fail,
   flatMap,
   run,
   succeed,
@@ -59,4 +60,36 @@ test("the steps a left side takes in one turn do not change the order", async ()
     streams.fromEffect(slow)
   )
   expect(await order(merged as Numbers, 2, false)).toEqual([1, 100])
+})
+
+test("zip and merge choose by turns, however deep they are nested", async () => {
+  type Source = streams.Stream<unknown, string, unknown>
+  const failing: Source = streams.fromEffect(fail("failed"))
+  const ended: Source = streams.fromArray<unknown, string, unknown>([])
+  const one: Source = streams.singleton(1)
+  let source: Source = failing
+  for (let depth = 0; depth < 6; depth += 1) {
+    source =
+      depth % 2 === 0 ? streams.zip(source, one) : streams.merge(source, ended)
+    for (const nested of [
+      streams.zip(source, ended),
+      streams.zip(ended, source),
+    ]) {
+      expect(await run(streams.runCollect(nested), {})).toEqual({
+        kind: "failure",
+        error: "failed",
+      })
+    }
+  }
+})
+
+test("an end wins over the failure of a later turn", async () => {
+  const later: Numbers = streams.fromEffect(
+    flatMap(yielding, () => fail("late"))
+  )
+  const ended = streams.fromArray<unknown, string, number>([])
+  expect(await run(streams.runCollect(streams.zip(later, ended)), {})).toEqual({
+    kind: "success",
+    value: [],
+  })
 })

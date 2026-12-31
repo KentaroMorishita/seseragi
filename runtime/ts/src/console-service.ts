@@ -1,5 +1,5 @@
 import type { Effect, Unit } from "./effect"
-import { type ServiceOperation, serviceEffect, serviceRead } from "./service"
+import { type ServiceOperation, serviceOutput, serviceRead } from "./service"
 import { renderShow, type Show } from "./show"
 
 export type Console = {
@@ -22,7 +22,7 @@ export type ConsoleError = {
 export function print(
   value: string
 ): Effect<ConsoleEnvironment, ConsoleError, Unit> {
-  return serviceEffect((environment: ConsoleEnvironment) =>
+  return serviceOutput((environment: ConsoleEnvironment) =>
     environment.console.print(consoleText(value))
   )
 }
@@ -30,7 +30,7 @@ export function print(
 export function println(
   value: string
 ): Effect<ConsoleEnvironment, ConsoleError, Unit> {
-  return serviceEffect((environment: ConsoleEnvironment) =>
+  return serviceOutput((environment: ConsoleEnvironment) =>
     environment.console.println(consoleText(value))
   )
 }
@@ -45,7 +45,7 @@ export function printValue<Value>(
 export function error(
   value: string
 ): Effect<ConsoleEnvironment, ConsoleError, Unit> {
-  return serviceEffect((environment: ConsoleEnvironment) =>
+  return serviceOutput((environment: ConsoleEnvironment) =>
     environment.console.error(consoleText(value))
   )
 }
@@ -53,7 +53,7 @@ export function error(
 export function errorLine(
   value: string
 ): Effect<ConsoleEnvironment, ConsoleError, Unit> {
-  return serviceEffect((environment: ConsoleEnvironment) =>
+  return serviceOutput((environment: ConsoleEnvironment) =>
     environment.console.errorLine(consoleText(value))
   )
 }

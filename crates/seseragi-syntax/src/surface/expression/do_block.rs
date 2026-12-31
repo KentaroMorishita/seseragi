@@ -1,5 +1,5 @@
 use super::{error_over, parse_expression_range};
-use crate::line_continuation::starts_with_operator;
+use crate::line_continuation::{is_trivia, starts_with_operator};
 use crate::surface::pattern::parse_pattern_range;
 use crate::surface::SurfaceParser;
 use crate::surface_model::{ByteSpan, SurfaceDoItem, SurfaceExpr};
@@ -106,11 +106,16 @@ pub(in crate::surface) fn split_segments(
 ) -> Vec<(usize, usize)> {
     let mut segments = Vec::new();
     let mut segment_start = start;
+    // Where the code of the segment starts, after its comments and newlines.
+    let mut code_start = None;
     let mut brace_depth = 0usize;
     let mut paren_depth = 0usize;
     let mut square_depth = 0usize;
 
     for index in start..end {
+        if code_start.is_none() && !is_trivia(tokens[index].kind) {
+            code_start = Some(index);
+        }
         match tokens[index].kind {
             TokenKind::PunctuationBraceLeft => brace_depth += 1,
             TokenKind::PunctuationBraceRight => brace_depth = brace_depth.saturating_sub(1),
@@ -123,16 +128,20 @@ pub(in crate::surface) fn split_segments(
             {
                 push_non_empty_segment(tokens, &mut segments, segment_start, index);
                 segment_start = index + 1;
+                code_start = None;
             }
             TokenKind::TriviaNewline
                 if brace_depth == 0
                     && paren_depth == 0
                     && square_depth == 0
-                    && !starts_with_operator(tokens, index + 1, end)
-                    && segment_is_complete(tokens, segment_start, index) =>
+                    && code_start.is_some_and(|code_start| {
+                        !starts_with_operator(tokens, index + 1, end)
+                            && segment_is_complete(tokens, code_start, index)
+                    }) =>
             {
                 push_non_empty_segment(tokens, &mut segments, segment_start, index);
                 segment_start = index + 1;
+                code_start = None;
             }
             _ => {}
         }

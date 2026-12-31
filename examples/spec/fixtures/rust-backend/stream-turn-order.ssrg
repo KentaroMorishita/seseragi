@@ -107,7 +107,58 @@ with Console =
     say (show values)
   })
 
+fn zipped right: streams.Stream<{}, String, Int> -> left: streams.Stream<{}, String, Int>
+  -> streams.Stream<{}, String, Int> =
+  streams.zip right left |> streams.map (\pair: (Int, Int) -> match pair {
+    (a, b) -> a + b
+  })
+
+fn mixed right: streams.Stream<{}, String, Int> -> left: streams.Stream<{}, String, Int>
+  -> streams.Stream<{}, String, Int> =
+  streams.merge right left
+
+fn one value: Int -> streams.Stream<{}, String, Int> = streams.singleton value
+
+effect fn values label: String -> source: streams.Stream<{}, String, Int> -> Unit
+with Console =
+  outcome label (streams.runCollect source)
+
+// `source` against an Effect that ends in the first turn.
+effect fn raced label: String -> source: streams.Stream<{}, String, Int> -> Unit
+with Console =
+  outcome label (effects.race (streams.runCollect source) (effects.succeed [9]))
+
+effect fn outcome label: String -> operation: Effect<{}, String, Array<Int>> -> Unit
+with Console =
+  do {
+    result <- effects.attempt operation
+    say (label + ": " + (match result {
+      Left error -> "failed " + error
+      Right values -> show values
+    }))
+  }
+
+// A source inside `zip` or `merge` still ends in the turn it started in.
+effect fn nested -> Unit with Console = do {
+  let ended = one 0 |> streams.take 0
+  values "zip end, zip failure" (ended |> zipped (failing "right" |> zipped (one 1)))
+  values "zip failure, zip end" (failing "left" |> zipped (one 1) |> zipped ended)
+  values "zip end, merge failure" (ended |> zipped (mixed (failing "right") ended))
+  values "zip both fail" (one 1 |> zipped (failing "left") |> zipped (failing "right"))
+  values "zip end, later failure" (ended |> zipped (later 1 |> zipped (failing "right")))
+  values "zip end before failure" (ended |> zipped (streams.flatMap (\_value: Int -> failing "late") (later 1)))
+  values "zip failure before end" (failing "left" |> zipped (later 1 |> streams.take 0))
+  values "merge failure" (one 1 |> mixed (one 2 |> zipped (failing "right")))
+  raced "race zip" (one 1 |> zipped (one 2))
+  raced "race zip of zip" (one 1 |> zipped (one 2) |> zipped (one 3))
+  raced "race merge" (ended |> mixed (one 1))
+  raced "race zip failure" (one 1 |> zipped (failing "right"))
+  raced "race later zip" (one 1 |> zipped (later 2))
+  raced "race later merge" (later 1 |> mixed ended)
+}
+
 pub effect fn main -> Unit with Console = do {
+  nested ()
   dropping DropLatest 0
   dropping DropLatest 4
   dropping DropOldest 0

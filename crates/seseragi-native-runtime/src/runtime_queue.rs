@@ -140,6 +140,9 @@ impl NativeScheduler {
     fn settle_sync(&mut self, id: usize, outcome: NativeOutcome) {
         let task = self.tasks.get_mut(&id).expect("suspended native waiter");
         task.waiting = None;
+        if task.senders.take().is_some() {
+            task.machine.context.complete_wait();
+        }
         task.machine.resume(outcome);
         self.ready.push_back(id);
     }
@@ -343,7 +346,9 @@ impl NativeScheduler {
                 state.offerers.borrow_mut().push_back((waiter, value));
                 return None;
             }
-            ConcurrentOperation::QueueTake | ConcurrentOperation::QueueTryTake => {
+            ConcurrentOperation::QueueTake
+            | ConcurrentOperation::QueueTakeOwned
+            | ConcurrentOperation::QueueTryTake => {
                 let queue = &c[0];
                 let attempt = matches!(operation, ConcurrentOperation::QueueTryTake);
                 let state = queue.queue();
@@ -372,6 +377,9 @@ impl NativeScheduler {
                 }
                 if attempt {
                     return Some(Ok(native_right(native_maybe(None))));
+                }
+                if matches!(operation, ConcurrentOperation::QueueTakeOwned) {
+                    task.senders = Some(c[1].clone());
                 }
                 let waiter = self.suspend_sync(id, task, queue.clone());
                 state.takers.borrow_mut().push_back(waiter);

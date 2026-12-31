@@ -7,9 +7,9 @@ pub(super) fn unknown_trait_issues(resolved: &crate::ResolvedModule) -> Vec<Deri
     // own diagnostic, so a defined trait never reads as unresolved.
     let defined = |name: &str| {
         crate::prelude::trait_by_name(name).is_some()
-            || resolved.symbols.iter().any(|symbol| {
-                symbol.namespace == crate::SymbolNamespace::Trait && symbol.spelling == name
-            })
+            || resolved
+                .symbols_spelled(name)
+                .any(|symbol| symbol.namespace == crate::SymbolNamespace::Trait)
     };
     let mut issues = Vec::new();
     for declaration in &resolved.declarations {

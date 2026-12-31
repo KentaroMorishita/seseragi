@@ -214,7 +214,7 @@ fn collect_requirement_merge_diagnostics(
         };
         let is_effect_or_stream = matches!(name.as_str(), "Effect" | "Stream")
             || type_target(resolved, *span)
-                .and_then(|target| resolved.symbols.iter().find(|symbol| symbol.id == target))
+                .and_then(|target| resolved.symbol(target))
                 .and_then(|symbol| symbol.canonical.as_deref())
                 .is_some_and(|canonical| {
                     matches!(canonical, "std/prelude::Effect" | "std/stream::Stream")
@@ -285,7 +285,7 @@ fn valid_requirement_operand(
         } if arguments.is_empty() => {
             let is_parameter = resolution
                 .target(*span, SymbolNamespace::Type)
-                .and_then(|target| resolved.symbols.iter().find(|symbol| symbol.id == target))
+                .and_then(|target| resolved.symbol(target))
                 .is_some_and(|symbol| symbol.kind == SymbolKind::TypeParameter);
             if is_parameter {
                 return true;
@@ -382,9 +382,8 @@ fn collect_supertrait_cycle_diagnostics(
             continue;
         };
         let Some(owner) = resolved
-            .symbols
-            .iter()
-            .find(|symbol| symbol.kind == SymbolKind::Trait && symbol.origin == *name_span)
+            .symbols_at(*name_span)
+            .find(|symbol| symbol.kind == SymbolKind::Trait)
         else {
             continue;
         };
@@ -392,12 +391,8 @@ fn collect_supertrait_cycle_diagnostics(
             .iter()
             .filter_map(|constraint| {
                 resolved
-                    .references
-                    .iter()
-                    .find(|reference| {
-                        reference.namespace == SymbolNamespace::Trait
-                            && reference.origin == constraint.name_span
-                    })
+                    .references_at(constraint.name_span)
+                    .find(|reference| reference.namespace == SymbolNamespace::Trait)
                     .and_then(|reference| reference.target)
             })
             .collect::<BTreeSet<_>>();
@@ -418,9 +413,8 @@ fn collect_supertrait_cycle_diagnostics(
 fn collect_newtype_cycle_diagnostics(resolved: &ResolvedModule, diagnostics: &mut Vec<Diagnostic>) {
     let owner_of = |name_span: &ByteSpan| {
         resolved
-            .symbols
-            .iter()
-            .find(|symbol| symbol.kind == SymbolKind::Type && symbol.origin == *name_span)
+            .symbols_at(*name_span)
+            .find(|symbol| symbol.kind == SymbolKind::Type)
             .map(|symbol| symbol.id)
     };
     let mut layers: Vec<(SymbolId, Option<ByteSpan>, &TypeRef)> = Vec::new();
@@ -496,9 +490,8 @@ fn local_aliases(resolved: &ResolvedModule) -> BTreeMap<SymbolId, LocalAlias<'_>
                 return None;
             };
             let owner = resolved
-                .symbols
-                .iter()
-                .find(|symbol| symbol.kind == SymbolKind::Type && symbol.origin == *name_span)?;
+                .symbols_at(*name_span)
+                .find(|symbol| symbol.kind == SymbolKind::Type)?;
             Some((
                 owner.id,
                 LocalAlias {
@@ -536,9 +529,7 @@ fn alias_parameters(
     target: SymbolId,
 ) -> Option<Vec<seseragi_syntax::TypeParameter>> {
     let canonical = resolved
-        .symbols
-        .iter()
-        .find(|symbol| symbol.id == target)
+        .symbol(target)
         .and_then(|symbol| symbol.canonical.as_deref());
     if canonical == Some("std/prelude::Task") {
         return Some(vec![seseragi_syntax::TypeParameter::value("A")]);
@@ -553,9 +544,9 @@ fn alias_parameters(
             return None;
         };
         resolved
-            .symbols
-            .iter()
-            .any(|symbol| symbol.id == target && symbol.origin == *name_span)
+            .symbol(target)
+            .into_iter()
+            .any(|symbol| symbol.origin == *name_span)
             .then_some(type_parameters.clone())
     }) {
         return Some(parameters);
@@ -610,7 +601,7 @@ fn remaining_type_arity(resolved: &ResolvedModule, type_ref: &TypeRef) -> Remain
 
 fn named_type_arity(resolved: &ResolvedModule, name: &str, origin: ByteSpan) -> Option<u32> {
     let target = type_target(resolved, origin)?;
-    let symbol = resolved.symbols.iter().find(|symbol| symbol.id == target)?;
+    let symbol = resolved.symbol(target)?;
     if symbol.kind == SymbolKind::TypeParameter {
         return resolved
             .declarations
@@ -717,11 +708,8 @@ pub(super) fn type_ref_span(type_ref: &TypeRef) -> ByteSpan {
 
 fn type_target(resolved: &ResolvedModule, origin: ByteSpan) -> Option<SymbolId> {
     resolved
-        .references
-        .iter()
-        .find(|reference| {
-            reference.namespace == SymbolNamespace::Type && reference.origin == origin
-        })
+        .references_at(origin)
+        .find(|reference| reference.namespace == SymbolNamespace::Type)
         .and_then(|reference| reference.target)
 }
 

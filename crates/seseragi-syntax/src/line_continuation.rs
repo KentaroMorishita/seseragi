@@ -55,7 +55,7 @@ fn is_trailing_operator(kind: TokenKind) -> bool {
         )
 }
 
-fn is_trivia(kind: TokenKind) -> bool {
+pub(crate) fn is_trivia(kind: TokenKind) -> bool {
     matches!(
         kind,
         TokenKind::TriviaComment

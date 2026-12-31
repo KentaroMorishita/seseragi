@@ -73,7 +73,7 @@ fn branch_body(source: V, side: V, demand: V, results: V, buffered: bool, overfl
             } else {
                 outcome
             };
-            let report = branch_offer(&c[0], &c[1], outcome.clone(), V::Unit);
+            let report = branch_report(&c[0], &c[1], outcome.clone(), &V::Unit, c[3].boolean());
             // A buffered failure or Defect discards the values that wait.
             if c[3].boolean() && !outcome.tagged(BRANCH_DONE) {
                 branch_then(branch_drain(c[0].clone()), report)
@@ -106,7 +106,13 @@ fn branch_body(source: V, side: V, demand: V, results: V, buffered: bool, overfl
                         vec![branch_succeed(cursor.clone()), close],
                     ),
                     branch_then(
-                        branch_offer(&c[2], &c[0], V::adt(BRANCH_OPENED, V::Unit), V::Unit),
+                        branch_report(
+                            &c[2],
+                            &c[0],
+                            V::adt(BRANCH_OPENED, V::Unit),
+                            &V::Unit,
+                            false,
+                        ),
                         branch_loop(
                             cursor,
                             c[0].clone(),
@@ -226,44 +232,35 @@ fn branch_turn(turn: V) -> V {
         vec![turn],
     )
 }
-// Takes the next demand. A demand of `merge` carries its consumer's turn, and
-// is paired with the turn the branch starts in.
+// Takes what the `senders` send, without a checkpoint. The caller stays in its
+// turn, and enters the one that a message arrived in when it uses it.
+fn branch_take(queue: V, senders: Vec<V>) -> V {
+    V::effect(
+        Instruction::Concurrent(ConcurrentOperation::QueueTakeOwned),
+        vec![queue, V::Array(Shared::new(senders))],
+    )
+}
+// Takes the next demand, which carries the consumer's turn, and enters that
+// turn. The branch pulls as part of the consumer's work.
 fn branch_take_demand(demands: V) -> V {
     V::bind(
-        native_operation("std/queue::take", vec![demands]),
+        branch_take(demands, vec![]),
         V::fun(vec![], |_, asked| {
-            if matches!(asked, V::Unit) {
-                return branch_succeed(asked);
-            }
-            V::bind(
-                branch_turn(V::Unit),
-                V::fun(vec![asked], |c, started| {
-                    branch_succeed(V::Tuple(Shared::new(vec![c[0].clone(), started])))
-                }),
-            )
+            branch_then(branch_turn(asked), branch_succeed(V::Unit))
         }),
     )
 }
-// Sends an outcome with the turn it arrived in, when its demand asked for it.
-// Waking for a demand is no checkpoint of the source, so an outcome that
-// passed none arrived in the consumer's turn.
+// Sends an outcome with the turn it arrived in. A buffered one carries the
+// token of its demand instead.
 fn branch_report(results: &V, side: &V, outcome: V, token: &V, buffered: bool) -> V {
-    if buffered || matches!(token, V::Unit) {
+    if buffered {
         return branch_offer(results, side, outcome, token.clone());
     }
     V::bind(
         branch_turn(V::Unit),
         V::fun(
-            vec![results.clone(), side.clone(), outcome, token.clone()],
-            |c, now| {
-                let started = c[3].index(1);
-                let arrived = if turn_number(&now) == turn_number(&started) {
-                    c[3].index(0)
-                } else {
-                    now
-                };
-                branch_offer(&c[0], &c[1], c[2].clone(), arrived)
-            },
+            vec![results.clone(), side.clone(), outcome],
+            |c, arrived| branch_offer(&c[0], &c[1], c[2].clone(), arrived),
         ),
     )
 }
@@ -381,11 +378,14 @@ fn branch_open(source: V, side: i64, results: V, demand: Option<V>, overflow: V)
                     V::fun(vec![c[2].clone(), demands], |c, fiber| {
                         let branch = branch_handle(fiber, c[1].clone());
                         V::bind(
-                            native_operation("std/queue::take", vec![c[0].clone()]),
+                            branch_take(c[0].clone(), vec![branch.index(0)]),
                             V::fun(vec![branch], |c, message| {
                                 let outcome = message.index(1);
                                 if outcome.tagged(BRANCH_OPENED) {
-                                    return branch_succeed(c[0].clone());
+                                    return branch_then(
+                                        branch_turn(message.index(2)),
+                                        branch_succeed(c[0].clone()),
+                                    );
                                 }
                                 V::bind(
                                     branch_result(&c[0], outcome),
@@ -403,6 +403,13 @@ fn branch_open(source: V, side: i64, results: V, demand: Option<V>, overflow: V)
 }
 fn branch_demand(branch: &V, turn: V) -> V {
     native_operation("std/queue::offer", vec![turn, branch.index(1)])
+}
+// Asks a branch for its next outcome, in the caller's turn.
+fn branch_ask(branch: &V) -> V {
+    V::bind(
+        branch_turn(V::Unit),
+        V::fun(vec![branch.clone()], |c, turn| branch_demand(&c[0], turn)),
+    )
 }
 fn branch_side(message: &V) -> usize {
     match message.index(0) {
@@ -479,7 +486,13 @@ fn branch_join_pair(left: &V, right: &V, first: &V) -> V {
             vec![left.clone(), right.clone(), first.clone(), V::Bool(other)],
             |c, _| {
                 V::bind(
-                    native_operation("std/deferred::await", vec![c[2].clone()]),
+                    V::effect(
+                        Instruction::Concurrent(ConcurrentOperation::AwaitOwned),
+                        vec![
+                            c[2].clone(),
+                            V::Array(Shared::new(vec![c[0].clone(), c[1].clone()])),
+                        ],
+                    ),
                     V::fun(c.to_vec(), |c, side| {
                         let left = matches!(side, V::Int(0)) != c[3].boolean();
                         let closing = c[usize::from(!left)].clone();
@@ -498,8 +511,55 @@ fn branch_join_pair(left: &V, right: &V, first: &V) -> V {
         vec![branch_then(join(true), join(false))],
     )
 }
+// The Fibers of both sides of a zip or merge state.
+fn branch_fibers(state: &V) -> Vec<V> {
+    vec![state.index(0).index(0), state.index(1).index(0)]
+}
+fn branch_arrived(slots: &V, side: usize) -> bool {
+    !matches!(slots.index(side), V::Unit)
+}
+fn branch_outcome(slots: &V, side: usize) -> V {
+    slots.index(side).index(0)
+}
+fn branch_failed(outcome: &V) -> bool {
+    outcome.tagged(BRANCH_FAIL) || outcome.tagged(BRANCH_ENDED)
+}
+fn branch_store(slots: &V, message: V) {
+    let slot = V::Tuple(Shared::new(vec![message.index(1), message.index(2)]));
+    branch_set_slot(slots, branch_side(&message), slot);
+}
+// Moves every outcome that has already arrived into its side's slot.
+fn branch_collect(results: V, slots: V) -> V {
+    V::bind(
+        native_operation("std/queue::tryTake", vec![results.clone()]),
+        V::fun(vec![results, slots], |c, taken| {
+            if !(taken.tagged("std/prelude::Right") && taken.payload().tagged("std/prelude::Just"))
+            {
+                return branch_succeed(V::Unit);
+            }
+            branch_store(&c[1], taken.payload().payload());
+            branch_collect(c[0].clone(), c[1].clone())
+        }),
+    )
+}
+// Waits for the outcomes that the `asked` sides can still send in the turn
+// `limit`, and collects them. At most one side has not answered.
+fn branch_arrivals(state: &V, slots: V, limit: V, asked: [bool; 2]) -> V {
+    let current = slots.read_reference();
+    let collect = branch_collect(state.index(2), slots);
+    match (0..2).find(|side| asked[*side] && !branch_arrived(&current, *side)) {
+        None => collect,
+        Some(side) => branch_then(
+            V::effect(
+                Instruction::Concurrent(ConcurrentOperation::ArrivesInTurn),
+                vec![state.index(2), state.index(side).index(0), limit],
+            ),
+            collect,
+        ),
+    }
+}
 // Zip state: [left, right, results, closed, close, slots]. A slot holds the
-// outcome a side has sent for the current pull.
+// `(outcome, turn it arrived in)` that a side has sent for the current pull.
 fn native_stream_zip_cursor(left: V, right: V, results: V) -> V {
     let closed = stream_cell(V::Bool(false));
     let close = V::fun(vec![left.clone(), right.clone(), closed.clone()], |c, _| {
@@ -525,9 +585,9 @@ fn native_stream_zip_cursor(left: V, right: V, results: V) -> V {
             return stream_pure(stream_done());
         }
         let step = branch_then(
-            branch_demand(&state.index(0), V::Unit),
+            branch_ask(&state.index(0)),
             branch_then(
-                branch_demand(&state.index(1), V::Unit),
+                branch_ask(&state.index(1)),
                 native_stream_zip_wait(state.clone()),
             ),
         );
@@ -535,80 +595,92 @@ fn native_stream_zip_cursor(left: V, right: V, results: V) -> V {
     });
     stream_cursor(pull, close)
 }
-// Waits for the next outcome, then lets the other Fibers settle so every
-// outcome of the same scheduler turn is seen before choosing.
+// Waits for the next outcome of either side.
 fn native_stream_zip_wait(state: V) -> V {
     V::bind(
-        native_operation("std/queue::take", vec![state.index(2)]),
+        branch_take(state.index(2), branch_fibers(&state)),
         V::fun(vec![state], |c, message| {
-            native_stream_zip_store(&c[0], message);
+            branch_store(&c[0].index(5), message);
             branch_then(
-                branch_settle(),
-                branch_then(
-                    native_stream_zip_collect(c[0].clone()),
-                    native_stream_zip_choose(c[0].clone()),
-                ),
+                branch_collect(c[0].index(2), c[0].index(5)),
+                native_stream_zip_choose(c[0].clone()),
             )
         }),
     )
 }
-fn native_stream_zip_store(state: &V, message: V) {
-    branch_set_slot(&state.index(5), branch_side(&message), message.index(1));
+// The turn of the earliest outcome that ends the stream.
+fn native_stream_zip_stop(slots: &V) -> Option<(usize, i64)> {
+    (0..2)
+        .filter(|side| {
+            branch_arrived(slots, *side) && !branch_outcome(slots, *side).tagged(BRANCH_ITEM)
+        })
+        .map(|side| (side, turn_number(&slots.index(side).index(1))))
+        .min_by_key(|(_, turn)| *turn)
 }
-fn native_stream_zip_collect(state: V) -> V {
-    V::bind(
-        native_operation("std/queue::tryTake", vec![state.index(2)]),
-        V::fun(vec![state], |c, taken| {
-            if !(taken.tagged("std/prelude::Right") && taken.payload().tagged("std/prelude::Just"))
-            {
-                return branch_succeed(V::Unit);
-            }
-            native_stream_zip_store(&c[0], taken.payload().payload());
-            native_stream_zip_collect(c[0].clone())
-        }),
-    )
-}
-// A failure wins over an end, and the left failure over the right one. An
-// end closes both sides, which cancels a pull still pending on the other.
-// Two values make a pair; one value waits for the other side.
+// An end or a failure stops the stream, once the other side had the rest of
+// that turn to stop too. A failure of that turn wins over an end, and the left
+// one over the right one. Stopping closes both sides, which cancels a pull
+// still pending on the other. Two values make a pair.
 fn native_stream_zip_choose(state: V) -> V {
     V::effect(
         Instruction::Defer,
         vec![V::fun(vec![state], |c, _| {
             let state = &c[0];
             let slots = state.index(5).read_reference();
-            let outcome = |side: usize| slots.index(side);
-            let failed = |side: &usize| {
-                outcome(*side).tagged(BRANCH_FAIL) || outcome(*side).tagged(BRANCH_ENDED)
-            };
-            let finish = || branch_then(state.index(4).apply(V::Unit), stream_pure(stream_done()));
-            if let Some(side) = (0..2).find(failed) {
-                return V::bind(
-                    branch_result(&state.index(side), outcome(side)),
-                    V::fun(vec![state.index(4)], |c, _| {
-                        branch_then(c[0].apply(V::Unit), stream_pure(stream_done()))
-                    }),
+            if let Some((_, turn)) = native_stream_zip_stop(&slots) {
+                return branch_then(
+                    branch_arrivals(state, state.index(5), V::Int(turn), [true, true]),
+                    native_stream_zip_finish(state.clone()),
                 );
             }
-            if (0..2).any(|side| outcome(side).tagged(BRANCH_DONE)) {
-                return finish();
-            }
-            if (0..2).all(|side| outcome(side).tagged(BRANCH_ITEM)) {
+            if (0..2).all(|side| branch_arrived(&slots, side)) {
                 state
                     .index(5)
                     .write_reference(V::Tuple(Shared::new(vec![V::Unit, V::Unit])));
-                return stream_pure(stream_item(V::Tuple(Shared::new(vec![
-                    outcome(0).payload(),
-                    outcome(1).payload(),
-                ]))));
+                let pair = V::Tuple(Shared::new(vec![
+                    branch_outcome(&slots, 0).payload(),
+                    branch_outcome(&slots, 1).payload(),
+                ]));
+                return branch_then(
+                    branch_turn(slots.index(0).index(1)),
+                    branch_then(
+                        branch_turn(slots.index(1).index(1)),
+                        stream_pure(stream_item(pair)),
+                    ),
+                );
             }
             native_stream_zip_wait(state.clone())
         })],
     )
 }
+fn native_stream_zip_finish(state: V) -> V {
+    V::effect(
+        Instruction::Defer,
+        vec![V::fun(vec![state], |c, _| {
+            let state = &c[0];
+            let slots = state.index(5).read_reference();
+            let (first, turn) = native_stream_zip_stop(&slots).expect("zip stop");
+            let side = (0..2)
+                .find(|side| {
+                    branch_arrived(&slots, *side)
+                        && branch_failed(&branch_outcome(&slots, *side))
+                        && turn_number(&slots.index(*side).index(1)) <= turn
+                })
+                .unwrap_or(first);
+            let finish = branch_then(state.index(4).apply(V::Unit), stream_pure(stream_done()));
+            branch_then(
+                branch_turn(slots.index(side).index(1)),
+                branch_then(
+                    branch_result(&state.index(side), branch_outcome(&slots, side)),
+                    finish,
+                ),
+            )
+        })],
+    )
+}
 // Merge state: [left, right, results, closed, pending flags, done flags,
-// close, slots, turns]. A slot holds `(outcome, turn it arrived in)` until it
-// is chosen. `turns` holds the turn each side was last asked in.
+// close, slots]. A slot holds `(outcome, turn it arrived in)` until it is
+// chosen.
 fn native_stream_merge_cursor(left: V, right: V, results: V) -> V {
     let closed = stream_cell(V::Bool(false));
     let close = V::fun(vec![left.clone(), right.clone(), closed.clone()], |c, _| {
@@ -629,7 +701,6 @@ fn native_stream_merge_cursor(left: V, right: V, results: V) -> V {
         stream_cell(pair(V::Bool(false))),
         stream_cell(pair(V::Bool(false))),
         close.clone(),
-        stream_cell(pair(V::Unit)),
         stream_cell(pair(V::Unit)),
     ]));
     let pull = V::fun(vec![state], |c, _| {
@@ -657,37 +728,8 @@ fn branch_set_flag(cell: &V, side: usize, value: bool) {
 fn branch_settle() -> V {
     V::effect(Instruction::Concurrent(ConcurrentOperation::Settle), vec![])
 }
-// Moves every outcome that has already arrived into its branch's slot.
-fn native_stream_merge_collect(state: V) -> V {
-    V::bind(
-        native_operation("std/queue::tryTake", vec![state.index(2)]),
-        V::fun(vec![state], |c, taken| {
-            if !(taken.tagged("std/prelude::Right") && taken.payload().tagged("std/prelude::Just"))
-            {
-                return branch_succeed(V::Unit);
-            }
-            native_stream_merge_store(&c[0], taken.payload().payload());
-            native_stream_merge_collect(c[0].clone())
-        }),
-    )
-}
-fn native_stream_merge_store(state: &V, message: V) {
-    let side = branch_side(&message);
-    branch_set_flag(&state.index(4), side, false);
-    // A branch that ended with a Defect reports no turn.
-    let arrived = match message.index(2) {
-        V::Unit => state.index(8).read_reference().index(side),
-        turn => turn,
-    };
-    branch_set_slot(
-        &state.index(7),
-        side,
-        V::Tuple(Shared::new(vec![message.index(1), arrived])),
-    );
-}
-// Asks every branch that is neither finished nor already asked. After the
-// other Fibers settle, a failure that arrived wins over a value. Then the
-// side that arrived in the earlier turn wins, and left within one turn.
+// Asks every branch that is neither finished nor already asked, and waits
+// until one has answered.
 fn native_stream_merge_step(state: V) -> V {
     V::bind(
         branch_turn(V::Unit),
@@ -696,46 +738,27 @@ fn native_stream_merge_step(state: V) -> V {
             let pending = state.index(4);
             let done = branch_flags(&state.index(5));
             let slots = state.index(7).read_reference();
+            if done == [true, true] {
+                return branch_then(state.index(6).apply(V::Unit), stream_pure(stream_done()));
+            }
             let mut demands = Vec::new();
             for side in 0..2 {
-                if !done[side]
-                    && !branch_flags(&pending)[side]
-                    && matches!(slots.index(side), V::Unit)
-                {
+                if !done[side] && !branch_flags(&pending)[side] {
                     branch_set_flag(&pending, side, true);
-                    branch_set_slot(&state.index(8), side, turn.clone());
                     demands.push(branch_demand(&state.index(side), turn.clone()));
                 }
             }
-            let waiting = (0..2).any(|side| !matches!(slots.index(side), V::Unit));
-            if !branch_flags(&pending).contains(&true) && !waiting {
-                return branch_then(state.index(6).apply(V::Unit), stream_pure(stream_done()));
-            }
-            let gather = branch_then(
-                branch_settle(),
+            let gather = if (0..2).any(|side| branch_arrived(&slots, side)) {
+                native_stream_merge_gather(state.clone())
+            } else {
                 V::bind(
-                    native_stream_merge_collect(state.clone()),
-                    V::fun(vec![state.clone()], |c, _| {
-                        let slots = c[0].index(7).read_reference();
-                        if (0..2).any(|side| !matches!(slots.index(side), V::Unit)) {
-                            return native_stream_merge_choose(c[0].clone());
-                        }
-                        V::bind(
-                            native_operation("std/queue::take", vec![c[0].index(2)]),
-                            V::fun(vec![c[0].clone()], |c, message| {
-                                native_stream_merge_store(&c[0], message);
-                                branch_then(
-                                    branch_settle(),
-                                    branch_then(
-                                        native_stream_merge_collect(c[0].clone()),
-                                        native_stream_merge_choose(c[0].clone()),
-                                    ),
-                                )
-                            }),
-                        )
+                    branch_take(state.index(2), branch_fibers(state)),
+                    V::fun(vec![state.clone()], |c, message| {
+                        branch_store(&c[0].index(7), message);
+                        native_stream_merge_gather(c[0].clone())
                     }),
-                ),
-            );
+                )
+            };
             demands
                 .into_iter()
                 .rev()
@@ -743,6 +766,32 @@ fn native_stream_merge_step(state: V) -> V {
         }),
     )
 }
+// Gives the other side the rest of the turn that the first outcome arrived in,
+// or that the consumer is in by now.
+fn native_stream_merge_gather(state: V) -> V {
+    branch_then(
+        branch_collect(state.index(2), state.index(7)),
+        V::bind(
+            branch_turn(V::Unit),
+            V::fun(vec![state], |c, now| {
+                let state = &c[0];
+                let slots = state.index(7).read_reference();
+                let first = (0..2)
+                    .filter(|side| branch_arrived(&slots, *side))
+                    .map(|side| turn_number(&slots.index(side).index(1)))
+                    .min()
+                    .expect("merge slot");
+                let limit = V::Int(first.max(turn_number(&now)));
+                branch_then(
+                    branch_arrivals(state, state.index(7), limit, branch_flags(&state.index(4))),
+                    native_stream_merge_choose(state.clone()),
+                )
+            }),
+        ),
+    )
+}
+// A failure that arrived wins over a value. Then the side that arrived in the
+// earlier turn wins, and left within one turn.
 fn native_stream_merge_choose(state: V) -> V {
     V::effect(
         Instruction::Defer,
@@ -750,16 +799,15 @@ fn native_stream_merge_choose(state: V) -> V {
             let state = &c[0];
             let slots = state.index(7).read_reference();
             let side = (0..2)
-                .filter(|side| !matches!(slots.index(*side), V::Unit))
+                .filter(|side| branch_arrived(&slots, *side))
                 .min_by_key(|side| {
                     let slot = slots.index(*side);
-                    let outcome = slot.index(0);
-                    let failed = outcome.tagged(BRANCH_FAIL) || outcome.tagged(BRANCH_ENDED);
-                    (!failed, turn_number(&slot.index(1)))
+                    (!branch_failed(&slot.index(0)), turn_number(&slot.index(1)))
                 })
                 .expect("merge slot");
             let slot = slots.index(side);
             branch_set_slot(&state.index(7), side, V::Unit);
+            branch_set_flag(&state.index(4), side, false);
             V::bind(
                 branch_then(
                     branch_turn(slot.index(1)),
@@ -1027,7 +1075,7 @@ fn native_stream_debounce_pull(state: V) -> V {
             let mut steps = Vec::new();
             if !state.index(5).read_reference().boolean() {
                 state.index(5).write_reference(V::Bool(true));
-                steps.push(branch_demand(&state.index(0), V::Unit));
+                steps.push(branch_ask(&state.index(0)));
             }
             if !matches!(waiting, V::Unit) && matches!(state.index(6).read_reference(), V::Unit) {
                 let V::Int(generation) = state.index(7).read_reference() else {
@@ -1150,7 +1198,7 @@ fn native_stream_throttle_pull(state: V) -> V {
                 return take;
             }
             state.index(5).write_reference(V::Bool(true));
-            branch_then(branch_demand(&state.index(0), V::Unit), take)
+            branch_then(branch_ask(&state.index(0)), take)
         })],
     )
 }
