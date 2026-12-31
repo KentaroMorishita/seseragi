@@ -29,6 +29,7 @@ import {
   resolveDomEvent,
   validateAttributeValue,
 } from "../html"
+import { isScalarText } from "../scalar-text"
 import { type ServiceResult, serviceFailure, serviceSuccess } from "../service"
 import {
   publicationIdForInstrumentation,
@@ -983,11 +984,26 @@ export function createBrowserDom(
                 document.defaultView!.clearTimeout(timer)
                 imeTimers.delete(control)
               }
+              halfPairs.delete(control)
               if (!ime.commit(control)) continue
               if (!ime.finalize(control)) continue
               dispatchInput(control)
             }
           }
+
+          // Controls that hold the first half of a surrogate pair and wait for
+          // the rest. They defer renders as a composition does.
+          const halfPairs = new Set<HTMLElement>()
+          const commitHalfPair = ({ target }: Event): void => {
+            const control = target as HTMLElement
+            if (settled || !halfPairs.delete(control)) return
+            ime.cancel(control)
+            dispatchInput(control, flushDeferredRender)
+          }
+          // The rest never came. `change` precedes `focusout`, and its own
+          // handler must see the input first.
+          listen("change", commitHalfPair, true)
+          listen("focusout", commitHalfPair, true)
 
           for (const {
             nativeKind,
@@ -1010,11 +1026,20 @@ export function createBrowserDom(
               if (handlerKind === "submit" && ime.busy()) commitCompositions()
               for (const { matched, handler } of path) {
                 if (settled) return
-                if (
-                  handlerKind === "input" &&
-                  !ime.input(matched, nativeInputIsComposing(event))
-                ) {
-                  continue
+                let after =
+                  handlerKind === "submit" ? flushDeferredRender : undefined
+                if (handlerKind === "input") {
+                  const composing = nativeInputIsComposing(event)
+                  if (halfPairs.delete(matched) && !composing) {
+                    ime.cancel(matched)
+                    after = flushDeferredRender
+                  }
+                  if (!ime.input(matched, composing)) continue
+                  if (awaitsPairEnd(matched)) {
+                    halfPairs.add(matched)
+                    ime.start(matched)
+                    continue
+                  }
                 }
                 try {
                   const resolution = resolveDomEvent(handler, matched, event, {
@@ -1023,13 +1048,7 @@ export function createBrowserDom(
                   applyDomEventResolution(
                     event,
                     resolution,
-                    (action) =>
-                      enqueue(
-                        action,
-                        handlerKind === "submit"
-                          ? flushDeferredRender
-                          : undefined
-                      ),
+                    (action) => enqueue(action, after),
                     (resolved) => {
                       if (!handlerKind.startsWith("pointer")) return
                       pointerLifecycle.applyControl(event, matched, resolved)
@@ -1071,6 +1090,7 @@ export function createBrowserDom(
               ) {
                 return
               }
+              halfPairs.delete(matched)
               if (kind === "compositionstart") ime.start(matched)
               if (kind === "compositionupdate") ime.update(matched)
               if (kind === "compositionend" && ime.end(matched)) {
@@ -1791,6 +1811,18 @@ function styleTarget(
     return target as Element & ElementCSSInlineStyle
   }
   throw new Error("bindStyle requires an HTML or SVG element")
+}
+
+/** Whether the only broken text is half a pair just typed before the caret. */
+function awaitsPairEnd(target: Element): boolean {
+  const control = target as HTMLInputElement
+  const { value, selectionStart: caret } = control
+  if (caret === null || caret === 0 || isScalarText(value)) return false
+  if (caret !== control.selectionEnd || !control.matches(":focus")) return false
+  return (
+    /[\uD800-\uDBFF]/.test(value.charAt(caret - 1)) &&
+    isScalarText(value.slice(0, caret - 1) + value.slice(caret))
+  )
 }
 
 function updateControlValue(

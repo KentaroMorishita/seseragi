@@ -1,9 +1,10 @@
 import { compareStringScalars } from "../equality"
-import { isScalarText, providerRuntimeAbi } from "../provider"
+import { providerRuntimeAbi } from "../provider"
 import {
   defineProviderPackage,
   type ProviderPackageEntry,
 } from "../provider-package"
+import { isScalarText } from "../scalar-text"
 
 export type BrowserStorageArea = "local" | "session"
 

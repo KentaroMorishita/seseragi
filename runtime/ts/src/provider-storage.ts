@@ -1,13 +1,13 @@
 import type { EffectContext } from "./effect"
 import {
   invokeProviderOperation,
-  isScalarText,
   type ProviderBridgeOutcome,
   ProviderCodecRegistry,
   type ProviderLogicalType,
   type ProviderOperationContract,
 } from "./provider"
 import type { LoadedProviderEntry } from "./provider-package"
+import { isScalarText } from "./scalar-text"
 import {
   Local,
   Session,

@@ -377,6 +377,10 @@ const FILES: &[(&str, &str)] = &[
         include_str!("../../../runtime/ts/src/multipart.ts"),
     ),
     (
+        "src/scalar-text.ts",
+        include_str!("../../../runtime/ts/src/scalar-text.ts"),
+    ),
+    (
         "src/web-file.ts",
         include_str!("../../../runtime/ts/src/web-file.ts"),
     ),

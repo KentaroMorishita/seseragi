@@ -671,6 +671,12 @@
       "evidence": [
         "apps/playground/tests/web-scene-interaction-browser.test.ts"
       ]
+    },
+    "web-split-input": {
+      "availability": "current",
+      "phase": "compile",
+      "runners": ["cli-build"],
+      "evidence": ["apps/playground/tests/web-split-input-browser.test.ts"]
     }
   }
 }

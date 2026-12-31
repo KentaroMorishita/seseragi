@@ -3,6 +3,7 @@ import {
   type EffectContext,
   throwIfCancelled,
 } from "./effect"
+import { isScalarText, toScalarText } from "./scalar-text"
 
 export const providerRuntimeAbi = /* @__PURE__ */ Object.freeze({
   identity: "seseragi/provider-abi/typescript",
@@ -882,23 +883,12 @@ function projectPrimitive(
   }
 }
 
-/** Whether a host string is a `String`: Unicode scalars, no lone surrogate. */
-export function isScalarText(text: string): boolean {
-  // Older engines have no isWellFormed.
-  const host = text as string & { isWellFormed?: () => boolean }
-  return host.isWellFormed?.() ?? !/\p{Surrogate}/u.test(text)
-}
-
 /**
  * A failure carries text the host wrote for people. A lone surrogate there
  * becomes U+FFFD, so that it does not turn the failure into a defect.
  */
 function repairFailureText(value: unknown): unknown {
-  if (typeof value === "string") {
-    return isScalarText(value)
-      ? value
-      : value.replace(/\p{Surrogate}/gu, "\uFFFD")
-  }
+  if (typeof value === "string") return toScalarText(value)
   const array = Array.isArray(value)
   if (!array && !isPlainRecord(value)) return value
   const descriptors: PropertyDescriptorMap =
