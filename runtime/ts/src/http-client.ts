@@ -708,7 +708,7 @@ function exchangeImpl<Environment, Failure>(
       async pull() {
         if (pendingBody.length > 0) {
           const chunk = pendingBody.slice(0, MAX_HTTP_CHUNK_BYTES)
-          pendingBody = pendingBody.slice(chunk.length)
+          pendingBody = pendingBody.subarray(chunk.length)
           sentBytes += chunk.length
           return { done: false, value: chunk }
         }
@@ -755,7 +755,7 @@ function exchangeImpl<Environment, Failure>(
           }
           pendingBody = bytes
           const chunk = pendingBody.slice(0, MAX_HTTP_CHUNK_BYTES)
-          pendingBody = pendingBody.slice(chunk.length)
+          pendingBody = pendingBody.subarray(chunk.length)
           sentBytes += chunk.length
           return { done: false, value: chunk }
         }

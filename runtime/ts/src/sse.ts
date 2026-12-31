@@ -384,7 +384,12 @@ class EventStreamParser {
   #partial: Uint8Array = new Uint8Array(0)
   // Whether the decoder has read a character, or the BOM that it drops.
   #decoded = false
-  #text = ""
+  // The pieces of the line that no line ending has closed yet. Only new text is
+  // scanned, so a long line costs the same in any number of chunks.
+  #held: string[] = []
+  #heldBytes = 0
+  // Whether the text ends in a CR that an LF may still follow.
+  #heldCr = false
   #blockSize = 0
   #data: string[] = []
   #event: Maybe<string> = Nothing
@@ -397,37 +402,35 @@ class EventStreamParser {
   }
 
   push(chunk: Uint8Array): SseParseError | undefined {
+    let decoded: string
     try {
-      const decoded = this.#decoder.decode(chunk, { stream: true })
-      this.#text = this.#text.length === 0 ? decoded : this.#text + decoded
+      decoded = this.#decoder.decode(chunk, { stream: true })
     } catch {
-      this.#text += validPrefix(this.#partial, chunk, this.#decoded)
-      return this.#drain(true) ?? SseInvalidUtf8
+      const valid = validPrefix(this.#partial, chunk, this.#decoded)
+      return this.#drain(valid, true) ?? SseInvalidUtf8
     }
     const partial = incompleteEnd(this.#partial, chunk)
     this.#decoded ||= this.#partial.length + chunk.length > partial.length
     this.#partial = partial
-    return this.#drain(false)
+    return this.#drain(decoded, false)
   }
 
   finish(): SseParseError | undefined {
+    let decoded: string
     try {
-      const decoded = this.#decoder.decode()
-      if (decoded.length > 0) {
-        this.#text = this.#text.length === 0 ? decoded : this.#text + decoded
-      }
+      decoded = this.#decoder.decode()
     } catch {
-      return this.#drain(true) ?? SseInvalidUtf8
+      return this.#drain("", true) ?? SseInvalidUtf8
     }
     // The wire contract follows EventSource framing: EOF is not a blank line,
     // so an incomplete final block is deliberately discarded.
-    return this.#drain(true)
+    return this.#drain(decoded, true)
   }
 
   // Reads a pending CR as a line ending, before a failure from outside the
   // text. An incomplete final block is discarded.
   flush(): SseParseError | undefined {
-    return this.#drain(true)
+    return this.#drain("", true)
   }
 
   shift(): Event | undefined {
@@ -441,8 +444,9 @@ class EventStreamParser {
     return item
   }
 
-  #drain(end: boolean): SseParseError | undefined {
-    const text = this.#text
+  #drain(decoded: string, end: boolean): SseParseError | undefined {
+    const text = this.#heldCr ? `\r${decoded}` : decoded
+    this.#heldCr = false
     const len = text.length
     let cursor = 0
 
@@ -469,32 +473,34 @@ class EventStreamParser {
       }
 
       if (lineEnd < 0) {
-        if (
-          this.#blockSize + utf8ByteLengthRange(text, cursor, len) >
-          this.#limit
-        ) {
-          this.#text = end ? "" : cursor === 0 ? text : text.slice(cursor)
+        const bytes = utf8ByteLengthRange(text, cursor, len)
+        if (this.#blockSize + this.#heldBytes + bytes > this.#limit) {
           return SseEventTooLarge(this.#limit)
         }
-        this.#text = end ? "" : cursor === 0 ? text : text.slice(cursor)
+        this.#heldCr = text.charCodeAt(len - 1) === 0x0d
+        const held = text.slice(cursor, this.#heldCr ? len - 1 : len)
+        if (held.length > 0) this.#held.push(held)
+        this.#heldBytes += this.#heldCr ? bytes - 1 : bytes
         return undefined
       }
 
       const nextCursor = lineEnd + eolLen
-      this.#blockSize += utf8ByteLengthRange(text, cursor, nextCursor)
-      if (this.#blockSize > this.#limit) {
-        this.#text = nextCursor >= len ? "" : text.slice(nextCursor)
-        return SseEventTooLarge(this.#limit)
+      this.#blockSize +=
+        this.#heldBytes + utf8ByteLengthRange(text, cursor, nextCursor)
+      if (this.#blockSize > this.#limit) return SseEventTooLarge(this.#limit)
+      let failure: SseParseError | undefined
+      if (this.#held.length === 0) {
+        failure = this.#line(text, cursor, lineEnd, firstColon)
+      } else {
+        this.#held.push(text.slice(cursor, lineEnd))
+        const line = this.#held.join("")
+        this.#held = []
+        this.#heldBytes = 0
+        failure = this.#line(line, 0, line.length, line.indexOf(":"))
       }
-      const failure = this.#line(text, cursor, lineEnd, firstColon)
       cursor = nextCursor
-      if (failure !== undefined) {
-        this.#text = cursor >= len ? "" : text.slice(cursor)
-        return failure
-      }
+      if (failure !== undefined) return failure
     }
-
-    this.#text = ""
     return undefined
   }
 
