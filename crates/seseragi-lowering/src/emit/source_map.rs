@@ -50,7 +50,8 @@ pub(super) fn source_map_for_module(
     generated_typescript_path: &str,
 ) -> Lowered<SourceMap> {
     let helper_names = runtime_helper_names(module);
-    let (names, mappings) = module_names_and_mappings(module, source_text, &helper_names)?;
+    let (names, mappings) =
+        module_names_and_mappings(module, &SourceLines::new(source_text), &helper_names)?;
     Ok(SourceMap {
         version: 3,
         file: generated_typescript_path.to_owned(),
@@ -65,7 +66,7 @@ pub(super) fn source_map_for_module(
 
 fn module_names_and_mappings(
     module: &TypeScriptModule,
-    source_text: &str,
+    source: &SourceLines,
     helper_names: &BTreeMap<String, String>,
 ) -> Lowered<(Vec<String>, Vec<Mapping>)> {
     let mut names = Vec::new();
@@ -82,7 +83,7 @@ fn module_names_and_mappings(
             generated_line + usize::from(adt.erased_newtype),
             &adt.name,
             &adt.origin,
-            source_text,
+            source,
         );
         let type_lines = if adt.variants.is_empty() {
             1
@@ -96,7 +97,7 @@ fn module_names_and_mappings(
                 generated_line + type_lines + index,
                 &variant.name,
                 &variant.origin,
-                source_text,
+                source,
             );
         }
         generated_line += type_lines + adt.variants.len();
@@ -108,7 +109,7 @@ fn module_names_and_mappings(
             generated_line + 1,
             &structure.name,
             &structure.origin,
-            source_text,
+            source,
         );
         let mut rendered = String::new();
         super::render_struct(&mut rendered, structure);
@@ -123,7 +124,7 @@ fn module_names_and_mappings(
                 generated_line,
                 &alias.name,
                 &alias.origin,
-                source_text,
+                source,
             );
             generated_line += rendered.lines().count();
         }
@@ -136,7 +137,7 @@ fn module_names_and_mappings(
             generated_line,
             &instance.dictionary_export,
             &instance.origin,
-            source_text,
+            source,
         );
         generated_line += 1;
     }
@@ -152,7 +153,7 @@ fn module_names_and_mappings(
                     generated_line,
                     name,
                     origin,
-                    source_text,
+                    source,
                 );
                 collect_expr_names(body, helper_names, &mut names);
                 generated_line += 1;
@@ -173,7 +174,7 @@ fn module_names_and_mappings(
                     generated_line,
                     name,
                     origin,
-                    source_text,
+                    source,
                 );
                 collect_expr_names(initializer, helper_names, &mut names);
                 generated_line += 1;
@@ -189,11 +190,11 @@ fn push_declaration_mapping(
     generated_line: usize,
     name: &str,
     origin: &SourceSpan,
-    source_text: &str,
+    source: &SourceLines,
 ) {
     let name_index = names.len();
     names.push(name.to_owned());
-    let (original_line, original_column) = source_position(source_text, origin.start);
+    let (original_line, original_column) = source.position(origin.start);
     mappings.push(Mapping {
         generated_line,
         original_line,
@@ -463,20 +464,30 @@ fn collect_statement_names(
     }
 }
 
-fn source_position(source: &str, byte_offset: usize) -> (usize, usize) {
-    let mut offset = byte_offset.min(source.len());
-    while !source.is_char_boundary(offset) {
-        offset -= 1;
+/// A source and the start of each of its lines, found once for the module.
+struct SourceLines<'a> {
+    text: &'a str,
+    starts: Vec<usize>,
+}
+
+impl<'a> SourceLines<'a> {
+    fn new(text: &'a str) -> Self {
+        let starts = std::iter::once(0)
+            .chain(text.match_indices('\n').map(|(newline, _)| newline + 1))
+            .collect();
+        Self { text, starts }
     }
-    let line_start = source[..offset]
-        .rfind('\n')
-        .map_or(0, |newline| newline + 1);
-    let line = source[..line_start]
-        .bytes()
-        .filter(|byte| *byte == b'\n')
-        .count();
-    let column = source[line_start..offset].encode_utf16().count();
-    (line, column)
+
+    /// The line and the column in UTF-16 code units, both from zero.
+    fn position(&self, byte_offset: usize) -> (usize, usize) {
+        let mut offset = byte_offset.min(self.text.len());
+        while !self.text.is_char_boundary(offset) {
+            offset -= 1;
+        }
+        let line = self.starts.partition_point(|start| *start <= offset) - 1;
+        let column = self.text[self.starts[line]..offset].encode_utf16().count();
+        (line, column)
+    }
 }
 
 fn encode_mappings(mappings: &[Mapping]) -> String {
@@ -566,8 +577,31 @@ mod tests {
 
     #[test]
     fn counts_original_columns_as_utf16_code_units() {
-        assert_eq!(source_position("// 🌊\npub let", 8), (1, 0));
-        assert_eq!(source_position("// 🌊pub let", 7), (0, 5));
+        assert_eq!(SourceLines::new("// 🌊\npub let").position(8), (1, 0));
+        assert_eq!(SourceLines::new("// 🌊pub let").position(7), (0, 5));
+    }
+
+    #[test]
+    fn finds_positions_around_line_ends() {
+        let lines = SourceLines::new("a\r\n\nb🌊\n");
+        let positions = [0, 1, 2, 3, 4, 5, 7, 9, 10, 99].map(|offset| lines.position(offset));
+        assert_eq!(
+            positions,
+            [
+                (0, 0),
+                (0, 1),
+                (0, 2),
+                (1, 0),
+                (2, 0),
+                (2, 1),
+                // Inside a scalar, the position is that of its start.
+                (2, 1),
+                (2, 3),
+                (3, 0),
+                (3, 0),
+            ]
+        );
+        assert_eq!(SourceLines::new("").position(0), (0, 0));
     }
 
     #[test]
@@ -582,9 +616,12 @@ mod tests {
         )
         .expect("valid test lowering input");
         let generated = super::super::render_typescript(&module);
-        let (names, mappings) =
-            module_names_and_mappings(&module, source, &runtime_helper_names(&module))
-                .expect("valid test lowering input");
+        let (names, mappings) = module_names_and_mappings(
+            &module,
+            &SourceLines::new(source),
+            &runtime_helper_names(&module),
+        )
+        .expect("valid test lowering input");
         for (name, prefix, original_line) in [
             ("Item", "export type Item", 0),
             ("value", "export const value", 1),
@@ -615,9 +652,12 @@ mod tests {
         .expect("valid test lowering input");
         assert!(module.higher_kinds.is_some());
         let generated = super::super::render_typescript(&module);
-        let (names, mappings) =
-            module_names_and_mappings(&module, source, &runtime_helper_names(&module))
-                .expect("valid test lowering input");
+        let (names, mappings) = module_names_and_mappings(
+            &module,
+            &SourceLines::new(source),
+            &runtime_helper_names(&module),
+        )
+        .expect("valid test lowering input");
         for (name, prefix, original_line) in [
             ("Wrapped", "export type Wrapped", 1),
             ("value", "export const value", 2),
@@ -645,9 +685,12 @@ mod tests {
         .expect("valid test lowering input");
         assert_eq!(module.closed_display_dictionaries.len(), 1);
         let generated = super::super::render_typescript(&module);
-        let (names, mappings) =
-            module_names_and_mappings(&module, source, &runtime_helper_names(&module))
-                .expect("valid test lowering input");
+        let (names, mappings) = module_names_and_mappings(
+            &module,
+            &SourceLines::new(source),
+            &runtime_helper_names(&module),
+        )
+        .expect("valid test lowering input");
         for (name, original_line) in [("kernel", 0), ("value", 1)] {
             let actual = generated
                 .lines()
