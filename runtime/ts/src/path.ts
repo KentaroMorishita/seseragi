@@ -79,6 +79,21 @@ class PathBox {
   }
 }
 
+// Detach returned slices without a UTF-8 round trip: parse accepts arbitrary
+// UTF-16 code units, including unpaired surrogates. Bound fromCharCode arity.
+function copyPathPart(text: string, start: number, end: number): string {
+  const units: number[] = []
+  let result = ""
+  while (start < end) {
+    const count = Math.min(1024, end - start)
+    units.length = count
+    for (let i = 0; i < count; i++) units[i] = text.charCodeAt(start + i)
+    result += String.fromCharCode(...units)
+    start += count
+  }
+  return result
+}
+
 function pathValue(text: string): Path {
   return Object.freeze(new PathBox(text)) as unknown as Path
 }
@@ -250,10 +265,16 @@ export function normalize(value: Path): Path {
   if (normalized.length === 0) {
     if (isRelative) return CURRENT_PATH
     if (bodyStart === 1) return POSIX_ROOT_PATH
-    return pathValue(text.slice(0, bodyStart))
+    return pathValue(copyPathPart(text, 0, bodyStart))
   }
-  const prefix = isRelative ? "" : text.slice(0, bodyStart)
-  return pathValue(`${prefix}${normalized.join("/")}`)
+  const prefix = isRelative ? "" : copyPathPart(text, 0, bodyStart)
+  // A single-element join may return the original slice.
+  const only = normalized.length === 1 ? normalized[0] : undefined
+  const body =
+    only !== undefined
+      ? copyPathPart(only, 0, only.length)
+      : normalized.join("/")
+  return pathValue(`${prefix}${body}`)
 }
 
 export function join(childPath: Path, base: Path): Either<PathError, Path> {
@@ -303,9 +324,9 @@ export function parent(value: Path): Maybe<Path> {
   if (lastSlash < bodyStart) {
     if (bodyStart === 0) return Just(CURRENT_PATH)
     if (bodyStart === 1) return Just(POSIX_ROOT_PATH)
-    return Just(pathValue(text.slice(0, bodyStart)))
+    return Just(pathValue(copyPathPart(text, 0, bodyStart)))
   }
-  return Just(pathValue(text.slice(0, lastSlash)))
+  return Just(pathValue(copyPathPart(text, 0, lastSlash)))
 }
 
 export function fileName(value: Path): Maybe<string> {
@@ -316,7 +337,12 @@ export function fileName(value: Path): Maybe<string> {
   if (end <= bodyStart) return Nothing
   const lastSlash = text.lastIndexOf("/", end - 1)
   const nameStart = lastSlash < bodyStart ? bodyStart : lastSlash + 1
-  return nameStart >= end ? Nothing : Just(text.slice(nameStart, end))
+  if (nameStart >= end) return Nothing
+  return Just(
+    nameStart === 0 && end === text.length
+      ? text
+      : copyPathPart(text, nameStart, end)
+  )
 }
 
 export function extension(value: Path): Maybe<string> {
@@ -330,7 +356,7 @@ export function extension(value: Path): Maybe<string> {
   const dot = text.lastIndexOf(".", end - 1)
   return dot <= nameStart || dot === end - 1
     ? Nothing
-    : Just(text.slice(dot + 1, end))
+    : Just(copyPathPart(text, dot + 1, end))
 }
 
 function validate(text: string): PathError | undefined {
@@ -384,5 +410,5 @@ function appendPath(base: string, suffix: string): string {
   while (end > 0 && base.charCodeAt(end - 1) === 0x2f) end -= 1
   return end === base.length
     ? `${base}/${suffix}`
-    : `${base.slice(0, end)}/${suffix}`
+    : `${copyPathPart(base, 0, end)}/${suffix}`
 }
