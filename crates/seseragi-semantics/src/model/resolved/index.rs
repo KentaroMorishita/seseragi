@@ -19,6 +19,12 @@ pub struct ResolvedIndex(OnceLock<Positions>);
 struct Positions {
     ids: HashMap<SymbolId, usize>,
     declarations: HashMap<(usize, usize), Vec<usize>>,
+    /// The type, newtype, struct and alias declarations, by the place of their
+    /// name.
+    named: HashMap<(usize, usize), usize>,
+    /// The type, newtype and struct declarations, by their name.
+    nominal_names: HashMap<String, Vec<usize>>,
+    all_instances: Vec<usize>,
     /// The number of type parameters of each declared nominal type, by its name.
     nominals: HashMap<(usize, usize), usize>,
     /// The instances whose first argument is a nominal type of this module.
@@ -89,22 +95,34 @@ impl ResolvedModule {
                     .entry(key(declaration.span()))
                     .or_default()
                     .push(at);
+                if let SurfaceDecl::Alias { name_span, .. } = declaration {
+                    positions.named.entry(key(*name_span)).or_insert(at);
+                }
                 if let SurfaceDecl::Type {
+                    name,
                     name_span,
                     type_parameters,
                     ..
                 }
                 | SurfaceDecl::Newtype {
+                    name,
                     name_span,
                     type_parameters,
                     ..
                 }
                 | SurfaceDecl::Struct {
+                    name,
                     name_span,
                     type_parameters,
                     ..
                 } = declaration
                 {
+                    positions.named.entry(key(*name_span)).or_insert(at);
+                    positions
+                        .nominal_names
+                        .entry(name.clone())
+                        .or_default()
+                        .push(at);
                     positions
                         .nominals
                         .insert(key(*name_span), type_parameters.len());
@@ -128,6 +146,7 @@ impl ResolvedModule {
                 let SurfaceDecl::Instance { arguments, .. } = declaration else {
                     continue;
                 };
+                positions.all_instances.push(at);
                 match arguments
                     .first()
                     .and_then(|first| self.applied_nominal(&positions, first))
@@ -161,6 +180,42 @@ impl ResolvedModule {
             .into_iter()
             .flatten()
             .map(|at| &self.declarations[*at])
+    }
+
+    /// The type, newtype, struct or alias declaration with its name exactly here.
+    pub fn type_declaration_named_at(&self, name: ByteSpan) -> Option<&SurfaceDecl> {
+        self.positions()
+            .named
+            .get(&key(name))
+            .map(|at| &self.declarations[*at])
+    }
+
+    /// The declarations that can give an implementation for the type named
+    /// `spelling` or `canonical`: every instance, and the types with that name.
+    /// They are in the order of the source.
+    pub fn implementations_for(
+        &self,
+        spelling: Option<&str>,
+        canonical: Option<&str>,
+    ) -> Vec<&SurfaceDecl> {
+        let positions = self.positions();
+        let mut found = positions.all_instances.clone();
+        found.extend(
+            spelling
+                .and_then(|name| positions.nominal_names.get(name))
+                .into_iter()
+                .flatten(),
+        );
+        found.extend(
+            canonical
+                .into_iter()
+                .flat_map(|canonical| self.symbols_named(canonical))
+                .filter(|symbol| symbol.kind == SymbolKind::Type)
+                .filter_map(|symbol| positions.named.get(&key(symbol.origin))),
+        );
+        found.sort_unstable();
+        found.dedup();
+        found.into_iter().map(|at| &self.declarations[at]).collect()
     }
 
     /// Whether a type, newtype or struct declaration has its name exactly here.

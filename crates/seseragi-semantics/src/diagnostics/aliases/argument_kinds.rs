@@ -342,38 +342,26 @@ fn parameter_kinds(
     }
     // Newtype constructors can be supplied as arguments, without broadening
     // this annotation check into newtype representation validation.
-    resolved.declarations.iter().find_map(|declaration| {
-        let SurfaceDecl::Newtype {
-            name_span,
-            type_parameters,
-            ..
-        } = declaration
-        else {
-            return None;
-        };
-        (*name_span == symbol.origin).then(|| type_parameters.iter().map(|p| p.arity).collect())
-    })
+    match resolved.type_declaration_named_at(symbol.origin)? {
+        SurfaceDecl::Newtype {
+            type_parameters, ..
+        } => Some(type_parameters.iter().map(|p| p.arity).collect()),
+        _ => None,
+    }
 }
 
 fn nominal_parameters(resolved: &ResolvedModule, owner: SymbolId) -> Option<&[TypeParameter]> {
     let symbol = resolved.symbol(owner)?;
-    if let Some(parameters) = resolved.declarations.iter().find_map(|declaration| {
-        let (name_span, type_parameters) = match declaration {
-            SurfaceDecl::Type {
-                name_span,
-                type_parameters,
-                ..
-            }
-            | SurfaceDecl::Struct {
-                name_span,
-                type_parameters,
-                ..
-            } => (name_span, type_parameters),
-            _ => return None,
-        };
-        (*name_span == symbol.origin).then_some(type_parameters.as_slice())
-    }) {
-        return Some(parameters);
+    if let Some(
+        SurfaceDecl::Type {
+            type_parameters, ..
+        }
+        | SurfaceDecl::Struct {
+            type_parameters, ..
+        },
+    ) = resolved.type_declaration_named_at(symbol.origin)
+    {
+        return Some(type_parameters);
     }
     resolved
         .imports

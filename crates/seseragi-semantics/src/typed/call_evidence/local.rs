@@ -324,10 +324,16 @@ pub(super) fn select_local_instance_in_context(
     scoped: &[super::ScopedCallEvidence],
     stack: &mut Vec<(String, Vec<TypedType>)>,
 ) -> Option<TypedInstanceEvidence> {
+    // Only the type that the constraint is about can derive the implementation.
+    let (spelling, canonical) = match constraint.arguments.as_slice() {
+        [TypedType::Named { name, .. }] => (Some(name.as_str()), None),
+        [TypedType::ExternalNamed { canonical, .. }] => (None, Some(canonical.as_str())),
+        _ => (None, None),
+    };
     let matches = resolution
         .resolved()
-        .declarations
-        .iter()
+        .implementations_for(spelling, canonical)
+        .into_iter()
         .filter_map(|declaration| {
             match_instance(
                 declaration,
