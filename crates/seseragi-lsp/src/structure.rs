@@ -164,6 +164,7 @@ fn push_runs<'kind>(
 
 pub(crate) fn selection_ranges(
     source: &str,
+    lines: &LineIndex,
     positions: &[usize],
     encoding: PositionEncoding,
 ) -> Value {
@@ -180,7 +181,15 @@ pub(crate) fn selection_ranges(
         positions
             .iter()
             .map(|&position| {
-                selection_chain(source, &tokens, &pairs, &declarations, position, encoding)
+                selection_chain(
+                    source,
+                    lines,
+                    &tokens,
+                    &pairs,
+                    &declarations,
+                    position,
+                    encoding,
+                )
             })
             .collect(),
     )
@@ -191,6 +200,7 @@ pub(crate) fn selection_ranges(
 /// brackets in turn, the declaration, then the file.
 fn selection_chain(
     source: &str,
+    lines: &LineIndex,
     tokens: &[Token],
     pairs: &[Bracket],
     declarations: &[ByteSpan],
@@ -245,7 +255,7 @@ fn selection_chain(
     }
     let mut selection = Value::Null;
     for span in chain.iter().rev() {
-        let Some(range) = range_json(source, span.start, span.end, encoding) else {
+        let Some(range) = range_json(lines, span.start, span.end, encoding) else {
             continue;
         };
         selection = if selection.is_null() {
@@ -255,7 +265,7 @@ fn selection_chain(
         };
     }
     if selection.is_null() {
-        let empty = range_json(source, position, position, encoding).unwrap_or(Value::Null);
+        let empty = range_json(lines, position, position, encoding).unwrap_or(Value::Null);
         selection = json!({"range": empty});
     }
     selection
@@ -310,7 +320,12 @@ mod tests {
     fn selection_grows_from_the_token_to_the_document() {
         let source = "pub fn value x: Int -> Int = add (x + 1) 2\n";
         let position = source.find("x + 1").unwrap();
-        let selections = selection_ranges(source, &[position], PositionEncoding::Utf16);
+        let selections = selection_ranges(
+            source,
+            &LineIndex::new(source),
+            &[position],
+            PositionEncoding::Utf16,
+        );
         let mut ranges = Vec::new();
         let mut current = &selections[0];
         while !current.is_null() {

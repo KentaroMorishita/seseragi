@@ -12,7 +12,7 @@ use seseragi_syntax::{
     TokenKind, Visibility,
 };
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 /// Returns the explanation of a type mismatch; it changes nothing.
 pub(crate) const EXPLAIN_DIAGNOSTIC: &str = "seseragi.explainDiagnostic";
@@ -48,7 +48,10 @@ const OPERATOR_TOKEN: usize = 21;
 #[derive(Clone)]
 pub(crate) struct DocumentState {
     pub(crate) version: Option<i64>,
+    /// Never changes, because `lines` describes it.
     pub(crate) source: String,
+    /// Built once, as a response can hold a range for every token.
+    lines: OnceLock<LineIndex>,
     pub(crate) analysis: Arc<AnalysisDocument>,
     pub(crate) lint_enabled: bool,
     pub(crate) target_diagnostics: Vec<crate::target_diagnostics::TargetDiagnostic>,
@@ -70,6 +73,7 @@ impl DocumentState {
         Self {
             version,
             source,
+            lines: OnceLock::new(),
             analysis,
             lint_enabled: true,
             target_diagnostics: Vec::new(),
@@ -85,10 +89,15 @@ impl DocumentState {
         Self {
             version,
             source,
+            lines: OnceLock::new(),
             analysis,
             lint_enabled,
             target_diagnostics: Vec::new(),
         }
+    }
+
+    pub(crate) fn lines(&self) -> &LineIndex {
+        self.lines.get_or_init(|| LineIndex::new(&self.source))
     }
 
     pub(crate) fn byte_position(
@@ -96,7 +105,7 @@ impl DocumentState {
         position: Position,
         encoding: PositionEncoding,
     ) -> Option<usize> {
-        LineIndex::new(&self.source)
+        self.lines()
             .try_offset_encoded(
                 EncodedPosition {
                     line: position.line,
@@ -112,7 +121,7 @@ impl DocumentState {
         range: crate::model::Range,
         encoding: PositionEncoding,
     ) -> Option<(usize, usize)> {
-        let index = LineIndex::new(&self.source);
+        let index = self.lines();
         let offset = |position: Position| {
             index
                 .try_offset_encoded(
@@ -547,7 +556,7 @@ pub(crate) fn hover(
     }
 
     let range = hover_range(&document.analysis, position)
-        .and_then(|range| range_json(&document.source, range.start, range.end, encoding));
+        .and_then(|range| range_json(document.lines(), range.start, range.end, encoding));
     json!({
         "contents": markup_content(lines.join("\n\n"), markup),
         "range": range,
@@ -784,7 +793,7 @@ pub(crate) fn definition(
     let Some(definition) = document.analysis.definition_of(position) else {
         return Value::Null;
     };
-    let Some(range) = range_json(&document.source, definition.start, definition.end, encoding)
+    let Some(range) = range_json(document.lines(), definition.start, definition.end, encoding)
     else {
         return Value::Null;
     };
@@ -823,7 +832,7 @@ pub(crate) fn code_actions(
                 .filter_map(|edit| {
                     Some(json!({
                         "range": range_json(
-                            &document.source,
+                            document.lines(),
                             edit.range.start,
                             edit.range.end,
                             encoding,
@@ -887,7 +896,7 @@ pub(crate) fn explain_diagnostic(
     let mut text = format!("explain {id} ({uri})\n");
     let mut nodes = Vec::new();
     for node in conflict.trace(id) {
-        let range = encoded_range(&document.source, node.span.start, node.span.end, encoding)
+        let range = encoded_range(document.lines(), node.span.start, node.span.end, encoding)
             .ok_or_else(|| format!("no source range for `{}`", node.id))?;
         // Editors show lines and columns from one.
         text.push_str(&node.render(&format!(
@@ -898,7 +907,7 @@ pub(crate) fn explain_diagnostic(
         nodes.push(json!({
             "id": node.id,
             "rule": node.rule,
-            "range": range_json(&document.source, node.span.start, node.span.end, encoding),
+            "range": range_json(document.lines(), node.span.start, node.span.end, encoding),
             "inputTypes": node.inputs,
             "outputType": node.output,
         }));
@@ -916,7 +925,7 @@ pub(crate) fn document_formatting(document: &DocumentState, encoding: PositionEn
     if !formatted.changed {
         return json!([]);
     }
-    let Some(range) = range_json(&document.source, 0, document.source.len(), encoding) else {
+    let Some(range) = range_json(document.lines(), 0, document.source.len(), encoding) else {
         return json!([]);
     };
     json!([{
@@ -933,7 +942,7 @@ pub(crate) fn semantic_tokens(document: &DocumentState, encoding: PositionEncodi
         };
         let (start, end) = spelling_range(&document.source, occurrence.range, &symbol.name)
             .unwrap_or((occurrence.range.start, occurrence.range.end));
-        let Some(range) = encoded_range(&document.source, start, end, encoding) else {
+        let Some(range) = encoded_range(document.lines(), start, end, encoding) else {
             continue;
         };
         if range.start.line != range.end.line || range.start.character == range.end.character {
@@ -1048,7 +1057,7 @@ pub(crate) fn document_symbols(
         .into_iter()
         .filter_map(|symbol| {
             let range = range_json(
-                &document.source,
+                document.lines(),
                 symbol.definition.start,
                 symbol.definition.end,
                 encoding,
@@ -1082,7 +1091,7 @@ fn outline_items(
         .iter()
         .filter_map(|item| {
             let range =
-                |span: ByteSpan| range_json(&document.source, span.start, span.end, encoding);
+                |span: ByteSpan| range_json(document.lines(), span.start, span.end, encoding);
             let mut value = json!({
                 "name": item.symbol.name,
                 "kind": workspace_symbol_kind(item.symbol),
@@ -1291,12 +1300,12 @@ fn intersects(start: usize, end: usize, request_start: usize, request_end: usize
 }
 
 pub(crate) fn range_json(
-    source: &str,
+    lines: &LineIndex,
     start: usize,
     end: usize,
     encoding: PositionEncoding,
 ) -> Option<Value> {
-    let range = encoded_range(source, start, end, encoding)?;
+    let range = encoded_range(lines, start, end, encoding)?;
     Some(json!({
         "start": {"line": range.start.line, "character": range.start.character},
         "end": {"line": range.end.line, "character": range.end.character},
@@ -1310,15 +1319,14 @@ struct EncodedRange {
 }
 
 fn encoded_range(
-    source: &str,
+    lines: &LineIndex,
     start: usize,
     end: usize,
     encoding: PositionEncoding,
 ) -> Option<EncodedRange> {
-    let index = LineIndex::new(source);
     Some(EncodedRange {
-        start: index.try_locate_encoded(start, encoding).ok()?,
-        end: index.try_locate_encoded(end, encoding).ok()?,
+        start: lines.try_locate_encoded(start, encoding).ok()?,
+        end: lines.try_locate_encoded(end, encoding).ok()?,
     })
 }
 
@@ -1343,7 +1351,7 @@ pub(crate) fn range_formatting(
         edits
             .into_iter()
             .filter_map(|edit| {
-                range_json(&document.source, edit.range.start, edit.range.end, encoding)
+                range_json(document.lines(), edit.range.start, edit.range.end, encoding)
                     .map(|range| json!({"range": range, "newText": edit.text}))
             })
             .collect(),
@@ -1391,7 +1399,7 @@ pub(crate) fn document_highlights(
         highlights
             .into_iter()
             .filter_map(|((start, end), kind)| {
-                let range = range_json(&document.source, start, end, encoding)?;
+                let range = range_json(document.lines(), start, end, encoding)?;
                 Some(json!({"range": range, "kind": kind}))
             })
             .collect(),
@@ -1529,7 +1537,7 @@ pub(crate) fn inlay_hints(
         hints
             .into_iter()
             .filter_map(|(offset, label, padding_left)| {
-                let position = encoded_range(&document.source, offset, offset, encoding)?.start;
+                let position = encoded_range(document.lines(), offset, offset, encoding)?.start;
                 Some(json!({
                     "position": {"line": position.line, "character": position.character},
                     "label": label,
