@@ -167,8 +167,16 @@ fn rebuild_if_changed(
     stopping: &AtomicBool,
     mut rebuild: impl FnMut() -> Result<bool, String>,
 ) -> Result<bool, String> {
-    let next = watch_snapshot(watch_roots)?;
-    if stopping.load(Ordering::SeqCst) || files.as_ref() == Some(&next) {
+    let next = match files.as_ref() {
+        Some(files) => watch_snapshot_since(watch_roots, files)?,
+        None => watch_snapshot(watch_roots)?,
+    };
+    if stopping.load(Ordering::SeqCst) {
+        return Ok(false);
+    }
+    if files.as_ref() == Some(&next) {
+        // The stamps are equal, but more of the files may have settled.
+        *files = Some(next);
         return Ok(false);
     }
     let mut attempt = || match rebuild() {
@@ -491,11 +499,64 @@ fn elapsed(started: Instant) -> String {
     format!("{} ms", started.elapsed().as_millis())
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq)]
 struct WatchStamp {
     modified: Option<SystemTime>,
     length: u64,
     fingerprint: u64,
+    /// The metadata under which the contents need no second read.
+    settled: Option<FileState>,
+}
+
+impl PartialEq for WatchStamp {
+    fn eq(&self, other: &Self) -> bool {
+        (self.modified, self.length, self.fingerprint)
+            == (other.modified, other.length, other.fingerprint)
+    }
+}
+
+/// What a write changes about a file, besides its contents.
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct FileState {
+    length: u64,
+    modified: SystemTime,
+    #[cfg(unix)]
+    identity: (u64, u64, i64, i64),
+}
+
+impl FileState {
+    /// A second write shortly after the first can leave the same times, so a
+    /// file has a state only once its last change is some time ago.
+    fn settled(metadata: &fs::Metadata) -> Option<Self> {
+        const SETTLE: Duration = Duration::from_secs(2);
+        let now = SystemTime::now();
+        let modified = metadata.modified().ok()?;
+        if now.duration_since(modified).ok()? < SETTLE {
+            return None;
+        }
+        #[cfg(unix)]
+        let identity = {
+            use std::os::unix::fs::MetadataExt;
+            // Restoring the modified time still changes this time.
+            let changed = Duration::from_secs(u64::try_from(metadata.ctime()).ok()?);
+            let now = now.duration_since(SystemTime::UNIX_EPOCH).ok()?;
+            if now.checked_sub(changed)? < SETTLE + Duration::from_secs(1) {
+                return None;
+            }
+            (
+                metadata.dev(),
+                metadata.ino(),
+                metadata.ctime(),
+                metadata.ctime_nsec(),
+            )
+        };
+        Some(Self {
+            length: metadata.len(),
+            modified,
+            #[cfg(unix)]
+            identity,
+        })
+    }
 }
 
 fn watched_package_roots(project: &Path) -> Result<Vec<PathBuf>, String> {
@@ -536,10 +597,19 @@ fn refresh_watch_roots(project: &Path, current: &[PathBuf]) -> (Vec<PathBuf>, bo
 }
 
 fn watch_snapshot(roots: &[PathBuf]) -> Result<BTreeMap<PathBuf, WatchStamp>, String> {
+    watch_snapshot_since(roots, &BTreeMap::new())
+}
+
+/// Reads only the files that can have changed since `previous`.
+fn watch_snapshot_since(
+    roots: &[PathBuf],
+    previous: &BTreeMap<PathBuf, WatchStamp>,
+) -> Result<BTreeMap<PathBuf, WatchStamp>, String> {
     fn visit(
         root: &Path,
         directory: &Path,
         files: &mut BTreeMap<PathBuf, WatchStamp>,
+        previous: &BTreeMap<PathBuf, WatchStamp>,
         web: Option<&seseragi_project::ManifestWeb>,
     ) -> Result<(), String> {
         let entries = match fs::read_dir(directory) {
@@ -574,7 +644,7 @@ fn watch_snapshot(roots: &[PathBuf]) -> Result<BTreeMap<PathBuf, WatchStamp>, St
                 }
             };
             if metadata.is_dir() {
-                visit(root, &path, files, web)?;
+                visit(root, &path, files, previous, web)?;
             } else if watched(relative)
                 || web.is_some_and(|web| {
                     web.index
@@ -586,7 +656,7 @@ fn watch_snapshot(roots: &[PathBuf]) -> Result<BTreeMap<PathBuf, WatchStamp>, St
                             .is_some_and(|public| relative.starts_with(public.as_str()))
                 })
             {
-                let Some(stamp) = watch_stamp(&path, &metadata)? else {
+                let Some(stamp) = watch_stamp(&path, &metadata, previous.get(&path))? else {
                     // An editor or asset deletion can race the directory scan.
                     continue;
                 };
@@ -602,18 +672,31 @@ fn watch_snapshot(roots: &[PathBuf]) -> Result<BTreeMap<PathBuf, WatchStamp>, St
             .ok()
             .and_then(|source| seseragi_project::parse_manifest(&source).ok())
             .and_then(|manifest| manifest.web);
-        visit(root, root, &mut files, web.as_ref())?;
+        visit(root, root, &mut files, previous, web.as_ref())?;
     }
     Ok(files)
 }
 
-fn watch_stamp(path: &Path, metadata: &fs::Metadata) -> Result<Option<WatchStamp>, String> {
+fn watch_stamp(
+    path: &Path,
+    metadata: &fs::Metadata,
+    previous: Option<&WatchStamp>,
+) -> Result<Option<WatchStamp>, String> {
     if !metadata.is_file() {
         return Ok(Some(WatchStamp {
             modified: metadata.modified().ok(),
             length: metadata.len(),
             fingerprint: 0,
+            settled: None,
         }));
+    }
+    // The metadata is older than the read below, so a write between the two
+    // makes the next poll read the file again.
+    let settled = FileState::settled(metadata);
+    if let Some(previous) = previous {
+        if settled.is_some() && previous.settled == settled {
+            return Ok(Some(previous.clone()));
+        }
     }
     let bytes = match fs::read(path) {
         Ok(bytes) => bytes,
@@ -634,6 +717,7 @@ fn watch_stamp(path: &Path, metadata: &fs::Metadata) -> Result<Option<WatchStamp
         fingerprint: bytes.into_iter().fold(0xcbf29ce484222325, |hash, byte| {
             (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3)
         }),
+        settled,
     }))
 }
 
@@ -1759,11 +1843,11 @@ mod tests {
         let path = directory.path().join("main.ssrg");
         fs::write(&path, "let value = 1\n").unwrap();
         let before_edit = fs::metadata(&path).unwrap();
-        let initial = watch_stamp(&path, &before_edit).unwrap();
+        let initial = watch_stamp(&path, &before_edit, None).unwrap();
         let changed = "let value = 42\n";
         fs::write(&path, changed).unwrap();
         assert_ne!(before_edit.len(), changed.len() as u64);
-        let observed_during_edit = watch_stamp(&path, &before_edit).unwrap();
+        let observed_during_edit = watch_stamp(&path, &before_edit, None).unwrap();
         assert_ne!(observed_during_edit, initial);
         let next_poll = watch_snapshot(&[directory.path().to_owned()]).unwrap();
         assert_eq!(observed_during_edit.as_ref(), next_poll.get(&path));
@@ -1785,6 +1869,47 @@ mod tests {
     }
 
     #[test]
+    fn a_poll_reads_only_the_files_that_can_have_changed() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("main.ssrg");
+        fs::write(&path, "let value = 1\n").unwrap();
+        let metadata = || fs::symlink_metadata(&path).unwrap();
+        // A fresh file has no settled state: a write in the same tick of the
+        // clock would leave the same times.
+        assert_eq!(FileState::settled(&metadata()), None);
+        let fresh = watch_stamp(&path, &metadata(), None).unwrap().unwrap();
+        fs::write(&path, "let value = 2\n").unwrap();
+        let edited = watch_stamp(&path, &metadata(), Some(&fresh)).unwrap();
+        assert_ne!(edited, Some(fresh));
+
+        std::thread::sleep(Duration::from_millis(3_100));
+        let settled = watch_stamp(&path, &metadata(), None).unwrap().unwrap();
+        assert!(settled.settled.is_some());
+        // The marker shows that the contents were not read again.
+        let marked = WatchStamp {
+            fingerprint: 7,
+            ..settled.clone()
+        };
+        let reused = watch_stamp(&path, &metadata(), Some(&marked)).unwrap();
+        assert_eq!(reused.unwrap().fingerprint, 7);
+
+        // Restored times do not hide an edit of the same length.
+        let modified = metadata().modified().unwrap();
+        fs::write(&path, "let value = 3\n").unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        #[cfg(unix)]
+        assert_ne!(
+            watch_stamp(&path, &metadata(), Some(&settled)).unwrap(),
+            Some(settled)
+        );
+    }
+
+    #[test]
     fn watch_snapshots_survive_files_deleted_during_enumeration() {
         let unique = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
@@ -1800,7 +1925,10 @@ mod tests {
         let enumerated = fs::read_dir(&directory).unwrap().next().unwrap().unwrap();
         let metadata = enumerated.metadata().unwrap();
         fs::remove_file(&path).unwrap();
-        assert_eq!(watch_stamp(&enumerated.path(), &metadata).unwrap(), None);
+        assert_eq!(
+            watch_stamp(&enumerated.path(), &metadata, None).unwrap(),
+            None
+        );
         let stopping = Arc::new(AtomicBool::new(false));
         let writer_stop = Arc::clone(&stopping);
         let writer = std::thread::spawn(move || {
