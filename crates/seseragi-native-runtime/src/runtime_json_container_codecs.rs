@@ -1,24 +1,3 @@
-thread_local! { static JSON_CODEC_DEPTH: Cell<usize> = const { Cell::new(0) }; }
-// Text of the deepest nesting that `parse` accepts decodes well within this.
-const NATIVE_JSON_CODEC_NESTING: usize = 4096;
-pub struct NativeJsonCodecFrame(usize);
-impl NativeJsonCodecFrame {
-    pub fn enter() -> Self {
-        JSON_CODEC_DEPTH.with(|depth| {
-            let previous = depth.get();
-            if previous >= NATIVE_JSON_CODEC_NESTING {
-                panic!("JSON codec nesting exceeds host limits");
-            }
-            depth.set(previous + 1);
-            Self(previous)
-        })
-    }
-}
-impl Drop for NativeJsonCodecFrame {
-    fn drop(&mut self) {
-        JSON_CODEC_DEPTH.with(|depth| depth.set(self.0));
-    }
-}
 fn native_json_codec_field(value: &V) -> (&str, bool) {
     let V::Tuple(pair) = value else {
         panic!("Rust ABI: JSON record field descriptor")
@@ -29,7 +8,6 @@ fn native_json_codec_field(value: &V) -> (&str, bool) {
     (name.get(), *optional)
 }
 fn native_json_container_encode(kind: &str, captures: &[V], value: V) -> V {
-    let _frame = NativeJsonCodecFrame::enter();
     let children = &captures[1..];
     let encode = |index: usize, value| children[index].apply(value);
     let values = match kind {
@@ -141,7 +119,6 @@ fn native_json_container_encode(kind: &str, captures: &[V], value: V) -> V {
     V::adt("std/json::JsonArray", V::Array(Shared::new(values)))
 }
 fn native_json_container_decode(kind: &str, captures: &[V], value: V) -> V {
-    let _frame = NativeJsonCodecFrame::enter();
     let children = &captures[1..];
     match kind {
         "Array" | "List" => {
@@ -207,7 +184,7 @@ fn native_json_container_decode(kind: &str, captures: &[V], value: V) -> V {
                     return native_json_prepend_path(
                         V::adt("std/json::JsonField", V::text("tag")),
                         native_json_decode_error("std/json::UnknownJsonTag", tag.get()),
-                    )
+                    );
                 }
             };
             // Like a derived ADT, the object has no field but `tag` and `value`.
@@ -810,31 +787,24 @@ mod json_container_codec_tests {
         assert_eq!(LIVE.with(Cell::get), 0);
     }
     #[test]
-    fn dynamic_container_nesting_has_a_recoverable_limit_and_restores_the_frame() {
-        // A program has a larger stack than a test thread.
-        std::thread::Builder::new()
-            .stack_size(64 * 1024 * 1024)
-            .spawn(|| {
-                let mut nested = primitive(true);
-                let mut value = V::Int(42);
-                for _ in 0..=NATIVE_JSON_CODEC_NESTING {
-                    nested = codec("Array", true, vec![nested]);
-                    value = V::Array(Shared::new(vec![value]));
-                }
-                let failure =
-                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| wire(nested, value)));
-                assert!(failure.is_err());
-                assert_eq!(JSON_CODEC_DEPTH.with(Cell::get), 0);
-                assert_eq!(
-                    wire(
-                        codec("Array", true, vec![primitive(true)]),
-                        V::Array(Shared::new(vec![V::Int(7)]))
-                    ),
-                    "[7]"
-                );
-            })
-            .unwrap()
-            .join()
-            .unwrap();
+    fn dynamic_container_nesting_ends_in_a_defect_when_the_stack_does() {
+        with_one_mebibyte_of_stack(|| {
+            let mut nested = primitive(true);
+            let mut value = V::Int(42);
+            for _ in 0..20_000 {
+                nested = codec("Array", true, vec![nested]);
+                value = V::Array(Shared::new(vec![value]));
+            }
+            let failure =
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| wire(nested, value)));
+            assert!(failure.is_err());
+            assert_eq!(
+                wire(
+                    codec("Array", true, vec![primitive(true)]),
+                    V::Array(Shared::new(vec![V::Int(7)]))
+                ),
+                "[7]"
+            );
+        });
     }
 }
