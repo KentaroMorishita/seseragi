@@ -262,6 +262,37 @@ describe("std/http/sse", () => {
     }
   })
 
+  // Reading the line again for each chunk would exceed the test timeout.
+  test("reads a long line in many chunks in linear time", async () => {
+    const size = 16 * 1024 * 1024
+    const body = encoder.encode(`data: ${"x".repeat(size)}\n\n`)
+    const chunks: Uint8Array[] = []
+    for (let start = 0; start < body.length; start += 1024) {
+      chunks.push(body.subarray(start, start + 1024))
+    }
+    const result = await decodeChunks(chunks, 2 * size)
+    if (result.kind !== "success") throw new Error("the events failed")
+    expect(result.value.length).toBe(1)
+    expect((result.value[0] as { data: string }).data.length).toBe(size)
+  })
+
+  test("counts a line held across chunks, and its CR, toward the limit", async () => {
+    const read = (parts: string[], limit: number) =>
+      decodeChunks(
+        parts.map((part) => encoder.encode(part)),
+        limit
+      )
+    const parts = ["da", "ta: 雪", ":a\r", "\n", "\r", "\n"]
+    const size = encoder.encode(parts.join("")).length
+    const complete = await read(parts, size)
+    if (complete.kind !== "success") throw new Error("the events failed")
+    expect(complete.value).toEqual([event("雪:a")])
+    expect(await read(parts, size - 1)).toMatchObject({
+      kind: "failure",
+      error: { tag: "Right", value: SseEventTooLarge(size - 1) },
+    })
+  })
+
   test("handles large chunks of colon-free lines in linear time", async () => {
     const payload = encoder.encode(`${"x\n".repeat(50000)}data: ok\n\n`)
     const result = await decodeChunks([payload])
