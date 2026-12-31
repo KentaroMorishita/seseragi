@@ -123,11 +123,29 @@ pub struct TypeScriptForeignModule {
     pub exported: bool,
     pub specifier: String,
     pub pure_load: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bundled_identity: Option<String>,
     pub types: Vec<TypeScriptForeignOpaqueType>,
     pub members: Vec<TypeScriptForeignMember>,
     pub values: Vec<TypeScriptForeignValue>,
     pub namespaces: Vec<TypeScriptForeignNamespace>,
     pub origin: SourceSpan,
+}
+
+impl TypeScriptForeignModule {
+    pub fn needs_task_loader(&self) -> bool {
+        fn needs_loader(
+            members: &[TypeScriptForeignMember],
+            namespaces: &[TypeScriptForeignNamespace],
+        ) -> bool {
+            members.iter().any(|member| {
+                member.mode == seseragi_syntax::ForeignCallMode::Task && !member.release
+            }) || namespaces
+                .iter()
+                .any(|ns| needs_loader(&ns.members, &ns.namespaces))
+        }
+        needs_loader(&self.members, &self.namespaces)
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -883,6 +901,7 @@ pub fn lower_core_module_to_typescript_ir_with_options(
                 exported: foreign.visibility == Visibility::Public,
                 specifier: foreign.specifier.clone(),
                 pure_load: foreign.pure_load,
+                bundled_identity: None,
                 types: foreign
                     .members
                     .iter()
