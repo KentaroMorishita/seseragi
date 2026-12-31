@@ -1,9 +1,15 @@
 import { lintGutter } from "@codemirror/lint"
-import { Compartment, EditorState, StateField } from "@codemirror/state"
+import {
+  type ChangeDesc,
+  Compartment,
+  EditorState,
+  MapMode,
+  StateField,
+  type Text,
+} from "@codemirror/state"
 import {
   activateHover,
   Decoration,
-  type DecorationSet,
   EditorView,
   highlightActiveLine,
   highlightActiveLineGutter,
@@ -223,6 +229,25 @@ export function replaceEditorSource(editor: EditorView, source: string): void {
 }
 
 export type EditorLinePin = Readonly<{ line: number; label: string }>
+type PlacedLinePin = Readonly<{ at: number; label: string }>
+
+// Decoration.line は、直前の改行が消えると自分も消える。前の行を消しても印が残るように、
+// 位置は自分で移す。行ごと消えた印は外す。
+function moveLinePins(
+  pins: readonly PlacedLinePin[],
+  changes: ChangeDesc,
+  doc: Text
+): readonly PlacedLinePin[] {
+  const moved = pins.flatMap(({ at, label }) => {
+    // 前に行が入ったら、元の行と一緒に動く。行の頭に文字が入ったら、動かない。
+    const after = changes.mapPos(at, 1, MapMode.TrackDel)
+    if (after === null) return []
+    const stays = doc.lineAt(after).from !== after
+    return [{ at: stays ? changes.mapPos(at, -1) : after, label }]
+  })
+  // 先頭の行を消すと、次の印が同じ位置に来る。残った行の印は後ろのほう。
+  return moved.filter((pin, index) => pin.at !== moved[index + 1]?.at)
+}
 
 // Tour の Walkthrough の番号（①②）を、エディターの該当する行の先頭にピンとして出す。
 // 書き換えでコードがずれても、ピンは同じ行に付いていく。
@@ -232,21 +257,28 @@ export function setEditorLinePins(
   editor: EditorView,
   pins: readonly EditorLinePin[]
 ): void {
-  const field = StateField.define<DecorationSet>({
+  const field = StateField.define<readonly PlacedLinePin[]>({
     create: (state) =>
-      Decoration.set(
-        pins
-          .filter(({ line }) => line >= 1 && line <= state.doc.lines)
-          .map(({ line, label }) =>
-            Decoration.line({
-              class: "cm-line-pin",
-              attributes: { "data-label": label },
-            }).range(state.doc.line(line).from)
-          ),
-        true
+      pins
+        .filter(({ line }) => line >= 1 && line <= state.doc.lines)
+        .map(({ line, label }) => ({ at: state.doc.line(line).from, label })),
+    update: (placed, { changes, docChanged, newDoc }) =>
+      docChanged ? moveLinePins(placed, changes, newDoc) : placed,
+    provide: (field) =>
+      EditorView.decorations.compute([field, "doc"], (state) =>
+        Decoration.set(
+          state
+            .field(field)
+            .filter(({ at }) => state.doc.lineAt(at).from === at)
+            .map(({ at, label }) =>
+              Decoration.line({
+                class: "cm-line-pin",
+                attributes: { "data-label": label },
+              }).range(at)
+            ),
+          true
+        )
       ),
-    update: (decorations, transaction) => decorations.map(transaction.changes),
-    provide: (value) => EditorView.decorations.from(value),
   })
   editor.dispatch({
     effects: linePinsCompartment.reconfigure(pins.length === 0 ? [] : field),

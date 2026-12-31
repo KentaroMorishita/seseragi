@@ -12,4 +12,8 @@ setEditorLinePins(editor, [
   { line: 1, label: "1" },
   { line: 3, label: "2" },
 ])
-Object.assign(window, { source: () => editor.state.doc.toString() })
+Object.assign(window, {
+  source: () => editor.state.doc.toString(),
+  replace: (from: number, to: number, insert: string) =>
+    editor.dispatch({ changes: { from, to, insert } }),
+})

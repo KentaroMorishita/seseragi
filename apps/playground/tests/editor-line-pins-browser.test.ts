@@ -146,4 +146,59 @@ for (const engine of testEngines) {
       expect(await pins(page)).toEqual(["1", null, null])
     })
   }, 30_000)
+
+  test(`${engine}: a pin stays when the lines around it change`, async () => {
+    // The source is "one\ntwo\nthree". The pins are on "one" and "three".
+    for (const [name, from, to, insert, expected] of [
+      ["the line before is deleted", 4, 8, "", ["1", "2"]],
+      ["the line before is replaced", 4, 8, "a\nb\n", ["1", null, null, "2"]],
+      [
+        "a line break comes before the line",
+        7,
+        7,
+        "\n",
+        ["1", null, null, "2"],
+      ],
+      [
+        "a line comes before the first line",
+        0,
+        0,
+        "x\n",
+        [null, "1", null, "2"],
+      ],
+      ["text comes at the start of the line", 8, 8, "x", ["1", null, "2"]],
+      ["the first line is deleted", 0, 4, "", ["1", "2"]],
+      ["all lines before are deleted", 0, 8, "", ["2"]],
+      ["the pinned line is deleted", 7, 13, "", ["1", null]],
+      ["all is replaced", 0, 13, "a\nb\nc", ["1", null, null]],
+    ] as const) {
+      await withPage(engine, async (page) => {
+        await page.evaluate(
+          ([from, to, insert]) =>
+            (
+              window as unknown as {
+                replace(from: number, to: number, insert: string): void
+              }
+            ).replace(from, to, insert),
+          [from, to, insert] as const
+        )
+        expect({ name, pins: await pins(page) }).toEqual({
+          name,
+          pins: [...expected],
+        })
+      })
+    }
+  }, 30_000)
+
+  test(`${engine}: a pin moves with its line`, async () => {
+    await withPage(engine, async (page) => {
+      await page.keyboard.press("ControlOrMeta+End")
+      await page.keyboard.press("Alt+ArrowUp")
+      await expectSource(page, "one\nthree\ntwo")
+      expect(await pins(page)).toEqual(["1", "2", null])
+      await page.keyboard.press("Alt+ArrowDown")
+      await expectSource(page, "one\ntwo\nthree")
+      expect(await pins(page)).toEqual(["1", null, "2"])
+    })
+  }, 30_000)
 }
