@@ -66,6 +66,79 @@ test("WebSocket server isolates malformed input and handler failures in real Nod
   }
 }, 30_000)
 
+test("a close takes no place in the full queue of a server connection", () => {
+  const closes: unknown[] = []
+  const connection = new ServerConnectionToken(
+    {
+      protocol: "",
+      write: async () => undefined,
+      close: (...input) => closes.push(input),
+    },
+    1
+  )
+  connection.emit({ tag: "TextMessage", text: "a" })
+  connection.emit({
+    tag: "RemoteClosed",
+    close: { code: 1000, reason: "bye", wasClean: true },
+  })
+  const events: unknown[] = []
+  connection.subscribe({
+    next: (event) => events.push(event),
+    complete: () => events.push("complete"),
+    failure: (cause) => events.push(cause),
+    defect: (cause) => events.push(cause),
+  })
+  expect(events).toEqual([
+    { tag: "TextMessage", text: "a" },
+    {
+      tag: "RemoteClosed",
+      close: { code: 1000, reason: "bye", wasClean: true },
+    },
+    "complete",
+  ])
+  expect(closes).toEqual([])
+})
+
+test("a cancelled send closes the connection and drops the waiting sends", async () => {
+  const closes: unknown[] = []
+  let writes = 0
+  const connection = new ServerConnectionToken(
+    {
+      protocol: "",
+      write() {
+        writes += 1
+        // The peer reads nothing.
+        return new Promise<void>(() => undefined)
+      },
+      close: (...input) => closes.push(input),
+    },
+    4
+  )
+  const first = connection.send({ tag: "TextMessage", text: "first" })
+  const second = connection.send({ tag: "TextMessage", text: "second" })
+  await Promise.resolve()
+  const cancel = (first as unknown as Record<symbol, () => void>)[
+    Symbol.for("seseragi.provider-operation.cancellation.v1")
+  ]!
+  cancel()
+  cancel()
+  await first
+  // The second send was not cancelled, but its connection closed.
+  expect(await second).toEqual({
+    kind: "failure",
+    failure: {
+      tag: "WebSocketClosed",
+      message: "WebSocket closed while sending",
+    },
+  })
+  expect(writes).toBe(1)
+  expect(closes).toEqual([[1000, "cancelled"]])
+  expect(await connection.send({ tag: "TextMessage", text: "late" })).toEqual({
+    kind: "failure",
+    failure: { tag: "WebSocketClosed", message: "WebSocket is closed" },
+  })
+})
+
 test("a failed WebSocket releases pending send slots and drops queued sends", async () => {
   let rejectWrite = (_cause: Error): void => undefined
   let writes = 0

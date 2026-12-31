@@ -542,33 +542,22 @@ fn named_type_arity(
     {
         return crate::prelude::type_constructor_arity(name);
     }
-    if let Some(arity) = resolved.declarations.iter().find_map(|declaration| {
-        let (name_span, parameters) = match declaration {
-            SurfaceDecl::Newtype {
-                name_span,
-                type_parameters,
-                ..
-            }
-            | SurfaceDecl::Alias {
-                name_span,
-                type_parameters,
-                ..
-            }
-            | SurfaceDecl::Type {
-                name_span,
-                type_parameters,
-                ..
-            }
-            | SurfaceDecl::Struct {
-                name_span,
-                type_parameters,
-                ..
-            } => (name_span, type_parameters),
-            _ => return None,
-        };
-        (*name_span == symbol.origin).then_some(parameters.len() as u32)
-    }) {
-        return Some(arity);
+    if let Some(
+        SurfaceDecl::Newtype {
+            type_parameters, ..
+        }
+        | SurfaceDecl::Alias {
+            type_parameters, ..
+        }
+        | SurfaceDecl::Type {
+            type_parameters, ..
+        }
+        | SurfaceDecl::Struct {
+            type_parameters, ..
+        },
+    ) = resolved.type_declaration_named_at(symbol.origin)
+    {
+        return Some(type_parameters.len() as u32);
     }
     resolved
         .imports

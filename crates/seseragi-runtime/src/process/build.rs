@@ -1272,8 +1272,10 @@ pub(super) fn stage_process_javascript(
         ));
     }
     if emit_maps {
+        let maps = crate::source_maps::CompilerMaps::read(staging)?;
         for source in generated_paths {
-            crate::source_maps::compose(staging, &PathBuf::from(source).with_extension("js"))?;
+            let output = PathBuf::from(source).with_extension("js");
+            crate::source_maps::compose(staging, &output, &maps)?;
         }
     }
     Ok(())
@@ -1452,7 +1454,8 @@ fn bundle_program(
         None
     };
     if emit {
-        crate::source_maps::compose(staging, output_path)?;
+        let maps = crate::source_maps::CompilerMaps::read(staging)?;
+        crate::source_maps::compose(staging, output_path, &maps)?;
     }
     let metadata_path = staging.join(".seseragi-bundle-meta.json");
     let mut metadata: serde_json::Value =

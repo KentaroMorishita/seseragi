@@ -28,6 +28,7 @@ cancelled then [text "again"]
 refused connect failed WebSocketConnectionFailed "WebSocket handshake failed"
 invalid connect failed InvalidWebSocketUrl "WebSocket URL is invalid"
 http connect failed InvalidWebSocketUrl "WebSocket URL must use ws or wss"
+/full events [text "m0", text "m1", close 4001 "bye" True]
 /flood failed WebSocketBufferOverflow "WebSocket receive buffer exceeded 2 messages"
 /received after overflow protocol ""
 /received after overflow events [text "1008:receive buffer overflow", close 1000 "" True]

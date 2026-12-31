@@ -1,5 +1,20 @@
 # Change Log
 
+## [0.96.10] - 2026-12-31
+
+### Changed
+
+- The language server answers semantic token and document symbol requests, and refreshes the diagnostics after an edit, in time proportional to the length of a file, instead of its square (#2708, #2712).
+- After an edit, the language server sends diagnostics only for the documents whose diagnostics can have changed, and a project with many files in one directory loads faster (#2719).
+- `seseragi doc`, `build` and `run` no longer go through the source again for each declaration, so a file with many declarations takes less time (#2722).
+- `seseragi build --target process` with source maps reads the maps once and emits several modules at a time, so a package with many files builds faster (#2725).
+- Adding many parts to a `std/http/multipart` form no longer slows down with the square of their number (#2711).
+
+### Fixed
+
+- A `std/websocket` connection whose receive buffer is full no longer fails with `WebSocketBufferOverflow` when the peer closes it. The waiting messages and the close arrive (#2714).
+- Cancelling a send of a `std/websocket/server` connection on Bun and Node closes the connection and drops the waiting sends, as on native (#2716).
+
 ## [0.96.9] - 2026-12-31
 
 ### Changed

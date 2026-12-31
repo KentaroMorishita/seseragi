@@ -163,6 +163,10 @@ function connectionFor(
       codecs,
       pushBuffer: {
         capacity: options.receiveBuffer.value,
+        // The capacity counts messages. The close is the last event, so it
+        // always has a place.
+        takesPlace: (event) =>
+          (event as WebSocketEvent | undefined)?.tag !== "RemoteClosed",
         overflowFailure: Object.freeze({
           tag: "WebSocketBufferOverflow",
           message: `WebSocket receive buffer exceeded ${options.receiveBuffer.value} messages`,

@@ -1,6 +1,7 @@
 use serde_json::{json, Value};
 use seseragi_driver::format_module;
 use seseragi_source::{LineIndex, PositionEncoding};
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -5273,4 +5274,81 @@ fn renaming_one_half_of_a_same_alias_import_preserves_the_other() {
         .as_array()
         .unwrap();
     assert!(diags.is_empty(), "unexpected diagnostics: {diags:?}");
+}
+
+#[test]
+fn an_edit_publishes_only_the_diagnostics_that_it_can_change() {
+    let workspace = TempWorkspace::new();
+    workspace.write("seseragi.toml", &target_manifest(None));
+    let model =
+        "pub deprecated \"Use modern\" since \"0.61.0\"\nfn old value: Int -> Int = value\n";
+    let main = "import { old } from \"./model\"\npub let answer: Int = old 41\n";
+    let other = "pub let other: Int = 1\n";
+    let uris = [("model", model), ("main", main), ("other", other)].map(|(name, source)| {
+        let path = format!("src/{name}.ssrg");
+        workspace.write(&path, source);
+        file_uri(&workspace.path().join(path))
+    });
+    let [model_uri, main_uri, other_uri] = &uris;
+    let open = |uri: &str, text: &str| json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"languageId":"seseragi","version":1,"text":text}}});
+    let change = |uri: &str, version: i64, text: String| json!({"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":uri,"version":version},"contentChanges":[{"text":text}]}});
+    // Each request marks the end of the messages of the edit before it.
+    let mark = |id: i64| json!({"jsonrpc":"2.0","id":id,"method":"textDocument/hover","params":{"textDocument":{"uri":main_uri},"position":{"line":0,"character":0}}});
+    let messages = run_server(&[
+        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"rootUri":file_uri(workspace.path()),"capabilities":{}}}),
+        open(main_uri, main),
+        open(model_uri, model),
+        open(other_uri, other),
+        mark(2),
+        change(other_uri, 2, format!("{other}\n")),
+        mark(3),
+        change(model_uri, 2, format!("\n{model}")),
+        mark(4),
+        json!({"jsonrpc":"2.0","method":"textDocument/didClose","params":{"textDocument":{"uri":other_uri}}}),
+        mark(5),
+        json!({"jsonrpc":"2.0","id":6,"method":"shutdown"}),
+        json!({"jsonrpc":"2.0","method":"exit"}),
+    ]);
+    let between = |before: i64, after: i64| {
+        let at = |id: i64| messages.iter().position(|m| m["id"] == id).unwrap();
+        messages[at(before)..at(after)]
+            .iter()
+            .filter(|message| message["method"] == "textDocument/publishDiagnostics")
+            .collect::<Vec<_>>()
+    };
+    let published_uris = |messages: &[&Value]| {
+        messages
+            .iter()
+            .map(|message| message["params"]["uri"].as_str().unwrap().to_owned())
+            .collect::<BTreeSet<_>>()
+    };
+
+    // The first messages cover every document of the project.
+    assert_eq!(
+        published_uris(&between(1, 2)),
+        uris.iter().cloned().collect()
+    );
+    assert_eq!(
+        published_uris(&between(2, 3)),
+        BTreeSet::from([other_uri.clone()])
+    );
+    // The notice in `main` points to a line of `model`, which moved.
+    let moved = between(3, 4);
+    assert_eq!(
+        published_uris(&moved),
+        BTreeSet::from([model_uri.clone(), main_uri.clone()])
+    );
+    let notice = moved
+        .iter()
+        .find(|message| message["params"]["uri"] == *main_uri)
+        .unwrap();
+    assert_eq!(
+        notice["params"]["diagnostics"][0]["relatedInformation"][0]["location"]["range"]["start"]
+            ["line"],
+        1
+    );
+    // The file on the disk answers again, without a version.
+    let closed = between(4, 5);
+    assert_eq!(published_uris(&closed), BTreeSet::from([other_uri.clone()]));
+    assert!(closed[0]["params"].get("version").is_none());
 }

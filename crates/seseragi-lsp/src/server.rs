@@ -16,6 +16,7 @@ use crate::workspace::{
 use serde::Deserialize;
 use serde_json::{json, Value};
 use seseragi_source::{LineIndexError, PositionEncoding};
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::io::{BufRead, Write};
@@ -66,6 +67,9 @@ struct State {
     scratch_documents: BTreeMap<String, DocumentState>,
     projects: BTreeMap<ProjectKey, ProjectSnapshot>,
     documents: BTreeMap<String, DocumentState>,
+    /// The last diagnostics of the documents that point into another one. They
+    /// can change with that document.
+    linked_diagnostics: BTreeMap<String, Value>,
     inlay_hints: features::InlayHintSettings,
     shutdown_requested: bool,
 }
@@ -334,7 +338,7 @@ impl State {
                             })
                             .collect::<Option<Vec<_>>>()?;
                         Some(crate::structure::selection_ranges(
-                            source, &positions, encoding,
+                            source, &index, &positions, encoding,
                         ))
                     })
                     .unwrap_or(Value::Null);
@@ -773,22 +777,43 @@ impl State {
             .collect::<BTreeSet<_>>();
         self.documents = documents;
         let encoding = self.encoding.unwrap_or(PositionEncoding::Utf16);
-        uris.into_iter()
-            .map(|uri| match self.documents.get(&uri) {
-                Some(document) => publish_with_sources(&uri, document, encoding, |source| {
-                    self.documents.iter().find_map(|(uri, document)| {
-                        (document.analysis.diagnostics.source == source).then_some(
-                            diagnostics::RelatedSource {
-                                uri,
-                                text: &document.source,
-                            },
-                        )
-                    })
+        let mut messages = Vec::new();
+        for uri in uris {
+            let Some(document) = self.documents.get(&uri) else {
+                self.linked_diagnostics.remove(&uri);
+                messages.push(clear_diagnostics(&uri));
+                continue;
+            };
+            // A client keeps the diagnostics of a document until new ones come.
+            let last = self.linked_diagnostics.remove(&uri);
+            if last.is_none()
+                && previous
+                    .get(&uri)
+                    .is_some_and(|previous| document.publishes_the_same(previous))
+            {
+                continue;
+            }
+            let linked = Cell::new(false);
+            let message = publish_with_sources(&uri, document, encoding, |source| {
+                linked.set(linked.get() || document.analysis.diagnostics.source != source);
+                self.documents.iter().find_map(|(uri, document)| {
+                    (document.analysis.diagnostics.source == source).then_some(
+                        diagnostics::RelatedSource {
+                            uri,
+                            lines: document.lines(),
+                        },
+                    )
                 })
-                .map_err(ServerError::from),
-                None => Ok(clear_diagnostics(&uri)),
-            })
-            .collect()
+            })?;
+            let changed = last.as_ref() != Some(&message);
+            if linked.get() {
+                self.linked_diagnostics.insert(uri, message.clone());
+            }
+            if changed {
+                messages.push(message);
+            }
+        }
+        Ok(messages)
     }
 
     fn definition_response(&self, id: Option<Value>, message: &Value) -> Value {
@@ -799,7 +824,7 @@ impl State {
                 let key = features::definition_key(document, &params, encoding)?;
                 self.definition_location(&key)
                     .and_then(|(uri, document, start, end)| {
-                        features::range_json(&document.source, start, end, encoding)
+                        features::range_json(document.lines(), start, end, encoding)
                             .map(|range| json!({"uri": uri, "range": range}))
                     })
                     .or_else(|| Some(features::definition(document, &params, encoding)))
@@ -873,7 +898,7 @@ impl State {
                                 )
                             }
                         };
-                        let range = features::range_json(&defining.source, start, end, encoding)?;
+                        let range = features::range_json(defining.lines(), start, end, encoding)?;
                         Some(json!({"uri": uri, "range": range}))
                     })
                     .collect::<Vec<_>>();
@@ -930,7 +955,7 @@ impl State {
                         .into_iter()
                         .filter_map(|(uri, document, span, _)| {
                             let range = features::range_json(
-                                &document.source,
+                                document.lines(),
                                 span.start,
                                 span.end,
                                 encoding,
@@ -994,7 +1019,7 @@ impl State {
                     continue;
                 }
                 let Some(range) =
-                    features::range_json(&document.source, range.start, range.end, encoding)
+                    features::range_json(document.lines(), range.start, range.end, encoding)
                 else {
                     continue;
                 };
@@ -1006,7 +1031,7 @@ impl State {
                     continue;
                 }
                 let Some(range) = features::range_json(
-                    &document.source,
+                    document.lines(),
                     occurrence.start,
                     occurrence.end,
                     encoding,
@@ -1030,7 +1055,7 @@ impl State {
                 }
                 self.definition_location(&features::symbol_key(symbol))?;
                 let placeholder = document.source.get(range.start..range.end)?;
-                features::range_json(&document.source, range.start, range.end, encoding)
+                features::range_json(document.lines(), range.start, range.end, encoding)
                     .map(|range| json!({"range": range, "placeholder": placeholder}))
             })
             .unwrap_or(Value::Null);
@@ -1155,7 +1180,7 @@ impl State {
             let edits = edits
                 .into_iter()
                 .filter_map(|(span, text)| {
-                    features::range_json(&candidate.source, span.start, span.end, encoding)
+                    features::range_json(candidate.lines(), span.start, span.end, encoding)
                         .map(|range| json!({"range": range, "newText": text}))
                 })
                 .collect::<Vec<_>>();
@@ -1189,7 +1214,7 @@ impl State {
                     })
                     .filter_map(move |symbol| {
                         let range = features::range_json(
-                            &document.source,
+                            document.lines(),
                             symbol.definition.start,
                             symbol.definition.end,
                             encoding,
@@ -1278,11 +1303,11 @@ fn publish_with_sources<'a>(
         document.analysis.diagnostics.clone()
     };
     let mut diagnostics =
-        diagnostics::convert_with_sources(&artifact, &document.source, encoding, related_source)?;
+        diagnostics::convert_with_sources(&artifact, document.lines(), encoding, related_source)?;
     for diagnostic in &document.target_diagnostics {
         diagnostics.push(diagnostics::convert_target(
             diagnostic,
-            &document.source,
+            document.lines(),
             encoding,
         )?);
     }
@@ -1535,6 +1560,19 @@ pub fn view -> html.Html<Never> =
         assert!(diagnostics.iter().all(|item| item["code"] != "SES-L0301"));
     }
 
+    /// The diagnostics that a client shows: the last ones of each document.
+    fn shown(before: &[Value], after: Vec<Value>) -> Vec<Value> {
+        before
+            .iter()
+            .cloned()
+            .chain(after)
+            .filter(|message| message["method"] == "textDocument/publishDiagnostics")
+            .map(|message| (message["params"]["uri"].to_string(), message))
+            .collect::<BTreeMap<_, _>>()
+            .into_values()
+            .collect()
+    }
+
     #[test]
     fn selected_programs_publish_overlays_and_preserve_the_ui_and_shared_definitions() {
         for encoding in ["utf-8", "utf-16"] {
@@ -1588,7 +1626,7 @@ pub fn view -> html.Html<Never> =
                 && v["params"]["version"] == 1
                 && v["params"]["diagnostics"] == json!([])));
 
-            state
+            let broken = state
                 .handle(json!({
                     "jsonrpc": "2.0", "method": "textDocument/didOpen",
                     "params": {"textDocument": {"uri": main_uri,
@@ -1604,6 +1642,7 @@ pub fn view -> html.Html<Never> =
                         "contentChanges": [{"text": wrong}]}
                 }))
                 .unwrap();
+            let changed = shown(&broken, changed);
             let publication = changed
                 .iter()
                 .find(|v| v["params"]["uri"] == calculation_uri)
@@ -1639,6 +1678,7 @@ pub fn view -> html.Html<Never> =
                         "contentChanges": [{"text": calculation}]}
                 }))
                 .unwrap();
+            let repaired = shown(&changed, repaired);
             assert!(repaired
                 .iter()
                 .any(|v| v["params"]["uri"] == calculation_uri
@@ -1702,6 +1742,7 @@ pub fn view -> html.Html<Never> =
         let fixed = "import { base } from \"./shared\"\npub fn amount -> Int = base\n";
         let repaired = state.handle(json!({"jsonrpc":"2.0","method":"textDocument/didOpen",
             "params":{"textDocument":{"uri":calculation_uri,"languageId":"seseragi","version":7,"text":fixed}}})).unwrap();
+        let repaired = shown(&opened, repaired);
         assert!(repaired
             .iter()
             .any(|v| v["params"]["uri"] == calculation_uri
@@ -1767,6 +1808,7 @@ pub fn view -> html.Html<Never> =
         let fixed = "pub fn amount -> Int = 42\n";
         let repaired = state.handle(json!({"jsonrpc":"2.0","method":"textDocument/didOpen",
             "params":{"textDocument":{"uri":calculation_uri,"languageId":"seseragi","version":7,"text":fixed}}})).unwrap();
+        let repaired = shown(&opened, repaired);
         assert!(repaired
             .iter()
             .any(|v| v["params"]["uri"] == calculation_uri

@@ -13,12 +13,31 @@ use std::collections::{BTreeMap, BTreeSet};
 struct Source<'a> {
     path: String,
     text: &'a str,
+    lines: LineIndex,
     comments: DocumentComments,
+    /// The first comment of each declaration, by the place of the declaration.
+    attached: BTreeMap<(usize, usize), usize>,
 }
 
-impl Source<'_> {
+impl<'a> Source<'a> {
+    fn new(path: String, text: &'a str, comments: DocumentComments) -> Self {
+        let mut attached = BTreeMap::new();
+        for (at, comment) in comments.comments.iter().enumerate() {
+            if let Some(span) = comment.declaration {
+                attached.entry((span.start, span.end)).or_insert(at);
+            }
+        }
+        Self {
+            path,
+            text,
+            lines: LineIndex::new(text),
+            comments,
+            attached,
+        }
+    }
+
     fn line(&self, offset: usize) -> usize {
-        LineIndex::new(self.text).locate(offset).line
+        self.lines.locate(offset).line
     }
 }
 
@@ -77,16 +96,16 @@ pub(super) fn generate(
                 .expect("a loaded module belongs to a loaded package");
             (
                 id,
-                Source {
+                Source::new(
                     // The documents are published, and are the same wherever
                     // the package is.
-                    path: module.runtime_source_path(package.root()),
-                    text: module.source(),
-                    comments: extract_document_comments(
+                    module.runtime_source_path(package.root()),
+                    module.source(),
+                    extract_document_comments(
                         module.source_path().to_string_lossy(),
                         module.source(),
                     ),
-                },
+                ),
             )
         })
         .collect::<BTreeMap<_, _>>();
@@ -612,11 +631,9 @@ pub(super) fn generate(
 
 fn attached_comment(source: &Source<'_>, origin: ByteSpan) -> Option<DocumentComment> {
     source
-        .comments
-        .comments
-        .iter()
-        .find(|comment| comment.declaration == Some(origin))
-        .cloned()
+        .attached
+        .get(&(origin.start, origin.end))
+        .map(|at| source.comments.comments[*at].clone())
 }
 
 fn warning(module: &str, range: ByteSpan, message: &str) -> Value {
