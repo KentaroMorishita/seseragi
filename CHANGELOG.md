@@ -1,5 +1,17 @@
 # Change Log
 
+## [0.96.8] - 2026-12-31
+
+### Changed
+
+- Mounting a page with many bindings to an `elementRef` no longer slows down with the square of their number (#2692).
+
+### Fixed
+
+- `Map`, `Set` and JSON objects no longer slow down with the square of their size when many keys are strings with the same hash, which input from outside could contain. Adding a tuple key to a `Map` takes about 1.4 to 1.8 times as long as before (#2686).
+- On the process and web targets, a short string or field name taken from `json.parse` no longer keeps the whole input in memory. Parsing JSON made mostly of strings takes up to about 2.5 times as long as before (#2672).
+- The language server accepts any letter case in the `Content-Length` header, and refuses a message larger than 64 MiB instead of running out of memory (#2689).
+
 ## [0.96.7] - 2026-12-31
 
 ### Changed
