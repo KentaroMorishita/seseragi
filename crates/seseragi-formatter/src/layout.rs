@@ -650,6 +650,10 @@ fn collect_blocks(
     blocks.extend(statement_block_open(node, tokens));
     delimiters.results.extend(result_block_open(node, tokens));
     if let Some(open) = for_body_open(node, tokens) {
+        // The pattern holds no `<-`, so the first one belongs to this `for`.
+        delimiters.for_binds.extend(
+            (node.start_token..open).find(|index| tokens[*index].kind == TokenKind::OperatorBind),
+        );
         // A body with statements spans both braces. A lone result sits
         // strictly inside them, even when the result is itself a block.
         let body = &node.children[1];
@@ -913,8 +917,9 @@ fn should_join(
 
     if matches!(
         previous_token.kind,
-        TokenKind::KeywordMatch | TokenKind::KeywordDo
-    ) || delimiters.match_body_open(following)
+        TokenKind::KeywordMatch | TokenKind::KeywordDo | TokenKind::KeywordFor
+    ) || delimiters.for_binds.contains(&following)
+        || delimiters.match_body_open(following)
     {
         return true;
     }
@@ -2790,6 +2795,8 @@ pub(super) struct Delimiters {
     /// The first items and the closing braces of the statement blocks that are
     /// on several lines.
     block_line_starts: HashSet<usize>,
+    /// The `<-` of each `for`, which always continues its header.
+    for_binds: HashSet<usize>,
     // A result alone has no statement boundary inside its expression.
     results: HashSet<usize>,
 }
@@ -2900,6 +2907,7 @@ impl Delimiters {
             type_argument_commas,
             group_line_starts: HashSet::new(),
             block_line_starts: HashSet::new(),
+            for_binds: HashSet::new(),
             results: HashSet::new(),
         }
     }

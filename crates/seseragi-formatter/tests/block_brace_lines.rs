@@ -283,3 +283,44 @@ fn a_line_break_between_the_arms_of_a_match_or_after_a_comment_stays() {
     assert_formats(&[], "let x = match 1 { n -> // rest\n  n + 1 }\n");
     assert_formats(&[], "let x = match 1 { n ->\n  n + 1 // rest\n}\n");
 }
+
+#[test]
+fn a_line_break_in_the_header_of_a_for_means_nothing() {
+    for expected in [
+        "let a = for x <- [1] { x }\n",
+        "let a = for (x, y) <- pairs { x + y }\n",
+        "let a = for x <- f y { g x }\n",
+        "let a = for x <- (for y <- ys { y }) { x }\n",
+        "let a = for x <- xs {\n  let y = x\n  y\n}\n",
+        "effect fn main = do {\n  a <- first\n  for x <- a { x }\n  b <- second\n  succeed b\n}\n",
+    ] {
+        assert_formats(&[], expected);
+        // The header runs from the first `for` to the brace of its body.
+        let start = expected.find("for ").expect("a for");
+        let end = expected.rfind(") {").map_or_else(
+            || start + expected[start..].find(" {").expect("a body"),
+            |close| close + 1,
+        );
+        for (gap, _) in expected[start..end].match_indices(' ') {
+            for indent in ["", "  ", "      "] {
+                let gap = start + gap;
+                // A body may be on several lines, also that of an inner `for`.
+                if expected[..gap].ends_with('{') || expected[gap + 1..].starts_with('}') {
+                    continue;
+                }
+                let source = format!("{}\n{indent}{}", &expected[..gap], &expected[gap + 1..]);
+                // A name at the start of a line begins an item of its own.
+                if indent.is_empty() && !source[gap + 1..].starts_with("<-") {
+                    continue;
+                }
+                assert_eq!(format(&source), expected, "{source}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_comment_in_the_header_of_a_for_keeps_its_line() {
+    assert_formats(&[], "let a = for x // item\n  <- [1] { x }\n");
+    assert_formats(&[], "let a = for // item\n  x <- [1] { x }\n");
+}
