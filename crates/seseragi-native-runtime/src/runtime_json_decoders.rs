@@ -535,12 +535,10 @@ mod json_decoder_tests {
         .join()
         .unwrap();
         with_one_mebibyte_of_stack(move || {
-            assert!(
-                std::panic::catch_unwind(std::panic::AssertUnwindSafe(
-                    || layered(20_000).apply(json("42"))
-                ))
-                .is_err()
-            );
+            assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(
+                || layered(20_000).apply(json("42"))
+            ))
+            .is_err());
             assert_eq!(int().apply(json("42")).payload().render(), "42");
         });
     }
