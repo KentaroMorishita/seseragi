@@ -8,6 +8,7 @@ import { absoluteRequestUrl } from "../http-request-url"
 import {
   connectionOperations,
   listenRequest,
+  maxMessageBytes,
   ServerConnectionToken,
   startConnectionHandler,
   success,
@@ -97,6 +98,7 @@ function createBunWebSocketServerProvider(): ProviderPackageEntry {
                 : new Response(undefined, { status: 426 })
             },
             websocket: {
+              maxPayloadLength: maxMessageBytes,
               backpressureLimit: 1024 * 1024,
               closeOnBackpressureLimit: true,
               open(webSocket: BunSocket) {
@@ -130,6 +132,10 @@ function createBunWebSocketServerProvider(): ProviderPackageEntry {
               close(webSocket: BunSocket, code: number, reason: string) {
                 const connection = sockets.get(webSocket)
                 connection?.driver.closed()
+                // Bun gives a reason with 1006 only when the peer broke the
+                // protocol or sent too large a message. A connection that was
+                // lost has none.
+                if (code === 1006 && reason !== "") connection?.token.fail()
                 connection?.token.emit({
                   tag: "RemoteClosed",
                   close: { code, reason, wasClean: code !== 1006 },

@@ -10,8 +10,8 @@
 //   drops what it held;
 // - after `closeConnection`, or once the client closed, messages are dropped
 //   and the Stream ends with the close;
-// - a connection lost without a close, or one that broke the protocol, ends
-//   with 1006, as on Bun.
+// - a connection lost without a close ends with 1006; one whose client broke
+//   the protocol or sent too large a message fails.
 //
 // Each connection has a reader thread, which applies frames to the shared
 // state, and a writer thread, which writes every frame in order. Threads hold
@@ -160,6 +160,8 @@ struct NativeWsShared {
 enum NativeWsArrival {
     Message(NativeWsEvent),
     Closed(i64, String, bool),
+    // The client broke the protocol or sent too large a message.
+    Broken,
 }
 
 impl NativeWsShared {
@@ -191,6 +193,13 @@ impl NativeWsShared {
                 }
                 NativeWsArrival::Closed(code, reason, clean) => {
                     self.remote_closed(code, reason, clean)
+                }
+                NativeWsArrival::Broken => {
+                    self.ready = 3;
+                    self.fail(NativeWsFailure(
+                        "std/websocket::WebSocketConnectionFailed",
+                        "WebSocket transport failed".into(),
+                    ));
                 }
             }
         }
@@ -449,7 +458,7 @@ fn native_ws_read(
                 Some(written),
             );
             native_ws_await_written(wait);
-            NativeWsArrival::Closed(1006, reason.into(), false)
+            NativeWsArrival::Broken
         }
         NativeWsEnd::Lost => NativeWsArrival::Closed(1006, String::new(), false),
     };

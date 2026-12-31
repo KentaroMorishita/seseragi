@@ -19,6 +19,9 @@ export type ServerConnectionHost = Readonly<{
   close: (code: number, reason: string) => void
 }>
 
+/** The largest message a server takes; a larger one closes with 1009. */
+export const maxMessageBytes = 16 * 1024 * 1024
+
 export class ServerConnectionToken {
   readonly #host: ServerConnectionHost
   readonly #capacity: number
@@ -141,10 +144,11 @@ export class ServerConnectionToken {
     this.#host.close(code, reason)
   }
 
-  fail(cause: unknown): void {
+  /** The peer broke the protocol or sent too large a message. */
+  fail(): void {
     this.#fail({
       tag: "WebSocketConnectionFailed",
-      message: errorMessage(cause),
+      message: "WebSocket transport failed",
     })
   }
 

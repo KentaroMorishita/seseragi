@@ -160,6 +160,10 @@ pub(crate) enum NativeWsIncoming {
     Ping(Vec<u8>),
 }
 
+// The largest message a server takes, as the Bun and Node servers. A client
+// chooses its peer and has no limit.
+const NATIVE_WS_SERVER_MESSAGE_BYTES: u64 = 16 * 1024 * 1024;
+
 // Reads frames until the connection ends, delivering each message and ping.
 // `server` tells which side reads.
 pub(crate) fn native_ws_read_frames(
@@ -206,6 +210,14 @@ pub(crate) fn native_ws_read_frames(
             if length >> 63 != 0 || length < 65_536 {
                 return NativeWsEnd::Violation(1002, "");
             }
+        }
+        // Judged before the payload is read, with the fragments it continues.
+        let held = match &fragments {
+            Some((_, data)) if opcode == 0 => data.len() as u64,
+            _ => 0,
+        };
+        if server && held.saturating_add(length) > NATIVE_WS_SERVER_MESSAGE_BYTES {
+            return NativeWsEnd::Violation(1009, "Received too big message");
         }
         let mut mask = [0u8; 4];
         if masked && reader.read_exact(&mut mask).is_err() {
@@ -307,6 +319,40 @@ mod websocket_frame_tests {
             native_ws_accept("dGhlIHNhbXBsZSBub25jZQ=="),
             "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
         );
+    }
+
+    #[test]
+    fn a_server_refuses_a_message_past_its_limit_before_reading_it() {
+        fn frame(first: u8, length: u64, payload: usize) -> Vec<u8> {
+            let mut frame = vec![first, 0x80 | 127];
+            frame.extend_from_slice(&length.to_be_bytes());
+            frame.extend_from_slice(&[0; 4]);
+            frame.resize(frame.len() + payload, 0);
+            frame
+        }
+        let limit = NATIVE_WS_SERVER_MESSAGE_BYTES;
+        let half = limit as usize / 2;
+        let parts = |last: u64, payload| {
+            [frame(0x02, half as u64, half), frame(0x80, last, payload)].concat()
+        };
+        for frames in [
+            frame(0x82, limit + 1, 0),
+            frame(0x02, limit + 1, 0),
+            parts(half as u64 + 1, 0),
+        ] {
+            let end = native_ws_read_frames(&mut frames.as_slice(), true, |_| panic!());
+            assert!(matches!(end, NativeWsEnd::Violation(1009, _)));
+        }
+        for frames in [frame(0x82, limit, limit as usize), parts(half as u64, half)] {
+            let mut received = 0;
+            let end = native_ws_read_frames(&mut frames.as_slice(), true, |incoming| {
+                if let NativeWsIncoming::Message(NativeWsEvent::Bytes(bytes)) = incoming {
+                    received = bytes.len() as u64;
+                }
+            });
+            assert!(matches!(end, NativeWsEnd::Lost));
+            assert_eq!(received, limit);
+        }
     }
 
     #[test]

@@ -3415,6 +3415,7 @@ fn errorMessage error: WebSocketError -> String
 fragment境界は公開せず、一つのWebSocket messageを一つのeventに復元します。remote closeは
 `WebSocketClose`を持つ最後のeventを一件出してからStreamを正常終了し、typed failureへ変換しません。
 transport failure、invalid frame、handshake failure、明示capacity超過だけがWebSocketErrorです。
+相手がclose frameを送らずに切断したときは、codeが1006で`closeWasClean`が`False`の`WebSocketClose`を出して、正常に終わります。
 
 `errorMessage`は、constructorの名前を付けずに中の文だけを返します。`Show`と`Debug`は
 `WebSocketClosed ...`のようにconstructorも書きます。標準のproviderが作る文は、接続先のURLも、
@@ -3468,6 +3469,10 @@ fn listen<R>
 effect fn closeServer handle: WebSocketServerHandle -> Unit
   with webSocketServer: WebSocketServer
 ```
+
+serverが受け取る一つのmessageは、16 MiB（16,777,216 bytes）までです。fragmentに分かれたmessageは、合計の大きさで数えます。
+超えたときは、codeを1009にしてconnectionを閉じます。このときとinvalid frameが届いたときは、`messages`が
+`WebSocketConnectionFailed`で失敗します。この上限はprogramから変えられません。clientが受け取るmessageの上限は決めません。
 
 server listenerは指定pathのHTTP/1.1 upgrade境界を所有し、upgrade成功ごとに独立したhandler child scopeを開始します。
 handlerの終了はそのconnectionをcloseし、server closeは新規upgradeを止め、全handlerをcancelしてconnectionを閉じ、

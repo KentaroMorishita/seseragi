@@ -173,7 +173,7 @@ test("a failed WebSocket releases pending send slots and drops queued sends", as
       message: expect.stringContaining("backpressure"),
     },
   })
-  connection.fail(new Error("fixture transport failure"))
+  connection.fail()
   rejectWrite(new Error("fixture closed transport"))
   const outcomes = await Promise.all(sends)
   expect(outcomes.every((outcome) => outcome.kind === "failure")).toBe(true)
