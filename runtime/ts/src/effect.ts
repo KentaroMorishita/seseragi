@@ -776,6 +776,14 @@ export function effectContextOf(
   ]
 }
 
+// Sets how many callers an error records and returns the number before. A host
+// that froze its globals keeps its own number.
+function limitStack(limit: number): number {
+  const before = Error.stackTraceLimit
+  Reflect.set(Error, "stackTraceLimit", limit)
+  return before
+}
+
 /**
  * A runner-level cancellation signal; never a Seseragi typed failure. Nothing
  * shows where it was made, and recording that place takes much of the time of a
@@ -783,22 +791,20 @@ export function effectContextOf(
  */
 export class EffectCancellation extends Error {
   constructor() {
-    const limit = Error.stackTraceLimit
-    Error.stackTraceLimit = 0
+    const limit = limitStack(0)
     super("effect execution cancelled")
-    Error.stackTraceLimit = limit
+    limitStack(limit)
     this.name = "EffectCancellation"
   }
 }
 
 // The reason that `abort` makes by itself, which foreign code may see.
 function abortReason(): unknown {
-  const limit = Error.stackTraceLimit
-  Error.stackTraceLimit = 0
+  const limit = limitStack(0)
   try {
     return AbortSignal.abort().reason
   } finally {
-    Error.stackTraceLimit = limit
+    limitStack(limit)
   }
 }
 
