@@ -1,7 +1,8 @@
-import type {
-  ProviderResult,
-  ProviderSubscriptionObserver,
-  ProviderSubscriptionRegistration,
+import {
+  type ProviderResult,
+  type ProviderSubscriptionObserver,
+  type ProviderSubscriptionRegistration,
+  withProviderCancellation,
 } from "@seseragi/runtime/provider"
 
 type Event =
@@ -25,7 +26,10 @@ export class ServerConnectionToken {
   #observer: ProviderSubscriptionObserver | undefined
   #failure: unknown
   #terminal = false
-  #pendingSends = 0
+  /** A cancelled send closed the connection; its close may not be done. */
+  #cancelled = false
+  /** Ends each send that has not completed. */
+  readonly #pendingSends = new Set<() => void>()
   #sendTail = Promise.resolve()
 
   constructor(host: ServerConnectionHost, capacity: number) {
@@ -84,10 +88,10 @@ export class ServerConnectionToken {
   send(
     message: Exclude<Event, { tag: "RemoteClosed" }>
   ): Promise<ProviderResult> {
-    if (this.#terminal) {
+    if (this.#terminal || this.#cancelled) {
       return Promise.resolve(failure("WebSocketClosed", "WebSocket is closed"))
     }
-    if (this.#pendingSends >= 16) {
+    if (this.#pendingSends.size >= 16) {
       return Promise.resolve(
         failure(
           "WebSocketSendFailed",
@@ -95,20 +99,41 @@ export class ServerConnectionToken {
         )
       )
     }
-    this.#pendingSends += 1
     const completion = this.#sendTail.then(() => {
-      if (this.#terminal) throw new Error("WebSocket is closed")
+      if (this.#terminal || this.#cancelled) {
+        throw new Error("WebSocket is closed")
+      }
       return this.#host.write(message)
     })
     this.#sendTail = completion.catch(() => undefined)
-    return completion
-      .then(
-        () => success(undefined),
-        (cause) => failure("WebSocketSendFailed", errorMessage(cause))
-      )
-      .finally(() => {
-        this.#pendingSends -= 1
-      })
+    // The peer may never take a message, so once one send is cancelled, no
+    // send waits for its write.
+    let end = (): void => undefined
+    const ended = new Promise<never>((_resolve, reject) => {
+      end = () => reject(new Error("WebSocket closed while sending"))
+    })
+    this.#pendingSends.add(end)
+    return withProviderCancellation(
+      Promise.race([completion, ended])
+        .then(
+          () => success(undefined),
+          (cause) =>
+            this.#cancelled
+              ? failure("WebSocketClosed", "WebSocket closed while sending")
+              : failure("WebSocketSendFailed", errorMessage(cause))
+        )
+        .finally(() => {
+          this.#pendingSends.delete(end)
+        }),
+      () => this.#cancelSends()
+    )
+  }
+
+  #cancelSends(): void {
+    if (this.#terminal || this.#cancelled) return
+    this.#cancelled = true
+    for (const end of this.#pendingSends) end()
+    this.#host.close(1000, "cancelled")
   }
 
   close(code: number, reason: string): void {
