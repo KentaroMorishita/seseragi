@@ -6,6 +6,7 @@ mod native_process_signal_host {
     static PENDING: AtomicUsize = AtomicUsize::new(0);
     static SHUTDOWN: AtomicBool = AtomicBool::new(false);
     static FIRST: AtomicUsize = AtomicUsize::new(0);
+    static FORCED: AtomicBool = AtomicBool::new(false);
     static HANDLERS: std::sync::Mutex<[(usize, usize, bool); 6]> =
         std::sync::Mutex::new([(0, 0, false); 6]);
 
@@ -50,6 +51,28 @@ mod native_process_signal_host {
     unsafe extern "C" {
         fn signal(number: i32, handler: usize) -> usize;
         fn _exit(code: i32) -> !;
+        #[cfg(unix)]
+        fn write(file: i32, bytes: *const u8, count: usize) -> isize;
+        #[cfg(windows)]
+        fn _write(file: i32, bytes: *const u8, count: u32) -> i32;
+    }
+
+    /// Writes why the program stops, once. A signal handler can call this, and
+    /// a closed standard error does not keep the program from stopping.
+    pub(super) fn announce_forced(text: &str) {
+        if FORCED.swap(true, SeqCst) {
+            return;
+        }
+        #[cfg(unix)]
+        unsafe {
+            write(2, text.as_ptr(), text.len());
+        }
+        #[cfg(windows)]
+        unsafe {
+            _write(2, text.as_ptr(), text.len() as u32);
+        }
+        #[cfg(not(any(unix, windows)))]
+        let _ = text;
     }
 
     fn receive(index: usize) {
@@ -82,6 +105,7 @@ mod native_process_signal_host {
                 .compare_exchange(0, index + 1, SeqCst, SeqCst)
                 .is_err()
         {
+            announce_forced("Seseragi forced termination: second termination signal\n");
             #[cfg(any(unix, windows))]
             unsafe {
                 _exit(if index == 1 { 143 } else { 130 })

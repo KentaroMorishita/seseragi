@@ -201,6 +201,17 @@ impl Drop for Running {
     }
 }
 
+fn assert_forced(program: &Program, stderr: &str, reason: &str) {
+    let text = format!("Seseragi forced termination: {reason}\n");
+    assert!(stderr.ends_with(&text), "{}: {stderr}", program.name);
+    assert_eq!(
+        stderr.matches("forced termination").count(),
+        1,
+        "{}: {stderr}",
+        program.name
+    );
+}
+
 fn check(
     program: &Program,
     output: Output,
@@ -222,7 +233,9 @@ fn check(
         program.name
     );
     let stderr = String::from_utf8(output.stderr).unwrap();
-    if let Some(error) = error {
+    if forced {
+        assert_forced(program, &stderr, "second termination signal");
+    } else if let Some(error) = error {
         assert!(stderr.contains(error), "{}: {stderr}", program.name);
     } else if program.entry.is_some() {
         assert!(stderr.is_empty(), "{}: {stderr}", program.name);
@@ -412,6 +425,11 @@ fn shutdown_and_reserved_signal_errors_match_ts_bun_node_and_native() {
                 output.stdout, b"ready\nroot:start\n",
                 "{}: {output:?}",
                 program.name
+            );
+            assert_forced(
+                &program,
+                std::str::from_utf8(&output.stderr).unwrap(),
+                "shutdown grace period expired",
             );
             if grace_ms == 0 {
                 let mut running = Running::start(&program, &deadline_directory, "sync");

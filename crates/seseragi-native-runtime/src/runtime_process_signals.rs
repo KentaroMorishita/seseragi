@@ -150,7 +150,9 @@ impl NativeProcess {
                 {
                     return;
                 }
-                eprintln!("Seseragi forced termination: shutdown grace period expired");
+                native_process_signal_host::announce_forced(
+                    "Seseragi forced termination: shutdown grace period expired\n",
+                );
                 std::process::exit(if signal == 1 { 143 } else { 130 });
             }
         }
