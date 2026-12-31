@@ -16,6 +16,7 @@ import { toArray as listToArray } from "./list"
 import * as maps from "./map"
 import * as sets from "./set"
 import { type Either, Just, Left, type Maybe, Nothing, Right } from "./sum"
+import { copySubstring } from "./text-core"
 
 export type JsonMap<Key = string, Value = Json> = maps.Map<Key, Value>
 
@@ -340,12 +341,12 @@ class Parser {
     while (index < length) {
       const code = source.charCodeAt(index)
       if (code === 0x22) {
-        const slice = source.slice(chunkStart, index)
+        const slice = copySubstring(source, chunkStart, index)
         this.index = index + 1
         return result === undefined ? slice : result + slice
       }
       if (code === 0x5c) {
-        const prefix = source.slice(chunkStart, index)
+        const prefix = copySubstring(source, chunkStart, index)
         this.index = index
         const escaped = this.escape()
         result =

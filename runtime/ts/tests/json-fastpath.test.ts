@@ -2,6 +2,30 @@ import { describe, expect, test } from "bun:test"
 import * as json from "../src/json"
 
 describe("JSON parse and stringify fast paths", () => {
+  test("preserves keys and values cut from large JSON inputs", () => {
+    const pad = " ".repeat(65536)
+    for (const length of [16, 256, 257]) {
+      const part = `\uFEFF${"a".repeat(length - 3)}🙂`
+      for (const raw of [
+        part,
+        `\\n${part}`,
+        `${part}\\n`,
+        `${part}\\n${part}`,
+      ]) {
+        const quoted = `"${raw}"`
+        const parsed = json.parse(`${pad}{${quoted}:${quoted}}${pad}`)
+        expect(parsed.tag).toBe("Right")
+        if (parsed.tag === "Right") {
+          expect(json.stringify(parsed.value)).toBe(`{${quoted}:${quoted}}`)
+        }
+      }
+      expect(json.parse(`{"${part}a":0,"${part}\\u0061":1}`)).toEqual({
+        tag: "Left",
+        value: json.DuplicateJsonField({ path: [], field: `${part}a` }),
+      })
+    }
+  })
+
   test("roundtrips nested objects, arrays, numbers, escapes, and astral scalars", () => {
     const sample =
       '{"id":42,"neg":-0.5e+2,"name":"a\\n\\"b\\"\\\\\\u0001👍","empty":"","arr":[],"obj":{},"nested":[true,false,null,[1,2]]}'
