@@ -100,6 +100,7 @@
 | `typescript-abi-constrained` | `diagnostic` | `cli-build` | `crates/seseragi-cli/tests/library.rs` |
 | `typescript-abi-generic` | `tooling` | `cli-build` | `crates/seseragi-cli/tests/library.rs` |
 | `web-assets` | `run` | `cli-build` | `crates/seseragi-cli/tests/build.rs`<br>`crates/seseragi-cli/tests/dev.rs` |
+| `web-form-reset` | `compile` | `cli-build` | `apps/playground/tests/web-form-reset-browser.test.ts` |
 | `web-kept-elements` | `compile` | `cli-build` | `apps/playground/tests/web-kept-elements-browser.test.ts` |
 | `web-mount-edges` | `compile` | `cli-build` | `apps/playground/tests/web-mount-edges-browser.test.ts` |
 | `web-nested-handlers` | `compile` | `cli-build` | `apps/playground/tests/web-nested-handlers-browser.test.ts` |

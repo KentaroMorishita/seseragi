@@ -887,6 +887,11 @@ attribute / style propertyの削除です。他のattribute、property、style�
 同値ならwriteしません。bindValueはIME composition中のhost valueを上書きせず、composition commit後のstable valueまで
 適用を遅延します。leaf updateはElement identity、focus、selection、event listenerを置換しません。
 
+`form`をリセットしても、`bindValue`・`bindChecked`・`valueTarget`・`checkedTarget`でつないだ欄は、Signalの今の値を
+表示します。browserが欄を最初の値へ戻した後に、runtimeが書き直します。`form`属性で結び付いた欄も同じです。
+欄を空にするには、Signalの値を変えます。つないでいない欄は、書いた値へ戻ります。`select`は、`value`に書いた
+選択肢へ戻ります。`reset` eventが取り消されたときは、何も書き直しません。
+
 `styleTarget`と`bindStyle`の名前は、CSSの名前（`"background-color"`）でも、`html.style`のfield名
 （`"backgroundColor"`）でも書けます。小文字で始まり`-`を含まない名前は、13.5と同じ規則でkebab-caseへ直します。
 それ以外の名前は、書いたまま使います。CSSにない名前は、`html.style`と同じくbrowserが無視します。

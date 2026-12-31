@@ -757,6 +757,13 @@ export function createBrowserDom(
           // rendered it: the next one writes only what it changes.
           const deferredControlWrites = new Map<Element, () => void>()
           const selections = new WeakMap<Element, SelectChoice>()
+          // Writes the last value of a binding to its control again. One control
+          // can have a binding for `value` and another for `checked`.
+          const boundControls = new Map<
+            DomBinding<Action>,
+            readonly [ValueControl, () => BrowserDomBindingApplication]
+          >()
+          const resetTimers = new Set<number>()
           // A render moves focus on its own; no Action comes from that.
           let rendering = false
           let rendered: RenderedTree | undefined
@@ -804,6 +811,10 @@ export function createBrowserDom(
               document.defaultView!.clearTimeout(timer)
             }
             imeTimers.clear()
+            for (const timer of resetTimers) {
+              document.defaultView!.clearTimeout(timer)
+            }
+            resetTimers.clear()
             deferredControlWrites.clear()
             deferredLeafWrites.clear()
             ime.reset()
@@ -917,6 +928,35 @@ export function createBrowserDom(
               if (selection !== undefined) selection.chosen = select.value
             },
             true
+          )
+
+          // A form outside the root can own a control through `form`.
+          listen(
+            "reset",
+            (event) => {
+              // The browser resets the controls after this event, and only
+              // when no listener cancels it.
+              const timer = document.defaultView!.setTimeout(() => {
+                resetTimers.delete(timer)
+                if (event.defaultPrevented) return
+                for (const [control, write] of [...boundControls.values()]) {
+                  if (control.form === event.target) write()
+                }
+                for (const select of element.querySelectorAll("select")) {
+                  if (select.form !== event.target) continue
+                  if (selections.get(select)?.bound) continue
+                  // The browser does not know the value written on a select.
+                  const written = select.getAttribute("value")
+                  if (written === null) continue
+                  selections.delete(select)
+                  selectValue(select, written)
+                  selectChoice(select, selections)
+                }
+              }, 0)
+              resetTimers.add(timer)
+            },
+            true,
+            document
           )
 
           const inputHandler = (
@@ -1464,6 +1504,7 @@ export function createBrowserDom(
                     const control = valueControl(target, document)
                     childCleanups.add(async () => {
                       selections.delete(control)
+                      boundControls.delete(binding)
                     })
                     await watch(binding.source, (next) => {
                       const write = () => {
@@ -1479,22 +1520,32 @@ export function createBrowserDom(
                         })
                         return wrote
                       }
-                      if (ime.targets().includes(control)) {
-                        deferredLeafWrites.set(control, write)
-                        return "deferred"
-                      } else {
+                      const apply = (): BrowserDomBindingApplication => {
+                        if (ime.targets().includes(control)) {
+                          deferredLeafWrites.set(control, write)
+                          return "deferred"
+                        }
                         deferredLeafWrites.delete(control)
                         return write() ? "property" : "none"
                       }
+                      boundControls.set(binding, [control, apply])
+                      return apply()
                     })
                     break
                   }
                   case "checked": {
                     const control = checkedControl(target, document)
+                    childCleanups.add(async () => {
+                      boundControls.delete(binding)
+                    })
                     await watch(binding.source, (next) => {
-                      if (control.checked === next) return "none"
-                      control.checked = next
-                      return "property"
+                      const apply = (): BrowserDomBindingApplication => {
+                        if (control.checked === next) return "none"
+                        control.checked = next
+                        return "property"
+                      }
+                      boundControls.set(binding, [control, apply])
+                      return apply()
                     })
                     break
                   }

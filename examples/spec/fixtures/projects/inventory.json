@@ -634,6 +634,12 @@
         "crates/seseragi-cli/tests/dev.rs"
       ]
     },
+    "web-form-reset": {
+      "availability": "current",
+      "phase": "compile",
+      "runners": ["cli-build"],
+      "evidence": ["apps/playground/tests/web-form-reset-browser.test.ts"]
+    },
     "web-kept-elements": {
       "availability": "current",
       "phase": "compile",
