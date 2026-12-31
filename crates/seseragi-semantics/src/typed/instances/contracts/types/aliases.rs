@@ -178,19 +178,16 @@ fn named(
         TypeIdentity::Symbol(id) => resolved.symbol(*id).filter(is_type),
     };
     let local = owner.and_then(|owner| {
-        resolved.declarations.iter().find_map(|declaration| {
-            let SurfaceDecl::Alias {
-                name_span,
-                type_parameters,
-                target,
-                span,
-                ..
-            } = declaration
-            else {
-                return None;
-            };
-            (*name_span == owner.origin).then_some((type_parameters, target, span))
-        })
+        let SurfaceDecl::Alias {
+            type_parameters,
+            target,
+            span,
+            ..
+        } = resolved.type_declaration_named_at(owner.origin)?
+        else {
+            return None;
+        };
+        Some((type_parameters, target, span))
     });
     let imported = owner.and_then(|owner| {
         resolved.imports.iter().find(|import| {

@@ -124,10 +124,9 @@ pub(super) fn declaration_type_parameters(
         .and_then(|parent| resolved.scope(parent))
         .filter(|parent| {
             parent.kind == ScopeKind::Declaration
-                && resolved.declarations.iter().any(|declaration| {
-                    matches!(declaration, SurfaceDecl::Impl { type_parameters, members, span: origin, .. }
-                        if *origin == parent.origin
-                            && type_parameters == names
+                && resolved.declarations_at(parent.origin).any(|declaration| {
+                    matches!(declaration, SurfaceDecl::Impl { type_parameters, members, .. }
+                        if type_parameters == names
                             && members.iter().any(|member| {
                                 matches!(member, SurfaceImplMember::Operator { spelling, span: origin, .. }
                                     if *origin == span

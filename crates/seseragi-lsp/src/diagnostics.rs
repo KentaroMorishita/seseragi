@@ -68,21 +68,20 @@ fn convert(
     source: &str,
     encoding: PositionEncoding,
 ) -> Result<Vec<LspDiagnostic>, LineIndexError> {
-    convert_with_sources(artifact, source, encoding, |_| None)
+    convert_with_sources(artifact, &LineIndex::new(source), encoding, |_| None)
 }
 
 pub(crate) struct RelatedSource<'a> {
     pub uri: &'a str,
-    pub text: &'a str,
+    pub lines: &'a LineIndex,
 }
 
 pub(crate) fn convert_with_sources<'a>(
     artifact: &DiagnosticArtifact,
-    source: &str,
+    index: &LineIndex,
     encoding: PositionEncoding,
     related_source: impl Fn(&str) -> Option<RelatedSource<'a>>,
 ) -> Result<Vec<LspDiagnostic>, LineIndexError> {
-    let index = LineIndex::new(source);
     artifact
         .diagnostics
         .iter()
@@ -106,17 +105,16 @@ pub(crate) fn convert_with_sources<'a>(
                     .labels()
                     .iter()
                     .filter_map(|label| {
-                        let (uri, text) = match label.source.as_deref() {
+                        let (uri, index) = match label.source.as_deref() {
                             Some(name) => match related_source(name) {
-                                Some(related) => (related.uri, related.text),
+                                Some(related) => (related.uri, related.lines),
                                 None if name == artifact.source => {
-                                    (artifact.source.as_str(), source)
+                                    (artifact.source.as_str(), index)
                                 }
                                 None => return None,
                             },
-                            None => (artifact.source.as_str(), source),
+                            None => (artifact.source.as_str(), index),
                         };
-                        let index = LineIndex::new(text);
                         Some((|| {
                             Ok(LspRelatedInformation {
                                 location: LspLocation {
@@ -174,11 +172,10 @@ fn position(position: EncodedPosition) -> Position {
 
 pub(crate) fn convert_target(
     diagnostic: &crate::target_diagnostics::TargetDiagnostic,
-    source: &str,
+    index: &LineIndex,
     encoding: PositionEncoding,
 ) -> Result<LspDiagnostic, LineIndexError> {
     let origin = diagnostic.error.origin.as_ref().unwrap();
-    let index = LineIndex::new(source);
     Ok(LspDiagnostic {
         range: Range {
             start: position(index.try_locate_encoded(origin.start, encoding)?),
@@ -309,19 +306,18 @@ mod tests {
         );
         assert_eq!(unavailable[0].tags, vec![2]);
         for encoding in [PositionEncoding::Utf8, PositionEncoding::Utf16] {
-            let converted = convert_with_sources(&artifact, source, encoding, |name| {
+            let (lines, provider_lines) = (LineIndex::new(source), LineIndex::new(provider));
+            let converted = convert_with_sources(&artifact, &lines, encoding, |name| {
                 assert_eq!(name, "/provider/model.ssrg");
                 Some(RelatedSource {
                     uri: "file:///provider/model.ssrg",
-                    text: provider,
+                    lines: &provider_lines,
                 })
             })
             .unwrap();
             let location = &converted[0].related_information[0].location;
             assert_eq!(location.uri, "file:///provider/model.ssrg");
-            let expected = LineIndex::new(provider)
-                .try_locate_encoded(begin, encoding)
-                .unwrap();
+            let expected = provider_lines.try_locate_encoded(begin, encoding).unwrap();
             assert_eq!(location.range.start, position(expected));
         }
     }

@@ -780,7 +780,7 @@ impl State {
                         (document.analysis.diagnostics.source == source).then_some(
                             diagnostics::RelatedSource {
                                 uri,
-                                text: &document.source,
+                                lines: document.lines(),
                             },
                         )
                     })
@@ -1278,11 +1278,11 @@ fn publish_with_sources<'a>(
         document.analysis.diagnostics.clone()
     };
     let mut diagnostics =
-        diagnostics::convert_with_sources(&artifact, &document.source, encoding, related_source)?;
+        diagnostics::convert_with_sources(&artifact, document.lines(), encoding, related_source)?;
     for diagnostic in &document.target_diagnostics {
         diagnostics.push(diagnostics::convert_target(
             diagnostic,
-            &document.source,
+            document.lines(),
             encoding,
         )?);
     }
