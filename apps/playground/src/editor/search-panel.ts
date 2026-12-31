@@ -18,6 +18,7 @@ import {
   runScopeHandlers,
   type ViewUpdate,
 } from "@codemirror/view"
+import { isComposingKey } from "../ui/composing-key"
 
 export type SearchMatchStatus = {
   readonly current: number
@@ -322,6 +323,7 @@ class CompactSearchPanel implements Panel {
   }
 
   private keydown(event: KeyboardEvent): void {
+    if (isComposingKey(event)) return
     if (runScopeHandlers(this.view, event, "search-panel")) {
       event.preventDefault()
       return

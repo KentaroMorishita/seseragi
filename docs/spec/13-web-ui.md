@@ -419,10 +419,14 @@ composition eventを個別に配線する必要はありません。
 - composition中と確定待ちの間はcontrolled rerenderを保留し、active control、native composition、caret、selectionを保持する。
 - 外部Signal更新と競合した場合は最新treeだけを保留し、native確定valueのActionを先にdispatchしてからrenderする。
 - handler tableとDOM markerは確定まで同じsnapshotを使い、確定後のrenderで同時に更新する。
+- input methodが処理するkeyの`keydown`は、`onKeyDown`へ渡さない。変換を確定するEnterも同じである。`keyup`は、組になる
+  `keydown`を渡さなかったときだけ、`onKeyUp`へ渡さない。渡さないkeyでは、browserの既定動作を止めない。
 - composition中にsubmitされた場合は、未確定controlの最終Input Actionをsource順にqueueへ入れてからSubmit Actionをdispatchする。
 
 通常の英数字入力、paste、delete、autofillはcomposition sessionを作らず、従来どおり各`input`を直ちにActionへ
 変換します。公開`InputEvent { value }`は維持し、`isComposing`はruntime内部の制御情報だけに使います。
+
+画面のkeyboardでは、変換していない文字もinput methodが処理し、`onKeyDown`へ届かないことがあります。文字の入力は`onInput`で受けます。
 
 `onSubmit: action`を持つformは、Actionをqueueへ入れる前に同期的に`preventDefault`します。handlerがないformの
 native submitは変更しません。SSRは`onInput`、`onChange`、`onSubmit`をattributeへ出力しません。
