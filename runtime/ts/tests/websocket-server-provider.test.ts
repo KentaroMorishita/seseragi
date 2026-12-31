@@ -66,6 +66,39 @@ test("WebSocket server isolates malformed input and handler failures in real Nod
   }
 }, 30_000)
 
+test("a cancelled send closes the connection and drops the waiting sends", async () => {
+  const closes: unknown[] = []
+  let writes = 0
+  const connection = new ServerConnectionToken(
+    {
+      protocol: "",
+      write() {
+        writes += 1
+        // The peer reads nothing.
+        return new Promise<void>(() => undefined)
+      },
+      close: (...input) => closes.push(input),
+    },
+    4
+  )
+  const first = connection.send({ tag: "TextMessage", text: "first" })
+  const second = connection.send({ tag: "TextMessage", text: "second" })
+  await Promise.resolve()
+  const cancel = (completion: Promise<unknown>): void =>
+    (completion as unknown as Record<symbol, () => void>)[
+      Symbol.for("seseragi.provider-operation.cancellation.v1")
+    ]!()
+  cancel(first)
+  cancel(second)
+  await Promise.all([first, second])
+  expect(writes).toBe(1)
+  expect(closes).toEqual([[1000, "cancelled"]])
+  expect(await connection.send({ tag: "TextMessage", text: "late" })).toEqual({
+    kind: "failure",
+    failure: { tag: "WebSocketClosed", message: "WebSocket is closed" },
+  })
+})
+
 test("a failed WebSocket releases pending send slots and drops queued sends", async () => {
   let rejectWrite = (_cause: Error): void => undefined
   let writes = 0
