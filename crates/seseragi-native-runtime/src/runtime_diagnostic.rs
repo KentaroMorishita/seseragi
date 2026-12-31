@@ -331,6 +331,19 @@ fn native_program_thread<T: Send + 'static>(
         })
 }
 
+/// Runs a test that uses up its stack, as `native_stack_guard` measures it.
+#[cfg(test)]
+fn with_one_mebibyte_of_stack(test: impl FnOnce() + Send + 'static) {
+    native_program_thread("small", move || {
+        let limit = native_stack_address() - 1024 * 1024;
+        NATIVE_STACK_LIMIT.with(|cell| cell.set(limit));
+        test();
+    })
+    .unwrap()
+    .join()
+    .unwrap();
+}
+
 #[inline(always)]
 pub fn native_stack_guard(source: Option<&'static NativeSource>) {
     if native_stack_low() {

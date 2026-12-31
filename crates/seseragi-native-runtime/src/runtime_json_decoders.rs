@@ -1,25 +1,3 @@
-thread_local! {
-    static JSON_DECODER_DEPTH: Cell<usize> = const { Cell::new(0) };
-}
-struct NativeJsonDecoderFrame(usize);
-impl NativeJsonDecoderFrame {
-    fn enter() -> Self {
-        JSON_DECODER_DEPTH.with(|depth| {
-            let previous = depth.get();
-            if previous >= NATIVE_JSON_CODEC_NESTING {
-                panic!("JSON decoder nesting exceeds host limits");
-            }
-            depth.set(previous + 1);
-            Self(previous)
-        })
-    }
-}
-impl Drop for NativeJsonDecoderFrame {
-    fn drop(&mut self) {
-        JSON_DECODER_DEPTH.with(|depth| depth.set(self.0));
-    }
-}
-
 fn native_json_prepend_path(segment: V, failure: V) -> V {
     let error = failure.payload();
     let V::Array(path) = error.field("path") else {
@@ -111,7 +89,6 @@ fn native_json_field_decoder(captures: &[V], value: V, optional: bool) -> V {
 }
 
 fn native_json_decoder_run(name: &'static str, captures: &[V], value: V) -> V {
-    let _frame = NativeJsonDecoderFrame::enter();
     match name {
         "std/json::field" => native_json_field_decoder(captures, value, false),
         "std/json::optionalField" => native_json_field_decoder(captures, value, true),
@@ -539,29 +516,35 @@ mod json_decoder_tests {
         assert_eq!(result.payload().render(), "7");
     }
     #[test]
-    fn deep_dynamic_composition_is_a_bounded_defect_and_restores_decoder_frames() {
-        // A program has a larger stack than a test thread.
-        std::thread::Builder::new()
-            .stack_size(64 * 1024 * 1024)
-            .spawn(|| {
-                let mut decoder = int();
-                for _ in 0..=NATIVE_JSON_CODEC_NESTING {
-                    decoder = native_json_decoder_operation(
-                        "std/json::map",
-                        vec![V::fun(vec![], |_, value| value), decoder],
-                    );
-                }
-                assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(
-                    || decoder.apply(json("42"))
-                ))
-                .is_err());
-                assert_eq!(JSON_DECODER_DEPTH.with(Cell::get), 0);
-                drop(decoder);
-                assert_eq!(int().apply(json("42")).payload().render(), "42");
-            })
-            .unwrap()
-            .join()
-            .unwrap();
+    fn layers_of_decoders_are_limited_only_by_the_stack() {
+        let layered = |count| {
+            let mut decoder = int();
+            for _ in 0..count {
+                decoder = native_json_decoder_operation(
+                    "std/json::map",
+                    vec![V::fun(vec![], |_, value| value), decoder],
+                );
+            }
+            decoder
+        };
+        // Five decoders for each level of the deepest text that `parse` takes.
+        native_program_thread("json", move || {
+            assert_eq!(
+                layered(5 * 1024).apply(json("42")).payload().render(),
+                "42"
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+        with_one_mebibyte_of_stack(move || {
+            assert!(
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| layered(20_000)
+                    .apply(json("42"))))
+                .is_err()
+            );
+            assert_eq!(int().apply(json("42")).payload().render(), "42");
+        });
     }
 
     #[test]

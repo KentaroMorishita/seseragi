@@ -1493,6 +1493,9 @@ field、optionalField、index、array、record、oneOf、map、flatMap combinato
 rootからfailure位置までのfield / index順です。combinatorはpathを外側から一件ずつ加え、最も内側の
 DecodeErrorKindを保持します。
 
+decoderとcodecを重ねる数や、Jsonへ変換する値の深さには、決まった上限はありません。hostのcall stackに収まらないときは、
+14.8と同じくdefectです。
+
 parseはRFC 8259のUTF-8 JSONを受理し、numberをexact Decimalとして読みます。NaN、infinity、comment、trailing
 commaを受理しません。arrayとobjectの入れ子は1024段までで、超えたときは、超えた `[` または `{` の位置の
 InvalidJsonSyntaxです。`offset` は入力の先頭を 0 とする UTF-8 のバイト位置です。

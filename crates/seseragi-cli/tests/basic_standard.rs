@@ -4334,6 +4334,15 @@ fn inferred_json_decoder_package_keeps_original_input_and_passes_strict_ts() {
     compare(&package, &[Case::success(b"2:Just 7:Just 9\n")]);
     assert_eq!(fs::read(package.join("src/main.ssrg")).unwrap(), original);
 }
+// Each value nests as deep as `parse` takes, and then one level deeper.
+#[test]
+fn basic_json_nesting_has_the_same_limit_on_every_target() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/json-nesting.ssrg"),
+        &[Case::success(b"135\n1024\ntoo deep\n1023\nrefused\n")],
+    );
+}
+
 #[test]
 fn basic_json_decoders_native_host_limit_is_defect_with_finalizer_and_root_cleanup() {
     let scratch = Scratch::new();
@@ -4345,7 +4354,10 @@ fn basic_json_decoders_native_host_limit_is_defect_with_finalizer_and_root_clean
     let path = scratch.0.join("decoder-host-limit.ssrg");
     fs::write(
         &path,
-        source.replace(original, "let decoder = chain 8192 (select input)"),
+        format!(
+            "{}\nfn endless value: json.Json -> Either<json.DecodeError, Int> = json.map (\\n: Int -> n) endless value\n",
+            source.replace(original, "let decoder = endless")
+        ),
     )
     .unwrap();
     let out = scratch.0.join("native");
@@ -4366,8 +4378,7 @@ fn basic_json_decoders_native_host_limit_is_defect_with_finalizer_and_root_clean
     assert_eq!(result.stdout, b"created\nacquired\ncold\nreleased\n");
     let stderr = String::from_utf8_lossy(&result.stderr);
     assert!(
-        stderr.contains("JSON decoder nesting exceeds host limits")
-            && stderr.contains("managed-live=0"),
+        stderr.contains("Maximum call stack size exceeded") && stderr.contains("managed-live=0"),
         "{stderr}"
     );
 }
@@ -4576,10 +4587,10 @@ fn basic_json_derived_adts_recursive_encode_unwinds_the_host_limit() {
         .lines()
         .find(|line| line.starts_with("  let render = "))
         .unwrap();
-    let declaration="type Deep deriving JsonEncode, JsonDecode = | End | Next Deep\nfn deep n: Int -> Deep = if n <= 0 then End else Next (deep (n - 1))\n";
+    let declaration="type Again = | Again\ntype Deep deriving JsonEncode = | End | Next Again\ninstance JsonEncode<Again> { fn encodeJson value: Again -> json.Json = encodeJson<Deep> (Next value) }\n";
     for (name, render) in [(
         "encode",
-        "  let render = \\_: Unit -> json.encodeString (deep 8192)",
+        "  let render = \\_: Unit -> json.encodeString (Next Again)",
     )] {
         let path = scratch.0.join(format!("adt-host-limit-{name}.ssrg"));
         fs::write(
@@ -4605,7 +4616,7 @@ fn basic_json_derived_adts_recursive_encode_unwinds_the_host_limit() {
         assert_eq!(result.stdout, b"created\nacquired\ncold\nreleased\n");
         let stderr = String::from_utf8_lossy(&result.stderr);
         assert!(
-            stderr.contains("JSON codec nesting exceeds host limits")
+            stderr.contains("Maximum call stack size exceeded")
                 && stderr.contains("managed-live=0"),
             "{name}:{stderr}"
         );
@@ -4703,9 +4714,9 @@ fn basic_json_derived_newtypes_recursive_encode_and_decode_unwind_the_host_limit
         .lines()
         .find(|line| line.starts_with("  let render = "))
         .unwrap();
-    let declaration="newtype Deep deriving JsonEncode, JsonDecode = Maybe<Deep>\nfn deep n: Int -> Deep = Deep (if n <= 0 then Nothing else Just (deep (n - 1)))\n";
+    let declaration="newtype Deep deriving JsonEncode, JsonDecode = Maybe<Deep>\ntype Again = | Again\nnewtype Outer deriving JsonEncode = Again\ninstance JsonEncode<Again> { fn encodeJson value: Again -> json.Json = encodeJson<Outer> (Outer value) }\n";
     for (name,render) in [
-        ("encode","  let render = \\_: Unit -> json.encodeString (deep 8192)"),
+        ("encode","  let render = \\_: Unit -> json.encodeString (Outer Again)"),
         ("decode","  let render = \\_: Unit -> match json.decodeString<Deep> \"1\" { Left _ -> \"domain\"; Right value -> json.encodeString value }"),
     ] {
         let path=scratch.0.join(format!("newtype-host-limit-{name}.ssrg"));
@@ -4716,7 +4727,7 @@ fn basic_json_derived_newtypes_recursive_encode_and_decode_unwind_the_host_limit
         assert_eq!(result.status.code(),Some(70),"{name}:{result:?}");
         assert_eq!(result.stdout,b"created\nacquired\ncold\nreleased\n");
         let stderr=String::from_utf8_lossy(&result.stderr);
-        assert!(stderr.contains("JSON codec nesting exceeds host limits") && stderr.contains("managed-live=0"),"{name}:{stderr}");
+        assert!(stderr.contains("Maximum call stack size exceeded") && stderr.contains("managed-live=0"),"{name}:{stderr}");
     }
 }
 
@@ -4796,7 +4807,7 @@ fn basic_json_derived_structs_recursive_codec_limit_unwinds_with_finalizer_and_r
         .lines()
         .find(|line| line.starts_with("  let render = "))
         .unwrap();
-    let declarations = "struct Deep deriving JsonEncode { next: Maybe<Deep> }\nfn deep n: Int -> Deep = Deep { next: if n <= 0 then Nothing else Just (deep (n - 1)) }\n";
+    let declarations = "type Again = | Again\nstruct Deep deriving JsonEncode { next: Again }\ninstance JsonEncode<Again> { fn encodeJson value: Again -> json.Json = encodeJson<Deep> (Deep { next: value }) }\n";
     let path = scratch.0.join("derived-host-limit.ssrg");
     fs::write(
         &path,
@@ -4804,7 +4815,7 @@ fn basic_json_derived_structs_recursive_codec_limit_unwinds_with_finalizer_and_r
             "{}\n{declarations}",
             original.replace(
                 old,
-                "  let render = \\_: Unit -> json.encodeString (deep 8192)"
+                "  let render = \\_: Unit -> json.encodeString (Deep { next: Again })"
             )
         ),
     )
@@ -4827,8 +4838,7 @@ fn basic_json_derived_structs_recursive_codec_limit_unwinds_with_finalizer_and_r
     assert_eq!(result.stdout, b"created\nacquired\ncold\nreleased\n");
     let stderr = String::from_utf8_lossy(&result.stderr);
     assert!(
-        stderr.contains("JSON codec nesting exceeds host limits")
-            && stderr.contains("managed-live=0"),
+        stderr.contains("Maximum call stack size exceeded") && stderr.contains("managed-live=0"),
         "{stderr}"
     );
 }
@@ -4926,7 +4936,7 @@ fn basic_json_containers_native_host_limit_unwinds_with_finalizer_and_root_clean
         .lines()
         .find(|line| line.starts_with("  let render = "))
         .unwrap();
-    let declaration = "type Deep = | Bottom | Next Deep\nfn deep n: Int -> Deep = if n <= 0 then Bottom else Next (deep (n - 1))\ninstance JsonEncode<Deep> { fn encodeJson value: Deep -> json.Json = match value { Bottom -> json.JsonNull; Next inner -> encodeJson<Maybe<Deep>> (Just inner) } }\n";
+    let declaration = "type Deep = | Deep\ninstance JsonEncode<Deep> { fn encodeJson value: Deep -> json.Json = encodeJson<Maybe<Deep>> (Just value) }\n";
     let path = scratch.0.join("container-host-limit.ssrg");
     fs::write(
         &path,
@@ -4934,7 +4944,7 @@ fn basic_json_containers_native_host_limit_unwinds_with_finalizer_and_root_clean
             "{}\n{declaration}",
             source.replace(
                 original,
-                "  let render = \\_: Unit -> json.encodeString (deep 8192)"
+                "  let render = \\_: Unit -> json.encodeString Deep"
             )
         ),
     )
@@ -4957,8 +4967,7 @@ fn basic_json_containers_native_host_limit_unwinds_with_finalizer_and_root_clean
     assert_eq!(result.stdout, b"created\nacquired\ncold\nreleased\n");
     let stderr = String::from_utf8_lossy(&result.stderr);
     assert!(
-        stderr.contains("JSON codec nesting exceeds host limits")
-            && stderr.contains("managed-live=0"),
+        stderr.contains("Maximum call stack size exceeded") && stderr.contains("managed-live=0"),
         "{stderr}"
     );
 }

@@ -91,9 +91,9 @@ impl Backend<'_> {
         let parameter = "\0json_newtype_value";
         let value = id(parameter);
         let body = if instance.trait_name == "JsonEncode" {
-            format!("{{ let _frame = NativeJsonCodecFrame::enter(); assert!({value}.tagged({})); ({dictionaries}).remove(0).field(\"encodeJson\").apply({value}.payload()) }}",quoted(&variant.symbol))
+            format!("{{ assert!({value}.tagged({})); ({dictionaries}).remove(0).field(\"encodeJson\").apply({value}.payload()) }}",quoted(&variant.symbol))
         } else {
-            format!("{{ let _frame = NativeJsonCodecFrame::enter(); let decoded=({dictionaries}).remove(0).field(\"decodeJson\").apply({value}); if decoded.tagged(\"std/prelude::Left\") {{ decoded }} else {{ native_right(V::adt({},decoded.payload())) }} }}",quoted(&variant.symbol))
+            format!("{{ let decoded=({dictionaries}).remove(0).field(\"decodeJson\").apply({value}); if decoded.tagged(\"std/prelude::Left\") {{ decoded }} else {{ native_right(V::adt({},decoded.payload())) }} }}",quoted(&variant.symbol))
         };
         let function = Self::closure(parameter, &body, scope);
         self.capabilities.insert("json".into());

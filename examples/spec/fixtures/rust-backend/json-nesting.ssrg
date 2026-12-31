@@ -1,0 +1,38 @@
+import * as json from "std/json"
+
+struct Chain deriving JsonEncode, JsonDecode { next: Maybe<Chain>, }
+
+fn chain depth: Int -> rest: Chain -> Chain =
+  if depth == 0 then rest else chain (depth - 1) (Chain { next: Just rest })
+
+fn length value: Chain -> found: Int -> Int = match value.next {
+  Nothing -> found
+  Just next -> length next (found + 1)
+}
+
+fn count value: json.Json -> Either<json.DecodeError, Int> = json.oneOf [
+  json.map (\n: Int -> n + 1) (json.field "next" count),
+  decodeJson<Int>
+] value
+
+fn text depth: Int -> rest: String -> String =
+  if depth == 0 then rest else text (depth - 1) ("{\"next\":" + rest + "}")
+
+fn counted depth: Int -> String = match json.parse (text depth "0") {
+  Left _ -> "too deep"
+  Right value -> match count value { Left _ -> "refused"; Right n -> show n }
+}
+
+fn copied depth: Int -> String =
+  match json.decodeString<Chain> (json.encodeString (chain depth (Chain { next: Nothing }))) {
+    Left _ -> "refused"
+    Right value -> show (length value 0)
+  }
+
+pub effect fn main = do {
+  println (counted 135)
+  println (counted 1024)
+  println (counted 1025)
+  println (copied 1023)
+  println (copied 1024)
+}
