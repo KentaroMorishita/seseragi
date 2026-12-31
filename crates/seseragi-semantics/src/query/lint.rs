@@ -508,12 +508,10 @@ fn readonly_signal_parameters(
             continue;
         };
         let symbols = resolved
-            .symbols
-            .iter()
+            .symbols_at(*origin)
             .filter(|symbol| {
                 symbol.kind == crate::SymbolKind::Parameter
                     && symbol.namespace == SymbolNamespace::Value
-                    && symbol.origin == *origin
             })
             .collect::<Vec<_>>();
         let [symbol] = symbols.as_slice() else {

@@ -172,13 +172,11 @@ fn named(
     for_head: bool,
     binder_arities: &[u32],
 ) -> Option<ContractType> {
-    let owner = resolved.symbols.iter().find(|symbol| {
-        symbol.namespace == SymbolNamespace::Type
-            && match &identity {
-                TypeIdentity::Canonical(canonical) => symbol.canonical.as_ref() == Some(canonical),
-                TypeIdentity::Symbol(id) => symbol.id == *id,
-            }
-    });
+    let is_type = |symbol: &&crate::ResolvedSymbol| symbol.namespace == SymbolNamespace::Type;
+    let owner = match &identity {
+        TypeIdentity::Canonical(canonical) => resolved.symbols_named(canonical).find(is_type),
+        TypeIdentity::Symbol(id) => resolved.symbol(*id).filter(is_type),
+    };
     let local = owner.and_then(|owner| {
         resolved.declarations.iter().find_map(|declaration| {
             let SurfaceDecl::Alias {

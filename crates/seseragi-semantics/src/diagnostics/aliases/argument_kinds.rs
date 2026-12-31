@@ -253,7 +253,7 @@ fn declared_arity(
     span: ByteSpan,
 ) -> Option<usize> {
     let target = type_target(resolved, span)?;
-    let symbol = resolved.symbols.iter().find(|symbol| symbol.id == target)?;
+    let symbol = resolved.symbol(target)?;
     if symbol.kind == SymbolKind::TypeParameter {
         return binders.get(&target).map(|arity| *arity as usize);
     }
@@ -267,10 +267,10 @@ struct BinderKinds<'a> {
 
 impl TypeAnnotationVisitor for BinderKinds<'_> {
     fn visit_type_parameters(&mut self, parameters: &[TypeParameter], origin: ByteSpan) {
-        for symbol in
-            self.resolved.symbols.iter().filter(|symbol| {
-                symbol.kind == SymbolKind::TypeParameter && symbol.origin == origin
-            })
+        for symbol in self
+            .resolved
+            .symbols_at(origin)
+            .filter(|symbol| symbol.kind == SymbolKind::TypeParameter)
         {
             if let Some(parameter) = parameters.iter().find(|p| p.name == symbol.spelling) {
                 // Only the declaration that introduced this resolved binder
@@ -325,7 +325,7 @@ fn parameter_kinds(
     binders: &BTreeMap<SymbolId, u32>,
     target: SymbolId,
 ) -> Option<Vec<u32>> {
-    let symbol = resolved.symbols.iter().find(|symbol| symbol.id == target)?;
+    let symbol = resolved.symbol(target)?;
     if symbol.kind == SymbolKind::TypeParameter {
         // F<_, _> accepts two value types; it is not an arbitrary higher-kind
         // constructor merely because another declaration has the same arity.
@@ -356,7 +356,7 @@ fn parameter_kinds(
 }
 
 fn nominal_parameters(resolved: &ResolvedModule, owner: SymbolId) -> Option<&[TypeParameter]> {
-    let symbol = resolved.symbols.iter().find(|symbol| symbol.id == owner)?;
+    let symbol = resolved.symbol(owner)?;
     if let Some(parameters) = resolved.declarations.iter().find_map(|declaration| {
         let (name_span, type_parameters) = match declaration {
             SurfaceDecl::Type {

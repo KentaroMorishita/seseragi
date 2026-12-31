@@ -16,6 +16,24 @@ pub fn relocate_foreign_outputs(
             module.specifier = specifier.clone();
         }
     }
+    reemit(relocated)
+}
+
+pub fn bind_bundled_foreign_modules(
+    compiled: &CompiledModule,
+    identities: &BTreeMap<String, String>,
+) -> Result<CompiledModule, seseragi_syntax::DiagnosticArtifact> {
+    let mut relocated = compiled.clone();
+    for module in &mut relocated.typescript_ir.foreign_modules {
+        module.bundled_identity = identities.get(&module.specifier).cloned();
+    }
+    reemit(relocated)
+}
+
+fn reemit(
+    mut relocated: CompiledModule,
+) -> Result<CompiledModule, seseragi_syntax::DiagnosticArtifact> {
+    let compiled = &relocated;
     let source = compiled
         .generated
         .source_map

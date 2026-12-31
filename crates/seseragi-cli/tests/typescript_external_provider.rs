@@ -263,7 +263,8 @@ fn a_broken_artifact_stops_without_a_selection() {
                 "import \"left-pad\"\n",
             );
         }
-        let stderr = refused(&seseragi(root, &["lock", "update", "."]));
+        // The error shows paths with the separator of the host.
+        let stderr = refused(&seseragi(root, &["lock", "update", "."])).replace('\\', "/");
         assert!(stderr.contains(expected), "{expected}: {stderr}");
         assert_eq!(
             fs::read_to_string(root.join("seseragi.lock")).unwrap(),

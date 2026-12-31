@@ -1,6 +1,7 @@
 import {
   awaitHost,
   awaitHostTurn,
+  awaitOutput,
   createEffectExecution,
   type Effect,
   type EffectContext,
@@ -77,6 +78,32 @@ export function serviceRead<Environment, Failure, Success>(
   return liftService(operation, false, true)
 }
 
+/**
+ * `serviceEffect` for an output, which a cancellation does not stop. That
+ * includes the wait for the host before it, or whether the output starts would
+ * depend on how busy the host is.
+ */
+export function serviceOutput<Environment, Failure, Success>(
+  operation: (
+    environment: Environment,
+    context: EffectContext
+  ) => ServiceOperation<Failure, Success>
+): Effect<Environment, Failure, Success> {
+  return liftService(
+    (environment: Environment, context) => {
+      const turn = overdueHostTurn()
+      const output =
+        turn === undefined
+          ? operation(environment, context)
+          : turn.then(() => operation(environment, context))
+      return awaitOutput(output, context)
+    },
+    true,
+    true,
+    false
+  )
+}
+
 /** `serviceEffect` for a sleep, which a test clock ends by itself. */
 export function serviceSleep<Environment, Failure, Success>(
   operation: (
@@ -93,13 +120,14 @@ function liftService<Environment, Failure, Success>(
     context: EffectContext
   ) => ServiceOperation<Failure, Success>,
   checkpoint: boolean,
-  hosted: boolean
+  hosted: boolean,
+  cancellableStart = true
 ): Effect<Environment, Failure, Success> {
   return async (environment, context) => {
     const activeContext = context ?? createEffectExecution().context
     if (checkpoint) {
       reachCheckpoint(activeContext)
-      const turn = overdueHostTurn()
+      const turn = cancellableStart ? overdueHostTurn() : undefined
       if (turn !== undefined) await awaitHostTurn(turn, activeContext)
     } else throwIfCancelled(activeContext)
     const pending = operation(environment, activeContext)

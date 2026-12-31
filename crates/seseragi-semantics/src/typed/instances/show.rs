@@ -342,9 +342,8 @@ fn typed_instance(
         type_parameters: candidate.type_parameters.clone(),
         arguments: vec![resolution
             .resolved()
-            .symbols
-            .iter()
-            .find(|symbol| symbol.canonical.as_deref() == Some(candidate.symbol.as_str()))
+            .symbols_named(candidate.symbol.as_str())
+            .next()
             .map(|symbol| {
                 resolution.nominal_type_ref(
                     symbol.id,
@@ -827,7 +826,9 @@ fn derived_display_requirements_for_parts<'a>(
     trait_name: &str,
     resolution: &TypedResolution<'_>,
 ) -> Vec<TypedConstraint> {
-    let needs = derived_parameter_needs(resolution, trait_name);
+    let needs = resolution.derived_parameter_needs(trait_name, || {
+        derived_parameter_needs(resolution, trait_name)
+    });
     let mut used = BTreeSet::new();
     for type_ref in type_refs {
         collect_type_parameters(type_ref, &mut used, &needs);
@@ -842,12 +843,15 @@ fn derived_display_requirements_for_parts<'a>(
         .collect()
 }
 
+/// The positions of the parameters that a type needs, by the name of the type.
+pub(crate) type DerivedParameterNeeds = BTreeMap<String, BTreeSet<usize>>;
+
 // Least fixed point: a parameter used only through phantom or recursive
 // nominal positions must not acquire an otherwise unnecessary constraint.
 fn derived_parameter_needs(
     resolution: &TypedResolution<'_>,
     trait_name: &str,
-) -> BTreeMap<String, BTreeSet<usize>> {
+) -> DerivedParameterNeeds {
     if !matches!(trait_name, "Eq" | "Ord" | "Hash") {
         return BTreeMap::new();
     }

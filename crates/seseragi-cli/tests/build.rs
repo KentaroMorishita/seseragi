@@ -302,6 +302,97 @@ fn infers_web_for_a_single_file_with_a_browser_only_capability() {
     fs::remove_dir_all(directory).unwrap();
 }
 
+fn run_web_app(directory: &Path) -> Vec<u8> {
+    let output = Command::new("bun")
+        .current_dir(directory)
+        .args([
+            "--no-install",
+            "-e",
+            r#"
+            globalThis.document = { documentElement: { dataset: {} } };
+            await import("./assets/app.js");
+            const status = document.documentElement.dataset.seseragiStatus;
+            if (status !== "completed") throw new Error(`Web main status: ${status}`);
+        "#,
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(output.stderr.is_empty());
+    output.stdout
+}
+
+#[test]
+fn web_tasks_share_the_bundled_module_across_package_exports() {
+    let directory = test_directory("web-task-exports");
+    let package = locked_copy(
+        &repository_root().join("examples/spec/fixtures/projects/foreign-web-load"),
+        &directory,
+        "project",
+    );
+    let host = package.join("host/node_modules/foreign-web-host-value");
+    fs::write(
+        host.join("package.json"),
+        r#"{
+        "name": "foreign-web-host-value", "version": "1.0.0", "type": "module",
+        "exports": {".": "./browser.mjs", "./alias": "./browser.mjs"}
+    }"#,
+    )
+    .unwrap();
+    fs::write(
+        host.join("browser.mjs"),
+        r#"
+        console.log("loaded");
+        export function label(value) { console.log(value); return value; }
+    "#,
+    )
+    .unwrap();
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as effects from "std/effect"
+
+foreign "typescript" from "foreign-web-host-value" {
+  task fn label value: String -> String
+}
+foreign "typescript" from "foreign-web-host-value/alias" {
+  task fn alias value: String -> String = "label"
+}
+
+pub effect fn main -> Unit fails Js.Error = do {
+  _ <- label "first"
+  _ <- alias "second"
+  effects.succeed ()
+}
+"#,
+    )
+    .unwrap();
+    update_lock(&package);
+    let artifact = directory.join("artifact");
+    let build = Command::new(env!("CARGO_BIN_EXE_seseragi"))
+        .arg("build")
+        .arg(&package)
+        .arg("--out-dir")
+        .arg(&artifact)
+        .output()
+        .unwrap();
+    assert!(
+        build.status.success(),
+        "{}",
+        String::from_utf8_lossy(&build.stderr)
+    );
+    assert_eq!(run_web_app(&artifact), b"loaded\nfirst\nsecond\n");
+    let js = fs::read_to_string(artifact.join("assets/app.js")).unwrap();
+    // ESM itself caches module evaluation. Check the shared Task cache key too.
+    let keys: Vec<_> = js.split('"').filter(|s| s.starts_with("bundle:")).collect();
+    assert_eq!(keys.len(), 2);
+    assert_eq!(keys[0], keys[1]);
+    fs::remove_dir_all(directory).unwrap();
+}
+
 #[test]
 fn builds_self_contained_web_outputs_for_single_files_and_projects() {
     let root = repository_root();
@@ -367,28 +458,8 @@ fn builds_self_contained_web_outputs_for_single_files_and_projects() {
         if index == 2 {
             assert!(output_text.contains("browser:"));
             assert!(output_text.contains("#app"));
-            let app = Command::new("bun")
-                .current_dir(&output_directory)
-                .arg("--no-install")
-                .arg("-e")
-                .arg(
-                    r#"
-                    globalThis.document = { documentElement: { dataset: {} } };
-                    await import("./assets/app.js");
-                    const status = document.documentElement.dataset.seseragiStatus;
-                    if (status !== "completed") throw new Error(`Web main status: ${status}`);
-                "#,
-                )
-                .output()
-                .unwrap();
-            assert!(
-                app.status.success(),
-                "{}",
-                String::from_utf8_lossy(&app.stderr)
-            );
-            assert!(app.stderr.is_empty());
             assert_eq!(
-                app.stdout,
+                run_web_app(&output_directory),
                 fs::read(project_stdout::expected_file(&source)).unwrap()
             );
         }

@@ -1,5 +1,67 @@
 use super::*;
 
+/// The Effect functions whose type comes from their body, the called ones
+/// before their callers. Functions that call each other keep the order of the
+/// source.
+pub(super) fn inferred_effect_order(resolved: &ResolvedModule) -> Vec<&SurfaceDecl> {
+    let declarations = resolved
+        .declarations
+        .iter()
+        .filter_map(|declaration| {
+            let SurfaceDecl::EffectFn {
+                name_span,
+                return_type: None,
+                inferred_contract: true,
+                body: Some(_),
+                ..
+            } = declaration
+            else {
+                return None;
+            };
+            let symbol = resolved
+                .symbols_at(*name_span)
+                .find(|symbol| symbol.kind == SymbolKind::EffectFunction)?;
+            Some((symbol.id, declaration))
+        })
+        .collect::<Vec<_>>();
+    let positions = declarations
+        .iter()
+        .enumerate()
+        .map(|(at, (symbol, _))| (*symbol, at))
+        .collect::<BTreeMap<_, _>>();
+    let called = |at: usize| {
+        let mut called = resolved
+            .references_within(declarations[at].1.span())
+            .filter_map(|reference| positions.get(&reference.target?).copied())
+            .collect::<Vec<_>>();
+        // The last one is taken first.
+        called.reverse();
+        called
+    };
+    let mut seen = vec![false; declarations.len()];
+    let mut order = Vec::new();
+    for first in 0..declarations.len() {
+        if std::mem::replace(&mut seen[first], true) {
+            continue;
+        }
+        let mut open = vec![(first, called(first))];
+        while let Some((at, waiting)) = open.last_mut() {
+            match waiting.pop() {
+                Some(next) if !seen[next] => {
+                    seen[next] = true;
+                    open.push((next, called(next)));
+                }
+                Some(_) => {}
+                None => {
+                    order.push(declarations[*at].1);
+                    open.pop();
+                }
+            }
+        }
+    }
+    order
+}
+
 /// `mapError` and `fromEither` are the functions of `std/effect`, which the
 /// Prelude also names. An Effect body types a direct call by itself; every
 /// other use takes the declared signature from here.

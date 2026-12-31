@@ -364,16 +364,18 @@ fn render_foreign_modules(output: &mut String, module: &TypeScriptModule) {
             render_foreign_namespace_types(output, namespace, foreign.exported);
         }
         let loader = format!("_ssrg_foreign_loader_{module_index}");
-        if foreign.pure_load {
+        if foreign.needs_task_loader() {
+            let identity = foreign.bundled_identity.as_ref().map_or_else(
+                || format!("import.meta.resolve({:?})", foreign.specifier),
+                |key| format!("{key:?}"),
+            );
+            let load = if foreign.pure_load {
+                format!("Promise.resolve(_ssrg_foreign_module_{module_index})")
+            } else {
+                format!("import({:?})", foreign.specifier)
+            };
             output.push_str(&format!(
-                "const {loader} = _ssrg_foreign_createTaskModule(() => Promise.resolve(_ssrg_foreign_module_{module_index}), import.meta.resolve({:?}));\n",
-                foreign.specifier,
-            ));
-        } else {
-            output.push_str(&format!(
-                "const {loader} = _ssrg_foreign_createTaskModule(() => import({:?}), import.meta.resolve({:?}));\n",
-                foreign.specifier,
-                foreign.specifier
+                "const {loader} = _ssrg_foreign_createTaskModule(() => {load}, {identity});\n"
             ));
         }
         for value in &foreign.values {
@@ -2011,6 +2013,9 @@ fn render_effect_sequence_with_result_renderer(
     result: &TypeScriptExpr,
     render_result: &dyn Fn(&TypeScriptExpr) -> String,
 ) -> String {
+    if let Some(flat) = try_render_flat_effect_sequence(statements, result, render_result) {
+        return flat;
+    }
     let Some((statement, rest)) = statements.split_first() else {
         return render_result(result);
     };
@@ -2083,6 +2088,266 @@ fn render_effect_sequence_with_result_renderer(
     }
 }
 
+fn collect_identifiers(code: &str, out: &mut std::collections::BTreeSet<String>) {
+    let bytes = code.as_bytes();
+    let is_ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b == b'$' || b >= 0x80;
+    let mut i = 0;
+    while i < bytes.len() {
+        if is_ident(bytes[i]) {
+            let start = i;
+            while i < bytes.len() && is_ident(bytes[i]) {
+                i += 1;
+            }
+            if let Ok(name) = std::str::from_utf8(&bytes[start..i]) {
+                out.insert(name.to_owned());
+            }
+        } else {
+            i += 1;
+        }
+    }
+}
+
+fn try_render_flat_effect_sequence(
+    statements: &[TypeScriptStatement],
+    result: &TypeScriptExpr,
+    render_result: &dyn Fn(&TypeScriptExpr) -> String,
+) -> Option<String> {
+    const FLAT_DO_THRESHOLD: usize = 64;
+    if statements.len() <= FLAT_DO_THRESHOLD {
+        return None;
+    }
+
+    // Collect the longest safe flat prefix starting at index 0. A statement
+    // ends the prefix when it cannot live in the flat frame (local function,
+    // generic/outer-scope let), when it rebinds a name already declared in the
+    // prefix, or when it binds a name already referenced earlier in the prefix
+    // (or in its own initializer).
+    let mut seen = std::collections::BTreeSet::new();
+    let mut referenced = std::collections::BTreeSet::new();
+    let mut rendered_inits: Vec<Option<String>> = Vec::new();
+    let mut prefix_len = 0usize;
+    let mut saw_effect = false;
+    for statement in statements {
+        match statement {
+            TypeScriptStatement::PureLet {
+                type_parameters,
+                name,
+                initializer,
+                initializer_in_outer_scope,
+                ..
+            } => {
+                if !type_parameters.is_empty() || *initializer_in_outer_scope || seen.contains(name)
+                {
+                    break;
+                }
+                let init = render_typescript_expr(initializer);
+                let mut init_refs = std::collections::BTreeSet::new();
+                collect_identifiers(&init, &mut init_refs);
+                if saw_effect && (referenced.contains(name) || init_refs.contains(name)) {
+                    break;
+                }
+                if !saw_effect && (referenced.contains(name) || init_refs.contains(name)) {
+                    break;
+                }
+                referenced.extend(init_refs);
+                seen.insert(name.clone());
+                rendered_inits.push(Some(init));
+            }
+            TypeScriptStatement::Const {
+                name, initializer, ..
+            } => {
+                if seen.contains(name) {
+                    break;
+                }
+                let init = render_typescript_expr(initializer);
+                let mut init_refs = std::collections::BTreeSet::new();
+                collect_identifiers(&init, &mut init_refs);
+                if referenced.contains(name) || init_refs.contains(name) {
+                    break;
+                }
+                referenced.extend(init_refs);
+                seen.insert(name.clone());
+                saw_effect = true;
+                rendered_inits.push(Some(init));
+            }
+            TypeScriptStatement::Effect { value } => {
+                let rendered = render_typescript_expr(value);
+                collect_identifiers(&rendered, &mut referenced);
+                saw_effect = true;
+                rendered_inits.push(Some(rendered));
+            }
+            TypeScriptStatement::LocalFunction { .. } => break,
+        }
+        prefix_len += 1;
+    }
+
+    if prefix_len <= FLAT_DO_THRESHOLD {
+        return None;
+    }
+
+    let (chunk, remaining) = statements.split_at(prefix_len);
+    let final_body = if remaining.is_empty() {
+        render_result(result)
+    } else {
+        render_effect_sequence_with_result_renderer(remaining, result, render_result)
+    };
+
+    let first_effect = chunk.iter().position(|statement| {
+        matches!(
+            statement,
+            TypeScriptStatement::Effect { .. } | TypeScriptStatement::Const { .. }
+        )
+    });
+    let Some(first_effect) = first_effect else {
+        let mut out = String::from("(() => { ");
+        for (idx, statement) in chunk.iter().enumerate() {
+            let TypeScriptStatement::PureLet { name, type_ref, .. } = statement else {
+                unreachable!()
+            };
+            let init = rendered_inits[idx].as_deref().unwrap();
+            out.push_str(&format!(
+                "const {name}: {} = {init}; ",
+                render_typescript_type(type_ref),
+            ));
+        }
+        out.push_str(&format!("return {final_body}; }})()"));
+        return Some(out);
+    };
+
+    let (leading, tail) = chunk.split_at(first_effect);
+    let (first_stmt, rest) = tail.split_first()?;
+    let first_expr = rendered_inits[first_effect].as_deref().unwrap();
+    let first_bind = match first_stmt {
+        TypeScriptStatement::Effect { .. } => None,
+        TypeScriptStatement::Const { name, type_ref, .. } => {
+            Some((name.as_str(), render_typescript_type(type_ref)))
+        }
+        _ => unreachable!(),
+    };
+
+    let mut out = String::new();
+    if !leading.is_empty() {
+        out.push_str("(() => { ");
+        for (idx, statement) in leading.iter().enumerate() {
+            let TypeScriptStatement::PureLet { name, type_ref, .. } = statement else {
+                unreachable!()
+            };
+            let init = rendered_inits[idx].as_deref().unwrap();
+            out.push_str(&format!(
+                "const {name}: {} = {init}; ",
+                render_typescript_type(type_ref),
+            ));
+        }
+        out.push_str("return ");
+    }
+
+    let first_param = first_bind
+        .map(|(name, ty)| format!("{name}: {ty}"))
+        .unwrap_or_default();
+    out.push_str(&format!(
+        "_ssrg_effect_flatMap({first_expr}, ({first_param}) => {{ "
+    ));
+
+    for statement in rest {
+        match statement {
+            TypeScriptStatement::PureLet { name, type_ref, .. }
+            | TypeScriptStatement::Const { name, type_ref, .. } => {
+                out.push_str(&format!(
+                    "let {name}!: {}; ",
+                    render_typescript_type(type_ref)
+                ));
+            }
+            TypeScriptStatement::Effect { .. } => {}
+            TypeScriptStatement::LocalFunction { .. } => unreachable!(),
+        }
+    }
+
+    let mut pending_lets: Vec<(&str, &str)> = Vec::new();
+    let mut emitted_eff = false;
+    let mut flush_step = |out: &mut String,
+                          pending_lets: &mut Vec<(&str, &str)>,
+                          bind: Option<(&str, String)>,
+                          body: &str| {
+        if !emitted_eff {
+            emitted_eff = true;
+            if pending_lets.is_empty() {
+                out.push_str(&format!("let $ssrg$eff = {body}; "));
+            } else {
+                out.push_str("let $ssrg$eff = (() => { ");
+                for (name, init) in pending_lets.drain(..) {
+                    out.push_str(&format!("{name} = {init}; "));
+                }
+                out.push_str(&format!("return {body}; }})(); "));
+            }
+        } else if let Some((bind_name, bind_ty)) = bind {
+            out.push_str(&format!(
+                "$ssrg$eff = _ssrg_effect_flatMap($ssrg$eff, ($ssrg$bound: {bind_ty}) => {{ "
+            ));
+            out.push_str(&format!("{bind_name} = $ssrg$bound; "));
+            for (name, init) in pending_lets.drain(..) {
+                out.push_str(&format!("{name} = {init}; "));
+            }
+            out.push_str(&format!("return {body}; }}); "));
+        } else if pending_lets.is_empty() {
+            out.push_str(&format!(
+                "$ssrg$eff = _ssrg_effect_flatMap($ssrg$eff, () => {body}); "
+            ));
+        } else {
+            out.push_str("$ssrg$eff = _ssrg_effect_flatMap($ssrg$eff, () => { ");
+            for (name, init) in pending_lets.drain(..) {
+                out.push_str(&format!("{name} = {init}; "));
+            }
+            out.push_str(&format!("return {body}; }}); "));
+        }
+    };
+
+    let mut current_bind: Option<(&str, String)> = None;
+    for (offset, statement) in rest.iter().enumerate() {
+        let rendered = rendered_inits[first_effect + 1 + offset]
+            .as_deref()
+            .unwrap();
+        match statement {
+            TypeScriptStatement::PureLet { name, .. } => {
+                pending_lets.push((name.as_str(), rendered));
+            }
+            TypeScriptStatement::Effect { .. } => {
+                flush_step(&mut out, &mut pending_lets, current_bind.take(), rendered);
+            }
+            TypeScriptStatement::Const { name, type_ref, .. } => {
+                flush_step(&mut out, &mut pending_lets, current_bind.take(), rendered);
+                current_bind = Some((name.as_str(), render_typescript_type(type_ref)));
+            }
+            TypeScriptStatement::LocalFunction { .. } => unreachable!(),
+        }
+    }
+
+    if !emitted_eff {
+        for (name, init) in pending_lets.drain(..) {
+            out.push_str(&format!("{name} = {init}; "));
+        }
+        out.push_str(&format!("return {final_body}; }})"));
+    } else if let Some((bind_name, bind_ty)) = current_bind {
+        out.push_str(&format!(
+            "return _ssrg_effect_flatMap($ssrg$eff, ($ssrg$bound: {bind_ty}) => {{ "
+        ));
+        out.push_str(&format!("{bind_name} = $ssrg$bound; "));
+        for (name, init) in pending_lets.drain(..) {
+            out.push_str(&format!("{name} = {init}; "));
+        }
+        out.push_str(&format!("return {final_body}; }}); }})"));
+    } else {
+        out.push_str("return _ssrg_effect_flatMap($ssrg$eff, () => { ");
+        for (name, init) in pending_lets.drain(..) {
+            out.push_str(&format!("{name} = {init}; "));
+        }
+        out.push_str(&format!("return {final_body}; }}); }})"));
+    }
+    if !leading.is_empty() {
+        out.push_str("; })()");
+    }
+    Some(out)
+}
+
 fn render_pure_let(
     name: &str,
     type_parameters: &[seseragi_syntax::TypeParameter],
@@ -2133,3 +2398,122 @@ fn render_pure_let(
     }
 }
 const ERASED_EVIDENCE_TYPE: &str = "Readonly<Record<string, (...args: any[]) => any>>";
+
+#[cfg(test)]
+mod flat_do_tests {
+    use super::*;
+
+    #[test]
+    fn emits_long_effect_do_sequences_without_deep_nesting() {
+        let mut statements = Vec::with_capacity(2000);
+        for index in 0..1000 {
+            statements.push(TypeScriptStatement::PureLet {
+                type_parameters: Vec::new(),
+                name: format!("x{index}"),
+                type_ref: crate::TypeScriptType::Number,
+                initializer: TypeScriptExpr::Number {
+                    value: format!("{index}"),
+                },
+                initializer_in_outer_scope: false,
+                origin: crate::SourceSpan {
+                    source: String::new(),
+                    start: 0,
+                    end: 0,
+                },
+            });
+            statements.push(TypeScriptStatement::Effect {
+                value: TypeScriptExpr::Identifier {
+                    name: format!("e{index}"),
+                },
+            });
+        }
+        let emitted = render_effect_sequence(&statements, &TypeScriptExpr::Undefined);
+        assert!(emitted.contains("const x0: number = 0;"));
+        assert!(emitted.contains("let x999!: number;"));
+        assert!(emitted.contains("$ssrg$eff = _ssrg_effect_flatMap($ssrg$eff,"));
+        assert!(
+            !emitted.contains('\n'),
+            "flat emission must stay on one line for source maps"
+        );
+        // Nesting stays constant regardless of statement count.
+        let mut depth = 0usize;
+        let mut max_depth = 0usize;
+        for ch in emitted.chars() {
+            match ch {
+                '(' | '{' => {
+                    depth += 1;
+                    max_depth = max_depth.max(depth);
+                }
+                ')' | '}' => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+        }
+        assert!(max_depth <= 6, "unexpected nesting depth {max_depth}");
+    }
+
+    #[test]
+    fn flat_effect_do_assigns_const_bindings_into_outer_slots() {
+        let mut statements = Vec::with_capacity(80);
+        for index in 0..80 {
+            statements.push(TypeScriptStatement::Const {
+                name: format!("v{index}"),
+                type_ref: crate::TypeScriptType::Number,
+                initializer: TypeScriptExpr::Identifier {
+                    name: format!("get{index}"),
+                },
+                origin: crate::SourceSpan {
+                    source: String::new(),
+                    start: 0,
+                    end: 0,
+                },
+            });
+        }
+        let emitted = render_effect_sequence(&statements, &TypeScriptExpr::Undefined);
+        assert!(emitted.contains("_ssrg_effect_flatMap(get0, (v0: number) => {"));
+        assert!(emitted.contains("let v1!: number;"));
+        assert!(emitted.contains("v1 = $ssrg$bound;"));
+        assert!(emitted.contains("v79 = $ssrg$bound;"));
+        assert!(!emitted.contains('\n'));
+    }
+
+    #[test]
+    fn flat_effect_do_splits_before_shadowing_previously_referenced_name() {
+        let mut statements = Vec::with_capacity(72);
+        for _ in 0..70 {
+            statements.push(TypeScriptStatement::Effect {
+                value: TypeScriptExpr::Identifier {
+                    name: "read_y".to_owned(),
+                },
+            });
+        }
+        statements.push(TypeScriptStatement::Effect {
+            value: TypeScriptExpr::Identifier {
+                name: "y".to_owned(),
+            },
+        });
+        statements.push(TypeScriptStatement::PureLet {
+            type_parameters: Vec::new(),
+            name: "y".to_owned(),
+            type_ref: crate::TypeScriptType::Number,
+            initializer: TypeScriptExpr::Number {
+                value: "5".to_owned(),
+            },
+            initializer_in_outer_scope: false,
+            origin: crate::SourceSpan {
+                source: String::new(),
+                start: 0,
+                end: 0,
+            },
+        });
+        let emitted = render_effect_sequence(
+            &statements,
+            &TypeScriptExpr::Identifier {
+                name: "y".to_owned(),
+            },
+        );
+        // `y` must NOT be hoisted as `let y!:` before the earlier read of outer `y`.
+        assert!(!emitted.contains("let y!:"));
+        assert!(emitted.contains("const y: number = 5;"));
+        assert!(!emitted.contains('\n'));
+    }
+}
