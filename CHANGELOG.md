@@ -1,5 +1,19 @@
 # Change Log
 
+## [0.96.7] - 2026-12-31
+
+### Changed
+
+- Updating a `Signal` no longer slows down with the number of subscriptions that do not depend on it (#2677).
+- Sending a large HTTP body on the process and web targets, and reading a server-sent event with a long line on every target, now take time in proportion to their size (#2682).
+
+### Fixed
+
+- On macOS and Linux, `fs.list`, `fs.canonicalize`, temporary files, and `process.currentDirectory` no longer return a path to another file when a name contains `\` or is not UTF-8, so removing a listed file no longer removes another one. They fail instead (#2683).
+- `path.normalize` no longer turns a relative path such as `./C:/a` into the absolute `C:/a`, and `fs.list` returns `./a:b` for a file named `a:b` in the current directory (#2683).
+- Native programs report command-line arguments and environment values that are not UTF-8 as typed errors (#2683).
+- On the native target, layers of JSON decoders and codecs are limited only by the stack, as on the process target (#2680).
+
 ## [0.96.6] - 2026-12-31
 
 ### Changed
