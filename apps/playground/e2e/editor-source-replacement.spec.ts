@@ -15,6 +15,16 @@ async function sourceText(page: Page): Promise<string> {
   )
 }
 
+// Tour のエディターは、先頭の行に行番号の印を置く。印が出たあとに fill を使うと、
+// ブラウザーが印の行を残し、本文の前に空の行が入る。そのため、キー操作で置き換える。
+async function replaceSource(page: Page, text: string): Promise<void> {
+  const editor = page.locator(".cm-content")
+  await editor.focus()
+  await editor.press("ControlOrMeta+a")
+  await page.keyboard.insertText(text)
+  await expect.poll(() => sourceText(page)).toBe(text)
+}
+
 async function selectMain(page: Page): Promise<void> {
   const editor = page.locator(".cm-content")
   await editor.focus()
@@ -34,7 +44,8 @@ for (const surface of ["Playground", "Tour"] as const) {
     page.on("pageerror", (error) => errors.push(error.message))
     const tour = surface === "Tour"
     await page.goto(tour ? "/tour/?lesson=01-hello-world" : "/")
-    await page.locator(".cm-content").fill(unformatted)
+    if (tour) await expect(page.locator(".cm-line-pin").first()).toBeAttached()
+    await replaceSource(page, unformatted)
     await selectMain(page)
     await page
       .locator(tour ? "#tour-format-button" : "#format-source-button")
@@ -66,7 +77,8 @@ test("Tour changes lesson after an interior text selection", async ({
   const errors: string[] = []
   page.on("pageerror", (error) => errors.push(error.message))
   await page.goto("/tour/?lesson=01-hello-world")
-  await page.locator(".cm-content").fill(unformatted)
+  await expect(page.locator(".cm-line-pin").first()).toBeAttached()
+  await replaceSource(page, unformatted)
   await selectMain(page)
   await page.locator("#tour-next-button").click()
   await expect(page).not.toHaveURL(/lesson=01-hello-world$/)
