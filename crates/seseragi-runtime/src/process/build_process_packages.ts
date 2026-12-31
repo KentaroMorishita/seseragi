@@ -55,34 +55,49 @@ const transpiler = new Bun.Transpiler({ loader: "ts", target: "node" })
 const applications: string[] = JSON.parse(
   process.env.SESERAGI_GENERATED_TYPESCRIPT ?? "[]"
 )
-for (const relative of applications) {
+const outputs = applications.map((relative) => {
   const path = join(root, relative)
-  const javascript = `${path.slice(0, -3)}.js`
+  return { relative, path, javascript: `${path.slice(0, -3)}.js` }
+})
+for (const { relative, javascript } of outputs) {
   if (await Bun.file(javascript).exists())
     throw new Error(
       `Generated JavaScript output collides with staged input: ${relative}`
     )
-  if (process.env.SESERAGI_PROCESS_SOURCE_MAP === "emit") {
-    const result = Bun.spawnSync(
-      [
-        process.execPath,
-        "build",
-        basename(path),
-        "--external=*",
-        "--target=node",
-        `--outfile=${basename(javascript)}`,
-        "--sourcemap=linked",
-      ],
-      { cwd: dirname(path), stdout: "pipe", stderr: "pipe" }
-    )
-    if (result.exitCode !== 0)
-      throw new Error(
-        `Generated JavaScript emission failed: ${new TextDecoder().decode(result.stderr)}`
+}
+if (process.env.SESERAGI_PROCESS_SOURCE_MAP === "emit") {
+  // Each module needs its own process, so a few of them run at a time.
+  const failures = new Map<number, string>()
+  let next = 0
+  const emit = async () => {
+    while (next < outputs.length && failures.size === 0) {
+      const at = next++
+      const { path, javascript } = outputs[at]
+      const child = Bun.spawn(
+        [
+          process.execPath,
+          "build",
+          basename(path),
+          "--external=*",
+          "--target=node",
+          `--outfile=${basename(javascript)}`,
+          "--sourcemap=linked",
+        ],
+        { cwd: dirname(path), stdout: "ignore", stderr: "pipe" }
       )
-  } else {
+      const stderr = await new Response(child.stderr).text()
+      if ((await child.exited) !== 0) failures.set(at, stderr)
+    }
+  }
+  await Promise.all(Array.from({ length: 4 }, emit))
+  if (failures.size > 0)
+    throw new Error(
+      `Generated JavaScript emission failed: ${failures.get(Math.min(...failures.keys()))}`
+    )
+} else {
+  for (const { path, javascript } of outputs)
     await writeFile(
       javascript,
       transpiler.transformSync(await readFile(path, "utf8"))
     )
-  }
 }

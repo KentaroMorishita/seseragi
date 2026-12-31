@@ -183,20 +183,32 @@ fn compiler_maps(directory: &Path, maps: &mut BTreeMap<String, Map>) -> Result<(
     }
     Ok(())
 }
-pub(crate) fn compose(directory: &Path, output: &Path) -> Result<(), String> {
+/// The maps that the compiler wrote, by the path of the TypeScript they map.
+pub(crate) struct CompilerMaps(BTreeMap<String, Map>);
+impl CompilerMaps {
+    /// Reads every map of the build, so a build reads them once for all outputs.
+    pub(crate) fn read(directory: &Path) -> Result<Self, String> {
+        let mut maps = BTreeMap::new();
+        compiler_maps(&directory.join("dist"), &mut maps)?;
+        let single = directory.join("main.ts.map");
+        if single.exists() {
+            let map: Map =
+                serde_json::from_slice(&fs::read(single).map_err(|error| error.to_string())?)
+                    .map_err(|error| error.to_string())?;
+            maps.insert("main.ts".to_owned(), map);
+        }
+        Ok(Self(maps))
+    }
+}
+pub(crate) fn compose(
+    directory: &Path,
+    output: &Path,
+    CompilerMaps(maps): &CompilerMaps,
+) -> Result<(), String> {
     let path = directory.join(format!("{}.map", output.display()));
     let mut outer: Map =
         serde_json::from_slice(&fs::read(&path).map_err(|error| error.to_string())?)
             .map_err(|error| error.to_string())?;
-    let mut maps = BTreeMap::new();
-    compiler_maps(&directory.join("dist"), &mut maps)?;
-    let single = directory.join("main.ts.map");
-    if single.exists() {
-        let map: Map =
-            serde_json::from_slice(&fs::read(single).map_err(|error| error.to_string())?)
-                .map_err(|error| error.to_string())?;
-        maps.insert("main.ts".to_owned(), map);
-    }
     let mut inner = BTreeMap::new();
     for index in 0..outer.sources.len() {
         let logical = logical_path(
@@ -276,7 +288,12 @@ mod composition_tests {
             serde_json::to_vec(&outer).unwrap(),
         )
         .unwrap();
-        compose(&directory, Path::new("entry.js")).unwrap();
+        compose(
+            &directory,
+            Path::new("entry.js"),
+            &CompilerMaps::read(&directory).unwrap(),
+        )
+        .unwrap();
         let result: Map =
             serde_json::from_slice(&fs::read(directory.join("entry.js.map")).unwrap()).unwrap();
         let rows = decode(&result.mappings).unwrap();
