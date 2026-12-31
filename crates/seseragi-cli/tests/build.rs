@@ -352,11 +352,13 @@ fn a_single_web_file_uses_the_toolchain_default_providers() {
     assert_eq!(run_web_app(&artifact), b"");
     fs::remove_dir_all(&artifact).unwrap();
 
-    // Nothing can supply this field once the page is open.
-    let output = build("pub effect fn main -> Unit with count: Int = succeed ()\n");
+    // A browser has no provider for this service, even if nothing uses it.
+    let output = build(
+        "import * as fs from \"std/fs\"\n\npub effect fn main -> Unit with fileSystem: fs.FileSystem = succeed ()\n",
+    );
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(!output.status.success(), "{stderr}");
-    assert!(stderr.contains("count"), "{stderr}");
+    assert!(stderr.contains("std/fs::FileSystem"), "{stderr}");
     assert!(!artifact.exists());
     fs::remove_dir_all(directory).unwrap();
 }
