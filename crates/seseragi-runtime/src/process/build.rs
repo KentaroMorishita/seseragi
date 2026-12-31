@@ -189,6 +189,10 @@ fn build_main_with_optional_source(
     } else {
         None
     };
+    let browser_providers = (target == BuildTarget::Web)
+        .then(|| super::standalone_browser_providers(compiled))
+        .transpose()
+        .map_err(BuildError::InvalidEntry)?;
     let id = compiled.generated.metadata.module.clone();
     let mut application = std::collections::BTreeMap::from([(id.clone(), compiled.clone())]);
     let reachability =
@@ -239,7 +243,7 @@ fn build_main_with_optional_source(
                 vec![("main.ts", compiled)],
                 &compiled.generated.metadata.profile,
                 None,
-                None,
+                browser_providers.as_ref(),
                 options,
                 artifact_options,
                 false,
