@@ -67,7 +67,7 @@ try {
 
   for (const fail of [false, true]) {
     for (const tuple of [
-      ["雪", { tag: "Just", value: 42 }, { tag: "Left", value: "domain" }],
+      ["\ufeff雪", { tag: "Just", value: 42 }, { tag: "Left", value: "domain" }],
       ["空", { tag: "Nothing" }, { tag: "Right", value: false }],
     ]) {
       const partial = program.exports.transport(fail)
