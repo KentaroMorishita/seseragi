@@ -7,7 +7,7 @@ use seseragi_driver::{compile_core_project, test_aware_module_id, ProjectModuleI
 use seseragi_project::{LoadedLocalProject, ModuleGraph, ModuleIdentity, ModuleRoot};
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) struct TargetDiagnostic {
     pub(crate) target: &'static str,
     pub(crate) error: RustBackendError,
