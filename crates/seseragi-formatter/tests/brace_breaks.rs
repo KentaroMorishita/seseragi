@@ -535,3 +535,20 @@ fn a_match_arm_that_ends_in_a_function_literal_settles_at_every_width() {
         }
     }
 }
+
+#[test]
+fn joining_a_result_preserves_the_tree_across_widths() {
+    for source in [
+        "fn f x: Int -> Int = { x +\n1 }\n",
+        "effect fn f x: Int -> Int = do { x +\n1 }\n",
+        "fn f x: Int -> Int = { let y = x\n y + 1 }\n",
+        "fn f x: Int -> Int = { x + 1 // result\n}\n",
+    ] {
+        assert!(tree(source).is_some());
+        for width in 15..=88 {
+            if let Some(problem) = problem(source, width) {
+                panic!("{source}: {problem}");
+            }
+        }
+    }
+}

@@ -47,7 +47,12 @@ pub(super) fn format_valid_module(
     collect_statement_blocks(&cst.root, &tokens.tokens, &mut statement_blocks);
     collect_rec_groups(&tokens.tokens, &mut statement_blocks);
     let mut blocks = HashSet::new();
-    collect_blocks(&cst.root, &tokens.tokens, &mut blocks);
+    collect_blocks(
+        &cst.root,
+        &tokens.tokens,
+        &mut blocks,
+        &mut delimiters.results,
+    );
     collect_rec_groups(&tokens.tokens, &mut blocks);
     blocks.extend((0..tokens.tokens.len()).filter(|open| {
         tokens.tokens[*open].kind == TokenKind::PunctuationBraceLeft
@@ -55,7 +60,43 @@ pub(super) fn format_valid_module(
     }));
     blocks.retain(|open| delimiters.contains_line_break(*open, &tokens.tokens));
     collect_broken_matches(&cst.root, &tokens.tokens, &delimiters, &mut blocks);
+    let mut pending = HashSet::new();
+    for &open in &delimiters.results {
+        let Some(close) = delimiters.matching(open) else {
+            continue;
+        };
+        if token_lines[open] == token_lines[close] {
+            continue;
+        }
+        let first = (open + 1..close).find(|&i| is_content(&tokens.tokens, i));
+        if first.is_some_and(|i| follows_line_break(&tokens.tokens, i))
+            || follows_line_break(&tokens.tokens, close)
+            || delimiters.contains_comment(open)
+        {
+            blocks.insert(open);
+        } else {
+            pending.insert(open);
+        }
+    }
     delimiters.start_lines_at_braces(&blocks, &tokens.tokens);
+    // Keep both braces together only if joining continuations removes every
+    // break inside the result. Width-based splitting still happens below.
+    if !pending.is_empty() {
+        for line in read_lines(&delimiters) {
+            if let LogicalLine::Content(indices) = line {
+                for &index in &indices {
+                    if pending.contains(&index)
+                        && delimiters
+                            .matching(index)
+                            .is_some_and(|close| close <= *indices.last().unwrap())
+                    {
+                        pending.remove(&index);
+                    }
+                }
+            }
+        }
+        delimiters.start_lines_at_braces(&pending, &tokens.tokens);
+    }
     // Breaking a line inside a block opens the groups around the block, which
     // changes the lines before it too. Lay out again after opening them, so
     // that the result is the one a later run finds.
@@ -432,13 +473,6 @@ fn collect_statement_blocks(node: &CstNode, tokens: &[Token], blocks: &mut HashS
     }
 }
 
-/// The opening brace of the block that `node` is or, for a `for`, has.
-fn block_open(node: &CstNode, tokens: &[Token]) -> Option<usize> {
-    statement_block_open(node, tokens)
-        .or_else(|| for_body_open(node, tokens))
-        .or_else(|| result_block_open(node, tokens))
-}
-
 /// The opening brace of a block or `do` expression with items. A record, and an
 /// operator whose left side is a block, start with a brace too.
 fn statement_block_open(node: &CstNode, tokens: &[Token]) -> Option<usize> {
@@ -488,10 +522,16 @@ fn for_body_open(node: &CstNode, tokens: &[Token]) -> Option<usize> {
         .find(|index| is_for && tokens[*index].kind == TokenKind::PunctuationBraceLeft)
 }
 
-fn collect_blocks(node: &CstNode, tokens: &[Token], blocks: &mut HashSet<usize>) {
-    blocks.extend(block_open(node, tokens));
+fn collect_blocks(
+    node: &CstNode,
+    tokens: &[Token],
+    blocks: &mut HashSet<usize>,
+    results: &mut HashSet<usize>,
+) {
+    blocks.extend(statement_block_open(node, tokens).or_else(|| for_body_open(node, tokens)));
+    results.extend(result_block_open(node, tokens));
     for child in &node.children {
-        collect_blocks(child, tokens, blocks);
+        collect_blocks(child, tokens, blocks, results);
     }
 }
 
@@ -753,6 +793,7 @@ fn should_join(
                 .is_some_and(|close| close > previous)
     }) {
         return delimiters.joinable_open(*open)
+            || delimiters.results.contains(open)
             || previous_token.kind == TokenKind::PunctuationSemicolon
                 && delimiters.match_body_open(*open);
     }
@@ -2613,6 +2654,8 @@ pub(super) struct Delimiters {
     /// The first items and the closing braces of the statement blocks that are
     /// on several lines.
     block_line_starts: HashSet<usize>,
+    // A result alone has no statement boundary inside its expression.
+    results: HashSet<usize>,
 }
 
 impl Delimiters {
@@ -2721,6 +2764,7 @@ impl Delimiters {
             type_argument_commas,
             group_line_starts: HashSet::new(),
             block_line_starts: HashSet::new(),
+            results: HashSet::new(),
         }
     }
 
