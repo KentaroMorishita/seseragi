@@ -15,8 +15,8 @@ async function sourceText(page: Page): Promise<string> {
   )
 }
 
-// Tour のエディターは、先頭の行に行番号の印を置く。印が出たあとに fill を使うと、
-// ブラウザーが印の行を残し、本文の前に空の行が入る。そのため、キー操作で置き換える。
+// 使う人と同じように、全選択のキー操作で置き換える。fill は、エディターを通さずに
+// 画面の要素を直接選ぶ。
 async function replaceSource(page: Page, text: string): Promise<void> {
   const editor = page.locator(".cm-content")
   await editor.focus()

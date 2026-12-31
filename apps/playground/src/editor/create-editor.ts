@@ -16,7 +16,6 @@ import {
   type Tooltip,
   tooltips,
   ViewPlugin,
-  WidgetType,
 } from "@codemirror/view"
 import type { EditorHover } from "../analysis/hover"
 import { editingExtensions } from "./editing-extensions"
@@ -225,27 +224,10 @@ export function replaceEditorSource(editor: EditorView, source: string): void {
 
 export type EditorLinePin = Readonly<{ line: number; label: string }>
 
-class LinePinWidget extends WidgetType {
-  constructor(private readonly label: string) {
-    super()
-  }
-
-  override eq(other: LinePinWidget): boolean {
-    return other.label === this.label
-  }
-
-  override toDOM(): HTMLElement {
-    const pin = document.createElement("span")
-    pin.className = "cm-line-pin"
-    pin.setAttribute("aria-hidden", "true")
-    // 番号は CSS で描く。エディターの文字（コピーや読み上げ）に混ぜない
-    pin.dataset.label = this.label
-    return pin
-  }
-}
-
 // Tour の Walkthrough の番号（①②）を、エディターの該当する行の先頭にピンとして出す。
 // 書き換えでコードがずれても、ピンは同じ行に付いていく。
+// 番号は行の属性に入れて CSS で描く。エディターの文字（コピーや読み上げ）に混ざらない。
+// 本文に要素を入れると、先頭にあるとき WebKit の「すべて選択」がページ全体を選ぶ。
 export function setEditorLinePins(
   editor: EditorView,
   pins: readonly EditorLinePin[]
@@ -256,9 +238,9 @@ export function setEditorLinePins(
         pins
           .filter(({ line }) => line >= 1 && line <= state.doc.lines)
           .map(({ line, label }) =>
-            Decoration.widget({
-              widget: new LinePinWidget(label),
-              side: -1,
+            Decoration.line({
+              class: "cm-line-pin",
+              attributes: { "data-label": label },
             }).range(state.doc.line(line).from)
           ),
         true
