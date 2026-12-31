@@ -43,8 +43,15 @@ examples/spec/fixtures/rust-backend/captured-primitive-identity.ssrg text eol=lf
 # Numeric conversion tests pin source bytes.
 examples/spec/fixtures/rust-backend/float-conversion*.ssrg text eol=lf
 
-# Tests rewrite these inputs by exact LF-terminated snippets.
-examples/spec/fixtures/projects/effect-until/** text eol=lf
+# Tests rewrite these inputs by exact LF-terminated snippets, compare the
+# expected files byte by byte, and pin offsets into the sources.
+examples/spec/fixtures/projects/** text=auto eol=lf
+examples/spec/fixtures/projects/**/*.stdout -text
+
+# A test runs the package that this guide shows.
+docs/PROVIDER_AUTHORING.md text eol=lf
+
+# Tests rewrite this input by exact LF-terminated snippets.
 examples/spec/fixtures/rust-backend/non-empty-list.ssrg text eol=lf
 
 # Diagnostic sidecars record byte offsets into these sources.

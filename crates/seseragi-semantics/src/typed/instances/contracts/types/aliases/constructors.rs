@@ -388,13 +388,10 @@ pub(super) fn remaining_kinds(
 
 fn type_parameter_arity(resolved: &ResolvedModule, id: SymbolId) -> Option<u32> {
     let symbol = resolved
-        .symbols
-        .iter()
-        .find(|symbol| symbol.id == id && symbol.kind == SymbolKind::TypeParameter)?;
-    let scope = resolved
-        .scopes
-        .iter()
-        .find(|scope| scope.id == symbol.scope)?;
+        .symbol(id)
+        .into_iter()
+        .find(|symbol| symbol.kind == SymbolKind::TypeParameter)?;
+    let scope = resolved.scope(symbol.scope)?;
     let find_in = |parameters: &[TypeParameter]| {
         parameters
             .iter()
@@ -472,10 +469,10 @@ fn type_parameter_arity(resolved: &ResolvedModule, id: SymbolId) -> Option<u32> 
 
 fn rigid_parameter_kinds(resolved: &ResolvedModule, canonical: &str) -> Option<Vec<u32>> {
     let mut candidates = BTreeSet::new();
-    for symbol in resolved.symbols.iter().filter(|symbol| {
-        symbol.namespace == crate::SymbolNamespace::Type
-            && symbol.canonical.as_deref() == Some(canonical)
-    }) {
+    for symbol in resolved
+        .symbols_named(canonical)
+        .filter(|symbol| symbol.namespace == crate::SymbolNamespace::Type)
+    {
         if canonical == format!("std/prelude::{}", symbol.spelling) {
             if let Some(arity) = crate::prelude::type_constructor_arity(&symbol.spelling) {
                 candidates.insert(vec![0; arity as usize]);
@@ -568,9 +565,10 @@ fn contains_unrepresented_slot(type_ref: &ContractType) -> bool {
 
 fn rigid_arity(resolved: &ResolvedModule, canonical: &str) -> Option<usize> {
     let mut arities = BTreeSet::new();
-    for symbol in resolved.symbols.iter().filter(|symbol| {
-        symbol.kind == SymbolKind::Type && symbol.canonical.as_deref() == Some(canonical)
-    }) {
+    for symbol in resolved
+        .symbols_named(canonical)
+        .filter(|symbol| symbol.kind == SymbolKind::Type)
+    {
         if canonical == format!("std/prelude::{}", symbol.spelling) {
             if let Some(arity) = crate::prelude::type_constructor_arity(&symbol.spelling) {
                 arities.insert(arity as usize);

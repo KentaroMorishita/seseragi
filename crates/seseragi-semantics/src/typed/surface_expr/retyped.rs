@@ -2,11 +2,13 @@
 use seseragi_syntax::ByteSpan;
 use std::{
     cell::RefCell,
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashMap},
     rc::Rc,
 };
 
-use super::{PureExpressionContext, SemanticValueType, SurfaceExpressionAnalysis};
+use super::{
+    scope::ScopedMap, PureExpressionContext, SemanticValueType, SurfaceExpressionAnalysis,
+};
 use crate::{typed::functions::TopLevelPureFunction, SymbolId};
 
 /// The comparisons, the `do` blocks and the open `let` values inside an
@@ -16,11 +18,10 @@ use crate::{typed::functions::TopLevelPureFunction, SymbolId};
 /// it uses have the same types, and so it has the same result. Without this, every level of nesting
 /// would double the work.
 #[derive(Clone, Default)]
-pub(super) struct RetypedExpressions(Rc<RefCell<Vec<RetypedExpression>>>);
+pub(super) struct RetypedExpressions(Rc<RefCell<HashMap<(usize, usize), Vec<RetypedExpression>>>>);
 
 struct RetypedExpression {
     reader: Reader,
-    span: ByteSpan,
     locals: BTreeMap<SymbolId, SemanticValueType>,
     callables: BTreeMap<SymbolId, TopLevelPureFunction>,
     mode: Mode,
@@ -52,6 +53,24 @@ fn mode(context: &PureExpressionContext<'_>) -> Mode {
     )
 }
 
+/// The names that the expression at `span` uses, wherever they are declared.
+pub(super) fn used_symbols(
+    span: ByteSpan,
+    context: &PureExpressionContext<'_>,
+) -> BTreeSet<SymbolId> {
+    context
+        .resolution
+        .resolved()
+        .references_within(span)
+        .flat_map(|reference| {
+            reference
+                .target
+                .into_iter()
+                .chain(reference.candidates.iter().copied())
+        })
+        .collect()
+}
+
 /// The names in scope that the expression at `span` uses. Another one, such as
 /// the parameter of a lambda around it whose type a call has not fixed yet,
 /// does not change its analysis.
@@ -62,35 +81,16 @@ fn used_names(
     BTreeMap<SymbolId, SemanticValueType>,
     BTreeMap<SymbolId, TopLevelPureFunction>,
 ) {
-    let used = context
-        .resolution
-        .resolved()
-        .references
-        .iter()
-        .filter(|reference| {
-            span.start <= reference.origin.start && reference.origin.end <= span.end
-        })
-        .flat_map(|reference| {
-            reference
-                .target
-                .into_iter()
-                .chain(reference.candidates.clone())
-        })
-        .collect::<BTreeSet<_>>();
+    let used = used_symbols(span, context);
     (
         used_only(&context.parameters, &used),
         used_only(&context.inferred_callables, &used),
     )
 }
 
-fn used_only<T: Clone>(
-    names: &BTreeMap<SymbolId, T>,
-    used: &BTreeSet<SymbolId>,
-) -> BTreeMap<SymbolId, T> {
-    names
-        .iter()
-        .filter(|(symbol, _)| used.contains(symbol))
-        .map(|(symbol, value)| (*symbol, value.clone()))
+fn used_only<T: Clone>(names: &ScopedMap<T>, used: &BTreeSet<SymbolId>) -> BTreeMap<SymbolId, T> {
+    used.iter()
+        .filter_map(|symbol| Some((*symbol, names.get(symbol)?.clone())))
         .collect()
 }
 
@@ -102,16 +102,13 @@ impl RetypedExpressions {
         context: &PureExpressionContext<'_>,
     ) -> Option<usize> {
         let known = self.0.borrow();
-        if !known
-            .iter()
-            .any(|known| known.span == span && known.reader == reader)
-        {
+        let known = known.get(&(span.start, span.end))?;
+        if !known.iter().any(|known| known.reader == reader) {
             return None;
         }
         let (locals, callables) = used_names(span, context);
         known.iter().position(|known| {
-            known.span == span
-                && known.reader == reader
+            known.reader == reader
                 && known.locals == locals
                 && known.callables == callables
                 && known.mode == mode(context)
@@ -137,7 +134,9 @@ impl RetypedExpressions {
         let index = self
             .position(reader, span, context)
             .expect("a held expression");
-        self.0.borrow()[index].analysis.clone()
+        self.0.borrow()[&(span.start, span.end)][index]
+            .analysis
+            .clone()
     }
 
     #[inline(never)]
@@ -149,13 +148,16 @@ impl RetypedExpressions {
         analysis: &SurfaceExpressionAnalysis,
     ) {
         let (locals, callables) = used_names(span, context);
-        self.0.borrow_mut().push(RetypedExpression {
-            reader,
-            span,
-            locals,
-            callables,
-            mode: mode(context),
-            analysis: analysis.clone(),
-        });
+        self.0
+            .borrow_mut()
+            .entry((span.start, span.end))
+            .or_default()
+            .push(RetypedExpression {
+                reader,
+                locals,
+                callables,
+                mode: mode(context),
+                analysis: analysis.clone(),
+            });
     }
 }

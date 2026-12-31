@@ -13,7 +13,7 @@ pub(super) fn collect_todo_diagnostics(
         }
         let is_standard_todo = reference
             .target
-            .and_then(|target| resolved.symbols.iter().find(|symbol| symbol.id == target))
+            .and_then(|target| resolved.symbol(target))
             .is_some_and(|symbol| {
                 symbol.kind == SymbolKind::Prelude
                     && symbol.canonical.as_deref() == Some("std/prelude::todo")

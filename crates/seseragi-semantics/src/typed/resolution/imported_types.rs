@@ -73,10 +73,9 @@ impl ImportedTypeContext {
         let prelude_owners = crate::prelude::SUM_TYPES
             .iter()
             .filter_map(|contract| {
-                let owner = resolved.symbols.iter().find(|symbol| {
-                    symbol.kind == crate::SymbolKind::Type
-                        && symbol.canonical.as_deref() == Some(contract.canonical)
-                })?;
+                let owner = resolved
+                    .symbols_named(contract.canonical)
+                    .find(|symbol| symbol.kind == crate::SymbolKind::Type)?;
                 Some((
                     (contract.name.to_owned(), contract.type_parameters.len()),
                     owner.id,
@@ -99,12 +98,11 @@ impl ImportedTypeContext {
             canonical_unit: matches!(
                 super::implicit_unit_value_type(resolved).type_ref,
                 TypedType::ExternalNamed { .. }
-            ) || resolved.symbols.iter().any(|symbol| {
+            ) || resolved.symbols_spelled("Unit").any(|symbol| {
                 matches!(
                     symbol.kind,
                     crate::SymbolKind::Type | crate::SymbolKind::TypeParameter
-                ) && symbol.spelling == "Unit"
-                    && symbol.canonical.as_deref() != Some("std/prelude::Unit")
+                ) && symbol.canonical.as_deref() != Some("std/prelude::Unit")
             }),
             canonical_never: super::never_is_shadowed(resolved),
             names,

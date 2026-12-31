@@ -542,11 +542,8 @@ fn may_be_open(value: &SemanticValueType, context: &PureExpressionContext<'_>) -
             TypedType::Named { name, arguments }
                 if arguments.is_empty()
                     && !crate::prelude::is_standalone_symbol(SymbolNamespace::Type, name)
-                    && context.resolution.resolved().symbols.iter().any(|symbol| {
-                        symbol.kind == SymbolKind::TypeParameter
-                            && symbol.spelling == *name
-                            && context.semantic_types().declares_parameter(symbol.id)
-                    })
+                    && context.resolution.resolved().symbols_spelled(name).any(|symbol| symbol.kind == SymbolKind::TypeParameter
+                            && context.semantic_types().declares_parameter(symbol.id))
         )
 }
 
@@ -554,11 +551,14 @@ fn may_be_open(value: &SemanticValueType, context: &PureExpressionContext<'_>) -
 /// `compare 1 2` has that type.
 fn names_declared_type(name: &str, context: &PureExpressionContext<'_>) -> bool {
     crate::prelude::type_constructor_arity(name).is_some()
-        || context.resolution.resolved().symbols.iter().any(|symbol| {
-            symbol.namespace == SymbolNamespace::Type
-                && symbol.kind != SymbolKind::TypeParameter
-                && symbol.spelling == name
-        })
+        || context
+            .resolution
+            .resolved()
+            .symbols_spelled(&name)
+            .any(|symbol| {
+                symbol.namespace == SymbolNamespace::Type
+                    && symbol.kind != SymbolKind::TypeParameter
+            })
 }
 
 /// Whether the type has an open position, or one that has no key.

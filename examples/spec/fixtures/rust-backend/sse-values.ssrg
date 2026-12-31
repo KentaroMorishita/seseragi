@@ -229,6 +229,20 @@ effect fn parsing -> Unit with Console = do {
   parseWith "pending" ten (source [ok (), chunk "data: 01234"])
   parseWith "pendingEnd" ten (source [ok (), chunk "data: 0123"])
   parseWith "pendingAtEnd" ten (source [ok (), chunk "data: ab\n\ndata: 0123456"])
+  // A failure comes after the events before it, also in the same chunk.
+  parse "sameRetry" [ok (), chunk "data: a\n\nretry: x\n"]
+  parse "splitRetry" [ok (), chunk "data: a\n\n", chunk "retry: x\n"]
+  parse "sameId" [ok (), chunk "data: a\n\ndata: b\n\nid: \u{0}\n"]
+  parse "sameUtf8" [ok (), raw [100, 97, 116, 97, 13, 13, 255]]
+  parse "splitUtf8" [ok (), raw [100, 97, 116, 97, 13], raw [13], raw [227], raw [100]]
+  parse "endUtf8" [ok (), raw [100, 97, 116, 97, 13, 13, 227, 129]]
+  parse "retryBeforeUtf8" [ok (), raw [114, 101, 116, 114, 121, 13, 255]]
+  parseWith "sameTooLarge" ten (source [ok (), chunk "data: ab\n\ndata: 01234567\n\n"])
+  parse "crTwice" [ok (), chunk "data: a\r\r", ok ()]
+  parse "crTrailersTwice" [ok (), chunk "data: a\r\r", trailers (), trailers ()]
+  parse "crAfterTrailers" [ok (), chunk "data: a\r\r", trailers (), chunk "data: b"]
+  parse "crRetryTwice" [ok (), chunk "retry: x\r", ok ()]
+  parseWith "crFailing" (sse.defaultDecodeLimit ()) (source [ok (), chunk "data: a\r\r"] |> streams.concat (disconnected ()))
   let failing = source [ok (), chunk "data: before\n\n"] |> streams.concat (disconnected ())
   parseWith "failing" (sse.defaultDecodeLimit ()) failing
   takeFirst ()

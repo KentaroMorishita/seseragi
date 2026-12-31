@@ -242,9 +242,8 @@ impl<'a> InitializationGraph<'a> {
 
     fn target_at(&self, span: ByteSpan, namespace: SymbolNamespace) -> Option<SymbolId> {
         self.resolved
-            .references
-            .iter()
-            .find(|reference| reference.origin == span && reference.namespace == namespace)
+            .references_at(span)
+            .find(|reference| reference.namespace == namespace)
             .and_then(|reference| reference.target)
     }
 
@@ -263,9 +262,7 @@ impl<'a> InitializationGraph<'a> {
         match (target, callee) {
             (Some(target), _) => self
                 .resolved
-                .symbols
-                .iter()
-                .find(|symbol| symbol.id == target)
+                .symbol(target)
                 .and_then(|symbol| symbol.canonical.clone()),
             (None, SurfaceExpr::Name { name, .. }) => Some(name.clone()),
             (None, _) => None,
@@ -303,13 +300,10 @@ fn local_instance_identity(
     arguments: &[seseragi_syntax::TypeRef],
 ) -> Option<String> {
     let trait_symbol = resolved
-        .references
-        .iter()
-        .find(|reference| {
-            reference.origin == trait_name_span && reference.namespace == SymbolNamespace::Trait
-        })
+        .references_at(trait_name_span)
+        .find(|reference| reference.namespace == SymbolNamespace::Trait)
         .and_then(|reference| reference.target)
-        .and_then(|target| resolved.symbols.iter().find(|symbol| symbol.id == target))?;
+        .and_then(|target| resolved.symbol(target))?;
     let trait_identity = trait_symbol.canonical.as_deref()?;
     let binders = type_parameters
         .iter()
@@ -341,9 +335,8 @@ fn declaration_symbol(
     origin: ByteSpan,
 ) -> Option<SymbolId> {
     resolved
-        .symbols
-        .iter()
-        .find(|symbol| symbol.kind == kind && symbol.origin == origin)
+        .symbols_at(origin)
+        .find(|symbol| symbol.kind == kind)
         .map(|symbol| symbol.id)
 }
 
@@ -877,9 +870,9 @@ impl<'graph, 'source, 'diagnostics> DependencyWalker<'graph, 'source, 'diagnosti
         if !self
             .graph
             .resolved
-            .symbols
-            .iter()
-            .any(|symbol| symbol.id == target && symbol.kind == SymbolKind::TraitMethod)
+            .symbol(target)
+            .into_iter()
+            .any(|symbol| symbol.kind == SymbolKind::TraitMethod)
         {
             return;
         }

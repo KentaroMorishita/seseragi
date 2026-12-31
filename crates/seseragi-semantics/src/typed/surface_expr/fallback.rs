@@ -18,9 +18,8 @@ pub(super) fn maybe_type(
     let key = context
         .resolution
         .resolved()
-        .symbols
-        .iter()
-        .find(|symbol| symbol.canonical.as_deref() == Some("std/prelude::Maybe"))
+        .symbols_named("std/prelude::Maybe")
+        .next()
         .map(|symbol| SemanticTypeKey::Adt {
             owner: symbol.id,
             arguments: vec![element.clone()],
@@ -43,9 +42,12 @@ fn maybe_element(
             arguments,
         } if canonical == "std/prelude::Maybe" => arguments,
         SemanticTypeKey::Adt { owner, arguments }
-            if context.resolution.resolved().symbols.iter().any(|symbol| {
-                symbol.id == *owner && symbol.canonical.as_deref() == Some("std/prelude::Maybe")
-            }) =>
+            if context
+                .resolution
+                .resolved()
+                .symbol(*owner)
+                .into_iter()
+                .any(|symbol| symbol.canonical.as_deref() == Some("std/prelude::Maybe")) =>
         {
             arguments
         }

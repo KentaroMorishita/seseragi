@@ -38,16 +38,17 @@ pub(super) mod pattern;
 mod record;
 mod recursion;
 mod retyped;
+mod scope;
 pub(crate) use retyped::Reader;
 mod signal;
 mod struct_value;
 mod tuple;
 
 pub(crate) struct PureExpressionContext<'a> {
-    inferred_callables: BTreeMap<SymbolId, TopLevelPureFunction>,
+    inferred_callables: scope::ScopedCallables,
     recursive_groups: Vec<recursion::RecursiveContext>,
     lexical_type_parameters: BTreeMap<String, SymbolId>,
-    parameters: BTreeMap<SymbolId, SemanticValueType>,
+    parameters: scope::ScopedMap<SemanticValueType>,
     evidence_parameters: Vec<super::call_evidence::ScopedCallEvidence>,
     deferred_let_evidence: bool,
     generalized_value_origin: Option<ByteSpan>,
@@ -62,11 +63,13 @@ impl<'a> PureExpressionContext<'a> {
     pub(crate) fn new(parameters: &[TypedParameter], resolution: &'a TypedResolution<'a>) -> Self {
         let parameters = resolution.parameter_types(parameters);
         resolution.record_receiver_bindings(&parameters);
+        let mut names = scope::ScopedMap::default();
+        names.extend(parameters);
         Self {
-            inferred_callables: BTreeMap::new(),
+            inferred_callables: Default::default(),
             recursive_groups: Vec::new(),
             lexical_type_parameters: BTreeMap::new(),
-            parameters,
+            parameters: names,
             evidence_parameters: Vec::new(),
             deferred_let_evidence: false,
             generalized_value_origin: None,
@@ -440,17 +443,15 @@ impl<'a> PureExpressionContext<'a> {
             SemanticTypeKey::Adt { owner, .. } | SemanticTypeKey::Struct { owner, .. },
         ) = (&value.key, &hydrated.key)
         {
-            let is_prelude_sum_owner = self
-                .resolution
-                .resolved()
-                .symbols
-                .iter()
-                .find(|symbol| symbol.id == *owner)
-                .is_some_and(|symbol| {
-                    crate::prelude::SUM_TYPES.iter().any(|sum| {
-                        sum.name == name && symbol.canonical.as_deref() == Some(sum.canonical)
-                    })
-                });
+            let is_prelude_sum_owner =
+                self.resolution
+                    .resolved()
+                    .symbol(*owner)
+                    .is_some_and(|symbol| {
+                        crate::prelude::SUM_TYPES.iter().any(|sum| {
+                            sum.name == name && symbol.canonical.as_deref() == Some(sum.canonical)
+                        })
+                    });
             if crate::prelude::is_standalone_symbol(SymbolNamespace::Type, name)
                 && crate::prelude::type_constructor_arity(name) != Some(0)
                 && !is_prelude_sum_owner
@@ -775,9 +776,8 @@ impl<'a> PureExpressionContext<'a> {
         let mut identities = self
             .resolution
             .resolved()
-            .symbols
-            .iter()
-            .filter(|symbol| symbol.namespace == SymbolNamespace::Trait && symbol.spelling == name)
+            .symbols_spelled(name)
+            .filter(|symbol| symbol.namespace == SymbolNamespace::Trait)
             .filter_map(|symbol| symbol.canonical.clone());
         let Some(identity) = identities.next() else {
             return crate::prelude::is_standalone_symbol(SymbolNamespace::Trait, name)
@@ -786,15 +786,6 @@ impl<'a> PureExpressionContext<'a> {
         identities
             .all(|candidate| candidate == identity)
             .then_some(identity)
-    }
-
-    pub(crate) fn with_inferred_callables(
-        &self,
-        callables: BTreeMap<SymbolId, TopLevelPureFunction>,
-    ) -> Self {
-        let mut context = self.with_expected(self.expected.clone());
-        context.inferred_callables.extend(callables);
-        context
     }
 
     pub(crate) fn infer_let(&self, value: &SurfaceExpr) -> Option<let_inference::InferredLambda> {
@@ -850,12 +841,33 @@ impl<'a> PureExpressionContext<'a> {
     }
 
     pub(super) fn with_locals(&self, locals: BTreeMap<SymbolId, SemanticValueType>) -> Self {
-        self.resolution.record_receiver_bindings(&locals);
-        let mut parameters = self.parameters.clone();
-        parameters.extend(locals);
+        let mut scope = self.scoped_locals();
+        scope.extend(locals);
+        self.with_scope(&mut scope, &self.inferred_callables)
+    }
+
+    /// The names of this context, to which a block adds its own.
+    pub(super) fn scoped_locals(&self) -> scope::ScopedLocals {
+        scope::ScopedLocals::new(self.parameters.clone())
+    }
+
+    pub(super) fn scoped_callables(&self) -> scope::ScopedCallables {
+        self.inferred_callables.clone()
+    }
+
+    /// This context with the names of `locals` and `callables`, which began as
+    /// `scoped_locals` and `scoped_callables`.
+    pub(super) fn with_scope(
+        &self,
+        locals: &mut scope::ScopedLocals,
+        callables: &scope::ScopedCallables,
+    ) -> Self {
+        let added = locals.take_pending();
+        self.resolution.record_receiver_bindings(&added);
+        locals.add(added);
         Self {
-            parameters,
-            inferred_callables: self.inferred_callables.clone(),
+            parameters: locals.names().clone(),
+            inferred_callables: callables.clone(),
             recursive_groups: self.recursive_groups.clone(),
             lexical_type_parameters: self.lexical_type_parameters.clone(),
             evidence_parameters: self.evidence_parameters.clone(),

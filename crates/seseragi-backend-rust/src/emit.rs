@@ -8,7 +8,7 @@ use seseragi_lowering::{
     CoreInstanceEvidence, CoreInstanceImplementation, CoreModule, CoreParameter,
     CoreRecordValueItem, CoreStatement, CoreTemplatePart, CoreType,
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 mod array_operations;
 mod arrays;
@@ -966,8 +966,14 @@ impl<'a> Backend<'a> {
         // Captures are explicit runtime graph edges. Code is a function
         // pointer, so no hidden Rust closure can retain an untraceable value.
         // A new parameter shadows any captured term with the same source name.
+        // The body names every value that it reads, so a term that it does not
+        // name stays out: a long `do` would otherwise copy its whole scope into
+        // each continuation.
+        let named = body
+            .split(|character: char| !character.is_ascii_alphanumeric() && character != '_')
+            .collect::<HashSet<_>>();
         let mut captures = scope.clone();
-        captures.retain(|name| name != parameter);
+        captures.retain(|name| name != parameter && named.contains(id(name).as_str()));
         let scope = &captures;
         let values = scope
             .iter()

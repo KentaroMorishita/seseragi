@@ -37,3 +37,19 @@ fn unsupported_features_have_target_codes_and_source_ranges() {
     assert!(origin.end > origin.start);
     assert!(error.message.contains("std/web/navigation::renderUrl"));
 }
+
+#[test]
+fn a_long_do_copies_only_the_values_that_each_continuation_reads() {
+    let emitted_length = |pairs: usize| {
+        let body = (0..pairs)
+            .map(|at| format!("  let x{at} = {at} + 1\n  println (show x{at})\n"))
+            .collect::<String>();
+        let source = format!("pub effect fn probe = do {{\n{body}}}\n");
+        let core = compile_core_module(CompileInput::new("long.ssrg", "native/long", &source))
+            .unwrap()
+            .core_ir;
+        emit_rust_module(&core, "probe").unwrap().source.len()
+    };
+    let (short, long) = (emitted_length(10), emitted_length(40));
+    assert!(long < short * 5, "{short} bytes grew to {long}");
+}
