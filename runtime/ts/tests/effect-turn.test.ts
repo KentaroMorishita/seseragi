@@ -589,3 +589,30 @@ test("Fibers that cancel without end do not hold back another one", async () => 
     )
   ).toMatchObject({ tag: "Right" })
 })
+
+// A Fiber that computes lets the host run between its steps, which is not the
+// end of a cancellation.
+test("a computing Fiber does not hold back one that yields", async () => {
+  let stopped = false
+  let rounds = 0
+  const computing: Effect<unknown, string, unknown> = flatMap(
+    succeed(1),
+    () => {
+      rounds += 1
+      return stopped ? succeed(1) : computing
+    }
+  )
+  const stop: Effect<unknown, string, unknown> = async () => {
+    stopped = true
+    return 2
+  }
+  let yields = stop
+  for (let count = 0; count < 5; count += 1) yields = then(yielding, yields)
+  const began = performance.now()
+  await successOf(
+    parallel([computing, yields]) as Effect<never, string, unknown>
+  )
+  expect(rounds).toBeGreaterThan(0)
+  // Each yield waits for about 10 ms of computing, not for 64 times as much.
+  expect(performance.now() - began).toBeLessThan(1500)
+})

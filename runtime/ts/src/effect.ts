@@ -481,6 +481,8 @@ export function awaitsHost(context: EffectContext): boolean {
 // Timers of the runtime itself. The work after them belongs to a turn that
 // began before they were set.
 let internalTimers = 0
+// Those of them that wait for a cancellation or a cleanup to end.
+let quietTimers = 0
 
 // A Fiber that gives way goes on after the microtasks of the others. Timers wait
 // at least a millisecond, which adds up when many Fibers take turns.
@@ -502,9 +504,11 @@ export function hasInternalTimer(): boolean {
 
 function nextTimerTurn(): Promise<void> {
   internalTimers += 1
+  quietTimers += 1
   return new Promise((resolve) =>
     nextMacrotask(() => {
       internalTimers -= 1
+      quietTimers -= 1
       resolve()
     })
   )
@@ -1964,7 +1968,7 @@ export function yieldNow(_unit?: Unit): Effect<unknown, never, Unit> {
         new Promise<void>((resolve) => {
           let held = 0
           const resume = (): void => {
-            if (hasInternalTimer() && held < mostHolds) {
+            if (quietTimers > 0 && held < mostHolds) {
               held += 1
               nextMacrotask(resume)
               return
