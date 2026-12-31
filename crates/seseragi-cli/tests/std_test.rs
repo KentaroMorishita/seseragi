@@ -896,3 +896,63 @@ pub let tests: t.Test = t.suite "scope" [
     }
     assert_eq!(String::from_utf8(output.stderr).unwrap(), expected);
 }
+
+#[test]
+fn redirected_test_reports_keep_plain_text_in_discovery_order() {
+    let temp = tempfile::tempdir().unwrap();
+    let directory = temp.path();
+    let package = package(directory);
+    fs::remove_file(package.join("tests/second.ssrg")).unwrap();
+    fs::write(
+        package.join("tests/basic.ssrg"),
+        r#"import * as t from "std/test"
+import * as effects from "std/effect"
+import * as console from "std/console"
+effect fn say text:String = do {
+  println text |> effects.mapError (\_:ConsoleError -> t.ExplicitTestFailure "console")
+  console.errorLine "\u{9B}31merr\u{9B}0m" |> effects.mapError (\_:ConsoleError -> t.ExplicitTestFailure "console")
+}
+pub let tests:t.Test = t.suite "root" [
+  t.test "z" (t.fail "\u{1B}[31mfirst\u{1B}[0m"),
+  t.test "\u{9B}31ma\u{9B}0m" (say "\u{1B}[32mmiddle\u{1B}[0m"),
+  t.test "b" (t.fail "\u{1B}]8;;https://example.org\u{1B}\\最後\u{1B}]8;;\u{7}\n[31m")
+]
+"#,
+    )
+    .unwrap();
+    let output = compare(&package, directory, &["--jobs", "3"], 1);
+    assert_eq!(
+        output.stdout,
+        b"FAIL basic::root::z\nPASS basic::root::a\nFAIL basic::root::b\n1 passed; 2 failed; 0 skipped\n"
+    );
+    assert_eq!(
+        output.stderr,
+        "basic::root::z: first\nbasic::root::a stdout:\nmiddle\nbasic::root::a stderr:\nerr\nbasic::root::b: 最後\n[31m\n".as_bytes()
+    );
+}
+
+#[test]
+fn redirected_test_reports_keep_non_ansi_characters_and_select_by_original_name() {
+    let temp = tempfile::tempdir().unwrap();
+    let directory = temp.path();
+    let package = package(directory);
+    fs::remove_file(package.join("tests/second.ssrg")).unwrap();
+    fs::write(
+        package.join("tests/basic.ssrg"),
+        r#"import * as t from "std/test"
+pub let tests:t.Test = t.skip "\u{9B}33mlater\u{9B}0m" (t.test "a\u{85}b\u{9B}0m" (t.fail "never"))
+"#,
+    )
+    .unwrap();
+    let output = compare(
+        &package,
+        directory,
+        &["--exact", "basic::a\u{85}b\u{9b}0m"],
+        0,
+    );
+    assert_eq!(
+        output.stdout,
+        "SKIP basic::a\u{85}b -- later\n0 passed; 0 failed; 1 skipped\n".as_bytes()
+    );
+    assert!(output.stderr.is_empty());
+}

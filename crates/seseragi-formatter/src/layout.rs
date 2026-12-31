@@ -738,6 +738,14 @@ fn should_join(
         return true;
     }
 
+    if matches!(
+        previous_token.kind,
+        TokenKind::KeywordMatch | TokenKind::KeywordDo
+    ) || delimiters.match_body_open(following)
+    {
+        return true;
+    }
+
     if let Some(open) = current.iter().rev().find(|index| {
         is_open_delimiter(tokens[**index].kind)
             && delimiters
@@ -811,7 +819,7 @@ fn should_join(
         )
         || matches!(
             previous_token.kind,
-            TokenKind::KeywordThen | TokenKind::KeywordElse
+            TokenKind::KeywordIf | TokenKind::KeywordThen | TokenKind::KeywordElse
         )
         || following_token.raw == "where"
     {

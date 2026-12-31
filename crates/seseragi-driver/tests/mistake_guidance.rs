@@ -407,3 +407,90 @@ fn a_pattern_as_a_lambda_parameter_is_named() {
         assert_eq!(&source[primary.start..primary.end], text);
     }
 }
+
+#[test]
+fn a_declaration_that_a_body_cannot_hold_is_named() {
+    let in_do =
+        |item: &str| format!("effect fn f = do {{\n  println \"a\"\n  {item}\n  println \"b\"\n}}");
+    let in_block = |item: &str| format!("fn f n: Int -> Int = {{\n  {item}\n  n\n}}");
+    for (item, text) in [
+        ("fn inner n: Int -> Int = n * 2", "fn"),
+        ("effect fn inner n: Int = println (show n)", "effect"),
+        (
+            "rec {\n    fn a n: Int -> Int = b n\n    fn b n: Int -> Int = a n\n  }",
+            "rec",
+        ),
+    ] {
+        assert_error(&in_do(item), "parser.function-in-do", text);
+        assert_error(
+            &in_do(&format!("pub {item}")),
+            "parser.function-in-do",
+            "pub",
+        );
+        let source = format!("{DECLARATIONS}{}\n", in_block(item));
+        assert_eq!(errors(&source), [], "{item}");
+    }
+    for item in [
+        "type T = | A | B",
+        "type T =\n    | A\n    | B",
+        "type T<A> deriving Eq, Show =\n    | A A\n    | B",
+        "alias T = { a: Int }",
+        "newtype T = { a: Int }",
+        "pub type T = | A | B",
+        "trait T<A> { fn t self: A -> Int }",
+        "instance Show<Point> {\n    fn show self: Point -> String = \"p\"\n  }",
+        "instance<A> Show<Maybe<Maybe<A>>>\n  where Show<A>, Eq<A> {\n    fn show self: Maybe<Maybe<A>> -> String = \"p\"\n  }",
+        "impl Point {\n    fn sum self: Point -> Int = self.x + self.y\n  }",
+    ] {
+        let word = item.split([' ', '<']).next().unwrap();
+        assert_error(&in_do(item), "parser.declaration-in-body", word);
+        assert_error(&in_block(item), "parser.declaration-in-body", word);
+    }
+}
+
+#[test]
+fn a_declaration_word_as_the_name_of_a_value_compiles() {
+    let source = "\
+fn type value: Maybe<Int> -> Int = match value {
+  Just n -> n
+  Nothing -> 0
+}
+effect fn struct value: Maybe<Int> = println (show value)
+pub effect fn main = do {
+  let impl = 1
+  struct Nothing
+  println (show {
+    type Nothing
+  })
+}
+";
+    assert_eq!(errors(source), []);
+}
+
+#[test]
+fn another_error_after_a_declaration_word_stays_where_it_is() {
+    for (source, message_key, text) in [
+        (
+            "effect fn f = do {\n  let r = { type Nothing, b: 1 }\n  println \"x\"\n}",
+            "parser.expected-expression",
+            ",",
+        ),
+        (
+            "fn type x: Maybe<Int> -> Int = 1\nfn f a: Int -> Int = { type Nothing + }",
+            "parser.expected-expression",
+            "}",
+        ),
+        (
+            "fn go type: Maybe<Int> -> Int = match type {\n  Nothing -> 1\n  type Just -> 2\n}",
+            "parser.expected-pattern",
+            "type Just",
+        ),
+        (
+            "fn impl x: Point -> Int = 1\nfn f a: Int -> Int = { impl Point { x: 1, y: 2 } + }",
+            "parser.expected-expression",
+            "}",
+        ),
+    ] {
+        assert_error(source, message_key, text);
+    }
+}

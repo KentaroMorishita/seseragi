@@ -55,7 +55,7 @@ fn native_json_derived_adt_decode(captures: &[V], value: V) -> V {
     let Some(case) = cases
         .get()
         .iter()
-        .find(|case| native_json_adt_case(case).0 == tag.get())
+        .find(|case| native_json_adt_case(case).0 == tag.get().as_str())
     else {
         return native_json_prepend_path(
             V::adt("std/json::JsonField", V::text("tag")),

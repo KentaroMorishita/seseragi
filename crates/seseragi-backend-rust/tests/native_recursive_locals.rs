@@ -112,6 +112,22 @@ fn main() {{
 fn recursive_local_captures_participate_in_ref_cycle_collection() {
     let source =
         include_str!("../../../examples/spec/fixtures/rust-backend/local-recursion-effects.ssrg");
+    // The tail loop never reads its own function value, so only the Ref and the
+    // closure form the cycle.
+    assert_reclaims(source, 2);
+    // A loop that reads its function value also keeps the environment that
+    // holds the captured Ref.
+    let reads_itself = source
+        .replace(
+            "else loop (n - 1)",
+            "else { let next = loop; next (n - 1) }",
+        )
+        .replace("callback 100000", "callback 10");
+    assert_ne!(reads_itself, source);
+    assert_reclaims(&reads_itself, 3);
+}
+
+fn assert_reclaims(source: &str, expected: usize) {
     let core = compile_core_module(CompileInput::new("main.ssrg", "native/main", source)).unwrap();
     let artifact = emit_rust_module(&core.core_ir, "main").unwrap();
     let main = artifact.source.rfind("fn main()").unwrap();
@@ -145,8 +161,8 @@ fn recursive_local_captures_participate_in_ref_cycle_collection() {
         .parse()
         .unwrap();
     assert!(
-        reclaimed >= 3,
-        "must reclaim the Ref, recursive closure and captured environment: {stderr}"
+        reclaimed >= expected,
+        "must reclaim at least {expected} values of the cycle: {stderr}"
     );
 }
 

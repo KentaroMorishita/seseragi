@@ -26,6 +26,9 @@ enum ConcurrentOperation {
     QueueTake,
     QueueTryOffer,
     QueueTryTake,
+    // Takes what the Fibers in the second capture send, as part of the
+    // caller's own work: the wait is no checkpoint. Not a source operation.
+    QueueTakeOwned,
     QueueSize,
     QueueClose,
     // Offers to a buffer that does not wait for space; see `offer_bounded`.
@@ -44,6 +47,9 @@ enum ConcurrentOperation {
     // Whether a Fiber ends in the turn another one ended in, or an earlier
     // one. Waits while the Fiber is still in that turn.
     EndsInTurn,
+    // Whether the Queue in the first capture holds a value before the Fiber in
+    // the second one leaves the turn in the third.
+    ArrivesInTurn,
     // Enters the turn in the first capture, unless it is Unit, and returns the
     // turn the Fiber is in.
     Turn,
@@ -203,7 +209,8 @@ enum NativeWait {
     // references that hold one while it runs.
     Owned(V, V),
     // The Fiber, the turn to end in, and how often it was found still in it.
-    EndsInTurn(V, u64, usize),
+    // With a Queue, a value in it counts as the end.
+    EndsInTurn(V, u64, usize, Option<V>),
 }
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum WaitKey {
@@ -259,6 +266,9 @@ struct NativeTask {
     process_signal: Option<usize>,
     // The task reached a checkpoint, so it resumes in a new turn.
     checkpoint: bool,
+    // The Fibers that send what the task takes from a Queue, while that wait
+    // is no checkpoint.
+    senders: Option<V>,
     // The task called `yieldNow` and has not resumed.
     yielding: bool,
 }
@@ -275,6 +285,20 @@ impl NativeTask {
             || self.process_signal.is_some()
     }
 }
+/// The longest time until the scheduler looks again at a host wait that wakes
+/// nobody.
+const NATIVE_HOST_POLL_LIMIT: std::time::Duration = std::time::Duration::from_millis(10);
+
+// How long to rest before the next look at a host wait that has lasted for
+// `waited`. A short wait then ends soon after its result is there, and a long
+// one costs little.
+fn native_host_poll_rest(waited: std::time::Duration) -> std::time::Duration {
+    (waited / 8).clamp(
+        std::time::Duration::from_micros(100),
+        NATIVE_HOST_POLL_LIMIT,
+    )
+}
+
 #[derive(Default)]
 struct NativeScheduler {
     // Boxed, so a turn that takes a task out and puts it back moves only a
@@ -289,6 +313,9 @@ struct NativeScheduler {
     // A stdin or child wait began and no poll has seen it. Its input may be
     // here already, and nothing would wake the scheduler for it.
     unpolled: bool,
+    // When the scheduler first rested since a stdin or child wait began or
+    // ended.
+    resting: Cell<Option<std::time::Instant>>,
     test_sleeps: u64,
     sync_tickets: u64,
     roots: BTreeMap<usize, Rc<RefCell<NativeProcess>>>,
@@ -378,6 +405,7 @@ impl NativeScheduler {
                 test_sleep: None,
                 process_signal: None,
                 checkpoint: false,
+                senders: None,
                 yielding: false,
             }),
         );
@@ -427,16 +455,23 @@ impl NativeScheduler {
             return;
         }
         let mut timeout = self.next_timer_wait();
-        if self.roots.values().any(|process| process.borrow().active())
-            || self
-                .hosted_tasks()
-                .any(|(_, task)| task.stdin.is_some() || task.child.is_some())
-        {
-            timeout = Some(
-                timeout
-                    .unwrap_or(std::time::Duration::MAX)
-                    .min(std::time::Duration::from_millis(10)),
-            );
+        if self.roots.values().any(|process| process.borrow().active()) {
+            timeout = Some(timeout.map_or(NATIVE_HOST_POLL_LIMIT, |timeout| {
+                timeout.min(NATIVE_HOST_POLL_LIMIT)
+            }));
+        }
+        if self.hosted_tasks().any(|(_, task)| {
+            task.child.is_some()
+                || task
+                    .stdin
+                    .as_ref()
+                    .is_some_and(|stdin| !(stdin.cursor.borrow().hosted && native_wake_on_stdin()))
+        }) {
+            let now = std::time::Instant::now();
+            let since = self.resting.get().unwrap_or(now);
+            self.resting.set(Some(since));
+            let rest = native_host_poll_rest(now - since);
+            timeout = Some(timeout.map_or(rest, |timeout| timeout.min(rest)));
         }
         if let Some(maximum) = maximum {
             timeout = Some(timeout.unwrap_or(std::time::Duration::MAX).min(maximum));
@@ -579,6 +614,7 @@ impl NativeScheduler {
                     Ok(child) => {
                         task.child = Some(child);
                         self.unpolled = true;
+                        self.resting.set(None);
                     }
                     Err(exit) => {
                         task.machine.resume(Err(exit));
@@ -595,6 +631,7 @@ impl NativeScheduler {
                     Ok(stdin) => {
                         task.stdin = Some(stdin);
                         self.unpolled = true;
+                        self.resting.set(None);
                     }
                     Err(exit) => {
                         task.machine.resume(Err(exit));
@@ -671,7 +708,11 @@ impl NativeScheduler {
                 self.ready.push_back(id);
             }
             NativeTurn::Complete(outcome) => {
-                native_http_server_task_ended(id, &outcome);
+                let outcome = if native_http_server_task_ended(id, &outcome) {
+                    Ok(V::Unit)
+                } else {
+                    outcome
+                };
                 native_ws_server_task_ended(id, &outcome);
                 task.handle.fiber().outcome.replace(Some(outcome.clone()));
                 self.wake(WaitKey::Fiber(id));
@@ -684,10 +725,8 @@ impl NativeScheduler {
         // enters the turn that Fiber ended in.
         if yielded
             || task.has_host_wait()
-            || matches!(
-                task.waiting,
-                Some(NativeWait::Deferred(_) | NativeWait::Sync(..))
-            )
+            || matches!(task.waiting, Some(NativeWait::Deferred(_)))
+            || matches!(task.waiting, Some(NativeWait::Sync(..))) && task.senders.is_none()
         {
             task.checkpoint = true;
         }
@@ -778,6 +817,7 @@ impl NativeScheduler {
         }
         // The cancellation ends the wait, so the task stays in its turn.
         task.checkpoint = false;
+        task.senders = None;
         if task.yielding {
             task.yielding = false;
             task.machine.resume(Err(NativeExit::Cancelled));
@@ -1022,6 +1062,7 @@ impl NativeScheduler {
             if let Some(outcome) = task.child.as_mut().and_then(NativeChildTask::poll) {
                 task.child = None;
                 task.machine.resume(outcome);
+                self.resting.set(None);
                 self.ready.push_back(*id);
             }
         }
@@ -1034,6 +1075,7 @@ impl NativeScheduler {
             if let Some(outcome) = task.stdin.as_mut().and_then(NativeStdinTask::poll) {
                 task.stdin = None;
                 task.machine.resume(outcome);
+                self.resting.set(None);
                 self.ready.push_back(*id);
             }
         }
@@ -1087,18 +1129,21 @@ impl NativeScheduler {
             let Some(task) = self.tasks.get(&id) else {
                 continue;
             };
-            let Some(NativeWait::EndsInTurn(fiber, limit, waited)) = &task.waiting else {
+            let Some(NativeWait::EndsInTurn(fiber, limit, waited, queue)) = &task.waiting else {
                 continue;
             };
             let within = fiber.fiber().turn.get() <= *limit;
-            let ended = fiber.fiber().outcome.borrow().is_some();
+            let ended = fiber.fiber().outcome.borrow().is_some()
+                || queue
+                    .as_ref()
+                    .is_some_and(|queue| !queue.queue().buffer.borrow().is_empty());
             let wait = !ended
                 && within
                 && *waited < NATIVE_YIELD_BUDGET
                 && self.in_turn(fiber.fiber().task);
             let task = self.tasks.get_mut(&id).expect("deciding native task");
             if wait {
-                if let Some(NativeWait::EndsInTurn(_, _, waited)) = &mut task.waiting {
+                if let Some(NativeWait::EndsInTurn(_, _, waited, _)) = &mut task.waiting {
                     *waited += 1;
                 }
                 waiting.push(id);
@@ -1121,7 +1166,14 @@ impl NativeScheduler {
         }
         match &task.waiting {
             None | Some(NativeWait::Settle | NativeWait::EndsInTurn(..)) => true,
-            Some(NativeWait::Deferred(_) | NativeWait::Sync(..)) => false,
+            Some(NativeWait::Sync(..)) => match &task.senders {
+                Some(V::Array(fibers)) => fibers
+                    .get()
+                    .iter()
+                    .any(|fiber| self.in_turn(fiber.fiber().task)),
+                _ => false,
+            },
+            Some(NativeWait::Deferred(_)) => false,
             Some(NativeWait::Fiber(fiber, _)) => self.in_turn(fiber.fiber().task),
             Some(NativeWait::Owned(_, fibers)) => {
                 let V::Array(fibers) = fibers else {
@@ -1188,6 +1240,7 @@ impl NativeScheduler {
             .scopes
             .last_mut()
             .expect("owning Fiber scope");
+        scope.forget_finished_children();
         scope.children.push(child.clone());
         scope.finalizers.push(V::effect(
             Instruction::Concurrent(ConcurrentOperation::Supervise),
@@ -1209,6 +1262,7 @@ impl NativeScheduler {
             | ConcurrentOperation::QueueTake
             | ConcurrentOperation::QueueTryOffer
             | ConcurrentOperation::QueueTryTake
+            | ConcurrentOperation::QueueTakeOwned
             | ConcurrentOperation::QueueSize
             | ConcurrentOperation::QueueClose
             | ConcurrentOperation::QueueOfferBounded
@@ -1314,7 +1368,16 @@ impl NativeScheduler {
             }
             ConcurrentOperation::EndsInTurn => {
                 let limit = c[1].fiber().turn.get();
-                task.waiting = Some(NativeWait::EndsInTurn(c[0].clone(), limit, 0));
+                task.waiting = Some(NativeWait::EndsInTurn(c[0].clone(), limit, 0, None));
+                self.deciding.push(id);
+                return;
+            }
+            ConcurrentOperation::ArrivesInTurn => {
+                let V::Int(limit) = c[2] else {
+                    panic!("Rust ABI: turn")
+                };
+                let queue = Some(c[0].clone());
+                task.waiting = Some(NativeWait::EndsInTurn(c[1].clone(), limit as u64, 0, queue));
                 self.deciding.push(id);
                 return;
             }
@@ -1689,6 +1752,51 @@ mod scheduler_tests {
         assert_eq!(LIVE.with(Cell::get), 0);
     }
     #[test]
+    fn finished_children_leave_a_scope_that_stays_open() {
+        enable_cycle_collection();
+        let log = V::reference(V::text(""));
+        let counts = V::reference(V::Int(0));
+        let gate = deferred();
+        // One child waits until the scope closes, while others come and go.
+        let waiting = acquired(&log, op("std/deferred::await", vec![gate.clone()]));
+        let mut plan = V::leaf(vec![counts.clone()], |c, context| {
+            let scope = context.scopes.last().expect("caller scope");
+            let running = scope
+                .children
+                .iter()
+                .filter(|child| child.fiber().outcome.borrow().is_none())
+                .count();
+            assert_eq!(running, 1);
+            let count = scope.children.len().max(scope.finalizers.len());
+            c[0].write_reference(V::Int(count as i64));
+            Ok(V::Unit)
+        });
+        for _ in 0..1000 {
+            let child = then(
+                op("std/effect::yieldNow", vec![V::Unit]),
+                done(V::text("result")),
+            );
+            plan = then(
+                V::bind(
+                    op("std/effect::fork", vec![child]),
+                    V::fun(vec![], |_, fiber| op("std/effect::join", vec![fiber])),
+                ),
+                plan,
+            );
+        }
+        let plan = acquired(&log, then(op("std/effect::fork", vec![waiting]), plan));
+        assert!(run(plan).is_ok());
+        // The scope still cancels the waiting child, and then releases.
+        assert_eq!(log.read_reference().render(), "AARR");
+        let V::Int(count) = counts.read_reference() else {
+            panic!("count of the children")
+        };
+        assert!(count <= 16, "{count} children are left in the scope");
+        drop((log, counts, gate));
+        collect_cycles().unwrap();
+        assert_eq!(LIVE.with(Cell::get), 0);
+    }
+    #[test]
     fn cancellation_is_masked_while_a_finalizer_is_suspended() {
         enable_cycle_collection();
         let log = V::reference(V::text(""));
@@ -1796,6 +1904,22 @@ mod scheduler_tests {
         assert_eq!(LIVE.with(Cell::get), 0);
     }
     #[test]
+    fn a_host_wait_is_looked_at_often_at_first_and_rarely_later() {
+        use std::time::Duration;
+        let rest = |micros| native_host_poll_rest(Duration::from_micros(micros));
+        assert_eq!(rest(0), Duration::from_micros(100));
+        assert_eq!(rest(16_000), Duration::from_millis(2));
+        assert_eq!(rest(60_000_000), NATIVE_HOST_POLL_LIMIT);
+        // The looks during a wait of a minute without news.
+        let (mut waited, mut looks) = (Duration::ZERO, 0);
+        while waited < Duration::from_secs(60) {
+            waited += native_host_poll_rest(waited);
+            looks += 1;
+        }
+        assert!(looks < 6_100, "{looks}");
+    }
+
+    #[test]
     fn a_yield_lets_other_fibers_run_until_they_wait() {
         enable_cycle_collection();
         let log = V::reference(V::text(""));
@@ -1895,6 +2019,23 @@ mod scheduler_tests {
 }
 
 // Whether `finalizer` waits for a child that `fork_child` started.
+impl NativeScope {
+    /// A Fiber that ended needs nothing from its scope any more, and would
+    /// keep its result alive. This looks for them only when the list of the
+    /// children is full, and then leaves as much room as it had to look at, so
+    /// it costs little for each Fiber.
+    fn forget_finished_children(&mut self) {
+        if self.children.len() < self.children.capacity() {
+            return;
+        }
+        let running = |child: &V| child.fiber().outcome.borrow().is_none();
+        self.children.retain(running);
+        self.finalizers
+            .retain(|plan| !native_is_supervision(plan) || running(&plan.plan().1[0]));
+        self.children.reserve(self.finalizers.len() + 1);
+    }
+}
+
 fn native_is_supervision(finalizer: &V) -> bool {
     matches!(finalizer, V::Effect(plan) if matches!(
         plan.get().instruction,

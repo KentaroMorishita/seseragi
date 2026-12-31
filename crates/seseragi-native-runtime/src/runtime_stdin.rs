@@ -16,6 +16,8 @@ const NATIVE_STDIN_MAX_POSITION: u64 = 9_007_199_254_740_991;
 type NativeStdinRead = dyn FnMut(&mut [u8]) -> std::io::Result<Option<usize>>;
 struct NativeStdin {
     read: Box<NativeStdinRead>,
+    // Whether `read` takes its input from the host, which can tell of news.
+    hosted: bool,
     buffered: Vec<u8>,
     index: usize,
     offset: u64,
@@ -26,6 +28,7 @@ impl Default for NativeStdin {
     fn default() -> Self {
         Self {
             read: Box::new(native_poll_stdin),
+            hosted: true,
             buffered: Vec::new(),
             index: 0,
             offset: 0,
@@ -277,8 +280,64 @@ pub fn native_stdin_operation(name: &str, arguments: Vec<V>) -> V {
     }
 }
 
+// Wakes the current thread once the host has input, or its end. This reads
+// nothing, so a read that is cancelled meanwhile loses no input. False if the
+// host cannot tell, and the caller has to look again by itself.
 #[cfg(unix)]
-fn native_poll_stdin(bytes: &mut [u8]) -> std::io::Result<Option<usize>> {
+fn native_wake_on_stdin() -> bool {
+    use std::sync::{Condvar, Mutex, OnceLock, PoisonError};
+    struct Watch {
+        waiting: Mutex<Vec<std::thread::Thread>>,
+        asked: Condvar,
+    }
+    static WATCH: Watch = Watch {
+        waiting: Mutex::new(Vec::new()),
+        asked: Condvar::new(),
+    };
+    static STARTED: OnceLock<bool> = OnceLock::new();
+    let watched = *STARTED.get_or_init(|| {
+        std::thread::Builder::new()
+            .name("seseragi-stdin-watch".into())
+            .spawn(|| loop {
+                {
+                    let mut waiting = WATCH.waiting.lock().unwrap_or_else(PoisonError::into_inner);
+                    while waiting.is_empty() {
+                        waiting = WATCH
+                            .asked
+                            .wait(waiting)
+                            .unwrap_or_else(PoisonError::into_inner);
+                    }
+                }
+                if native_stdin_ready(-1).is_err() {
+                    std::thread::sleep(NATIVE_HOST_POLL_LIMIT);
+                }
+                let mut waiting = WATCH.waiting.lock().unwrap_or_else(PoisonError::into_inner);
+                for thread in waiting.drain(..) {
+                    thread.unpark();
+                }
+            })
+            .is_ok()
+    });
+    if watched {
+        let current = std::thread::current();
+        let mut waiting = WATCH.waiting.lock().unwrap_or_else(PoisonError::into_inner);
+        if waiting.iter().all(|thread| thread.id() != current.id()) {
+            waiting.push(current);
+            WATCH.asked.notify_one();
+        }
+    }
+    watched
+}
+
+#[cfg(not(unix))]
+fn native_wake_on_stdin() -> bool {
+    false
+}
+
+// Whether a read of the host's stdin ends at once. Waits for that for
+// `timeout` milliseconds, or without a limit if it is negative.
+#[cfg(unix)]
+fn native_stdin_ready(timeout: i32) -> std::io::Result<bool> {
     #[repr(C)]
     struct PollFd {
         fd: i32,
@@ -291,23 +350,30 @@ fn native_poll_stdin(bytes: &mut [u8]) -> std::io::Result<Option<usize>> {
     type PollCount = u32;
     unsafe extern "C" {
         fn poll(fds: *mut PollFd, count: PollCount, timeout: i32) -> i32;
-        fn read(fd: i32, bytes: *mut u8, count: usize) -> isize;
     }
     let mut descriptor = PollFd {
         fd: 0,
         events: 1,
         revents: 0,
     };
-    let ready = unsafe { poll(&mut descriptor, 1, 0) };
+    let ready = unsafe { poll(&mut descriptor, 1, timeout) };
     if ready < 0 {
         let error = std::io::Error::last_os_error();
         return if error.kind() == std::io::ErrorKind::Interrupted {
-            Ok(None)
+            Ok(false)
         } else {
             Err(error)
         };
     }
-    if ready == 0 {
+    Ok(ready > 0)
+}
+
+#[cfg(unix)]
+fn native_poll_stdin(bytes: &mut [u8]) -> std::io::Result<Option<usize>> {
+    unsafe extern "C" {
+        fn read(fd: i32, bytes: *mut u8, count: usize) -> isize;
+    }
+    if !native_stdin_ready(0)? {
         return Ok(None);
     }
     let count = unsafe { read(0, bytes.as_mut_ptr(), bytes.len()) };
@@ -478,6 +544,7 @@ mod stdin_tests {
         let data = data.as_ref().to_vec();
         let mut position = 0;
         Rc::new(RefCell::new(NativeStdin {
+            hosted: false,
             read: Box::new(move |bytes| {
                 let count = size.min(bytes.len()).min(data.len() - position);
                 bytes[..count].copy_from_slice(&data[position..position + count]);

@@ -7,8 +7,10 @@ effect fn ignore _error: ConsoleError -> Unit with Console = effects.succeed ()
 effect fn say message: String -> Unit with Console = println message |> effects.recover ignore
 
 // Each opened source logs when it is released, so early stops are visible.
-effect fn opened label: String -> Unit with Console =
-  effects.acquireRelease (say `open:${label}`) (\_: Unit -> say `close:${label}`)
+effect fn opened label: String -> Unit with Console = do {
+  effects.acquireRelease (effects.succeed ()) (\_: Unit -> say `close:${label}`)
+  say `open:${label}`
+}
 
 fn ints values: Array<Int> -> streams.Stream<{ console: Console }, String, Int> = streams.fromArray values
 
@@ -84,8 +86,9 @@ pub effect fn main -> Unit with Console fails String = do {
   zipFailed <- streams.zip (failing "right") (ints [1, 2]) |> streams.runCollect |> effects.attempt
   say (show zipFailed)
 
-  // An end stops the pull still waiting on the other side. When an end and a
-  // failure arrive in the same turn, the failure wins.
+  // An end stops the pull still waiting on the other side. A side that prints
+  // before it fails does so in a later turn, so the end wins. For a failure in
+  // the same turn, see stream-turn-order.
   queue <- queues.unbounded<Int> ()
   rightWaits <- streams.zip (blocked "right" queue) nothing |> streams.runCollect
   say (show rightWaits)

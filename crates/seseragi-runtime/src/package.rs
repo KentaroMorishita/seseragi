@@ -563,6 +563,10 @@ const PROVIDER_FILES: &[(&str, &str)] = &[
         include_str!("../../../runtime/providers/http-client.ts"),
     ),
     (
+        "http-connection-pool.ts",
+        include_str!("../../../runtime/providers/http-connection-pool.ts"),
+    ),
+    (
         "http1-stream.ts",
         include_str!("../../../runtime/providers/http1-stream.ts"),
     ),

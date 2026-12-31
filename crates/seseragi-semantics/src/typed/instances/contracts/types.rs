@@ -12,6 +12,7 @@ mod resolution;
 pub(super) use operator::{imported_operator_method_matches, local_operator_method_matches};
 
 pub(crate) use coherence::{dependency_head, local_head, CoherenceHead, HeadRelation};
+pub(in crate::typed::instances) use model::TypeIdentity;
 use model::{ContractMethod, ContractType};
 use resolution::{contract_constraint, contract_type, declaration_type_parameters, method_binders};
 
@@ -53,12 +54,8 @@ pub(crate) fn alias_constructor_type_function(
             }
             ContractType::Named(TypeIdentity::Canonical(canonical)) => {
                 let name = resolved
-                    .symbols
-                    .iter()
-                    .find(|symbol| {
-                        symbol.namespace == crate::SymbolNamespace::Type
-                            && symbol.canonical.as_deref() == Some(&canonical)
-                    })
+                    .symbols_named(&canonical)
+                    .find(|symbol| symbol.namespace == crate::SymbolNamespace::Type)
                     .map(|symbol| symbol.spelling.clone())
                     .unwrap_or_else(|| canonical.clone());
                 TypedType::ExternalNamed {
@@ -206,16 +203,11 @@ fn render_identity(
         ContractType::TypeFunctionParameter { depth, index } => format!("@{depth}:{index}"),
         ContractType::Binder(index) => format!("${index}"),
         ContractType::Parameter(id) => {
-            let symbol = resolved.symbols.iter().find(|symbol| symbol.id == *id)?;
+            let symbol = resolved.symbol(*id)?;
             format!("${}", binders.get(symbol.spelling.as_str())?)
         }
         ContractType::Named(TypeIdentity::Canonical(identity)) => identity.clone(),
-        ContractType::Named(TypeIdentity::Symbol(id)) => resolved
-            .symbols
-            .iter()
-            .find(|symbol| symbol.id == *id)?
-            .spelling
-            .clone(),
+        ContractType::Named(TypeIdentity::Symbol(id)) => resolved.symbol(*id)?.spelling.clone(),
         ContractType::Apply {
             constructor,
             arguments,

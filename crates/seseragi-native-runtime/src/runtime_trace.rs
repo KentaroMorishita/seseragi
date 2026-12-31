@@ -299,7 +299,7 @@ mod trace_tests {
         const MIB: usize = 1024 * 1024;
         type Payload = fn() -> V;
         let payloads: [Payload; 3] = [
-            || V::Text(Shared::new("x".repeat(MIB))),
+            || V::string("x".repeat(MIB)),
             || V::Bytes(Shared::new(vec![0; MIB])),
             || V::Array(Shared::new(vec![V::Int(0); MIB / size_of::<V>()])),
         ];

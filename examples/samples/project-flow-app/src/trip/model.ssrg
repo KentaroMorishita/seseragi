@@ -305,13 +305,15 @@ fn reorderWithinDay day: DayFilter -> id: String -> moveUp: Bool -> spots: Array
     let daySpots = spotsForDay day spots
     let otherSpots = arrays.filter (\s: Spot -> s.day != targetDay) spots
     let idx = findIndexHelper daySpots id 0
-    let reordered = if moveUp && idx > 0 then swapAdjacent daySpots (idx - 1) else if
-    ! moveUp
-      && idx >= 0
-      && idx + 1 < arrays.length daySpots then
-      swapAdjacent daySpots idx
-    else
-      daySpots
+    let reordered =
+      if moveUp && idx > 0 then
+        swapAdjacent daySpots (idx - 1)
+      else if ! moveUp
+        && idx >= 0
+        && idx + 1 < arrays.length daySpots then
+        swapAdjacent daySpots idx
+      else
+        daySpots
     if targetDay == 1 then
       arrays.concat [
         reordered,

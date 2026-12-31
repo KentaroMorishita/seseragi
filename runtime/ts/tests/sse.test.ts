@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { fromUint8Array, toUint8Array } from "../src/bytes"
-import { run } from "../src/effect"
+import { fail, run, unit } from "../src/effect"
 import {
   emptyHeaders,
   Http1_1,
@@ -17,13 +17,23 @@ import {
   event,
   events,
   SseEventTooLarge,
+  SseInvalidUtf8,
+  SseMalformedHttpEvents,
   SseMalformedId,
   SseMalformedRetry,
+  type SseParseError,
   withEventName,
   withId,
   withRetryMillis,
 } from "../src/sse"
-import { fromArray, runCollect } from "../src/stream"
+import {
+  concat,
+  fromArray,
+  fromEffect,
+  runCollect,
+  runForEach,
+  type Stream,
+} from "../src/stream"
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
@@ -59,6 +69,39 @@ async function decodeChunks(chunks: Uint8Array[], limitBytes?: number) {
     ...chunks.map((c) => ResponseBodyChunk(fromUint8Array(c))),
   ]
   return await run(runCollect(events(limit, fromArray(httpEvents))), undefined)
+}
+
+// The events that arrive, and the failure that ends them.
+async function readEvents(
+  source: Stream<unknown, unknown, HttpEvent>,
+  limit = defaultDecodeLimit()
+) {
+  const seen: unknown[] = []
+  const result = await run(
+    runForEach(
+      (value) => () => {
+        seen.push(value)
+        return unit
+      },
+      events(limit, source)
+    ),
+    undefined
+  )
+  if (result.kind !== "failure") throw new Error("the events did not fail")
+  return { seen, error: result.error as unknown }
+}
+
+async function readUntilFailure(chunks: Uint8Array[], limitBytes: number) {
+  const limit = decodeLimit(limitBytes)
+  if (limit.tag !== "Right") throw new Error("limit")
+  const { seen, error } = await readEvents(
+    fromArray<unknown, unknown, HttpEvent>([
+      makeHead(),
+      ...chunks.map((chunk) => ResponseBodyChunk(fromUint8Array(chunk))),
+    ]),
+    limit.value
+  )
+  return [...seen, (error as { value: unknown }).value]
 }
 
 describe("std/http/sse", () => {
@@ -159,6 +202,62 @@ describe("std/http/sse", () => {
       expect(badRetry.error).toEqual({
         tag: "Right",
         value: SseMalformedRetry("12ms"),
+      })
+    }
+  })
+
+  test("delivers the events before a failure however the chunks are split", async () => {
+    const first = encoder.encode("\uFEFFdata: あ\r\r")
+    const cases: [Uint8Array, SseParseError][] = [
+      [encoder.encode("retry: x\n\n"), SseMalformedRetry("x")],
+      [encoder.encode("id: a\0b\n\n"), SseMalformedId],
+      [encoder.encode(`data: ${"x".repeat(40)}`), SseEventTooLarge(20)],
+      [Uint8Array.of(0xe3, 0x81, 0x0a), SseInvalidUtf8],
+      [Uint8Array.of(0xe3, 0x81), SseInvalidUtf8],
+      [
+        encoder.encode("retry: x\r\u{1F680}").slice(0, -1),
+        SseMalformedRetry("x"),
+      ],
+    ]
+    for (const [rest, error] of cases) {
+      const bytes = Uint8Array.of(...first, ...rest)
+      for (let size = 1; size <= bytes.length; size += 1) {
+        const chunks: Uint8Array[] = []
+        for (let at = 0; at < bytes.length; at += size) {
+          chunks.push(bytes.slice(at, at + size))
+        }
+        expect(await readUntilFailure(chunks, 20)).toEqual([event("あ"), error])
+      }
+    }
+  })
+
+  test("reads a pending CR before a failure from outside the text", async () => {
+    const chunk = (text: string) =>
+      ResponseBodyChunk(fromUint8Array(encoder.encode(text)))
+    const malformed = {
+      tag: "Right",
+      value: SseMalformedHttpEvents("response started twice"),
+    }
+    for (const [body, error, expected] of [
+      ["data: a\n\n", malformed, [event("a")]],
+      ["data: a\r\r", malformed, [event("a")]],
+      ["data: a\r\r", { tag: "Left", value: "lost" }, [event("a")]],
+      ["retry: x\r", malformed, []],
+      ["retry: x\r", { tag: "Left", value: "lost" }, []],
+    ] as const) {
+      const head = fromArray<unknown, string, HttpEvent>([
+        makeHead(),
+        chunk(body),
+      ])
+      const last: Stream<unknown, string, HttpEvent> =
+        error.tag === "Left"
+          ? fromEffect(fail(error.value))
+          : fromArray([makeHead()])
+      expect(await readEvents(concat(last, head))).toEqual({
+        seen: [...expected],
+        error: body.startsWith("retry")
+          ? { tag: "Right", value: SseMalformedRetry("x") }
+          : error,
       })
     }
   })

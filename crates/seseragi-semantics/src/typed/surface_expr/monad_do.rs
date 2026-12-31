@@ -4,7 +4,6 @@ use crate::{TypedConstraint, TypedExpr, TypedMonadDoStatement, TypedType};
 use seseragi_syntax::{
     ByteSpan, SurfaceDoItem, SurfaceExpr, SurfaceLambdaParameter, SurfacePattern,
 };
-use std::collections::BTreeMap;
 
 use super::do_binding::DoBindings;
 use super::pattern::type_pattern;
@@ -50,8 +49,8 @@ pub(crate) fn first_action_is_in(
     is_other: impl Fn(&TypedType) -> bool,
 ) -> bool {
     let base_context = base_context.without_expected().with_lexical_scope(origin);
-    let mut locals = BTreeMap::new();
-    let mut inferred_callables = BTreeMap::new();
+    let mut locals = base_context.scoped_locals();
+    let mut inferred_callables = base_context.scoped_callables();
     let mut first = result;
     for item in items {
         let (pattern, type_ref, value) = match item {
@@ -70,9 +69,7 @@ pub(crate) fn first_action_is_in(
             pattern,
             type_ref.as_ref(),
             value,
-            &base_context
-                .with_locals(locals.clone())
-                .with_inferred_callables(inferred_callables.clone()),
+            &base_context.with_scope(&mut locals, &inferred_callables),
             Reader::Let,
             type_surface_expression,
         );
@@ -87,9 +84,7 @@ pub(crate) fn first_action_is_in(
     let Some(first) = first else {
         return false;
     };
-    let context = base_context
-        .with_locals(locals)
-        .with_inferred_callables(inferred_callables);
+    let context = base_context.with_scope(&mut locals, &inferred_callables);
     let actual = inferred_type_from_expr(&type_surface_expression(first, &context).value);
     is_other(&actual)
         && monad_parts(&actual).is_some_and(|(constructor, _)| {
@@ -129,8 +124,8 @@ fn type_monad_do_with(
         }
     }
 
-    let mut locals = BTreeMap::new();
-    let mut inferred_callables = BTreeMap::new();
+    let mut locals = base_context.scoped_locals();
+    let mut inferred_callables = base_context.scoped_callables();
     let mut statements = Vec::new();
     let mut merged = SurfaceExpressionAnalysis::valid_with_semantic_type(
         hole(origin),
@@ -143,8 +138,7 @@ fn type_monad_do_with(
     let bindings = DoBindings::new(items, result, base_context);
     for (index, item) in items.iter().enumerate() {
         let context = base_context
-            .with_locals(locals.clone())
-            .with_inferred_callables(inferred_callables.clone())
+            .with_scope(&mut locals, &inferred_callables)
             .with_expected(match item {
                 SurfaceDoItem::Let { .. } => None,
                 // Intermediate actions share the constructor, but infer their
@@ -327,8 +321,7 @@ fn type_monad_do_with(
         return merged;
     };
     let result_context = base_context
-        .with_locals(locals)
-        .with_inferred_callables(inferred_callables)
+        .with_scope(&mut locals, &inferred_callables)
         .with_expected(
             expected
                 .clone()

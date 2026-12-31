@@ -1583,17 +1583,15 @@ fn standard_callable_type_document(
 
 fn symbol_by_canonical(resolved: &ResolvedModule, canonical: &str) -> Option<SymbolId> {
     resolved
-        .symbols
-        .iter()
-        .find(|symbol| symbol.canonical.as_deref() == Some(canonical))
+        .symbols_named(canonical)
+        .next()
         .map(|symbol| symbol.id)
 }
 
 fn local_symbol_at(resolved: &ResolvedModule, name: &str, origin: ByteSpan) -> Option<SymbolId> {
     resolved
-        .symbols
-        .iter()
-        .find(|symbol| symbol.spelling == name && symbol.origin == origin)
+        .symbols_spelled(&name)
+        .find(|symbol| symbol.origin == origin)
         .map(|symbol| symbol.id)
 }
 
@@ -1604,11 +1602,9 @@ fn local_symbol_in_range(
     kind: SymbolKind,
 ) -> Option<SymbolId> {
     resolved
-        .symbols
-        .iter()
+        .symbols_spelled(&name)
         .filter(|symbol| {
-            symbol.spelling == name
-                && symbol.kind == kind
+            symbol.kind == kind
                 && symbol.origin.start >= origin.start
                 && symbol.origin.end <= origin.end
         })

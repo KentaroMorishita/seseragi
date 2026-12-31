@@ -22,24 +22,24 @@ pub(super) struct TypeScriptTypeContext {
     initialization_reads: Arc<super::initialization_reads::InitializationReads>,
     retain_runtime_sources: bool,
     imported_names: Arc<BTreeMap<String, String>>,
-    polymorphic_bindings: BTreeSet<String>,
-    constructors: BTreeSet<String>,
-    constructor_kinds: BTreeMap<String, u32>,
+    polymorphic_bindings: Arc<BTreeSet<String>>,
+    constructors: Arc<BTreeSet<String>>,
+    constructor_kinds: Arc<BTreeMap<String, u32>>,
     project_higher_kinds: bool,
     constructor_position: bool,
     type_function_scopes: Vec<Vec<u32>>,
-    kind_templates: BTreeMap<String, super::TypeScriptKindConstructor>,
+    kind_templates: Arc<BTreeMap<String, super::TypeScriptKindConstructor>>,
     kind_requirements: Arc<Mutex<super::kinds::Requirements>>,
     closed_display_dictionaries:
         Arc<Mutex<BTreeMap<String, super::TypeScriptClosedDisplayDictionary>>>,
     value_parameters: BTreeSet<String>,
-    arities: BTreeMap<String, u32>,
-    private_struct_names: BTreeSet<String>,
+    arities: Arc<BTreeMap<String, u32>>,
+    private_struct_names: Arc<BTreeSet<String>>,
     private_representation: bool,
-    erased_newtypes: BTreeSet<String>,
+    erased_newtypes: Arc<BTreeSet<String>>,
     /// The constructors of the ADTs and newtypes that this module declares.
-    local_constructors: BTreeSet<String>,
-    foreign_scalar_results: BTreeMap<String, (usize, usize, usize)>,
+    local_constructors: Arc<BTreeSet<String>>,
+    foreign_scalar_results: Arc<BTreeMap<String, (usize, usize, usize)>>,
     /// The type of a call, and of a `let` bound to one, can keep the name
     /// of a type parameter that the call leaves unfixed, such as the `A` of
     /// `maybeT.fromMaybe Nothing`. Such a name names no type here, so it is
@@ -47,7 +47,7 @@ pub(super) struct TypeScriptTypeContext {
     erases_unbound_names: bool,
     /// Other types this module declares by a bare name: the opaque types of
     /// its foreign blocks and its external type bindings.
-    declared_type_names: BTreeSet<String>,
+    declared_type_names: Arc<BTreeSet<String>>,
 }
 
 impl From<BTreeMap<String, String>> for TypeScriptTypeContext {
@@ -60,24 +60,38 @@ impl From<BTreeMap<String, String>> for TypeScriptTypeContext {
             retain_runtime_sources: false,
             imported_names: Arc::new(imported_names),
             polymorphic_bindings: Default::default(),
-            constructors: BTreeSet::new(),
-            constructor_kinds: BTreeMap::new(),
+            constructors: Default::default(),
+            constructor_kinds: Default::default(),
             project_higher_kinds: false,
             constructor_position: false,
             type_function_scopes: Vec::new(),
-            kind_templates: BTreeMap::new(),
+            kind_templates: Default::default(),
             kind_requirements: Default::default(),
             closed_display_dictionaries: Default::default(),
             value_parameters: BTreeSet::new(),
-            arities: BTreeMap::new(),
-            private_struct_names: BTreeSet::new(),
+            arities: Default::default(),
+            private_struct_names: Default::default(),
             private_representation: false,
-            erased_newtypes: BTreeSet::new(),
-            local_constructors: BTreeSet::new(),
-            foreign_scalar_results: BTreeMap::new(),
+            erased_newtypes: Default::default(),
+            local_constructors: Default::default(),
+            foreign_scalar_results: Default::default(),
             erases_unbound_names: false,
-            declared_type_names: BTreeSet::new(),
+            declared_type_names: Default::default(),
         }
+    }
+}
+
+// Every scope shares these tables with the module, and copies one only when a
+// type parameter really hides a name in it.
+fn hide(names: &mut Arc<BTreeSet<String>>, name: &str) {
+    if names.contains(name) {
+        Arc::make_mut(names).remove(name);
+    }
+}
+
+fn hide_entry<V: Clone>(entries: &mut Arc<BTreeMap<String, V>>, name: &str) {
+    if entries.contains_key(name) {
+        Arc::make_mut(entries).remove(name);
     }
 }
 
@@ -155,7 +169,7 @@ impl TypeScriptTypeContext {
         symbols: impl IntoIterator<Item = String>,
     ) -> Self {
         let mut scoped = self.clone();
-        scoped.polymorphic_bindings.extend(symbols);
+        Arc::make_mut(&mut scoped.polymorphic_bindings).extend(symbols);
         scoped
     }
 
@@ -371,11 +385,12 @@ impl TypeScriptTypeContext {
     }
 
     pub(super) fn with_local_constructors(mut self, adts: &[crate::CoreAdt]) -> Self {
-        self.local_constructors = adts
-            .iter()
-            .flat_map(|adt| &adt.variants)
-            .map(|variant| variant.symbol.clone())
-            .collect();
+        self.local_constructors = Arc::new(
+            adts.iter()
+                .flat_map(|adt| &adt.variants)
+                .map(|variant| variant.symbol.clone())
+                .collect(),
+        );
         self
     }
 
@@ -388,7 +403,7 @@ impl TypeScriptTypeContext {
     }
 
     pub(super) fn with_erased_newtypes(mut self, constructors: BTreeSet<String>) -> Self {
-        self.erased_newtypes = constructors;
+        self.erased_newtypes = Arc::new(constructors);
         self
     }
 
@@ -438,9 +453,9 @@ impl TypeScriptTypeContext {
     }
 
     pub(super) fn with_module(mut self, module: &crate::CoreModule) -> Self {
-        self.declared_type_names
+        Arc::make_mut(&mut self.declared_type_names)
             .extend(super::foreign_opaque_type_names(&module.foreign_modules));
-        self.declared_type_names.extend(
+        Arc::make_mut(&mut self.declared_type_names).extend(
             module
                 .external_type_bindings
                 .iter()
@@ -489,8 +504,8 @@ impl TypeScriptTypeContext {
                 visibility == seseragi_syntax::Visibility::Public,
                 parameters,
             );
-            self.kind_templates.insert(symbol.clone(), template.clone());
-            self.kind_templates.insert(name.clone(), template.clone());
+            Arc::make_mut(&mut self.kind_templates).insert(symbol.clone(), template.clone());
+            Arc::make_mut(&mut self.kind_templates).insert(name.clone(), template.clone());
             if template.exported {
                 self.kind_requirements
                     .lock()
@@ -536,7 +551,7 @@ impl TypeScriptTypeContext {
             );
         }
         for template in opaque {
-            self.kind_templates
+            Arc::make_mut(&mut self.kind_templates)
                 .insert(template.identity.clone(), template.clone());
             if template.exported {
                 self.kind_requirements
@@ -578,7 +593,10 @@ impl TypeScriptTypeContext {
             }
         }
         for foreign in &module.foreign_modules {
-            collect(&foreign.members, &mut self.foreign_scalar_results);
+            collect(
+                &foreign.members,
+                Arc::make_mut(&mut self.foreign_scalar_results),
+            );
         }
         for import in module
             .module_dependencies
@@ -589,7 +607,7 @@ impl TypeScriptTypeContext {
                 if proof.parameter_count == 0
                     || proof.type_parameter_index >= proof.type_parameter_count
                 {
-                    self.foreign_scalar_results
+                    Arc::make_mut(&mut self.foreign_scalar_results)
                         .insert(import.canonical.clone(), (0, 0, 0));
                 } else {
                     let incoming = (
@@ -599,11 +617,11 @@ impl TypeScriptTypeContext {
                     );
                     match self.foreign_scalar_results.get(&import.canonical) {
                         Some(previous) if *previous != incoming => {
-                            self.foreign_scalar_results
+                            Arc::make_mut(&mut self.foreign_scalar_results)
                                 .insert(import.canonical.clone(), (0, 0, 0));
                         }
                         None => {
-                            self.foreign_scalar_results
+                            Arc::make_mut(&mut self.foreign_scalar_results)
                                 .insert(import.canonical.clone(), incoming);
                         }
                         _ => {}
@@ -622,16 +640,16 @@ impl TypeScriptTypeContext {
                     .map(|item| (&item.symbol, item.type_parameters.len())),
             )
         {
-            self.arities.insert(symbol.clone(), arity as u32);
+            Arc::make_mut(&mut self.arities).insert(symbol.clone(), arity as u32);
         }
         if module.structs.iter().any(|structure| structure.opaque) {
-            self.private_struct_names.extend(
+            Arc::make_mut(&mut self.private_struct_names).extend(
                 module
                     .structs
                     .iter()
                     .map(|structure| structure.symbol.clone()),
             );
-            self.private_struct_names.extend(
+            Arc::make_mut(&mut self.private_struct_names).extend(
                 module
                     .structs
                     .iter()
@@ -644,7 +662,7 @@ impl TypeScriptTypeContext {
             .chain(&module.member_type_bindings)
         {
             if let Some(arity) = binding.arity {
-                self.arities.insert(binding.canonical.clone(), arity);
+                Arc::make_mut(&mut self.arities).insert(binding.canonical.clone(), arity);
             }
         }
         for (name, count) in module
@@ -665,7 +683,7 @@ impl TypeScriptTypeContext {
             )
         {
             if seseragi_semantics::prelude_type_constructor_arity(name).is_none() {
-                self.arities.insert(name.clone(), count as u32);
+                Arc::make_mut(&mut self.arities).insert(name.clone(), count as u32);
             }
         }
         self
@@ -695,16 +713,15 @@ impl TypeScriptTypeContext {
     pub(super) fn with_parameters(&self, parameters: &[TypeParameter]) -> Self {
         let mut scoped = self.clone();
         for parameter in parameters {
-            scoped.private_struct_names.remove(&parameter.name);
-            scoped.constructors.remove(&parameter.name);
-            scoped.constructor_kinds.remove(&parameter.name);
-            scoped.kind_templates.remove(&parameter.name);
-            scoped.arities.remove(&parameter.name);
+            hide(&mut scoped.private_struct_names, &parameter.name);
+            hide(&mut scoped.constructors, &parameter.name);
+            hide_entry(&mut scoped.constructor_kinds, &parameter.name);
+            hide_entry(&mut scoped.kind_templates, &parameter.name);
+            hide_entry(&mut scoped.arities, &parameter.name);
             scoped.value_parameters.remove(&parameter.name);
             if parameter.is_constructor() {
-                scoped.constructors.insert(parameter.name.clone());
-                scoped
-                    .constructor_kinds
+                Arc::make_mut(&mut scoped.constructors).insert(parameter.name.clone());
+                Arc::make_mut(&mut scoped.constructor_kinds)
                     .insert(parameter.name.clone(), parameter.arity);
             } else {
                 scoped.value_parameters.insert(parameter.name.clone());
@@ -1458,9 +1475,11 @@ mod tests {
     #[test]
     fn foreign_scalar_result_uses_only_the_declared_codec_slot_and_exact_proof() {
         let context = super::TypeScriptTypeContext {
-            foreign_scalar_results: [("fixture::pick".to_owned(), (2, 1, 2))]
-                .into_iter()
-                .collect(),
+            foreign_scalar_results: std::sync::Arc::new(
+                [("fixture::pick".to_owned(), (2, 1, 2))]
+                    .into_iter()
+                    .collect(),
+            ),
             ..Default::default()
         };
         let scalar = |name: &str| crate::CoreType::ExternalNamed {
@@ -1606,7 +1625,7 @@ mod tests {
             arguments: vec![element],
         };
         let mut context = super::TypeScriptTypeContext::default();
-        context.arities.insert("Tag".into(), 0);
+        std::sync::Arc::make_mut(&mut context.arities).insert("Tag".into(), 0);
         let call = context.erasing_unbound_names();
         let scoped = call.with_parameters(&[TypeParameter::value("B")]);
         let reference = |name: &str| TypeScriptType::Maybe {

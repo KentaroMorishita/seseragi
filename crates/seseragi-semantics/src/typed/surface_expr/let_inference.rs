@@ -238,11 +238,14 @@ pub(crate) fn infer(
                 // `A` of `Nothing: Maybe<A>` beside a declared `type A`,
                 // would be read as that type.
                 let shadows_module_type = signature.type_parameters.iter().any(|parameter| {
-                    context.resolution.resolved().symbols.iter().any(|symbol| {
-                        symbol.namespace == crate::SymbolNamespace::Type
-                            && symbol.kind != crate::SymbolKind::TypeParameter
-                            && symbol.spelling == parameter.name
-                    })
+                    context
+                        .resolution
+                        .resolved()
+                        .symbols_spelled(&parameter.name)
+                        .any(|symbol| {
+                            symbol.namespace == crate::SymbolNamespace::Type
+                                && symbol.kind != crate::SymbolKind::TypeParameter
+                        })
                 });
                 if method_value_factory || shadows_module_type {
                     // These binders belong to the let scheme, not to a
@@ -259,9 +262,9 @@ pub(crate) fn infer(
                             while context
                                 .resolution
                                 .resolved()
-                                .symbols
-                                .iter()
-                                .any(|symbol| symbol.spelling == name)
+                                .symbols_spelled(&name)
+                                .next()
+                                .is_some()
                             {
                                 name.push('_');
                             }
@@ -362,7 +365,7 @@ pub(crate) fn infer(
         skips_unknown: false,
         widens_effects: false,
     };
-    let environment = inference_environment(context);
+    let environment = inference_environment(context, [expression]);
     let value = match operator_reference {
         Some(operator) => {
             arity = 2;
@@ -453,9 +456,9 @@ pub(crate) fn infer(
             while context
                 .resolution
                 .resolved()
-                .symbols
-                .iter()
-                .any(|symbol| symbol.spelling == name)
+                .symbols_spelled(&name)
+                .next()
+                .is_some()
             {
                 name.push('_');
             }
@@ -531,7 +534,7 @@ pub(super) fn infer_call_arguments(
     }) {
         return None;
     }
-    let environment = inference_environment(context);
+    let environment = inference_environment(context, arguments.iter().copied());
     let mut inference = Inference {
         prefix: arguments.first()?.span().start,
         next: 0,
@@ -592,7 +595,7 @@ pub(super) fn infer_failure_successes(
     let Some(first) = arguments.first().filter(|_| open.contains(&true)) else {
         return successes;
     };
-    let environment = inference_environment(context);
+    let environment = inference_environment(context, arguments.iter().copied());
     let mut inference = Inference {
         prefix: first.span().start,
         next: 0,
@@ -669,7 +672,7 @@ pub(crate) fn infer_closed_type(
     value: &SurfaceExpr,
     context: &PureExpressionContext<'_>,
 ) -> Option<SemanticValueType> {
-    let environment = inference_environment(context);
+    let environment = inference_environment(context, [value]);
     let mut inference = Inference {
         prefix: value.span().start,
         next: 0,
@@ -695,7 +698,7 @@ pub(super) fn infer_branch_result(
     else_branch: &SurfaceExpr,
     context: &PureExpressionContext<'_>,
 ) -> Option<SemanticValueType> {
-    let environment = inference_environment(context);
+    let environment = inference_environment(context, [then_branch, else_branch]);
     let mut inference = Inference {
         prefix: then_branch.span().start,
         next: 0,
@@ -723,7 +726,7 @@ pub(super) fn infer_collection_element(
     expected: Option<&SemanticValueType>,
     context: &PureExpressionContext<'_>,
 ) -> Option<SemanticValueType> {
-    let environment = inference_environment(context);
+    let environment = inference_environment(context, elements);
     let mut inference = Inference {
         prefix: elements.first()?.span().start,
         next: 0,
@@ -789,7 +792,7 @@ pub(super) fn infer_binary_operands(
     right: &SurfaceExpr,
     context: &PureExpressionContext<'_>,
 ) -> Option<(Option<SemanticValueType>, Option<SemanticValueType>)> {
-    let environment = inference_environment(context);
+    let environment = inference_environment(context, [left, right]);
     let mut inference = Inference {
         prefix: left.span().start,
         next: 0,
@@ -823,7 +826,12 @@ pub(super) fn infer_match_scrutinee(
     arms: &[seseragi_syntax::SurfaceMatchArm],
     context: &PureExpressionContext<'_>,
 ) -> Option<SemanticValueType> {
-    let environment = inference_environment(context);
+    let environment = inference_environment(
+        context,
+        [scrutinee]
+            .into_iter()
+            .chain(arms.iter().map(|arm| &arm.body)),
+    );
     let mut inference = Inference {
         prefix: scrutinee.span().start,
         next: 0,
@@ -861,10 +869,17 @@ pub(super) fn infer_match_scrutinee(
         .then(|| context.semantic_value_from_typed_type(&value))
 }
 
-fn inference_environment(context: &PureExpressionContext<'_>) -> BTreeMap<SymbolId, Scheme> {
-    context
-        .parameters
+/// The local names that `expressions` use, with their types.
+fn inference_environment<'e>(
+    context: &PureExpressionContext<'_>,
+    expressions: impl IntoIterator<Item = &'e SurfaceExpr>,
+) -> BTreeMap<SymbolId, Scheme> {
+    expressions
+        .into_iter()
+        .flat_map(|expression| super::retyped::used_symbols(expression.span(), context))
+        .collect::<BTreeSet<_>>()
         .iter()
+        .filter_map(|symbol| Some((symbol, context.parameters.get(symbol)?)))
         .map(|(symbol, value)| {
             let quantified = context
                 .callable(*symbol)
@@ -1550,6 +1565,9 @@ impl Inference<'_, '_> {
     ) -> BTreeSet<String> {
         let mut free = variables(&self.resolve(value));
         for scheme in environment.values() {
+            if free.is_empty() {
+                break;
+            }
             for variable in variables(&self.resolve(&scheme.value)).difference(&scheme.quantified) {
                 free.remove(variable);
             }
@@ -2048,14 +2066,11 @@ impl Inference<'_, '_> {
         expression: &SurfaceExpr,
         environment: &BTreeMap<SymbolId, Scheme>,
     ) -> Option<TypedType> {
-        let locals = environment
-            .iter()
-            .map(|(symbol, scheme)| {
-                (
-                    *symbol,
-                    self.context
-                        .semantic_value_from_typed_type(&self.resolve(&scheme.value)),
-                )
+        let locals = super::retyped::used_symbols(expression.span(), self.context)
+            .into_iter()
+            .filter_map(|symbol| {
+                let value = self.resolve(&environment.get(&symbol)?.value);
+                Some((symbol, self.context.semantic_value_from_typed_type(&value)))
             })
             .collect();
         let context = self.context.with_locals(locals).without_expected();

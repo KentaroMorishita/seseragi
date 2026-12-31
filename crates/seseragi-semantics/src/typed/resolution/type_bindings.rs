@@ -15,9 +15,8 @@ pub(super) fn collect_external_type_bindings(
         resolved.references.iter().any(|reference| {
             reference.namespace == SymbolNamespace::Value
                 && reference.target.is_some_and(|target| {
-                    resolved.symbols.iter().any(|symbol| {
-                        symbol.id == target
-                            && symbol.kind == SymbolKind::Prelude
+                    resolved.symbol(target).into_iter().any(|symbol| {
+                        symbol.kind == SymbolKind::Prelude
                             && symbol
                                 .canonical
                                 .as_deref()
@@ -64,10 +63,7 @@ pub(super) fn collect_external_type_bindings(
         if reference.namespace != SymbolNamespace::Type {
             continue;
         }
-        let Some(symbol) = reference
-            .target
-            .and_then(|target| resolved.symbols.iter().find(|symbol| symbol.id == target))
-        else {
+        let Some(symbol) = reference.target.and_then(|target| resolved.symbol(target)) else {
             continue;
         };
         let Some(canonical) = &symbol.canonical else {

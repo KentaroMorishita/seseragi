@@ -573,7 +573,8 @@ fn http_server_matches_bun_and_native() {
     }
 }
 
-// Sends raw bytes and reads until the server closes the connection. With
+// Sends raw bytes, asks the server to close the connection, and reads until it
+// does. With
 // `continued`, the rest is sent after the interim 100 response.
 fn exchange(port: u16, request: &[u8], continued: Option<&[u8]>) -> String {
     use std::io::{Read, Write};
@@ -581,7 +582,15 @@ fn exchange(port: u16, request: &[u8], continued: Option<&[u8]>) -> String {
     stream
         .set_read_timeout(Some(std::time::Duration::from_secs(30)))
         .unwrap();
-    stream.write_all(request).unwrap();
+    let host = b"Host: x\r\n";
+    let request = match request.windows(host.len()).position(|bytes| bytes == host) {
+        Some(at) => {
+            let (before, after) = request.split_at(at + host.len());
+            [before, b"Connection: close\r\n", after].concat()
+        }
+        None => request.to_vec(),
+    };
+    stream.write_all(&request).unwrap();
     let mut response = Vec::new();
     if let Some(rest) = continued {
         let interim = b"HTTP/1.1 100 Continue\r\n\r\n";
@@ -766,8 +775,8 @@ fn native_http_server_speaks_http1() {
         let fill = "a".repeat(length - start.len() - end.len());
         format!("{start}{fill}{end}").into_bytes()
     };
-    let line_end = " HTTP/1.1\r\nHost: x\r\n\r\n";
-    let header = "GET /echo HTTP/1.1\r\nHost: x\r\nX-A: ";
+    let line_end = " HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n";
+    let header = "GET /echo HTTP/1.1\r\nhost: x\r\nX-A: ";
     assert_eq!(
         exchange(port, &filled("GET /echo?", 16384, line_end), None),
         echoed("GET", "")
@@ -795,16 +804,77 @@ fn native_http_server_speaks_http1() {
         stream.read_to_string(&mut response).unwrap();
         assert_eq!(response, expected);
     }
+    // Without `Connection: close`, the connection takes the next request, also
+    // when it arrived before the response. A handler that fails and a response
+    // without a body leave it open.
+    let kept = "connection: keep-alive\r\nkeep-alive: timeout=5\r\n\r\n";
+    let requests = b"GET /stream HTTP/1.1\r\nHost: x\r\n\r\n\
+        HEAD /stream HTTP/1.1\r\nHost: x\r\n\r\n\
+        GET /none HTTP/1.1\r\nHost: x\r\n\r\n\
+        GET /status HTTP/1.1\r\nHost: x\r\n\r\n\
+        POST /echo HTTP/1.1\r\nHost: x\r\nContent-Length: 3\r\n\r\nabc\
+        POST /echo HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nde\r\n0\r\n\r\n\
+        GET /echo HTTP/1.1\r\nhost: x\r\nconnection: x, Close\r\n\r\n\
+        GET /never-read HTTP/1.1\r\nhost: x\r\n\r\n";
+    let streamed_head = streamed.replace(close, kept);
+    let expected = [
+        format!("{streamed_head}2\r\nab\r\n2\r\ncd\r\n0\r\n\r\n"),
+        streamed_head,
+        format!("HTTP/1.1 204 No Content\r\n{kept}"),
+        format!("HTTP/1.1 500 Internal Server Error\r\ncontent-length: 0\r\n{kept}"),
+        echoed("POST", "abc").replace(close, kept),
+        echoed("POST", "de").replace(close, kept),
+        echoed("GET", ""),
+    ];
+    let mut client = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    client
+        .set_read_timeout(Some(std::time::Duration::from_secs(30)))
+        .unwrap();
+    std::io::Write::write_all(&mut client, requests).unwrap();
+    let mut responses = Vec::new();
+    let _ = std::io::Read::read_to_end(&mut client, &mut responses);
+    assert_eq!(String::from_utf8_lossy(&responses), expected.concat());
+    // A connection that waits for its next request.
+    let mut waiting = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    waiting
+        .set_read_timeout(Some(std::time::Duration::from_secs(30)))
+        .unwrap();
+    std::io::Write::write_all(&mut waiting, b"GET /echo HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
+    let mut response = vec![0; echoed("GET", "").replace(close, kept).len()];
+    std::io::Read::read_exact(&mut waiting, &mut response).unwrap();
+    // The whole response arrives before the request fails.
+    assert_eq!(
+        exchange(port, b"GET /unreleasable HTTP/1.1\r\nHost: x\r\n\r\n", None),
+        format!("HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n{close}2\r\nab\r\n0\r\n\r\n")
+    );
+    // A request that fails while the server closes does not fail the program.
+    let mut unreleasable = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    unreleasable
+        .set_read_timeout(Some(std::time::Duration::from_secs(30)))
+        .unwrap();
+    std::io::Write::write_all(
+        &mut unreleasable,
+        b"GET /unreleasable-endless HTTP/1.1\r\nHost: x\r\n\r\n",
+    )
+    .unwrap();
+    std::io::Read::read_exact(&mut unreleasable, &mut [0]).unwrap();
     // Closing the server cuts the connection of the request that closes it,
     // as Bun's forced stop does.
+    let stopping = std::time::Instant::now();
     exchange(port, b"GET /stop HTTP/1.1\r\nHost: x\r\n\r\n", None);
+    // It also cuts the connections that only wait.
+    assert_eq!(std::io::Read::read(&mut waiting, &mut [0]).unwrap_or(0), 0);
+    assert!(stopping.elapsed() < std::time::Duration::from_secs(4));
     let output = successful(server.wait(std::time::Duration::from_secs(60)));
     assert_eq!(String::from_utf8_lossy(&output.stdout), "listening\n");
     assert_eq!(
         String::from_utf8_lossy(&output.stderr),
         "native HTTP server: request handler failed: HTTP server response status must be 200 through 599\n\
          native HTTP server: request handler failed: HTTP header is invalid\n\
-         native HTTP server: request handler failed: HTTP server response body chunks must contain 1 through 65536 bytes\n"
+         native HTTP server: request handler failed: HTTP server response body chunks must contain 1 through 65536 bytes\n\
+         native HTTP server: request handler failed: HTTP server response status must be 200 through 599\n\
+         native HTTP server: request handler failed: Seseragi Int division by zero\n\
+         native HTTP server: request handler failed: Seseragi Int division by zero\n"
     );
 }
 

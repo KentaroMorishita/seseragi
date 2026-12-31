@@ -195,7 +195,7 @@ struct NativeSseParser {
 }
 
 fn native_sse_maybe_owned_text(value: Option<String>) -> V {
-    native_maybe(value.map(|text| V::Text(Shared::new(text))))
+    native_maybe(value.map(V::string))
 }
 
 fn native_sse_bytes_ref(value: &V) -> &[u8] {
@@ -243,7 +243,7 @@ impl NativeSseParser {
             ("decoded".into(), V::Bool(self.decoded)),
             ("text".into(), V::Bytes(Shared::new(self.text))),
             ("block".into(), V::Int(self.block as i64)),
-            ("data".into(), V::Text(Shared::new(self.data))),
+            ("data".into(), V::string(self.data)),
             ("has_data".into(), V::Bool(self.has_data)),
             ("event".into(), native_sse_maybe_owned_text(self.event)),
             ("id".into(), native_sse_maybe_owned_text(self.id)),
@@ -254,39 +254,41 @@ impl NativeSseParser {
         ])))
     }
 
-    // Decodes a chunk as a streaming fatal TextDecoder does: an invalid
-    // sequence fails the whole chunk, and an incomplete one waits.
+    // Decodes a chunk. An incomplete sequence at the end waits. An invalid one
+    // fails, after the lines before it.
     fn push(&mut self, limit: u64, chunk: &[u8]) -> Result<(), V> {
         if self.partial.is_empty() {
-            let (valid_str, tail) = match std::str::from_utf8(chunk) {
-                Ok(text) => (text, &chunk[chunk.len()..]),
-                Err(error) if error.error_len().is_none() => {
-                    let valid = error.valid_up_to();
-                    (
-                        std::str::from_utf8(&chunk[..valid]).expect("valid UTF-8 prefix"),
-                        &chunk[valid..],
-                    )
-                }
-                Err(_) => return Err(native_sse_error("std/sse::SseInvalidUtf8", V::Unit)),
-            };
-            if !tail.is_empty() {
-                self.partial.extend_from_slice(tail);
-            }
-            return self.push_decoded(limit, valid_str);
+            return self.push_bytes(limit, chunk);
         }
-
         let mut bytes = std::mem::take(&mut self.partial);
         bytes.extend_from_slice(chunk);
-        let valid = match std::str::from_utf8(&bytes) {
-            Ok(_) => bytes.len(),
-            Err(error) if error.error_len().is_none() => error.valid_up_to(),
-            Err(_) => return Err(native_sse_error("std/sse::SseInvalidUtf8", V::Unit)),
+        self.push_bytes(limit, &bytes)
+    }
+
+    fn push_bytes(&mut self, limit: u64, bytes: &[u8]) -> Result<(), V> {
+        let (text, invalid) = match std::str::from_utf8(bytes) {
+            Ok(text) => (text, false),
+            Err(error) => {
+                let (valid, rest) = bytes.split_at(error.valid_up_to());
+                let invalid = error.error_len().is_some();
+                if !invalid {
+                    self.partial.extend_from_slice(rest);
+                }
+                let text = std::str::from_utf8(valid).expect("valid UTF-8 prefix");
+                (text, invalid)
+            }
         };
-        if valid < bytes.len() {
-            self.partial.extend_from_slice(&bytes[valid..]);
+        self.push_decoded(limit, text)?;
+        if invalid {
+            return self.invalid_utf8(limit);
         }
-        let valid_str = std::str::from_utf8(&bytes[..valid]).expect("valid UTF-8 prefix");
-        self.push_decoded(limit, valid_str)
+        Ok(())
+    }
+
+    // No later LF can belong to a CR before the invalid bytes.
+    fn invalid_utf8(&mut self, limit: u64) -> Result<(), V> {
+        self.drain(limit, true)?;
+        Err(native_sse_error("std/sse::SseInvalidUtf8", V::Unit))
     }
 
     fn push_decoded(&mut self, limit: u64, mut decoded: &str) -> Result<(), V> {
@@ -317,7 +319,7 @@ impl NativeSseParser {
 
     fn finish(&mut self, limit: u64) -> Result<(), V> {
         if !self.partial.is_empty() {
-            return Err(native_sse_error("std/sse::SseInvalidUtf8", V::Unit));
+            return self.invalid_utf8(limit);
         }
         // EOF is not a blank line, so an incomplete final block is dropped.
         self.drain(limit, true)
@@ -406,7 +408,7 @@ impl NativeSseParser {
         if line.is_empty() {
             if self.recognized {
                 self.events.push_back(native_sse_event(
-                    V::Text(Shared::new(std::mem::take(&mut self.data))),
+                    V::string(std::mem::take(&mut self.data)),
                     native_sse_maybe_owned_text(self.event.take()),
                     native_sse_maybe_owned_text(self.id.take()),
                     native_maybe(self.retry.take().map(V::Int)),
@@ -475,19 +477,28 @@ impl NativeSseParser {
         Ok(())
     }
 
+    // The failure to report from outside the text: a pending CR ends its line
+    // first, and that line may be invalid itself.
+    fn after_pending(&mut self, limit: u64, error: V) -> V {
+        self.drain(limit, true).err().unwrap_or(error)
+    }
+
     // Applies one HTTP event of the response.
     fn http_event(&mut self, limit: u64, event: &V) -> Result<(), V> {
         let malformed =
             |message: &str| native_sse_error("std/sse::SseMalformedHttpEvents", V::text(message));
         if event.tagged("std/http::InformationalResponse") {
             if self.started {
-                return Err(malformed("informational response followed final response"));
+                return Err(self.after_pending(
+                    limit,
+                    malformed("informational response followed final response"),
+                ));
             }
             return Ok(());
         }
         if event.tagged("std/http::ResponseStarted") {
             if self.started {
-                return Err(malformed("response started twice"));
+                return Err(self.after_pending(limit, malformed("response started twice")));
             }
             self.started = true;
             let head = event.payload();
@@ -521,17 +532,20 @@ impl NativeSseParser {
         }
         if event.tagged("std/http::ResponseBodyChunk") {
             if !self.started || self.trailers {
-                return Err(malformed(if !self.started {
-                    "body arrived before response head"
-                } else {
-                    "body arrived after trailers"
-                }));
+                return Err(self.after_pending(
+                    limit,
+                    malformed(if !self.started {
+                        "body arrived before response head"
+                    } else {
+                        "body arrived after trailers"
+                    }),
+                ));
             }
             let payload = event.payload();
             return self.push(limit, native_sse_bytes_ref(&payload));
         }
         if !self.started || self.trailers {
-            return Err(malformed("trailers are out of order"));
+            return Err(self.after_pending(limit, malformed("trailers are out of order")));
         }
         self.trailers = true;
         Ok(())
@@ -543,9 +557,7 @@ fn native_sse_left() -> V {
 }
 
 fn native_sse_fail(error: V) -> V {
-    V::leaf(vec![error], |c, _| {
-        Err(NativeExit::failure(native_right(c[0].clone())))
-    })
+    V::leaf(vec![error], |c, _| Err(NativeExit::failure(c[0].clone())))
 }
 
 fn native_sse_limit(limit: &V) -> u64 {
@@ -553,8 +565,8 @@ fn native_sse_limit(limit: &V) -> u64 {
 }
 
 // The next event. Captures: the limit, the parser state cell, the HTTP event
-// cursor and the queue cell, which holds the events of the last chunk and the
-// index of the next one. Underlying failures are wrapped in Left, parser
+// cursor and the queue cell, which holds the events of the last chunk, the
+// index of the next one, and the failure that follows them. Underlying failures are wrapped in Left, parser
 // failures in Right.
 fn native_sse_pull(c: &[V]) -> V {
     let queue = c[3].read_reference();
@@ -562,55 +574,68 @@ fn native_sse_pull(c: &[V]) -> V {
         panic!("Rust ABI: expected the SSE event queue")
     };
     if let Some(event) = events.get().get(next as usize) {
-        c[3].write_reference(native_sse_queue(events.clone(), next + 1));
+        let failure = queue.field("failure");
+        c[3].write_reference(native_sse_queue(events.clone(), next + 1, failure));
         return stream_pure(stream_item(event.clone()));
+    }
+    if let Some(error) = native_sse_maybe_ref(&queue.field("failure")) {
+        return native_sse_fail(error.clone());
     }
     // Once EOF has flushed the queue, never pull the source again.
     if matches!(c[1].read_reference(), V::Unit) {
         return stream_pure(stream_done());
     }
     V::bind(
-        V::effect(
-            Instruction::MapError,
-            vec![native_sse_left(), stream_pull(&c[2])],
-        ),
-        V::fun(c.to_vec(), |c, next| {
+        V::effect(Instruction::Attempt, vec![stream_pull(&c[2])]),
+        V::fun(c.to_vec(), |c, attempted| {
             let limit = native_sse_limit(&c[0]);
             let mut parser = NativeSseParser::load(&c[1].read_reference());
-            let finished = next.tagged("std/prelude::Nothing");
-            let result = if finished {
-                // EOF may resolve a pending CR as a blank line.
-                parser.finish(limit).and_then(|()| {
-                    if parser.started {
-                        Ok(())
-                    } else {
-                        Err(native_sse_error(
-                            "std/sse::SseMalformedHttpEvents",
-                            V::text("response did not start"),
-                        ))
-                    }
+            let next = attempted.payload();
+            let disconnected = attempted.tagged("std/prelude::Left");
+            let finished = !disconnected && next.tagged("std/prelude::Nothing");
+            let result = if disconnected {
+                Err(match parser.drain(limit, true) {
+                    Ok(()) => native_left(next),
+                    Err(earlier) => native_right(earlier),
                 })
+            } else if finished {
+                // EOF may resolve a pending CR as a blank line.
+                parser
+                    .finish(limit)
+                    .and_then(|()| {
+                        if parser.started {
+                            Ok(())
+                        } else {
+                            Err(native_sse_error(
+                                "std/sse::SseMalformedHttpEvents",
+                                V::text("response did not start"),
+                            ))
+                        }
+                    })
+                    .map_err(native_right)
             } else {
-                parser.http_event(limit, &next.payload())
+                parser
+                    .http_event(limit, &next.payload())
+                    .map_err(native_right)
             };
             let events = std::mem::take(&mut parser.events);
             c[1].write_reference(if finished { V::Unit } else { parser.store() });
-            match result {
-                Ok(()) => {
-                    c[3].write_reference(native_sse_queue(
-                        Shared::new(events.into_iter().collect()),
-                        0,
-                    ));
-                    native_stream_defer(c.to_vec(), |c, _| native_sse_pull(c))
-                }
-                Err(error) => native_sse_fail(error),
-            }
+            c[3].write_reference(native_sse_queue(
+                Shared::new(events.into_iter().collect()),
+                0,
+                native_maybe(result.err()),
+            ));
+            native_stream_defer(c.to_vec(), |c, _| native_sse_pull(c))
         }),
     )
 }
 
-fn native_sse_queue(events: Shared<Vec<V>>, next: i64) -> V {
-    native_http_record(vec![("events", V::Array(events)), ("next", V::Int(next))])
+fn native_sse_queue(events: Shared<Vec<V>>, next: i64, failure: V) -> V {
+    native_http_record(vec![
+        ("events", V::Array(events)),
+        ("next", V::Int(next)),
+        ("failure", failure),
+    ])
 }
 
 fn native_sse_events(limit: V, source: V) -> V {
@@ -622,7 +647,11 @@ fn native_sse_events(limit: V, source: V) -> V {
             ),
             V::fun(vec![c[0].clone()], |c, cursor| {
                 let state = stream_cell(NativeSseParser::default().store());
-                let queue = stream_cell(native_sse_queue(Shared::new(Vec::new()), 0));
+                let queue = stream_cell(native_sse_queue(
+                    Shared::new(Vec::new()),
+                    0,
+                    native_maybe(None),
+                ));
                 let pull = V::fun(vec![c[0].clone(), state, cursor.clone(), queue], |c, _| {
                     native_stream_defer(c.to_vec(), |c, _| native_sse_pull(c))
                 });

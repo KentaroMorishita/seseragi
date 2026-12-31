@@ -233,9 +233,8 @@ fn names_trait(resolved: &ResolvedModule, target: &TypeRef) -> bool {
         return false;
     };
     resolved
-        .symbols
-        .iter()
-        .any(|symbol| symbol.namespace == SymbolNamespace::Trait && symbol.spelling == *name)
+        .symbols_spelled(name)
+        .any(|symbol| symbol.namespace == SymbolNamespace::Trait)
         || crate::prelude::is_standalone_symbol(SymbolNamespace::Trait, name)
 }
 

@@ -66,7 +66,17 @@ pub(crate) fn infer_do_bindings(
         skips_unknown: true,
         widens_effects: true,
     };
-    let mut environment = inference_environment(context);
+    let mut environment = inference_environment(
+        context,
+        items
+            .iter()
+            .map(|item| match item {
+                SurfaceDoItem::Bind { value, .. }
+                | SurfaceDoItem::Let { value, .. }
+                | SurfaceDoItem::Expression { value, .. } => value,
+            })
+            .chain(result),
+    );
     let (actions, result) = inference.do_block(items, result, &mut environment);
     if let Some(expected) = expected_payload {
         // A final expression of another type is the checker's error.

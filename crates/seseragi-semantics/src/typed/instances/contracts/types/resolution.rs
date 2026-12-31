@@ -31,7 +31,7 @@ pub(super) fn contract_type(
             arguments, span, ..
         } => {
             let target = reference_target(resolved, SymbolNamespace::Type, *span)?;
-            let symbol = resolved.symbols.iter().find(|symbol| symbol.id == target)?;
+            let symbol = resolved.symbol(target)?;
             let arguments = arguments
                 .iter()
                 .map(|argument| contract_type(resolved, argument, binders, substitutions))
@@ -93,18 +93,15 @@ pub(super) fn method_binders(
     method: &SurfaceMethod,
 ) -> Option<BTreeMap<SymbolId, u32>> {
     let scope = resolved
-        .scopes
-        .iter()
-        .find(|scope| scope.kind == ScopeKind::Function && scope.origin == method.span)?;
+        .scopes_at(method.span)
+        .find(|scope| scope.kind == ScopeKind::Function)?;
     method
         .type_parameters
         .iter()
         .enumerate()
         .map(|(index, parameter)| {
-            let symbol = resolved.symbols.iter().find(|symbol| {
-                symbol.scope == scope.id
-                    && symbol.kind == SymbolKind::TypeParameter
-                    && symbol.spelling == parameter.name
+            let symbol = resolved.symbols_spelled(&parameter.name).find(|symbol| {
+                symbol.scope == scope.id && symbol.kind == SymbolKind::TypeParameter
             })?;
             Some((symbol.id, index as u32))
         })
@@ -117,15 +114,14 @@ pub(super) fn declaration_type_parameters(
     names: &[seseragi_syntax::TypeParameter],
 ) -> Option<Vec<SymbolId>> {
     let scope = resolved
-        .scopes
-        .iter()
-        .find(|scope| scope.kind == ScopeKind::Declaration && scope.origin == span)?;
+        .scopes_at(span)
+        .find(|scope| scope.kind == ScopeKind::Declaration)?;
     // Only an instance generated from this exact impl member inherits binders.
     // Match the source declaration and full parameter kinds before selecting
     // its parent scope; ordinary declarations never search enclosing names.
     let binder_scope = scope
         .parent
-        .and_then(|parent| resolved.scopes.iter().find(|scope| scope.id == parent))
+        .and_then(|parent| resolved.scope(parent))
         .filter(|parent| {
             parent.kind == ScopeKind::Declaration
                 && resolved.declarations.iter().any(|declaration| {
@@ -144,12 +140,9 @@ pub(super) fn declaration_type_parameters(
         .iter()
         .map(|parameter| {
             resolved
-                .symbols
-                .iter()
+                .symbols_spelled(&parameter.name)
                 .find(|symbol| {
-                    symbol.scope == binder_scope.id
-                        && symbol.kind == SymbolKind::TypeParameter
-                        && symbol.spelling == parameter.name
+                    symbol.scope == binder_scope.id && symbol.kind == SymbolKind::TypeParameter
                 })
                 .map(|symbol| symbol.id)
         })
@@ -162,14 +155,13 @@ fn reference_target(
     origin: seseragi_syntax::ByteSpan,
 ) -> Option<SymbolId> {
     resolved
-        .references
-        .iter()
-        .find(|reference| reference.namespace == namespace && reference.origin == origin)?
+        .references_at(origin)
+        .find(|reference| reference.namespace == namespace)?
         .target
 }
 
 fn symbol_identity(resolved: &ResolvedModule, target: SymbolId) -> Option<TypeIdentity> {
-    let symbol = resolved.symbols.iter().find(|symbol| symbol.id == target)?;
+    let symbol = resolved.symbol(target)?;
     Some(match &symbol.canonical {
         Some(canonical) => TypeIdentity::Canonical(canonical.clone()),
         None => TypeIdentity::Symbol(target),

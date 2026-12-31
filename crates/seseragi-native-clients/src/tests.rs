@@ -94,15 +94,15 @@ impl AttachmentSource for Items {
     }
 }
 
-fn body(items: Vec<AttachmentItem>) -> Attachment {
+pub(crate) fn body(items: Vec<AttachmentItem>) -> Attachment {
     Attachment::from_source(Items(items.into_iter()))
 }
 
-fn bytes(bytes: &[u8]) -> AttachmentItem {
+pub(crate) fn bytes(bytes: &[u8]) -> AttachmentItem {
     AttachmentItem::Value(Value::Bytes(bytes.to_vec()))
 }
 
-fn request(method: &str, url: &str, length: Option<i64>) -> Value {
+pub(crate) fn request(method: &str, url: &str, length: Option<i64>) -> Value {
     Value::record([
         ("method", Value::String(method.into())),
         ("url", Value::String(url.into())),
@@ -112,14 +112,14 @@ fn request(method: &str, url: &str, length: Option<i64>) -> Value {
     ])
 }
 
-fn open(provider: &Provider, request: Value, body: Attachment) -> Subscription {
+pub(crate) fn open(provider: &Provider, request: Value, body: Attachment) -> Subscription {
     start_subscription_with_attachment(provider, "exchange", request, body, 0)
         .unwrap()
         .unwrap()
 }
 
 /// The body of a whole response, or the tag and value of its failure.
-fn collect(subscription: &Subscription) -> Result<Vec<u8>, (String, Value)> {
+pub(crate) fn collect(subscription: &Subscription) -> Result<Vec<u8>, (String, Value)> {
     let mut received = Vec::new();
     loop {
         subscription.demand(1);
@@ -160,7 +160,7 @@ fn https_exchanges_succeed_over_tls_1_2_and_1_3() {
         assert_eq!(get(&provider, &url).unwrap(), b"hello");
         assert_eq!(
             heads.recv_timeout(WAIT).unwrap(),
-            format!("GET /a?b=c HTTP/1.1\r\nhost: localhost:{port}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")
+            format!("GET /a?b=c HTTP/1.1\r\nhost: localhost:{port}\r\ncontent-length: 0\r\n\r\n")
         );
     }
 }
