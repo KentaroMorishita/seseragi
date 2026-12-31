@@ -23,9 +23,9 @@ Equal
 Greater
 Less
 Less
--850125065
-292984781
-292984781
+990492567
+1268118805
+1268118805
 True
 True
 True
@@ -37,7 +37,7 @@ True
 False
 True
 Less
--311156598
+1198435030
 `[key:1, key:2]
 `[debug:1, debug:2]
 Map [(key:1, `[key:4]), (key:2, `[key:3])]
