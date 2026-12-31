@@ -175,9 +175,27 @@ pub(super) fn standalone_process_providers(
     compiled: &CompiledModule,
 ) -> Option<seseragi_driver::ProviderResolution> {
     let configuration = crate::bun_process_provider_configuration().ok()?;
+    standalone_providers(compiled, &configuration).ok()
+}
+
+/// Selects the providers a standalone source file uses in a browser.
+///
+/// The entry of a browser reads its environment only once the page is open,
+/// so a service without a provider has to stop the build here.
+pub(super) fn standalone_browser_providers(
+    compiled: &CompiledModule,
+) -> Result<seseragi_driver::ProviderResolution, String> {
+    let configuration = crate::browser_provider_configuration()?;
+    standalone_providers(compiled, &configuration).map_err(|diagnostic| diagnostic.message)
+}
+
+fn standalone_providers(
+    compiled: &CompiledModule,
+    configuration: &seseragi_driver::ProjectProviderConfiguration,
+) -> Result<seseragi_driver::ProviderResolution, seseragi_driver::ProjectProviderDiagnostic> {
     let module = &compiled.generated.metadata.module;
     let input = seseragi_driver::ProjectModuleInput::new(module, module, "", "main.ts");
-    seseragi_driver::resolve_main_providers(&compiled.typed_hir, &input, &configuration).ok()
+    seseragi_driver::resolve_main_providers(&compiled.typed_hir, &input, configuration)
 }
 
 fn run_main_with_optional_source(

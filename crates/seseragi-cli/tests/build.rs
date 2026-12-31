@@ -327,6 +327,41 @@ fn run_web_app(directory: &Path) -> Vec<u8> {
 }
 
 #[test]
+fn a_single_web_file_uses_the_toolchain_default_providers() {
+    let directory = test_directory("single-file-web-providers");
+    let source = directory.join("main.ssrg");
+    let artifact = directory.join("artifact");
+    let build = |text: &str| {
+        fs::write(&source, text).unwrap();
+        Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .arg("build")
+            .arg(&source)
+            .args(["--target", "web", "--out-dir"])
+            .arg(&artifact)
+            .output()
+            .unwrap()
+    };
+    let output = build(
+        "import * as clock from \"std/clock\"\n\npub effect fn main -> Unit with clock: clock.Clock = do {\n  _ <- clock.now ()\n  succeed ()\n}\n",
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(run_web_app(&artifact), b"");
+    fs::remove_dir_all(&artifact).unwrap();
+
+    // Nothing can supply this field once the page is open.
+    let output = build("pub effect fn main -> Unit with count: Int = succeed ()\n");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "{stderr}");
+    assert!(stderr.contains("count"), "{stderr}");
+    assert!(!artifact.exists());
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
 fn web_tasks_share_the_bundled_module_across_package_exports() {
     let directory = test_directory("web-task-exports");
     let package = locked_copy(
