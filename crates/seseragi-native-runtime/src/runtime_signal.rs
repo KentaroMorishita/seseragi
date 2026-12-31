@@ -7,6 +7,7 @@ const SIGNAL_SWITCH: i64 = 5;
 const SIGNAL_APPLY: i64 = 6;
 
 type SignalSubscribers = BTreeMap<i64, Weak<Node<RefCell<V>>>>;
+type SignalDependents = BTreeMap<usize, Weak<Node<RefCell<V>>>>;
 
 // Signals own their upstream values. Scopes own subscriptions, while the
 // publication registry keeps weak handles. Unsubscribe clears captured values.
@@ -16,6 +17,11 @@ thread_local! {
     static SIGNAL_PUBLICATION: Cell<bool> = const { Cell::new(false) };
     // By the source and then by the number of the subscription.
     static SIGNAL_SUBSCRIBERS: RefCell<BTreeMap<usize, SignalSubscribers>> = const { RefCell::new(BTreeMap::new()) };
+    // By a signal, the signals derived from it that have a subscriber or lead
+    // to one, by their own number. An update visits only these.
+    static SIGNAL_DEPENDENTS: RefCell<BTreeMap<usize, SignalDependents>> = const { RefCell::new(BTreeMap::new()) };
+    // The size of both registries at which entries of dropped signals go.
+    static SIGNAL_REGISTRY_LIMIT: Cell<usize> = const { Cell::new(0) };
     static SIGNAL_TRANSACTIONS: RefCell<std::collections::VecDeque<V>> = const { RefCell::new(std::collections::VecDeque::new()) };
 }
 
@@ -140,7 +146,8 @@ fn signal_refresh(signal: &V, epoch: i64) -> Option<V> {
         SIGNAL_SWITCH => {
             let outer_revision = signal_int(&dependencies[0], "revision");
             if outer_revision != signal_int(signal, "sourceRevision") {
-                dependencies[1] = mapper.apply(settled(&dependencies[0]));
+                let selected = mapper.apply(settled(&dependencies[0]));
+                let previous = std::mem::replace(&mut dependencies[1], selected);
                 signal_fields(
                     signal,
                     vec![
@@ -152,6 +159,15 @@ fn signal_refresh(signal: &V, epoch: i64) -> Option<V> {
                         ("dependencies", V::Array(Shared::new(dependencies.clone()))),
                     ],
                 );
+                if signal_watched(signal) {
+                    signal_link_dependencies(signal);
+                    let kept = dependencies
+                        .iter()
+                        .any(|dependency| dependency.node_id() == previous.node_id());
+                    if !kept && signal_unlink(&previous, signal) {
+                        signal_unlink_unwatched(&previous);
+                    }
+                }
             }
             if signal_needs_refresh(&dependencies[1], epoch) {
                 return Some(dependencies[1].clone());
@@ -189,34 +205,127 @@ fn signal_depth_above(dependencies: &[V]) -> i64 {
         .max()
         .unwrap_or(0)
 }
-fn signal_affected(
-    signal: &V,
-    changed: &std::collections::BTreeSet<usize>,
-    memo: &mut BTreeMap<usize, bool>,
-) -> bool {
-    let id = |signal: &V| signal.node_id().unwrap();
+fn signal_id(signal: &V) -> usize {
+    signal.node_id().expect("Signal reference")
+}
+fn signal_has_subscriber(signal: &V) -> bool {
+    SIGNAL_SUBSCRIBERS.with(|subscribers| {
+        subscribers
+            .borrow()
+            .get(&signal_id(signal))
+            .is_some_and(|own| own.values().any(|weak| weak.strong_count() > 0))
+    })
+}
+fn signal_watched(signal: &V) -> bool {
+    signal_has_subscriber(signal)
+        || SIGNAL_DEPENDENTS.with(|dependents| {
+            dependents
+                .borrow()
+                .get(&signal_id(signal))
+                .is_some_and(|own| own.values().any(|weak| weak.strong_count() > 0))
+        })
+}
+// Makes the signals that this one is derived from lead to it.
+fn signal_link_dependencies(signal: &V) {
     let mut waiting = vec![signal.clone()];
-    while let Some(signal) = waiting.last() {
-        if !memo.contains_key(&id(signal)) {
-            let dependencies = signal_dependencies(signal);
-            let affected = changed.contains(&id(signal))
-                || dependencies
-                    .iter()
-                    .any(|dependency| memo.get(&id(dependency)) == Some(&true));
-            if !affected {
-                if let Some(unknown) = dependencies
-                    .iter()
-                    .find(|dependency| !memo.contains_key(&id(dependency)))
-                {
-                    waiting.push(unknown.clone());
-                    continue;
-                }
+    while let Some(dependent) = waiting.pop() {
+        let V::Reference(handle) = &dependent else {
+            panic!("Rust ABI: Signal reference")
+        };
+        let weak = Rc::downgrade(handle.0.as_ref().unwrap());
+        for dependency in signal_dependencies(&dependent) {
+            let watched = signal_watched(&dependency);
+            SIGNAL_DEPENDENTS.with(|dependents| {
+                dependents
+                    .borrow_mut()
+                    .entry(signal_id(&dependency))
+                    .or_default()
+                    .insert(signal_id(&dependent), weak.clone());
+            });
+            if !watched {
+                waiting.push(dependency);
             }
-            memo.insert(id(signal), affected);
         }
-        waiting.pop();
     }
-    memo[&id(signal)]
+}
+// Returns whether the dependency led to the signal.
+fn signal_unlink(dependency: &V, dependent: &V) -> bool {
+    SIGNAL_DEPENDENTS.with(|dependents| {
+        let mut dependents = dependents.borrow_mut();
+        let Some(own) = dependents.get_mut(&signal_id(dependency)) else {
+            return false;
+        };
+        let linked = own.remove(&signal_id(dependent)).is_some();
+        if own.is_empty() {
+            dependents.remove(&signal_id(dependency));
+        }
+        linked
+    })
+}
+// Undoes `signal_link_dependencies` for each signal that nothing watches any
+// more.
+fn signal_unlink_unwatched(signal: &V) {
+    let mut waiting = vec![signal.clone()];
+    while let Some(dependent) = waiting.pop() {
+        if signal_watched(&dependent) {
+            continue;
+        }
+        for dependency in signal_dependencies(&dependent) {
+            if signal_unlink(&dependency, &dependent) {
+                waiting.push(dependency);
+            }
+        }
+    }
+}
+// The signals with a subscriber that a change can reach, in the order in which
+// they got their first.
+fn signal_subscribed_from(changed: Vec<V>) -> Vec<V> {
+    let mut reached = std::collections::BTreeSet::new();
+    let mut sources = Vec::new();
+    let mut waiting = changed;
+    while let Some(signal) = waiting.pop() {
+        if !reached.insert(signal_id(&signal)) {
+            continue;
+        }
+        SIGNAL_DEPENDENTS.with(|dependents| {
+            if let Some(own) = dependents.borrow().get(&signal_id(&signal)) {
+                waiting.extend(
+                    own.values()
+                        .filter_map(Weak::upgrade)
+                        .map(|node| V::Reference(Shared(Some(node)))),
+                );
+            }
+        });
+        if signal_has_subscriber(&signal) {
+            sources.push(signal);
+        }
+    }
+    sources.sort_by_key(|source| signal_int(source, "subscriptionOrder"));
+    sources
+}
+// A signal or a subscription can be dropped without `unsubscribe`, as when the
+// whole context ends. Its entries go once the registries have doubled.
+fn signal_forget_dropped() {
+    let size = || {
+        SIGNAL_SUBSCRIBERS.with(|own| own.borrow().len())
+            + SIGNAL_DEPENDENTS.with(|own| own.borrow().len())
+    };
+    if size() < SIGNAL_REGISTRY_LIMIT.with(Cell::get) {
+        return;
+    }
+    SIGNAL_SUBSCRIBERS.with(|subscribers| {
+        subscribers.borrow_mut().retain(|_, own| {
+            own.retain(|_, weak| weak.strong_count() > 0);
+            !own.is_empty()
+        });
+    });
+    SIGNAL_DEPENDENTS.with(|dependents| {
+        dependents.borrow_mut().retain(|_, own| {
+            own.retain(|_, weak| weak.strong_count() > 0);
+            !own.is_empty()
+        });
+    });
+    SIGNAL_REGISTRY_LIMIT.with(|limit| limit.set((2 * size()).max(64)));
 }
 fn signal_live_subscribers(subscribers: &mut SignalSubscribers) -> Vec<V> {
     subscribers.retain(|_, weak| weak.strong_count() > 0);
@@ -234,32 +343,12 @@ fn signal_subscribers(source: &V) -> Vec<V> {
             .map_or_else(Vec::new, signal_live_subscribers)
     })
 }
-// The signals with a subscriber, in the order in which they got their first.
-fn signal_subscribed_sources() -> Vec<V> {
-    let subscribers = SIGNAL_SUBSCRIBERS.with(|subscribers| {
-        let mut subscribers = subscribers.borrow_mut();
-        subscribers.retain(|_, own| {
-            own.retain(|_, weak| weak.strong_count() > 0);
-            !own.is_empty()
-        });
-        subscribers
-            .values()
-            .filter_map(|own| own.values().next().and_then(Weak::upgrade))
-            .map(|node| V::Reference(Shared(Some(node))))
-            .collect::<Vec<_>>()
-    });
-    let mut sources = subscribers
-        .iter()
-        .map(|subscription| signal_field(subscription, "source"))
-        .collect::<Vec<_>>();
-    sources.sort_by_key(|source| signal_int(source, "subscriptionOrder"));
-    sources
-}
 fn signal_unsubscribe(subscription: &V) {
     if matches!(subscription.read_reference(), V::Unit) {
         return;
     }
-    let source = signal_field(subscription, "source").node_id().unwrap();
+    let signal = signal_field(subscription, "source");
+    let source = signal_id(&signal);
     let number = signal_int(subscription, "number");
     subscription.write_reference(V::Unit);
     SIGNAL_SUBSCRIBERS.with(|subscribers| {
@@ -271,6 +360,7 @@ fn signal_unsubscribe(subscription: &V) {
             }
         }
     });
+    signal_unlink_unwatched(&signal);
 }
 fn signal_drop_last_cancelled(subscriptions: &mut Vec<V>) {
     while subscriptions
@@ -286,13 +376,8 @@ fn signal_subscribe(source: V, observer: V, context: &mut NativeContext) -> V {
         order.set(order.get() + 1);
         order.get()
     });
-    let subscribed = SIGNAL_SUBSCRIBERS.with(|subscribers| {
-        subscribers
-            .borrow()
-            .get(&source_id)
-            .is_some_and(|own| own.values().any(|weak| weak.strong_count() > 0))
-    });
-    if !subscribed {
+    signal_forget_dropped();
+    if !signal_has_subscriber(&source) {
         signal_fields(
             &source,
             vec![
@@ -300,6 +385,9 @@ fn signal_subscribe(source: V, observer: V, context: &mut NativeContext) -> V {
                 ("subscriptionOrder", V::Int(number)),
             ],
         );
+        if !signal_watched(&source) {
+            signal_link_dependencies(&source);
+        }
     }
     // Notifications run in the environment of the subscription, not of the
     // publisher, as on the TS target.
@@ -432,8 +520,8 @@ fn signal_commit(changes: V, context: &mut NativeContext) -> NativeOutcome {
     context.checkpoint()?;
     let changed = staged
         .iter()
-        .map(|(s, _)| s.node_id().unwrap())
-        .collect::<std::collections::BTreeSet<_>>();
+        .map(|(target, _)| target.clone())
+        .collect::<Vec<_>>();
     let epoch = SIGNAL_EPOCH.with(Cell::get) + 1;
     for (target, value) in staged {
         signal_fields(
@@ -444,9 +532,7 @@ fn signal_commit(changes: V, context: &mut NativeContext) -> NativeOutcome {
     if !changed.is_empty() {
         SIGNAL_EPOCH.with(|current| current.set(epoch));
     }
-    let mut affected = BTreeMap::new();
-    let mut candidates = signal_subscribed_sources();
-    candidates.retain(|source| signal_affected(source, &changed, &mut affected));
+    let mut candidates = signal_subscribed_from(changed);
     for source in &candidates {
         signal_settle(source);
     }
@@ -695,6 +781,14 @@ pub fn native_signal_dictionary() -> V {
 }
 
 #[cfg(test)]
+fn signal_registries_are_empty() -> bool {
+    SIGNAL_REGISTRY_LIMIT.with(|limit| limit.set(0));
+    signal_forget_dropped();
+    SIGNAL_SUBSCRIBERS.with(|own| own.borrow().is_empty())
+        && SIGNAL_DEPENDENTS.with(|own| own.borrow().is_empty())
+}
+
+#[cfg(test)]
 mod signal_tests {
     use super::*;
 
@@ -730,7 +824,7 @@ mod signal_tests {
         native_signal_operation("std/signal::subscribe", vec![observer, source])
     }
     fn clean() {
-        assert!(signal_subscribed_sources().is_empty());
+        assert!(signal_registries_are_empty());
         assert!(!SIGNAL_PUBLICATION.with(Cell::get));
         assert!(SIGNAL_TRANSACTIONS.with(|q| q.borrow().is_empty()));
         clear_dictionaries();
@@ -1069,7 +1163,7 @@ mod signal_tests {
             let result = context.root(plan);
             assert_eq!(result.is_ok(), outcome == 0);
             assert!(weak.upgrade().is_none());
-            assert!(signal_subscribed_sources().is_empty());
+            assert!(signal_registries_are_empty());
             drop((result, source, context));
             clean();
         }
@@ -1166,7 +1260,7 @@ mod signal_lifetime_tests {
             for subscription in &subscriptions {
                 signal_unsubscribe(subscription);
             }
-            assert!(SIGNAL_SUBSCRIBERS.with(|s| s.borrow().is_empty()));
+            assert!(signal_registries_are_empty());
             assert_eq!(LIVE.with(Cell::get), baseline + 1024);
             drop(subscriptions);
             context.scopes[0].subscriptions.clear();
@@ -1235,7 +1329,76 @@ mod signal_publication_order_tests {
             }
         }
         drop((first, second, removed, context, sources));
-        assert!(SIGNAL_SUBSCRIBERS.with(|s| s.borrow().is_empty()));
+        assert!(signal_registries_are_empty());
+        assert_eq!(LIVE.with(Cell::get), 0);
+    }
+
+    fn links(signals: &[&V]) -> Vec<usize> {
+        SIGNAL_DEPENDENTS.with(|dependents| {
+            let dependents = dependents.borrow();
+            signals
+                .iter()
+                .map(|signal| dependents.get(&signal_id(signal)).map_or(0, BTreeMap::len))
+                .collect()
+        })
+    }
+
+    #[test]
+    fn a_signal_leads_only_to_what_is_observed() {
+        enable_cycle_collection();
+        let make = |value| signal_node(SIGNAL_SOURCE, V::Unit, vec![], V::Int(value));
+        let commit = |value: V, target: &V, context: &mut NativeContext| {
+            let changes = V::Array(Shared::new(vec![native_signal_operation(
+                "std/signal::planSet",
+                vec![value, target.clone()],
+            )]));
+            let V::Array(sources) = signal_commit(changes, context).unwrap_or_else(|_| panic!())
+            else {
+                panic!()
+            };
+            sources.get().len()
+        };
+        let (left, right, choice) = (make(1), make(10), make(0));
+        let select = V::fun(vec![left.clone(), right.clone()], |captures, value| {
+            captures[usize::from(value.render() != "0")].clone()
+        });
+        let switched = signal_node(
+            SIGNAL_SWITCH,
+            select,
+            vec![choice.clone(), left.clone()],
+            V::Unit,
+        );
+        let derived = signal_node(
+            SIGNAL_MAP,
+            V::fun(vec![], |_, value| value),
+            vec![switched.clone()],
+            V::Unit,
+        );
+        let mut context = NativeContext::default();
+        context.scopes.push(NativeScope::default());
+        let observer = || {
+            V::fun(vec![], |_, _| {
+                native_operation("std/effect::succeed", vec![V::Unit])
+            })
+        };
+        let first = signal_subscribe(derived.clone(), observer(), &mut context);
+        let second = signal_subscribe(derived.clone(), observer(), &mut context);
+        assert_eq!(links(&[&choice, &left, &right, &switched]), [1, 1, 0, 1]);
+        assert_eq!(commit(V::Int(11), &right, &mut context), 0);
+        assert_eq!(commit(V::Int(1), &choice, &mut context), 1);
+        assert_eq!(links(&[&choice, &left, &right, &switched]), [1, 0, 1, 1]);
+        assert_eq!(commit(V::Int(2), &left, &mut context), 0);
+        assert_eq!(commit(V::Int(12), &right, &mut context), 1);
+        assert_eq!(signal_current(&derived).render(), "12");
+        signal_unsubscribe(&first);
+        assert_eq!(links(&[&choice, &left, &right, &switched]), [1, 0, 1, 1]);
+        signal_unsubscribe(&second);
+        assert!(SIGNAL_DEPENDENTS.with(|own| own.borrow().is_empty()));
+        // Dropped without `unsubscribe`, then forgotten.
+        signal_subscribe(derived.clone(), observer(), &mut context);
+        drop((first, second, context, derived, switched));
+        drop((left, right, choice));
+        assert!(signal_registries_are_empty());
         assert_eq!(LIVE.with(Cell::get), 0);
     }
 }
