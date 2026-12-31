@@ -137,6 +137,14 @@ export function decodeProviderValue(
   return projectValue("decode", logicalType, value, codecs)
 }
 
+function decodeProviderFailure(
+  logicalType: ProviderLogicalType,
+  value: unknown,
+  codecs: ProviderCodecRegistry
+): unknown {
+  return decodeProviderValue(logicalType, repairFailureText(value), codecs)
+}
+
 export type ProviderSuccess = Readonly<{
   kind: "success"
   value: unknown
@@ -561,7 +569,7 @@ export function openProviderSubscription(
       try {
         terminate({
           kind: "failure",
-          error: decodeProviderValue(operation.failure, value, codecs),
+          error: decodeProviderFailure(operation.failure, value, codecs),
         })
       } catch (cause) {
         terminate({
@@ -867,8 +875,47 @@ function projectPrimitive(
       return Object.is(value, -0) ? 0 : value
     case "string":
       if (typeof value !== "string") invalidValue(name, value)
+      if (!isScalarText(value)) {
+        throw new TypeError("provider string contains a lone surrogate")
+      }
       return value
   }
+}
+
+/** Whether a host string is a `String`: Unicode scalars, no lone surrogate. */
+export function isScalarText(text: string): boolean {
+  // Older engines have no isWellFormed.
+  const host = text as string & { isWellFormed?: () => boolean }
+  return host.isWellFormed?.() ?? !/\p{Surrogate}/u.test(text)
+}
+
+/**
+ * A failure carries text the host wrote for people. A lone surrogate there
+ * becomes U+FFFD, so that it does not turn the failure into a defect.
+ */
+function repairFailureText(value: unknown): unknown {
+  if (typeof value === "string") {
+    return isScalarText(value)
+      ? value
+      : value.replace(/\p{Surrogate}/gu, "\uFFFD")
+  }
+  const array = Array.isArray(value)
+  if (!array && !isPlainRecord(value)) return value
+  const descriptors: PropertyDescriptorMap =
+    Object.getOwnPropertyDescriptors<object>(value)
+  let changed = false
+  for (const key of Reflect.ownKeys(descriptors)) {
+    const descriptor = Reflect.get(descriptors, key) as PropertyDescriptor
+    if (!("value" in descriptor)) continue
+    const repaired = repairFailureText(descriptor.value)
+    if (repaired === descriptor.value) continue
+    descriptor.value = repaired
+    changed = true
+  }
+  if (!changed) return value
+  return array
+    ? Object.defineProperties([], descriptors)
+    : Object.create(Object.getPrototypeOf(value), descriptors)
 }
 
 function projectArray(
@@ -950,7 +997,7 @@ function decodeResult(
     const result = closedRecord(value, ["failure", "kind"])
     return Object.freeze({
       kind: "failure",
-      failure: decodeProviderValue(operation.failure, result.failure, codecs),
+      failure: decodeProviderFailure(operation.failure, result.failure, codecs),
     })
   }
   throw new TypeError("provider result kind must be success or failure")

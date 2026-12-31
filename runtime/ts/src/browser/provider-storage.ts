@@ -1,5 +1,5 @@
 import { compareStringScalars } from "../equality"
-import { providerRuntimeAbi } from "../provider"
+import { isScalarText, providerRuntimeAbi } from "../provider"
 import {
   defineProviderPackage,
   type ProviderPackageEntry,
@@ -131,7 +131,12 @@ export function createBrowserStorageProvider(
         const parsed = areaAndKey(input)
         if (parsed instanceof Error) return Promise.reject(parsed)
         try {
-          return { kind: "success", value: host.get(parsed.area, parsed.key) }
+          const value = host.get(parsed.area, parsed.key)
+          // Another script of the origin can store any JavaScript string.
+          if (value !== null && !isScalarText(value)) {
+            throw new Error("stored value contains a lone surrogate")
+          }
+          return { kind: "success", value }
         } catch (cause) {
           return {
             kind: "failure",
@@ -182,7 +187,11 @@ export function createBrowserStorageProvider(
         const area = storageArea(input)
         if (area instanceof Error) return Promise.reject(area)
         try {
-          return { kind: "success", value: host.keys(area) }
+          // No String names such a key, so no other operation could use it.
+          return {
+            kind: "success",
+            value: host.keys(area).filter(isScalarText),
+          }
         } catch (cause) {
           return {
             kind: "failure",
