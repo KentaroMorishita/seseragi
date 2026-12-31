@@ -7,6 +7,14 @@ export function utf8Width(point: number): number {
   return point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4
 }
 
+/**
+ * A copy of a string that the host may have cut from a larger one, such as a
+ * component of a URL.
+ */
+export function copyString(text: string): string {
+  return copySubstring(`${text} `, 0, text.length)
+}
+
 /** A returned substring must not keep a larger input string alive, even across chained slices. */
 export function copySubstring(
   text: string,
