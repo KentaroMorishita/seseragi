@@ -1,0 +1,16 @@
+schema = 1
+language = "0.1.0"
+standard_library = "0.1.0"
+unicode = "17.0.0"
+timezone_database = "2025b"
+root = "fixture/web-form-reset@0.0.0#workspace:."
+
+[[packages]]
+id = "fixture/web-form-reset@0.0.0#workspace:."
+name = "fixture/web-form-reset"
+version = "0.0.0"
+source_kind = "workspace"
+source = "."
+manifest_digest = "sha256:34b8da6f0c90ef1754eea640b1087aa6e0eadeb0cb766ed172bb1cc258d01c91"
+content_digest = "sha256:d7fa5f192dc246dafceba7ec66511358436b1ffaf6af82d0518c5fca72d0c57d"
+dependencies = []

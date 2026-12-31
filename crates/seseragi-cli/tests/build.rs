@@ -327,6 +327,75 @@ fn run_web_app(directory: &Path) -> Vec<u8> {
 }
 
 #[test]
+fn a_single_web_file_uses_the_toolchain_default_providers() {
+    let directory = test_directory("single-file-web-providers");
+    let source = directory.join("main.ssrg");
+    let artifact = directory.join("artifact");
+    let build = |text: &str| {
+        fs::write(&source, text).unwrap();
+        Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .arg("build")
+            .arg(&source)
+            .args(["--target", "web", "--out-dir"])
+            .arg(&artifact)
+            .output()
+            .unwrap()
+    };
+    let output = build(
+        "import * as clock from \"std/clock\"\n\npub effect fn main -> Unit with clock: clock.Clock = do {\n  _ <- clock.now ()\n  succeed ()\n}\n",
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(run_web_app(&artifact), b"");
+    fs::remove_dir_all(&artifact).unwrap();
+
+    // A browser has no provider for this service, even if nothing uses it.
+    let output = build(
+        "import * as fs from \"std/fs\"\n\npub effect fn main -> Unit with fileSystem: fs.FileSystem = succeed ()\n",
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "{stderr}");
+    assert!(stderr.contains("std/fs::FileSystem"), "{stderr}");
+    assert!(!artifact.exists());
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn main_can_take_one_service_under_two_names() {
+    let directory = test_directory("one-service-two-names");
+    let source = directory.join("main.ssrg");
+    let artifact = directory.join("artifact");
+    fs::write(
+        &source,
+        "import * as clock from \"std/clock\"\nimport * as effects from \"std/effect\"\n\npub effect fn main -> Unit with { a: clock.Clock, b: clock.Clock } = do {\n  _ <- clock.now () |> effects.provideSome (\\env: { a: clock.Clock, b: clock.Clock } -> { clock: env.a })\n  _ <- clock.now () |> effects.provideSome (\\env: { a: clock.Clock, b: clock.Clock } -> { clock: env.b })\n  succeed ()\n}\n",
+    )
+    .unwrap();
+    let cli = |arguments: &[&std::ffi::OsStr]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .args(arguments)
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{stderr}");
+        assert_eq!(stderr, "");
+    };
+    cli(&["run".as_ref(), source.as_ref()]);
+    cli(&[
+        "build".as_ref(),
+        source.as_ref(),
+        "--target".as_ref(),
+        "web".as_ref(),
+        "--out-dir".as_ref(),
+        artifact.as_ref(),
+    ]);
+    assert_eq!(run_web_app(&artifact), b"");
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
 fn web_tasks_share_the_bundled_module_across_package_exports() {
     let directory = test_directory("web-task-exports");
     let package = locked_copy(

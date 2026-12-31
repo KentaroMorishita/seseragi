@@ -3,7 +3,7 @@
 このfileは `inventory.json` から生成します。directoryの存在だけを実装済みの根拠にせず、
 `current` は通常product routeのtest evidenceを持つfixtureだけを表します。
 
-## Current product-route fixtures (100)
+## Current product-route fixtures (101)
 
 | Fixture | Phase | Runner | Evidence |
 | --- | --- | --- | --- |
@@ -100,6 +100,7 @@
 | `typescript-abi-constrained` | `diagnostic` | `cli-build` | `crates/seseragi-cli/tests/library.rs` |
 | `typescript-abi-generic` | `tooling` | `cli-build` | `crates/seseragi-cli/tests/library.rs` |
 | `web-assets` | `run` | `cli-build` | `crates/seseragi-cli/tests/build.rs`<br>`crates/seseragi-cli/tests/dev.rs` |
+| `web-form-reset` | `compile` | `cli-build` | `apps/playground/tests/web-form-reset-browser.test.ts` |
 | `web-kept-elements` | `compile` | `cli-build` | `apps/playground/tests/web-kept-elements-browser.test.ts` |
 | `web-mount-edges` | `compile` | `cli-build` | `apps/playground/tests/web-mount-edges-browser.test.ts` |
 | `web-nested-handlers` | `compile` | `cli-build` | `apps/playground/tests/web-nested-handlers-browser.test.ts` |

@@ -1,5 +1,18 @@
 # Change Log
 
+## [0.98.0] - 2027-01-01
+
+### Changed
+
+- A single web file whose `main` requires a service without a browser provider, such as `FileSystem`, no longer builds. It built before, and it ran as long as it did not use the service. Remove the service from the `with` of `main` (#2748).
+
+### Fixed
+
+- A single file built with `--target web` uses the default providers, so a program that needs `Clock`, `Storage` or `Navigation` starts in the browser (#2748).
+- A program whose `main` takes the same service under two names starts on `process` and `web`. The names share one provider (#2751).
+- Resetting a form no longer moves a control bound with `bindValue` or `bindChecked` away from its Signal, and a `select` returns to the option of its `value`, not to the first one (#2745).
+- `locationSignal` of `std/web/navigation` no longer stays at an earlier location when the location changes while an observer runs, such as when the observer redirects (#2746).
+
 ## [0.97.1] - 2027-01-01
 
 ### Fixed
