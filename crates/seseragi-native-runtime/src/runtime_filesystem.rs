@@ -9,6 +9,10 @@ trait NativeFileHost {
     fn read(&mut self, handle: &mut Self::Handle, bytes: &mut [u8]) -> std::io::Result<usize>;
     fn write(&mut self, handle: &mut Self::Handle, bytes: &[u8]) -> std::io::Result<usize>;
     fn flush(&mut self, handle: &mut Self::Handle) -> std::io::Result<()>;
+    // Waits until the disk holds the file, which only `writeAtomic` needs.
+    fn sync(&mut self, handle: &mut Self::Handle) -> std::io::Result<()> {
+        self.flush(handle)
+    }
     fn close(&mut self, handle: Self::Handle) -> std::io::Result<()>;
 }
 struct NativeStdFileHost;
@@ -52,7 +56,13 @@ impl NativeFileHost for NativeStdFileHost {
     fn write(&mut self, handle: &mut Self::Handle, bytes: &[u8]) -> std::io::Result<usize> {
         handle.write(bytes)
     }
-    fn flush(&mut self, handle: &mut Self::Handle) -> std::io::Result<()> {
+    fn flush(&mut self, _: &mut Self::Handle) -> std::io::Result<()> {
+        // `write` already gave the bytes to the operating system. Waiting for
+        // the disk takes milliseconds, and `std/fs` promises it only for
+        // `writeAtomic` (spec 10).
+        Ok(())
+    }
+    fn sync(&mut self, handle: &mut Self::Handle) -> std::io::Result<()> {
         handle.sync_all()
     }
     fn close(&mut self, handle: Self::Handle) -> std::io::Result<()> {

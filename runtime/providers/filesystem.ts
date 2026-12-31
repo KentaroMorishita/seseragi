@@ -135,8 +135,19 @@ type TemporaryToken = {
 
 const liveHost: Required<FileSystemHost> = Object.freeze({
   openRead: async (path) => open(path, "r"),
-  openWrite: async (path, mode) =>
-    open(path, mode === "replace" ? "w" : mode === "create-new" ? "wx" : "a"),
+  openWrite: async (path, mode) => {
+    const flag = mode === "replace" ? "w" : mode === "create-new" ? "wx" : "a"
+    const file = await open(path, flag)
+    return {
+      read: file.read.bind(file),
+      write: file.write.bind(file),
+      // `write` already gave the bytes to the operating system. Waiting for
+      // the disk takes milliseconds, and `std/fs` promises it only for
+      // `writeAtomic` (spec 10).
+      sync: async () => {},
+      close: file.close.bind(file),
+    }
+  },
   openDirectory: async (path) => opendir(path),
   access,
   metadata: async (path, symlink) =>
