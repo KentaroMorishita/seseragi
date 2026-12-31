@@ -23,7 +23,7 @@ type DeferredWaiter<Failure, Success> = {
 
 type DeferredState<Failure, Success> = {
   result: Either<Failure, Success> | undefined
-  readonly waiters: DeferredWaiter<Failure, Success>[]
+  readonly waiters: Set<DeferredWaiter<Failure, Success>>
 }
 
 const deferredStates = new WeakMap<object, DeferredState<unknown, unknown>>()
@@ -43,7 +43,7 @@ export function make<Failure, Success>(
 ): Effect<unknown, never, Deferred<Failure, Success>> {
   return () => {
     const deferred = Object.freeze({}) as Deferred<Failure, Success>
-    deferredStates.set(deferred, { result: undefined, waiters: [] })
+    deferredStates.set(deferred, { result: undefined, waiters: new Set() })
     return deferred
   }
 }
@@ -78,11 +78,10 @@ export function awaitDeferred<Failure, Success>(
         waiter.detach = activeContext.onCancel(() => {
           if (!waiter.active) return
           waiter.active = false
-          const index = state.waiters.indexOf(waiter)
-          if (index >= 0) state.waiters.splice(index, 1)
+          state.waiters.delete(waiter)
           reject(new EffectCancellation())
         })
-        if (waiter.active) state.waiters.push(waiter)
+        if (waiter.active) state.waiters.add(waiter)
       }
     )
     passCheckpoint(activeContext)
@@ -129,7 +128,8 @@ function completeNow<Failure, Success>(
 ): boolean {
   if (state.result !== undefined) return false
   state.result = result
-  const waiters = state.waiters.splice(0)
+  const waiters = [...state.waiters]
+  state.waiters.clear()
   for (const waiter of waiters) waiter.settle(result)
   return true
 }

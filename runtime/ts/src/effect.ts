@@ -776,11 +776,29 @@ export function effectContextOf(
   ]
 }
 
-/** A runner-level cancellation signal; never a Seseragi typed failure. */
+/**
+ * A runner-level cancellation signal; never a Seseragi typed failure. Nothing
+ * shows where it was made, and recording that place takes much of the time of a
+ * cancellation, so the stack is left out.
+ */
 export class EffectCancellation extends Error {
   constructor() {
+    const limit = Error.stackTraceLimit
+    Error.stackTraceLimit = 0
     super("effect execution cancelled")
+    Error.stackTraceLimit = limit
     this.name = "EffectCancellation"
+  }
+}
+
+// The reason that `abort` makes by itself, which foreign code may see.
+function abortReason(): unknown {
+  const limit = Error.stackTraceLimit
+  Error.stackTraceLimit = 0
+  try {
+    return AbortSignal.abort().reason
+  } finally {
+    Error.stackTraceLimit = limit
   }
 }
 
@@ -896,7 +914,7 @@ export function createEffectExecution(
       start = (): void => {
         settlePostponed = undefined
         detachParent()
-        controller.abort()
+        controller.abort(abortReason())
         for (const cleanup of [...cleanups]) startCleanup(cleanup)
         void (async () => {
           await drainCleanups()
