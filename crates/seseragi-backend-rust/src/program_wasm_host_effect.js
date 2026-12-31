@@ -7,7 +7,7 @@ export class ProgramWasmClosed extends Error {
 }
 
 const encoder = new TextEncoder()
-const decoder = new TextDecoder("utf-8", { fatal: true })
+const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
 
 function dataObject(value, keys) {
   if (

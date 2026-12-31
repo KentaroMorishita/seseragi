@@ -3218,7 +3218,7 @@ const wasm = program.exports;
 const plain = (value) => JSON.parse(JSON.stringify(value));
 // Unicode case rules, combining marks, separators, line endings and the
 // replacement pattern's `$` are where hosts most often differ.
-const strings = ['', '  雪 🙂 ab\t', 'a,b,,c', 'İstanbul ß ǅ Σσς', 'line1\nline2\r\nline3\r', 'banana!', '雪国', 'Ａ\u0301 e\u0301', '   ', 'a$1a'];
+const strings = ['', '\ufeffa\ufeff', '  雪 🙂 ab\t', 'a,b,,c', 'İstanbul ß ǅ Σσς', 'line1\nline2\r\nline3\r', 'banana!', '雪国', 'Ａ\u0301 e\u0301', '   ', 'a$1a'];
 const arrays = [[], ['a'], ['雪', '', '🙂'], ['x', 'y', 'z']];
 for (const name of Object.keys(wasm)) {
   for (const input of ['joined', 'glued'].includes(name) ? arrays : strings) {

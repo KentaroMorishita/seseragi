@@ -343,7 +343,7 @@ const {loadProgram}=await import(pathToFileURL(`${directory}/program.mjs`));
 const owner=await loadProgram(await readFile(`${directory}/program.wasm`));
 try {
  for(const value of [
-  [undefined,true,9007199254740991,{tag:"Just",value:"雪😀"},{tag:"Left",value:"typed"}],
+  [undefined,true,9007199254740991,{tag:"Just",value:"\ufeff雪😀"},{tag:"Left",value:"typed"}],
   [undefined,false,-9007199254740991,{tag:"Nothing"},{tag:"Right",value:true}]
  ]) {
   for(const failing of [false,true]) {
