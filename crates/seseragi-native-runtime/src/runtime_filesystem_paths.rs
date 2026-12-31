@@ -278,11 +278,13 @@ fn native_run_path_request(
                             .map_err(NativeFileFault::Io)?;
                         let entry = entry
                             .map(|entry| {
+                                let path = native_portable_file_path(&entry.path())?;
                                 Ok(NativeDirectoryEntry {
-                                    name: entry.file_name().to_string_lossy().into_owned(),
-                                    path: native_kept_parent_path(
-                                        &entry.path().to_string_lossy().replace('\\', "/"),
-                                    ),
+                                    name: entry
+                                        .file_name()
+                                        .into_string()
+                                        .map_err(|_| native_unportable_path())?,
+                                    path: native_kept_parent_path(&path),
                                     file_type: entry.file_type()?,
                                 })
                             })
@@ -303,7 +305,8 @@ fn native_run_path_request(
                 if let NativePathOperation::CreateTemporary(file) = operation {
                     let resource =
                         native_create_temporary(&path, file).map_err(NativeFileFault::Io)?;
-                    let path = resource.path.to_string_lossy().replace('\\', "/");
+                    let path =
+                        native_portable_file_path(&resource.path).map_err(NativeFileFault::Io)?;
                     let mut state = handle.lock().unwrap_or_else(|error| error.into_inner());
                     assert!(state.resource.is_none(), "temporary already created");
                     state.resource = Some(resource);
@@ -475,8 +478,10 @@ fn native_temporary_base() -> std::path::PathBuf {
     std::path::PathBuf::from("/tmp")
 }
 fn native_create_temporary(prefix: &str, file: bool) -> std::io::Result<NativeTemporary> {
+    let base = native_temporary_base();
+    native_portable_file_path(&base)?;
     let root = loop {
-        let root = native_temporary_base().join(format!("{prefix}{}", native_unique_suffix()));
+        let root = base.join(format!("{prefix}{}", native_unique_suffix()));
         let builder = std::fs::DirBuilder::new();
         #[cfg(unix)]
         let builder = {
@@ -720,9 +725,10 @@ fn native_with_temporary(prefix: V, use_path: V, file: bool) -> V {
                     };
                     let state = handle.lock().unwrap_or_else(|error| error.into_inner());
                     let path = match (&state.resource, &state.external_path) {
-                        (Some(resource), _) => {
-                            native_path(&resource.path.to_string_lossy().replace('\\', "/"))
-                        }
+                        (Some(resource), _) => native_path(
+                            &native_portable_host_path(&resource.path)
+                                .expect("checked temporary path"),
+                        ),
                         (None, Some(path)) => native_path(path),
                         (None, None) => native_path("."),
                     };

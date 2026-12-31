@@ -222,3 +222,21 @@ describe("std/path", () => {
     })
   })
 })
+
+test("a relative path never normalizes to a drive", () => {
+  for (const [input, expected] of [
+    ["./C:/a", "./C:/a"],
+    ["./a:b", "./a:b"],
+    ["x/.././/C:/a/", "./C:/a"],
+    ["../C:/a", "../C:/a"],
+    ["./1:b", "1:b"],
+    ["C:/./a", "C:/a"],
+  ] as const) {
+    const path = parse(input)
+    if (path.tag !== "Right") throw new Error(input)
+    const normalized = normalize(path.value)
+    expect(render(normalized)).toBe(expected)
+    expect(render(normalize(normalized))).toBe(expected)
+    expect(parse(expected).tag).toBe("Right")
+  }
+})

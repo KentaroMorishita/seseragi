@@ -1,0 +1,57 @@
+import * as effects from "std/effect"
+import * as fs from "std/fs"
+import * as paths from "std/path"
+import * as process from "std/process"
+import * as streams from "std/stream"
+
+effect fn remove entry: fs.DirectoryEntry -> Unit
+with FileSystem
+fails fs.FileSystemError =
+  if entry.fileType == Just fs.RegularFile then
+    fs.removeFile entry.path
+  else
+    effects.succeed ()
+
+effect fn removeListed directory: paths.Path -> Unit
+with FileSystem
+fails fs.FileSystemError =
+  do {
+    entries <- streams.runCollect (fs.list directory)
+    _ <- effects.forEach remove entries
+    effects.succeed ()
+  }
+
+fn at name: String -> paths.Path = match paths.parse name {
+  Right path -> path
+  Left _ -> paths.current ()
+}
+
+fn seen<A> result: Either<fs.FileSystemError, A> -> String where Show<A> =
+  match result {
+    Right value -> show value
+    Left error -> show error.operation + " " + show error.path + " " + show error.kind
+  }
+
+fn known<A> result: Either<process.ProcessError, A> -> String where Show<A> =
+  match result { Right value -> show value; Left error -> show error }
+
+pub effect fn main = do {
+  listed <- effects.attempt (removeListed (paths.current ()))
+  println ("list: " + seen listed)
+  here <- effects.attempt (fs.canonicalize (paths.current ()))
+  println ("canonicalize: " + seen here)
+  moved <- effects.attempt (fs.move (at "moved") (at "folder"))
+  println ("move: " + seen moved)
+  temporary <- effects.attempt (fs.withTemporaryFile "name-" (\_: paths.Path -> effects.succeed ()))
+  println ("temporary: " + (match temporary {
+    Right _ -> "made"
+    Left (Left error) -> show error.kind
+    Left (Right _) -> "used"
+  }))
+  directory <- effects.attempt (process.currentDirectory ())
+  println ("directory: " + known directory)
+  arguments <- effects.attempt (process.arguments ())
+  println ("arguments: " + known arguments)
+  value <- effects.attempt (process.environment "SESERAGI_NAME")
+  println ("environment: " + known value)
+}
