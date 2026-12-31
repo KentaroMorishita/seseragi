@@ -221,3 +221,32 @@ fn a_group_that_fits_in_an_opened_one_stays_on_a_line() {
         ),
     );
 }
+
+#[test]
+fn a_single_expression_keeps_the_block_layout() {
+    assert_formats(&[], "fn f x: Int -> Int = { x + 1 }\n");
+    assert_formats(
+        &[
+            "fn f x: Int -> Int = {\n  x + 1 }\n",
+            "fn f x: Int -> Int = { x + 1\n}\n",
+        ],
+        "fn f x: Int -> Int = {\n  x + 1\n}\n",
+    );
+    assert_formats(
+        &["fn f x: Int -> Int = { x + 1 // result\n}\n"],
+        "fn f x: Int -> Int = {\n  x + 1 // result\n}\n",
+    );
+    assert_formats(
+        &["fn f x: Int -> Int = { x +\n1 }\n"],
+        "fn f x: Int -> Int = { x + 1 }\n",
+    );
+    assert_formats(
+        &["effect fn f x: Int -> Int = do { x +\n1 }\n"],
+        "effect fn f x: Int -> Int = do { x + 1 }\n",
+    );
+    let expression = "x + ".repeat(16) + "1";
+    assert_formats(
+        &[&format!("fn f x: Int -> Int = {{ {expression} }}\n")],
+        &format!("fn f x: Int -> Int =\n  {{ {expression} }}\n"),
+    );
+}
