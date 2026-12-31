@@ -334,7 +334,7 @@ impl State {
                             })
                             .collect::<Option<Vec<_>>>()?;
                         Some(crate::structure::selection_ranges(
-                            source, &positions, encoding,
+                            source, &index, &positions, encoding,
                         ))
                     })
                     .unwrap_or(Value::Null);
@@ -799,7 +799,7 @@ impl State {
                 let key = features::definition_key(document, &params, encoding)?;
                 self.definition_location(&key)
                     .and_then(|(uri, document, start, end)| {
-                        features::range_json(&document.source, start, end, encoding)
+                        features::range_json(document.lines(), start, end, encoding)
                             .map(|range| json!({"uri": uri, "range": range}))
                     })
                     .or_else(|| Some(features::definition(document, &params, encoding)))
@@ -873,7 +873,7 @@ impl State {
                                 )
                             }
                         };
-                        let range = features::range_json(&defining.source, start, end, encoding)?;
+                        let range = features::range_json(defining.lines(), start, end, encoding)?;
                         Some(json!({"uri": uri, "range": range}))
                     })
                     .collect::<Vec<_>>();
@@ -930,7 +930,7 @@ impl State {
                         .into_iter()
                         .filter_map(|(uri, document, span, _)| {
                             let range = features::range_json(
-                                &document.source,
+                                document.lines(),
                                 span.start,
                                 span.end,
                                 encoding,
@@ -994,7 +994,7 @@ impl State {
                     continue;
                 }
                 let Some(range) =
-                    features::range_json(&document.source, range.start, range.end, encoding)
+                    features::range_json(document.lines(), range.start, range.end, encoding)
                 else {
                     continue;
                 };
@@ -1006,7 +1006,7 @@ impl State {
                     continue;
                 }
                 let Some(range) = features::range_json(
-                    &document.source,
+                    document.lines(),
                     occurrence.start,
                     occurrence.end,
                     encoding,
@@ -1030,7 +1030,7 @@ impl State {
                 }
                 self.definition_location(&features::symbol_key(symbol))?;
                 let placeholder = document.source.get(range.start..range.end)?;
-                features::range_json(&document.source, range.start, range.end, encoding)
+                features::range_json(document.lines(), range.start, range.end, encoding)
                     .map(|range| json!({"range": range, "placeholder": placeholder}))
             })
             .unwrap_or(Value::Null);
@@ -1155,7 +1155,7 @@ impl State {
             let edits = edits
                 .into_iter()
                 .filter_map(|(span, text)| {
-                    features::range_json(&candidate.source, span.start, span.end, encoding)
+                    features::range_json(candidate.lines(), span.start, span.end, encoding)
                         .map(|range| json!({"range": range, "newText": text}))
                 })
                 .collect::<Vec<_>>();
@@ -1189,7 +1189,7 @@ impl State {
                     })
                     .filter_map(move |symbol| {
                         let range = features::range_json(
-                            &document.source,
+                            document.lines(),
                             symbol.definition.start,
                             symbol.definition.end,
                             encoding,
