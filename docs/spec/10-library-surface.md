@@ -3631,6 +3631,10 @@ user設定、private browsing、quotaの制約を越えて永続性を保証し�
 成功します。`clear`は選択した領域だけを消去します。`keys`は呼び出し時点のkeyをコピーし、
 lexicographic orderで返します。別tabや同じpageの後続変更をlive viewとして反映しません。
 
+同じoriginのほかのscriptは、対になっていないsurrogateを含む文字列も保存できます。これは`String`
+ではありません。値がこの文字列なら、`get`は`StorageUnavailable`で失敗します。keyがこの文字列なら、
+`keys`は結果に含めません。`clear`はこのkeyも消去します。
+
 `set`のquota超過は`StorageQuotaExceeded`、access policyによりhostが拒否した操作は
 `StorageSecurityFailure`、storageへのaccess自体がない、または分類できないhost failureは
 `StorageUnavailable`です。例外は回復可能なtyped failureへ分類しますが、provider ABI違反や

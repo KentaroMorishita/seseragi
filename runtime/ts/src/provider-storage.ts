@@ -1,5 +1,14 @@
 import type { EffectContext } from "./effect"
 import {
+  invokeProviderOperation,
+  type ProviderBridgeOutcome,
+  ProviderCodecRegistry,
+  type ProviderLogicalType,
+  type ProviderOperationContract,
+} from "./provider"
+import type { LoadedProviderEntry } from "./provider-package"
+import { isScalarText } from "./scalar-text"
+import {
   Local,
   Session,
   type Storage,
@@ -10,14 +19,6 @@ import {
   storageNothing,
   storageSuccess,
 } from "./storage"
-import {
-  invokeProviderOperation,
-  type ProviderBridgeOutcome,
-  ProviderCodecRegistry,
-  type ProviderLogicalType,
-  type ProviderOperationContract,
-} from "./provider"
-import type { LoadedProviderEntry } from "./provider-package"
 
 const unit = /* @__PURE__ */ Object.freeze({ kind: "unit" } as const)
 const stringType = /* @__PURE__ */ Object.freeze({
@@ -85,8 +86,12 @@ const codecs = new ProviderCodecRegistry([
     encode: (value) => value,
     decode: (value) => {
       if (value === null) return storageNothing
-      if (typeof value === "string") return storageJust(value)
-      throw new TypeError("storage lookup ABI value must be string or null")
+      if (typeof value === "string" && isScalarText(value)) {
+        return storageJust(value)
+      }
+      throw new TypeError(
+        "storage lookup ABI value must be a string of Unicode scalars or null"
+      )
     },
   },
   {

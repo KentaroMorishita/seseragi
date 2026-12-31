@@ -433,7 +433,7 @@ decodeするたびに表の検査を行います。
 | `primitive: bytes` | `Uint8Array` | 両方向でsnapshot copy |
 | `primitive: float` | `number` | `typeof`が`number`、NaN / infinity / signed zeroを保持 |
 | `primitive: int` | `number` | safe integerを検査し、`-0`を`0`へ正規化 |
-| `primitive: string` | `string` | `typeof`が`string` |
+| `primitive: string` | `string` | `typeof`が`string`で、対になっていないsurrogateを含まない |
 | `array` | `ReadonlyArray<unknown>` | 要素を再帰decodeし、新しいimmutable列へsnapshot |
 | `record` | readonly plain object | 宣言fieldだけをown propertyとして持ち、再帰decodeしてsnapshot |
 | `named` | registered codecの入力値 | canonical type identityで選んだbridge / std codecが検査 |
@@ -442,6 +442,10 @@ providerが返したobjectやarrayをSeseragi値として参照共有しませ�
 zero-copy viewはv1に存在しません。recordはprototype、accessor、symbol field、未知fieldを意味へ含めず、decode時に
 getterを実行しません。named codecはtype identityごとにbackend projectorが生成またはruntime / std packageが提供し、
 provider packageがSeseragi struct、ADT、Effect、Streamの内部表現を直接構築することを許可しません。
+
+対になっていないsurrogateを含むstringは、両方向でboundary defectです。例外はproviderが返す`failure`の中のstringです。
+hostの説明文が原因で失敗がdefectへ変わらないように、decodeの前に、対になっていないsurrogateをU+FFFDへ置き換えます。
+named codecで読む`failure`も、置き換えた値をcodecへ渡します。
 
 ## 15.18 `null`、`undefined`、missing
 

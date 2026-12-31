@@ -1,0 +1,55 @@
+// An input method can send one character in two `input` events. The handler
+// gets the whole character, and only text that is a `String`.
+import * as dom from "std/web/dom"
+import * as html from "std/web/html"
+import * as signals from "std/signal"
+
+struct Model { text: String, log: String }
+
+type Action =
+  | Typed String
+  | Changed String
+  | Pressed String
+  | Submitted
+  | Rendered
+
+fn note model: Model -> entry: String -> Model = Model {
+  ...model,
+  log: `${model.log}${entry};`
+}
+
+fn apply model: Model -> action: Action -> Model = match action {
+  Typed text -> note (Model { ...model, text }) `input ${text}`
+  Changed text -> note model `change ${text}`
+  Pressed key -> note model `key ${key}`
+  Submitted -> note model "submit"
+  Rendered -> note model "render"
+}
+
+effect fn update model: signals.MutableSignal<Model> -> action: Action -> Unit = do {
+  current <- *model
+  model := apply current action
+}
+
+fn view model: Model -> html.Html<Action> = html.form {
+  onSubmit: Submitted,
+  children: [
+    html.textarea {
+      id: "text",
+      value: model.text,
+      onInput: \event: html.InputEvent -> Typed event.value,
+      onChange: \event: html.ChangeEvent -> Changed event.value,
+      onKeyDown: \event -> html.Dispatch (Pressed event.key)
+    },
+    html.button { id: "render", onClick: Rendered, children: "render" },
+    html.p { id: "log", children: model.log }
+  ]
+}
+
+pub effect fn main -> Unit with dom: dom.Dom fails String = do {
+  root <- dom.query "#app"
+    |> mapError (\_error: dom.DomError -> "DOM target unavailable")
+  model <- signals.make (Model { text: "", log: "" })
+  dom.run (dom.defaultOptions ()) root (update model) (signals.map view model)
+    |> mapError (\_error: dom.DomRuntimeError<Never> -> "DOM runtime failed")
+}

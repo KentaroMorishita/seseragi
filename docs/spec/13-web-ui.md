@@ -395,6 +395,14 @@ checkbox/radioのcheckedが欠落・非Boolの場合はdefectであり、False�
 既存の`event.checked`をBoolとして使うhandlerは、`Just checked` / `Nothing`をmatchして移行します。公開snapshotはbrowser固有のevent objectや
 `isComposing`を露出せず、iOS Safariを含む通常のbubbleする`input` / `change` eventを同じcontractで処理します。
 
+host側のvalueとkeyは、対になっていないsurrogateを含むことがあります。これは`String`ではありません。
+`onInput`と`onChange`のvalue、keyboard eventの`key`では、対になっていないsurrogateをU+FFFDへ置き換えます。
+
+ただし、絵文字などの一文字を二回の`input`に分けて送る入力方法があります。focusのある欄で、壊れているのが
+caretの直前にあるpairの前半一つだけなら、`onInput`はActionへ変換せずに後半の`input`を待ちます。この間は
+composition中と同じくrerenderを保留します。後半が来ないまま`change`、`submit`、focusの移動が起きた場合は、
+置き換えたvalueのActionを先にdispatchします。
+
 file inputの`onFileChange`はnative `change`を受けた時点の`FileList`をsource順に一度だけ読み、immutableな
 `FileChangeEvent`へ変換します。filesは`std/web/file::File`のopaque handleで、native Event、input element、FileList、
 host File / Blobそのものを公開snapshotへ保持しません。選択取消または空選択は空Arrayです。SSRは`onFileChange`を
