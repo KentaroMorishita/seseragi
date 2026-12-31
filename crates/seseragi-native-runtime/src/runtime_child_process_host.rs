@@ -108,7 +108,7 @@ impl NativeChildResource {
             let text = resolved.to_string_lossy();
             #[cfg(windows)]
             let text = text.replace('\\', "/");
-            native_path_normalize(&text).into()
+            native_kept_parent_path(&text).into()
         } else {
             path.into()
         };

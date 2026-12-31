@@ -140,12 +140,15 @@ const liveHost: Required<FileSystemHost> = Object.freeze({
   openDirectory: async (path) => opendir(path),
   access,
   metadata: async (path, symlink) =>
-    metadataOf(await (symlink ? lstat(path) : stat(path))),
+    metadataOf(
+      await (symlink
+        ? lstat(path, { bigint: true })
+        : stat(path, { bigint: true }))
+    ),
   canonicalize: resolvePath,
-  createDirectory: async (path, recursive) => {
-    await mkdir(path, { recursive })
-  },
-  removeFile: unlink,
+  createDirectory: (path, recursive) =>
+    recursive ? createDirectories(path) : mkdir(path),
+  removeFile,
   removeDirectory: rmdir,
   move: async (destination, source) => {
     await rejectExisting(destination)
@@ -162,6 +165,9 @@ const liveHost: Required<FileSystemHost> = Object.freeze({
  */
 async function resolvePath(path: string, links = 0): Promise<string> {
   try {
+    // The realpath of Node drops a trailing slash or `file/..` on macOS before
+    // it looks whether that name is a directory.
+    await stat(path)
     return await realpath(path)
   } catch (cause) {
     const name = basename(path)
@@ -313,7 +319,7 @@ export function createFileSystemProvider(
                   tag: "entry",
                   value: {
                     name: entry.name,
-                    path: portable(join(token.path, entry.name)),
+                    path: portable(entryPath(token.path, entry.name)),
                     fileType: directoryEntryType(entry),
                   },
                 }
@@ -496,8 +502,48 @@ async function directoryMutation(
   }
 }
 
+/**
+ * Not the recursive `mkdir` of the host: Node and Bun disagree about links that
+ * lead nowhere, and both take `missing/../file` for a directory they made.
+ */
+async function createDirectories(path: string): Promise<void> {
+  try {
+    await mkdir(path)
+    return
+  } catch (cause) {
+    if (errorCode(cause) !== "ENOENT") return acceptDirectory(path, cause)
+    const parent = dirname(path)
+    if (parent === path) throw cause
+    await createDirectories(parent)
+  }
+  await mkdir(path).catch((cause) => acceptDirectory(path, cause))
+}
+
+async function acceptDirectory(path: string, cause: unknown): Promise<void> {
+  const entry = await stat(path).catch(() => undefined)
+  if (!entry?.isDirectory()) throw cause
+}
+
+/** macOS refuses to unlink a directory as if a permission were missing. */
+async function removeFile(path: string): Promise<void> {
+  try {
+    await unlink(path)
+  } catch (cause) {
+    if (errorCode(cause) === "EPERM") {
+      const entry = await lstat(path).catch(() => undefined)
+      if (entry?.isDirectory()) throw hostError("EISDIR", "is a directory")
+    }
+    throw cause
+  }
+}
+
+function hostError(code: string, message: string): Error {
+  return Object.assign(new Error(message), { code })
+}
+
 async function atomicWrite(content: Uint8Array, path: string): Promise<void> {
-  const temporary = join(dirname(path), `.seseragi-atomic-${randomUUID()}`)
+  // Not `join`, which would drop `link/..` without following the link.
+  const temporary = `${dirname(path)}/.seseragi-atomic-${randomUUID()}`
   let created = false
   try {
     await writeFile(temporary, content, { flag: "wx" })
@@ -610,6 +656,14 @@ function temporaryKind(value: unknown): TemporaryKind {
   throw new TypeError("filesystem temporary kind is invalid")
 }
 
+// Not `join`, which would drop `link/..` without following the link.
+function entryPath(directory: string, name: string): string {
+  if (directory === ".") return name
+  return directory.endsWith("/")
+    ? `${directory}${name}`
+    : `${directory}/${name}`
+}
+
 function directoryEntryType(
   entry: HostDirectoryEntry
 ): Metadata["fileType"] | null {
@@ -623,11 +677,9 @@ function metadataOf(value: {
   isFile: () => boolean
   isDirectory: () => boolean
   isSymbolicLink: () => boolean
-  size: number
-  mtimeNs?: bigint
-  birthtimeNs?: bigint
-  mtimeMs: number
-  birthtimeMs: number
+  size: bigint
+  mtimeNs: bigint
+  birthtimeNs: bigint
 }): Metadata {
   return Object.freeze({
     fileType: value.isFile()
@@ -637,22 +689,16 @@ function metadataOf(value: {
         : value.isSymbolicLink()
           ? "symbolic-link"
           : "other",
-    sizeBytes: value.size,
-    modifiedNanoseconds: String(
-      value.mtimeNs ?? BigInt(Math.trunc(value.mtimeMs * 1_000_000))
-    ),
-    createdNanoseconds: String(
-      value.birthtimeNs ?? BigInt(Math.trunc(value.birthtimeMs * 1_000_000))
-    ),
+    sizeBytes: Number(value.size),
+    modifiedNanoseconds: String(value.mtimeNs),
+    createdNanoseconds: String(value.birthtimeNs),
   })
 }
 
 async function rejectExisting(path: string): Promise<void> {
   try {
     await lstat(path)
-    throw Object.assign(new Error("destination already exists"), {
-      code: "EEXIST",
-    })
+    throw hostError("EEXIST", "destination already exists")
   } catch (cause) {
     if (errorCode(cause) !== "ENOENT") throw cause
   }

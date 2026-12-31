@@ -49,7 +49,7 @@ fn input mode: String -> streams.Stream<{process: process.Process}, String, chil
   else streams.fromEffect (inputEvent mode)
 
 effect fn execute node: String -> script: String -> mode: String -> String with ChildProcesses, process: process.Process fails String = do {
-  path <- paths.parse (if mode == "relative" || mode == "relative-parent" then "./child-node" else if mode == "missing" then "./missing-executable" else if mode == "permission" then "./not-executable" else node) |> effects.fromEither |> effects.mapError show
+  path <- paths.parse (if mode == "relative" then "./child-node" else if mode == "relative-parent" then "./parent-node" else if mode == "missing" then "./missing-executable" else if mode == "permission" then "./not-executable" else node) |> effects.fromEither |> effects.mapError show
   executable <- children.command (if mode == "no-path" || mode == "search" then children.SearchPath "node" else if mode == "nul-name" then children.SearchPath "bad\0name" else children.ExecutablePath path) |> effects.fromEither |> effects.mapError show
   base <- children.addArguments [script, mode] executable |> effects.fromEither |> effects.mapError show
   withEmptyArgument <- children.addArgument "" base |> effects.fromEither |> effects.mapError show

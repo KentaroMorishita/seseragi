@@ -507,7 +507,7 @@ function isFileType(value: unknown): value is ProviderFileMetadata["fileType"] {
 function nullableIntegerString(value: unknown): value is string | null {
   return (
     value === null ||
-    (typeof value === "string" && /^(?:0|[1-9]\d*)$/.test(value))
+    (typeof value === "string" && /^(?:0|-?[1-9]\d*)$/.test(value))
   )
 }
 

@@ -233,7 +233,7 @@ fn native_run_path_request(
             }
             NativePathOperation::CreateDirectory => unit(std::fs::create_dir(&path)),
             NativePathOperation::CreateDirectories => unit(std::fs::create_dir_all(&path)),
-            NativePathOperation::RemoveFile => unit(std::fs::remove_file(&path)),
+            NativePathOperation::RemoveFile => unit(native_remove_file(&path)),
             NativePathOperation::RemoveDirectory => unit(std::fs::remove_dir(&path)),
             NativePathOperation::Move => {
                 match std::fs::symlink_metadata(&other_path) {
@@ -271,8 +271,9 @@ fn native_run_path_request(
                             .map(|entry| {
                                 Ok(NativeDirectoryEntry {
                                     name: entry.file_name().to_string_lossy().into_owned(),
-                                    path: native_path_normalize(&entry.path().to_string_lossy())
-                                        .replace('\\', "/"),
+                                    path: native_kept_parent_path(
+                                        &entry.path().to_string_lossy().replace('\\', "/"),
+                                    ),
                                     file_type: entry.file_type()?,
                                 })
                             })
@@ -309,6 +310,18 @@ fn native_run_path_request(
         result,
         close: Ok(()),
     }
+}
+// macOS refuses to unlink a directory as if a permission were missing.
+fn native_remove_file(path: &str) -> std::io::Result<()> {
+    std::fs::remove_file(path).map_err(|error| {
+        let directory = native_file_error_code(&error) == "EPERM"
+            && std::fs::symlink_metadata(path).is_ok_and(|entry| entry.is_dir());
+        if directory {
+            std::io::ErrorKind::IsADirectory.into()
+        } else {
+            error
+        }
+    })
 }
 fn native_copy_io_error(error: &std::io::Error) -> std::io::Error {
     error

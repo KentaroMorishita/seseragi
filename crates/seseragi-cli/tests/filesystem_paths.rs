@@ -252,7 +252,12 @@ fn directory_mutations_atomic_writes_and_scoped_temporaries_match_both_ts_profil
             "createDirectory",
             "absent/../directory",
             "",
-            Some("FileAlreadyExists"),
+            // Windows drops `absent/..` itself.
+            Some(if cfg!(windows) {
+                "FileAlreadyExists"
+            } else {
+                "FileNotFound"
+            }),
         ),
         ("createDirectories", "new/nested/deep", "", None),
         ("createDirectories", "directory", "", None),
@@ -262,16 +267,7 @@ fn directory_mutations_atomic_writes_and_scoped_temporaries_match_both_ts_profil
         ("removeFile", "file", "", None),
         ("removeFile", "missing", "", Some("FileNotFound")),
         ("removeFile", "file/child", "", Some("NotADirectory")),
-        (
-            "removeFile",
-            "directory",
-            "",
-            Some(if cfg!(target_os = "linux") {
-                "IsADirectory"
-            } else {
-                "PermissionDenied"
-            }),
-        ),
+        ("removeFile", "directory", "", Some("IsADirectory")),
         ("removeDirectory", "directory", "", None),
         ("removeDirectory", "nonempty", "", Some("DirectoryNotEmpty")),
         ("removeDirectory", "file", "", Some("NotADirectory")),
@@ -295,7 +291,12 @@ fn directory_mutations_atomic_writes_and_scoped_temporaries_match_both_ts_profil
         ("atomic", "new", "bytes", None),
         ("atomic", "file", "bytes", None),
         ("atomic", "file", "empty", None),
-        ("atomic", "absent/../file", "bytes", None),
+        (
+            "atomic",
+            "absent/../file",
+            "bytes",
+            (!cfg!(windows)).then_some("FileNotFound"),
+        ),
         (
             "atomic",
             "directory",

@@ -1317,7 +1317,7 @@ fieldの欠けや余り、範囲外の値は、boundaryの違反です。
 
 `std/fs::ProviderFileMetadata`は、`fileType`（`regular-file`、`directory`、`symbolic-link`、`other`のどれかの
 `String`）、`sizeBytes`（0以上の`Int`）、`modifiedNanoseconds`と`createdNanoseconds`の`Record`です。時刻は、Unix epoch
-からのnanosecondを10進の`String`にした`Just`、または`Unit`の`Nothing`という`Variant`です。`FileHandle`、`DirectoryHandle`、
+からのnanosecondを10進の`String`（それより前の時刻には負号）にした`Just`、または`Unit`の`Nothing`という`Variant`です。`FileHandle`、`DirectoryHandle`、
 `TemporaryHandle`は`Handle`です。`std/fs::ProviderDirectoryRead`は、終わりを表す`Unit`の`done`、または`entry`という
 `Variant`です。`entry`の`value`は、`name`（`String`）、`path`（`Path`）、`fileType`（`ProviderFileMetadata`と同じfile typeの
 `String`の`Just`、またはfile typeが分からないときの`Nothing`）の`Record`です。

@@ -60,9 +60,20 @@ impl NativeFileHost for NativeStdFileHost {
     }
 }
 fn native_host_path(path: &str) -> String {
-    // Match std/fs's public wrapper before reaching the provider. This is
-    // lexical normalization, not symlink resolution or a security boundary.
-    native_provider_path(&native_path_normalize(path))
+    native_provider_path(&native_kept_parent_path(path))
+}
+// The path a host operation gets. It has no empty or `.` segment, but keeps
+// every `..`: only the host knows where `a/..` leads when `a` is a link.
+fn native_kept_parent_path(path: &str) -> String {
+    if !path.split('/').any(|segment| segment == "..") {
+        return native_path_normalize(path);
+    }
+    let (root, body) = path.split_at(native_path_root_body_start(path));
+    let segments: Vec<&str> = body
+        .split('/')
+        .filter(|segment| !matches!(*segment, "" | "."))
+        .collect();
+    format!("{root}{}", segments.join("/"))
 }
 fn native_provider_path(path: &str) -> String {
     #[cfg(windows)]
@@ -118,16 +129,9 @@ fn native_file_instant(time: std::io::Result<std::time::SystemTime>) -> V {
             Ok(duration) => duration.as_nanos() as i128,
             Err(error) => -(error.duration().as_nanos() as i128),
         };
-        // The TS provider uses numeric stat milliseconds, then truncates their
-        // product with one million. Preserve that rounding at both conversions.
-        let milliseconds = nanos.div_euclid(1_000_000_000) as f64 * 1_000.0
-            + nanos.rem_euclid(1_000_000_000) as f64 / 1_000_000.0;
-        let rounded = (milliseconds * 1_000_000.0).trunc() as i128;
-        // The TS provider accepts only unsigned timestamp strings.
-        assert!(rounded >= 0, "filesystem metadata is invalid");
         V::adt(
             "std/time::Instant",
-            native_big_int_parse(&rounded.to_string()).payload(),
+            native_big_int_parse(&nanos.to_string()).payload(),
         )
     }))
 }
@@ -547,6 +551,15 @@ pub fn native_filesystem_provider_error(
     native_file_error_from_code(operation, path, other, code)
 }
 
+// A time before the epoch is negative.
+fn native_canonical_integer(text: &str) -> bool {
+    let digits = text.strip_prefix('-').unwrap_or(text);
+    text == "0"
+        || !digits.is_empty()
+            && !digits.starts_with('0')
+            && digits.bytes().all(|byte| byte.is_ascii_digit())
+}
+
 /// The `FileMetadata` of a provider's `ProviderFileMetadata` (spec 15.57).
 /// The times are whole nanoseconds since the Unix epoch.
 pub fn native_filesystem_provider_metadata(
@@ -568,16 +581,10 @@ pub fn native_filesystem_provider_metadata(
     let instant = |nanoseconds: Option<&str>| -> Result<V, String> {
         match nanoseconds {
             None => Ok(native_maybe(None)),
-            Some(text)
-                if !text.is_empty()
-                    && text.bytes().all(|byte| byte.is_ascii_digit())
-                    && (text == "0" || !text.starts_with('0')) =>
-            {
-                Ok(native_maybe(Some(V::adt(
-                    "std/time::Instant",
-                    native_big_int_parse(text).payload(),
-                ))))
-            }
+            Some(text) if native_canonical_integer(text) => Ok(native_maybe(Some(V::adt(
+                "std/time::Instant",
+                native_big_int_parse(text).payload(),
+            )))),
             Some(text) => Err(format!("invalid timestamp {text}")),
         }
     };
@@ -628,7 +635,7 @@ pub fn native_filesystem_text(bytes: Vec<u8>) -> NativeOutcome {
 /// The normalized path text a provider receives, as the TypeScript
 /// filesystem passes `normalize path`.
 pub fn native_filesystem_provider_path(path: &V) -> String {
-    native_path_normalize(native_path_text(path))
+    native_kept_parent_path(native_path_text(path))
 }
 
 /// The provider's write mode of a `WriteMode`.
@@ -935,15 +942,19 @@ mod filesystem_tests {
         }
     }
     #[test]
-    fn file_instants_preserve_stat_rounding_epoch_sign_and_large_nanoseconds() {
+    fn file_instants_keep_every_nanosecond_on_both_sides_of_the_epoch() {
         use std::time::{Duration, UNIX_EPOCH};
         for (time, expected) in [
             (UNIX_EPOCH, "0"),
             (UNIX_EPOCH + Duration::from_nanos(1), "1"),
-            (UNIX_EPOCH - Duration::from_nanos(1), "0"),
+            (UNIX_EPOCH - Duration::from_nanos(1), "-1"),
+            (
+                UNIX_EPOCH - Duration::new(1_234_567, 123_456_789),
+                "-1234567123456789",
+            ),
             (
                 UNIX_EPOCH + Duration::new(1_793_586_967, 539_172_942),
-                "1793586967539172864",
+                "1793586967539172942",
             ),
             (
                 UNIX_EPOCH + Duration::new(10_000_000_000, 0),
@@ -961,14 +972,16 @@ mod filesystem_tests {
             native_file_instant(Err(std::io::ErrorKind::Unsupported.into()))
                 .tagged("std/prelude::Nothing")
         );
-        let invalid = catch_native(|| {
-            Ok(native_file_instant(Ok(
-                UNIX_EPOCH - Duration::from_nanos(1_000_000_001)
-            )))
-        });
-        assert!(
-            matches!(invalid, Err(NativeExit::Defect(ref errors)) if errors == &["filesystem metadata is invalid"])
-        );
+        let provided =
+            |text| native_filesystem_provider_metadata("regular-file", 0, Some(text), None);
+        for text in ["0", "12", "-12"] {
+            let metadata = provided(text).unwrap_or_else(|error| panic!("{error}"));
+            let instant = metadata.field("modified").payload();
+            assert_eq!(instant.payload().render(), text);
+        }
+        for text in ["", "-", "-0", "01", "-01", "1.5", "+1"] {
+            assert!(provided(text).is_err(), "{text}");
+        }
     }
 
     #[test]
