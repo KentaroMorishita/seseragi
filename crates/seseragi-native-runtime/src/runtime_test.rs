@@ -11,8 +11,8 @@ fn run_property(captures: &[V], context: &mut NativeContext) -> NativeOutcome {
     let environment = context.test.as_ref().expect("missing test context");
     let fails = |input: &V| matches!(holds.apply(input.clone()), V::Bool(false));
     for _ in 0..*trials {
-        let random = environment.borrow_mut().next() as i32;
-        let mut input = generate.apply(V::Int(i64::from(random)));
+        let random = context.random.borrow_mut().next_int();
+        let mut input = generate.apply(V::Int(random));
         if !fails(&input) {
             continue;
         }
@@ -268,7 +268,6 @@ impl NativeTestEnvironment {
     fn new(seed: i64) -> Self {
         Self {
             seed,
-            random: seed as u64 ^ 0x9e3779b97f4a7c15,
             ..Self::default()
         }
     }
@@ -292,7 +291,9 @@ struct NativeTestCase {
     timeout: Option<u64>,
 }
 
-fn native_test_random(
+/// The Random of a benchmark. It keeps its own algorithm, so that results stay
+/// comparable with earlier measurements (spec 10.19).
+fn native_benchmark_random(
     name: &str,
     arguments: &[V],
     random: &mut NativeTestEnvironment,
@@ -325,9 +326,6 @@ fn native_test_random(
                 )));
             }
             // Benchmarks historically consume a draw even at the endpoints.
-            if !random.benchmark && (*probability == 0.0 || *probability == 1.0) {
-                return Ok(V::Bool(*probability == 1.0));
-            }
             Ok(V::Bool(random.unit_float() < *probability))
         }
         ("std/random::randomBytes", [size]) => {
@@ -350,7 +348,7 @@ fn native_test_random(
             }
             Ok(V::Array(Shared::new(values)))
         }
-        _ => panic!("Rust ABI: unadmitted test Random operation"),
+        _ => panic!("Rust ABI: unadmitted benchmark Random operation"),
     }
 }
 
@@ -594,6 +592,7 @@ fn native_test_run(modules: Vec<(String, V)>, options: &NativeTestOptions) -> i3
             let environment = Rc::new(RefCell::new(NativeTestEnvironment::new(options.seed)));
             let context = NativeContext {
                 test: Some(environment.clone()),
+                random: Rc::new(RefCell::new(NativeRandom::seeded(options.seed as u64))),
                 environment: native_service_environment(&["clock", "console", "logger", "random"]),
                 ..NativeContext::default()
             };
@@ -1097,15 +1096,19 @@ mod native_test_tests {
 
     #[test]
     fn int_between_keeps_exact_integer_bounds_above_2_53() {
-        let mut environment = NativeTestEnvironment::new(8_718_358_761_069_700_960);
+        let mut environment = NativeTestEnvironment {
+            random: 8_718_358_761_069_700_960 ^ 0x9e37_79b9_7f4a_7c15,
+            benchmark: true,
+            ..NativeTestEnvironment::default()
+        };
         let lower = -4_503_599_627_370_496_i64;
         let upper = 4_503_599_627_370_499_i64;
-        let value = native_test_random(
+        let value = native_benchmark_random(
             "std/random::intBetween",
             &[V::Int(lower), V::Int(upper)],
             &mut environment,
         )
-        .unwrap_or_else(|_| panic!("expected Ok from native_test_random"));
+        .unwrap_or_else(|_| panic!("expected Ok from native_benchmark_random"));
         let V::Int(actual) = value else {
             panic!("expected Int");
         };
