@@ -776,11 +776,35 @@ export function effectContextOf(
   ]
 }
 
-/** A runner-level cancellation signal; never a Seseragi typed failure. */
+// Sets how many callers an error records and returns the number before. A host
+// that froze its globals keeps its own number.
+function limitStack(limit: number): number {
+  const before = Error.stackTraceLimit
+  Reflect.set(Error, "stackTraceLimit", limit)
+  return before
+}
+
+/**
+ * A runner-level cancellation signal; never a Seseragi typed failure. Nothing
+ * shows where it was made, and recording that place takes much of the time of a
+ * cancellation, so the stack is left out.
+ */
 export class EffectCancellation extends Error {
   constructor() {
+    const limit = limitStack(0)
     super("effect execution cancelled")
+    limitStack(limit)
     this.name = "EffectCancellation"
+  }
+}
+
+// The reason that `abort` makes by itself, which foreign code may see.
+function abortReason(): unknown {
+  const limit = limitStack(0)
+  try {
+    return AbortSignal.abort().reason
+  } finally {
+    limitStack(limit)
   }
 }
 
@@ -896,7 +920,7 @@ export function createEffectExecution(
       start = (): void => {
         settlePostponed = undefined
         detachParent()
-        controller.abort()
+        controller.abort(abortReason())
         for (const cleanup of [...cleanups]) startCleanup(cleanup)
         void (async () => {
           await drainCleanups()
