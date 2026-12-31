@@ -1316,10 +1316,14 @@ export function createBrowserDom(
             }
 
             try {
-              const resolved = value.bindings.map((binding, index) => ({
+              const resolved = bindingTargets(
+                root,
+                value.bindings,
+                document
+              ).map(({ binding, target }, index) => ({
                 binding,
                 bindingId: `${scope}-binding-${index}`,
-                target: bindingTarget(root, binding, document),
+                target,
               }))
               for (const { binding, bindingId, target } of resolved) {
                 emit(() => ({
@@ -1629,10 +1633,44 @@ function rectSnapshot(rect: DOMRectReadOnly): ElementRect {
   })
 }
 
+/**
+ * The target of each binding. Nothing changes the DOM in between, so the
+ * referenced elements are collected once for all of them.
+ */
+function bindingTargets<Action>(
+  root: Element,
+  bindings: ReadonlyArray<DomBinding<Action>>,
+  document: Document
+): ReadonlyArray<Readonly<{ binding: DomBinding<Action>; target: Element }>> {
+  let referenced: ReadonlyMap<string, ReadonlyArray<Element>> | undefined
+  const referencedElements = (id: string): ReadonlyArray<Element> => {
+    referenced ??= elementsByReference(root)
+    return referenced.get(id) ?? []
+  }
+  return bindings.map((binding) => ({
+    binding,
+    target: bindingTarget(root, binding, document, referencedElements),
+  }))
+}
+
+function elementsByReference(
+  root: Element
+): ReadonlyMap<string, ReadonlyArray<Element>> {
+  const elements = new Map<string, Element[]>()
+  for (const element of root.querySelectorAll("[data-ssrg-ref]")) {
+    const id = element.getAttribute("data-ssrg-ref")!
+    const same = elements.get(id)
+    if (same === undefined) elements.set(id, [element])
+    else same.push(element)
+  }
+  return elements
+}
+
 function bindingTarget(
   root: Element,
   binding: DomBinding<unknown>,
-  document: Document
+  document: Document,
+  referencedElements: (id: string) => ReadonlyArray<Element>
 ): Element {
   let description: string
   let matches: ReadonlyArray<Element>
@@ -1646,9 +1684,7 @@ function bindingTarget(
   } else {
     const id = elementRefId(binding.reference)
     description = `ElementRef(${JSON.stringify(id)})`
-    matches = [...root.querySelectorAll("[data-ssrg-ref]")].filter(
-      (element) => element.getAttribute("data-ssrg-ref") === id
-    )
+    matches = referencedElements(id)
   }
   if (matches.length !== 1) {
     throw new Error(
