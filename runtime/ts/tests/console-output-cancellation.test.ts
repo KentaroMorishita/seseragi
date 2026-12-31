@@ -12,6 +12,7 @@ import {
   type Effect,
   type EffectContext,
   flatMap,
+  overdueHostTurn,
   race,
   recover,
   run,
@@ -57,6 +58,18 @@ for (const [name, output] of Object.entries(outputs)) {
     const result = await run(race(held, succeed(2)), { console })
     expect(result).toEqual({ kind: "success", value: 2 })
     expect(lines).toEqual(["open", "close"])
+  })
+
+  test(`${name} starts on a busy host as on an idle one`, async () => {
+    const { console, lines } = lateConsole(1)
+    const held = flatMap(say("started"), () => succeed(1)) as Step<number>
+    // The host is due for a turn when the output is about to start.
+    overdueHostTurn()
+    const busyUntil = performance.now() + 15
+    while (performance.now() < busyUntil);
+    const result = await run(race(held, succeed(2)), { console })
+    expect(result).toEqual({ kind: "success", value: 2 })
+    expect(lines).toEqual(["started"])
   })
 
   test(`no ${name} starts after a cancellation during another`, async () => {
