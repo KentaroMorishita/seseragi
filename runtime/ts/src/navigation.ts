@@ -6,6 +6,7 @@ import type { ServiceResult } from "./service"
 import { serviceEffect, serviceFailure, serviceSuccess } from "./service"
 import { type MutableSignal, make, type Signal, set } from "./signal"
 import { type Either, Just, Left, type Maybe, Nothing, Right } from "./sum"
+import { copyString } from "./text-core"
 
 const urlBrand = Symbol("seseragi.navigation.url")
 const queryBrand = Symbol("seseragi.navigation.query")
@@ -122,11 +123,13 @@ export function renderUrl(value: Url): string {
 }
 
 export function urlOrigin(value: Url): string {
-  return new URL(value.href).origin
+  return copyString(new URL(value.href).origin)
 }
 
+// The part is copied, so that it does not keep the whole URL in memory.
 // A browser location can contain escaped bytes that are not valid UTF-8.
-function decodeUrlPart(part: string): string {
+function decodeUrlPart(source: string): string {
+  const part = copyString(source)
   if (!part.includes("%")) return part
   const decoder = new TextDecoder("utf-8", { ignoreBOM: true })
   return part.replace(/(?:%[0-9A-Fa-f]{2})+/g, (run) => {
@@ -485,5 +488,10 @@ function freezeQuery(
 }
 
 function queryFromSearchParams(params: URLSearchParams): Query {
-  return freezeQuery([...params].map(([name, value]) => ({ name, value })))
+  return freezeQuery(
+    [...params].map(([name, value]) => ({
+      name: copyString(name),
+      value: copyString(value),
+    }))
+  )
 }

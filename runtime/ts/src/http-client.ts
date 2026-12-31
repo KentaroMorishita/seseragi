@@ -19,6 +19,7 @@ import {
   singleton as singletonStream,
 } from "./stream"
 import { type Either, Left, Right } from "./sum"
+import { copyString } from "./text-core"
 
 declare const methodBrand: unique symbol
 declare const statusBrand: unique symbol
@@ -455,7 +456,7 @@ export function parseUrl(text: string): Either<HttpBuildError, HttpUrl> {
     return Left(InvalidHttpUrl({ offset: 0 }))
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    return Left(UnsupportedHttpScheme(parsed.protocol.slice(0, -1)))
+    return Left(UnsupportedHttpScheme(copyString(parsed.protocol.slice(0, -1))))
   }
   if (parsed.username !== "" || parsed.password !== "" || hasUserInfo(text)) {
     return Left(HttpUrlContainsUserInfo)
