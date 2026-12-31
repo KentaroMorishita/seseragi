@@ -1,0 +1,39 @@
+import * as effects from "std/effect"
+import * as fs from "std/fs"
+import * as paths from "std/path"
+
+fn at name: String -> paths.Path = match paths.parse name {
+  Right path -> path
+  Left _ -> paths.current ()
+}
+
+effect fn tryMove label: String -> source: String -> Unit
+with Console, FileSystem
+fails ConsoleError =
+  do {
+    result <- effects.attempt (fs.move (at "moved") (at source))
+    println (
+      label + ": " + (match result { Right _ -> "moved";
+          Left error -> show error.kind })
+    )
+  }
+
+// `temps` is a link to the directory that holds the temporary root.
+effect fn attempts root: paths.Path -> Unit
+with Console, FileSystem
+fails ConsoleError =
+  do {
+    let name = match paths.fileName root { Just value -> value; Nothing -> "" }
+    let whole = paths.render root
+    tryMove "root" whole
+    tryMove "root/." (whole + "/.")
+    tryMove "root/../name" (whole + "/../" + name)
+    tryMove "link/name" ("temps/" + name)
+    tryMove "link/../temporaries/name" ("temps/../temporaries/" + name)
+    tryMove "unrelated" "temps/../unrelated"
+  }
+
+pub effect fn main -> Unit with Console, FileSystem fails ConsoleError = do {
+  result <- effects.attempt (fs.withTemporaryDirectory "seseragi-" attempts)
+  println (match result { Right _ -> "cleaned"; Left error -> show error })
+}

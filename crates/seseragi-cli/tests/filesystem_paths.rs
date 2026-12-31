@@ -92,14 +92,14 @@ fn native_program(source: &Path, scratch: &Path) -> Program {
         argument: None,
     }
 }
-fn programs(scratch: &Path) -> Vec<Program> {
-    let mut programs = vec![native_program(&fixture(), scratch)];
+fn programs(source: &Path, scratch: &Path) -> Vec<Program> {
+    let mut programs = vec![native_program(source, scratch)];
     for profile in ["development", "release"] {
         let output = scratch.join(profile);
         successful(bounded(
             cli()
                 .arg("build")
-                .arg(fixture())
+                .arg(source)
                 .args(["--target", "process", "--profile", profile, "--out-dir"])
                 .arg(&output),
             scratch,
@@ -236,7 +236,7 @@ fn snapshot(path: &Path) -> Vec<(PathBuf, String, Vec<u8>)> {
 fn directory_mutations_atomic_writes_and_scoped_temporaries_match_both_ts_profiles_and_hosts() {
     let scratch = tempfile::tempdir().unwrap();
     let scratch = scratch.path();
-    let programs = programs(scratch);
+    let programs = programs(&fixture(), scratch);
     let mut cases = vec![
         ("createDirectory", "new", "", None),
         (
@@ -664,6 +664,38 @@ fn directory_mutations_atomic_writes_and_scoped_temporaries_match_both_ts_profil
             1
         );
         fs::remove_dir_all(Path::new(&observed).parent().unwrap()).unwrap();
+    }
+}
+
+// Every name of the temporary root is refused, not only the one it was given.
+#[cfg(unix)]
+#[test]
+fn an_active_temporary_root_cannot_be_moved_by_another_name() {
+    let temporary = tempfile::tempdir().unwrap();
+    let scratch = temporary.path();
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/spec/fixtures/rust-backend/filesystem-temporary-move.ssrg");
+    for program in programs(&source, scratch) {
+        let cwd = scratch.join(format!("{}-names", program.name));
+        fs::create_dir(&cwd).unwrap();
+        std::os::unix::fs::symlink(scratch.join("temporaries"), cwd.join("temps")).unwrap();
+        fs::write(scratch.join("unrelated"), "").unwrap();
+        let output = successful(program.run(&cwd, "", "", "", scratch));
+        assert_eq!(
+            String::from_utf8(output.stdout).unwrap(),
+            "root: PermissionDenied\n\
+             root/.: PermissionDenied\n\
+             root/../name: PermissionDenied\n\
+             link/name: PermissionDenied\n\
+             link/../temporaries/name: PermissionDenied\n\
+             unrelated: moved\n\
+             cleaned\n",
+            "{}",
+            program.name
+        );
+        assert!(cwd.join("moved").is_file());
+        let left = fs::read_dir(scratch.join("temporaries")).unwrap().count();
+        assert_eq!(left, 0, "{}", program.name);
     }
 }
 

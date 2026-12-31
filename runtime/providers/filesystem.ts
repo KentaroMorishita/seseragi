@@ -393,14 +393,13 @@ export function createFileSystemProvider(
             "move destination"
           )
           const source = stringField(request.source, "move source")
-          if (
-            [...temporaries].some(
-              (token) =>
-                token.resource.path === source ||
-                token.resource.path === destination
-            )
-          ) {
-            throw permissionDenied("active temporary root cannot be moved")
+          for (const { resource } of temporaries) {
+            if (
+              (await namesEntry(source, resource.path)) ||
+              (await namesEntry(destination, resource.path))
+            ) {
+              throw permissionDenied("active temporary root cannot be moved")
+            }
           }
           await selected.move(destination, source)
           return success(undefined)
@@ -558,6 +557,20 @@ async function atomicWrite(content: Uint8Array, path: string): Promise<void> {
     created = false
   } finally {
     if (created) await rm(temporary, { force: true }).catch(() => undefined)
+  }
+}
+
+/**
+ * Whether `path` names the entry at `target`, also through `..` or a link to
+ * one of its parents. A link to the entry itself is another entry.
+ */
+async function namesEntry(path: string, target: string): Promise<boolean> {
+  if (path === target) return true
+  try {
+    if ((await lstat(path)).isSymbolicLink()) return false
+    return (await realpath(path)) === (await realpath(target))
+  } catch {
+    return false
   }
 }
 
