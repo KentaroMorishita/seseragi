@@ -88,6 +88,30 @@ describe("websocket-host-provider boundary validation", () => {
     expect(socket.closeCalls).toEqual([])
   })
 
+  test("a close takes no place in a full receive buffer", async () => {
+    const { provider, handle, socket } = await openProviderHandle()
+    const texts = ["a", "b", "c", "d"]
+    for (const data of texts) socket.emit("message", { data })
+    socket.emit("close", { code: 1000, reason: "bye", wasClean: true })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const events: unknown[] = []
+    ;(provider.receive as (...input: unknown[]) => unknown)(handle, {
+      next: (event: unknown) => events.push(event),
+      complete: () => events.push("complete"),
+      failure: (cause: unknown) => events.push(cause),
+      defect: (cause: unknown) => events.push(cause),
+    })
+    expect(events).toEqual([
+      ...texts.map((text) => ({ tag: "TextMessage", text })),
+      {
+        tag: "RemoteClosed",
+        close: { code: 1000, reason: "bye", wasClean: true },
+      },
+      "complete",
+    ])
+    expect(socket.closeCalls).toEqual([])
+  })
+
   test("leaves the URL out of a refused connection", async () => {
     const connect = async (url: string, message: string) => {
       class RefusingSocket extends FakeSocket {

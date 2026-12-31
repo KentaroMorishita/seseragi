@@ -47,7 +47,8 @@ export class ServerConnectionToken {
       }
       return
     }
-    if (this.#queued.length >= this.#capacity) {
+    // The capacity counts messages, so the close always has a place.
+    if (event.tag !== "RemoteClosed" && this.#queued.length >= this.#capacity) {
       this.#fail({
         tag: "WebSocketBufferOverflow",
         message: `WebSocket receive buffer exceeded ${this.#capacity} messages`,

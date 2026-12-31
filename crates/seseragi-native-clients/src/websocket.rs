@@ -171,7 +171,9 @@ impl State {
             .receiver
             .as_ref()
             .is_some_and(|receiver| receiver.demand > 0);
-        if !demanded && self.queue.len() >= self.capacity {
+        // The capacity counts messages, so the close always has a place.
+        let message = !matches!(event, NativeWsEvent::Closed(..));
+        if message && !demanded && self.queue.len() >= self.capacity {
             let message = format!(
                 "WebSocket receive buffer exceeded {} messages",
                 self.capacity
