@@ -93,12 +93,13 @@ pub fn load_package(root: impl AsRef<Path>) -> Result<LoadedPackage, PackageLoad
     let mut modules = BTreeMap::new();
     let mut dependencies = BTreeMap::<ModulePath, BTreeMap<String, ModulePath>>::new();
     let mut physical_owners = BTreeMap::new();
+    let directories = filesystem::DirectoryNames::default();
 
     while let Some(path) = pending.pop_first() {
         if modules.contains_key(&path) {
             continue;
         }
-        let source_path = filesystem::resolve_module_file(&source_root, &path)?;
+        let source_path = filesystem::resolve_module_file(&directories, &source_root, &path)?;
         let canonical_path = fs::canonicalize(&source_path).map_err(|source| {
             PackageLoadError::io("canonicalize module", source_path.clone(), source)
         })?;

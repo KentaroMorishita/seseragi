@@ -96,6 +96,16 @@ impl DocumentState {
         }
     }
 
+    /// Whether both states have the same diagnostics, as far as these do not
+    /// point into another document.
+    pub(crate) fn publishes_the_same(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.analysis, &other.analysis)
+            && self.version == other.version
+            && self.lint_enabled == other.lint_enabled
+            && self.target_diagnostics == other.target_diagnostics
+            && self.source == other.source
+    }
+
     pub(crate) fn lines(&self) -> &LineIndex {
         self.lines.get_or_init(|| LineIndex::new(&self.source))
     }

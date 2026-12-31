@@ -23,6 +23,7 @@ use seseragi_syntax::{
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 pub fn load_local_project(
     root: impl AsRef<Path>,
@@ -144,8 +145,9 @@ fn validate_exports(
     package: &LocalPackageManifest,
     source_root: &Path,
 ) -> Result<(), LocalProjectLoadError> {
+    let directories = filesystem::DirectoryNames::default();
     for (key, target) in &package.manifest().exports {
-        let Err(error) = filesystem::resolve_module_file(source_root, target) else {
+        let Err(error) = filesystem::resolve_module_file(&directories, source_root, target) else {
             continue;
         };
         let label = match &error {
@@ -464,6 +466,7 @@ struct SourceDiscovery<'a> {
     /// An editor leaves out the import being typed and keeps the other modules.
     /// Linking reports it, since the graph has no edge for it.
     skips_unresolved_imports: bool,
+    directories: Rc<filesystem::DirectoryNames>,
 }
 
 impl<'a> SourceDiscovery<'a> {
@@ -560,6 +563,7 @@ impl<'a> SourceDiscovery<'a> {
             logical_owners: BTreeMap::new(),
             overlays,
             skips_unresolved_imports: false,
+            directories: Rc::default(),
         })
     }
 
@@ -609,26 +613,29 @@ impl<'a> SourceDiscovery<'a> {
             .source_roots
             .get(&(module.package().clone(), module.root()))
             .expect("package graph has a filesystem root for every discovered module");
-        let source_path = match filesystem::resolve_module_file(source_root, module.path()) {
-            Ok(path) => path,
-            Err(error) => {
-                if matches!(
-                    &error,
-                    PackageLoadError::Io { source, .. }
-                        if source.kind() == std::io::ErrorKind::NotFound
-                ) {
-                    let candidate = source_root.join(format!("{}.ssrg", module.path().as_str()));
-                    if candidate.starts_with(source_root) && self.overlays.contains_key(&candidate)
-                    {
-                        return Ok(candidate);
+        let source_path =
+            match filesystem::resolve_module_file(&self.directories, source_root, module.path()) {
+                Ok(path) => path,
+                Err(error) => {
+                    if matches!(
+                        &error,
+                        PackageLoadError::Io { source, .. }
+                            if source.kind() == std::io::ErrorKind::NotFound
+                    ) {
+                        let candidate =
+                            source_root.join(format!("{}.ssrg", module.path().as_str()));
+                        if candidate.starts_with(source_root)
+                            && self.overlays.contains_key(&candidate)
+                        {
+                            return Ok(candidate);
+                        }
                     }
+                    return Err(LocalProjectLoadError::Filesystem {
+                        package: Box::new(module.package().clone()),
+                        error: Box::new(error),
+                    });
                 }
-                return Err(LocalProjectLoadError::Filesystem {
-                    package: Box::new(module.package().clone()),
-                    error: Box::new(error),
-                });
-            }
-        };
+            };
         let canonical_path = match fs::canonicalize(&source_path) {
             Ok(path) => path,
             Err(source)
