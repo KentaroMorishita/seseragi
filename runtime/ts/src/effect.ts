@@ -489,6 +489,12 @@ const nextMacrotask: (action: () => void) => void =
     ? (action) => void setImmediate(action)
     : (action) => void setTimeout(action, 0)
 
+// The end of a cancellation is no checkpoint, but the runtime waits for a timer
+// to see it. A Fiber that called `yieldNow` waits until then, or it would get
+// ahead of the one that cancels. Fibers that cancel without end do not hold it
+// back for ever.
+const mostHolds = 64
+
 /** Internal: whether a timer of the runtime itself is still pending. */
 export function hasInternalTimer(): boolean {
   return internalTimers > 0
@@ -1956,7 +1962,13 @@ export function yieldNow(_unit?: Unit): Effect<unknown, never, Unit> {
     try {
       await awaitWithCancellation(
         new Promise<void>((resolve) => {
+          let held = 0
           const resume = (): void => {
+            if (hasInternalTimer() && held < mostHolds) {
+              held += 1
+              nextMacrotask(resume)
+              return
+            }
             activity.yieldEnds?.()
             resolve()
           }
