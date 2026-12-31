@@ -86,6 +86,33 @@ mod tests {
     }
 
     #[test]
+    fn short_imports_ignore_optional_breaks() {
+        for (input, expected) in [
+            ("*\n  as math", "* as math"),
+            ("{ pi\n  as circle }", "{ pi as circle }"),
+            ("{ pi as\n  circle }", "{ pi as circle }"),
+            ("{\n  pi as circle\n}", "{ pi as circle }"),
+            ("{\n  tau,\n  pi as circle\n}", "{ tau, pi as circle }"),
+        ] {
+            for prefix in ["import", "pub import"] {
+                let module =
+                    |items: &str| format!("{prefix} {items} from \"std/math\"\nlet x = 1\n");
+                assert_safe_and_converged_fixture(&module(input), &module(expected));
+            }
+        }
+    }
+
+    #[test]
+    fn imports_keep_comments_and_wrap_long_lists() {
+        let commented = "import {\n  pi, // keep\n  tau as turn\n} from \"std/math\"\nlet x = 1\n";
+        assert_safe_and_converged_fixture(commented, commented);
+        let long = "import { alpha, beta, gamma, delta, epsilon, zeta, eta, theta, veryLongImportedName } from \"./long-module\"\n";
+        let wrapped = format(long).text;
+        assert!(wrapped.starts_with("import {\n"));
+        assert_safe_and_converged_fixture(&long.replace("beta,", "beta,\n"), &wrapped);
+    }
+
+    #[test]
     fn qualified_explicit_type_arguments_keep_their_application_delimiters() {
         for source in [
             "let f = api.apply<api.Query, Int> value\n",
