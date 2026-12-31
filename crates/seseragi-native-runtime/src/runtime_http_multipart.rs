@@ -4,14 +4,29 @@
 
 const NATIVE_MULTIPART: &str = "std/http/multipart::Multipart";
 
-fn native_multipart_value(boundary: V, parts: Vec<V>) -> V {
+/// `parts` is Unit without a part, and otherwise an array of the parts before
+/// the last one and the last one. An added part then copies none of the others.
+fn native_multipart_value(boundary: V, parts: V) -> V {
     native_http_value(
         NATIVE_MULTIPART,
-        native_http_record(vec![
-            ("boundary", boundary),
-            ("parts", V::Array(Shared::new(parts))),
-        ]),
+        native_http_record(vec![("boundary", boundary), ("parts", parts)]),
     )
+}
+
+/// The parts in the order in which they were added.
+fn native_multipart_parts(multipart: &V) -> Vec<V> {
+    let mut parts = Vec::new();
+    let mut rest = multipart.field("parts");
+    while let V::Array(added) = &rest {
+        let [before, part] = added.get().as_slice() else {
+            panic!("Rust ABI: multipart parts")
+        };
+        parts.push(part.clone());
+        let before = before.clone();
+        rest = before;
+    }
+    parts.reverse();
+    parts
 }
 
 // `seseragi-` and 18 random bytes in lowercase hex, as on the TS target.
@@ -120,16 +135,13 @@ fn native_multipart_append(name: &V, filename: &V, mime_type: &V, content: V, mu
         );
     }
     let current = native_http_inner(multipart, NATIVE_MULTIPART);
-    let V::Array(parts) = current.field("parts") else {
-        panic!("Rust ABI: multipart parts")
-    };
-    let mut parts = parts.get().clone();
-    parts.push(native_http_record(vec![
+    let part = native_http_record(vec![
         ("name", name.clone()),
         ("filename", filename.clone()),
         ("mimeType", mime_type.clone()),
         ("body", content),
-    ]));
+    ]);
+    let parts = V::Array(Shared::new(vec![current.field("parts"), part]));
     native_right(native_multipart_value(current.field("boundary"), parts))
 }
 
@@ -172,14 +184,11 @@ fn native_multipart_body(multipart: &V) -> V {
     let current = native_http_inner(multipart, NATIVE_MULTIPART);
     let boundary = current.field("boundary");
     let boundary = native_text(&boundary);
-    let V::Array(parts) = current.field("parts") else {
-        panic!("Rust ABI: multipart parts")
-    };
     let non_empty = V::fun(Vec::new(), |_, chunk| {
         V::Bool(!native_bytes(&chunk).is_empty())
     });
     let mut pieces = Vec::new();
-    for part in parts.get().iter() {
+    for part in &native_multipart_parts(current) {
         pieces.push(native_multipart_chunk(&native_multipart_part_header(
             boundary, part,
         )));
@@ -204,9 +213,7 @@ fn native_multipart_body(multipart: &V) -> V {
 pub fn native_multipart_operation(name: &str, arguments: Vec<V>) -> V {
     let a = &arguments;
     match name {
-        "std/http/multipart::empty" => {
-            native_multipart_value(native_multipart_boundary(), Vec::new())
-        }
+        "std/http/multipart::empty" => native_multipart_value(native_multipart_boundary(), V::Unit),
         "std/http/multipart::appendText" => native_multipart_append(
             &a[0],
             &V::adt("std/prelude::Nothing", V::Unit),
@@ -287,6 +294,45 @@ mod http_multipart_tests {
             assert!(!native_multipart_disposition_valid(invalid), "{invalid:?}");
         }
         assert_eq!(native_multipart_quote("a\\b\"c"), "a\\\\b\\\"c");
+    }
+
+    fn append_text(name: &str, multipart: &V) -> V {
+        native_multipart_operation(
+            "std/http/multipart::appendText",
+            vec![V::text(name), V::text("value"), multipart.clone()],
+        )
+        .payload()
+    }
+
+    fn part_names(multipart: &V) -> Vec<String> {
+        native_multipart_parts(native_http_inner(multipart, NATIVE_MULTIPART))
+            .iter()
+            .map(|part| native_text(&part.field("name")).to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn parts_added_to_one_value_do_not_change_each_other() {
+        let empty = native_multipart_operation("std/http/multipart::empty", vec![V::Unit]);
+        let shared = append_text("b", &append_text("a", &empty));
+        let left = append_text("left", &shared);
+        let right = append_text("right", &shared);
+        assert!(part_names(&empty).is_empty());
+        assert_eq!(part_names(&shared), ["a", "b"]);
+        assert_eq!(part_names(&left), ["a", "b", "left"]);
+        assert_eq!(part_names(&right), ["a", "b", "right"]);
+    }
+
+    #[test]
+    fn a_multipart_with_many_parts_is_built_and_dropped() {
+        let mut multipart = native_multipart_operation("std/http/multipart::empty", vec![V::Unit]);
+        for index in 0..50_000 {
+            multipart = append_text(&index.to_string(), &multipart);
+        }
+        let names = part_names(&multipart);
+        assert_eq!(names.len(), 50_000);
+        assert_eq!(names[49_999], "49999");
+        drop(multipart);
     }
 
     #[test]
