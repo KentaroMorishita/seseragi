@@ -790,6 +790,33 @@ mod effect_control_tests {
         finish();
     }
 
+    // Every Fiber ends in one turn, so all of them are noted before any result
+    // is read.
+    #[test]
+    fn many_parallel_fibers_of_one_turn_keep_input_order() {
+        enable_cycle_collection();
+        let count = 20_000;
+        let action = V::fun(vec![], |_, value| {
+            native_operation("effect.succeed", vec![value])
+        });
+        let plan = native_traverse_parallel(
+            i64::MAX,
+            action.clone(),
+            (0..count).map(V::Int).collect(),
+            false,
+        );
+        let result = NativeContext::default().root(plan).ok().unwrap();
+        let V::Array(results) = &result else {
+            panic!("parallel results")
+        };
+        assert_eq!(results.get().len(), count as usize);
+        for (index, value) in results.get().iter().enumerate() {
+            assert!(matches!(value, V::Int(found) if *found == index as i64));
+        }
+        drop((result, action));
+        finish();
+    }
+
     #[test]
     fn a_parallel_limit_bounds_the_running_fibers_and_leaves_none_behind() {
         enable_cycle_collection();
@@ -945,7 +972,8 @@ fn native_ends_in_turn(fiber: V, ended: V) -> V {
 const PARALLEL_ACTION: usize = 0;
 const PARALLEL_VALUES: usize = 1;
 const PARALLEL_SLOTS: usize = 2;
-// The indices of the Fibers that ended, in the order they ended.
+// The indices of the Fibers that ended, last one first: Unit, or a pair of an
+// index and those before it. Adding one does not copy the others.
 const PARALLEL_FINISHED: usize = 3;
 // The Deferred the traversal waits on, or Unit while it does not wait.
 const PARALLEL_WAKE: usize = 4;
@@ -992,7 +1020,7 @@ fn native_traverse_parallel(limit: i64, action: V, values: Vec<V>, unit: bool) -
         action,
         V::Array(Shared::new(values)),
         slots,
-        V::reference(V::Array(Shared::new(vec![]))),
+        V::reference(V::Unit),
         V::reference(V::Unit),
         V::reference(V::Int(0)),
         V::reference(V::Int(0)),
@@ -1063,12 +1091,8 @@ fn native_parallel_step(state: V) -> V {
                     // A Fiber that ends from now on completes `wake`, so one
                     // that ends before the wait below starts is not missed.
                     native_parallel_part(&c[0], PARALLEL_WAKE).write_reference(wake.clone());
-                    let V::Array(finished) =
-                        native_parallel_part(&c[0], PARALLEL_FINISHED).read_reference()
-                    else {
-                        panic!("Rust ABI: parallel finished")
-                    };
-                    if !finished.get().is_empty() {
+                    let finished = native_parallel_part(&c[0], PARALLEL_FINISHED).read_reference();
+                    if !matches!(finished, V::Unit) {
                         return native_parallel_settle(c[0].clone());
                     }
                     V::bind(
@@ -1090,12 +1114,8 @@ fn native_parallel_child(effect: V, state: V, index: i64) -> V {
         V::bind(
             V::leaf(vec![c[0].clone(), c[1].clone()], |c, _| {
                 let finished = native_parallel_part(&c[0], PARALLEL_FINISHED);
-                let V::Array(indices) = finished.read_reference() else {
-                    panic!("Rust ABI: parallel finished")
-                };
-                let mut indices = indices.get().clone();
-                indices.push(c[1].clone());
-                finished.write_reference(V::Array(Shared::new(indices)));
+                let before = finished.read_reference();
+                finished.write_reference(V::Tuple(Shared::new(vec![c[1].clone(), before])));
                 Ok(native_parallel_part(&c[0], PARALLEL_WAKE).read_reference())
             }),
             V::fun(vec![], |_, wake| {
@@ -1129,14 +1149,19 @@ fn native_parallel_settle(state: V) -> V {
         vec![V::fun(vec![state], |c, _| {
             let state = &c[0];
             let finished = native_parallel_part(state, PARALLEL_FINISHED);
-            let V::Array(indices) = finished.read_reference() else {
-                panic!("Rust ABI: parallel finished")
-            };
-            finished.write_reference(V::Array(Shared::new(vec![])));
+            let mut indices = vec![];
+            let mut ended = finished.read_reference();
+            while let V::Tuple(pair) = &ended {
+                indices.push(pair.get()[0].clone());
+                let before = pair.get()[1].clone();
+                ended = before;
+            }
+            indices.reverse();
+            finished.write_reference(V::Unit);
             native_parallel_part(state, PARALLEL_WAKE).write_reference(V::Unit);
             native_parallel_collect(vec![
                 state.clone(),
-                V::Array(indices),
+                V::Array(Shared::new(indices)),
                 V::Int(0),
                 V::adt("std/prelude::Nothing", V::Unit),
                 V::Bool(false),
