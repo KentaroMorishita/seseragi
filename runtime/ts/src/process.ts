@@ -7,8 +7,9 @@ import {
   type Unit,
 } from "./effect"
 import { type List, toArray } from "./list"
+import { startTimer } from "./long-timer"
 import { type Path, pathFromProvider } from "./path"
-import { serviceRead, serviceFailure, serviceSuccess } from "./service"
+import { serviceFailure, serviceRead, serviceSuccess } from "./service"
 import { fromPull, type Stream } from "./stream"
 import { Just, type Maybe, Nothing } from "./sum"
 
@@ -311,7 +312,7 @@ export function installProcessShutdown(
   if (reservesSignals) cancelShutdownInstallations += 1
   let firstSignal: NodeSignal | undefined
   let cancellation: Promise<void> | undefined
-  let timer: ReturnType<typeof setTimeout> | undefined
+  let stopTimer: (() => void) | undefined
   const listeners: ReadonlyArray<readonly [NodeSignal, () => void]> = (
     ["SIGINT", "SIGTERM"] as const
   ).map((name) => {
@@ -324,16 +325,13 @@ export function installProcessShutdown(
       firstSignal = name
       if (options.mode !== "cancel") return
       cancellation = execution.cancel()
-      timer = setTimeout(
-        () => {
-          nodeProcess.exit(exitCodeForSignal(name))
-        },
-        Math.max(0, options.graceMs)
-      )
+      stopTimer = startTimer(Math.max(0, options.graceMs), () => {
+        nodeProcess.exit(exitCodeForSignal(name))
+      })
       void cancellation
         .finally(() => {
-          if (timer !== undefined) clearTimeout(timer)
-          timer = undefined
+          stopTimer?.()
+          stopTimer = undefined
         })
         .catch(() => undefined)
     }
@@ -350,8 +348,8 @@ export function installProcessShutdown(
       }
       closed = true
       for (const [name, handler] of listeners) nodeProcess.off(name, handler)
-      if (timer !== undefined) clearTimeout(timer)
-      timer = undefined
+      stopTimer?.()
+      stopTimer = undefined
       if (reservesSignals) cancelShutdownInstallations -= 1
       await cancellation
     },

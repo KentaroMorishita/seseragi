@@ -81,6 +81,21 @@ fails ConsoleError = do {
   println `merge-left ${turns} ${show l}`
 }
 
+effect fn yields count: Int -> Unit = do {
+  for _ <- 0..count { effects.yieldNow () }
+  effects.succeed ()
+}
+
+effect fn after count: Int -> value: Int -> Int fails String = do {
+  yields count
+  work 0 value
+}
+
+// The right side takes one turn, however long the end of its cancelled Fiber
+// takes to be seen. The left one takes more.
+effect fn cancelling left: Int -> value: Effect<{}, String, Int> -> Int fails String =
+  effects.race (after left 1) (effects.ensuring (yields 1) value)
+
 pub effect fn main -> Unit
 with Console, Clock
 fails ConsoleError = do {
@@ -142,4 +157,10 @@ fails ConsoleError = do {
   r27 <- effects.attempt (effects.race (forever r) (work 0 2))
   println ("spin-left " + show r27)
   for turns <- 0..5 { streamTies turns }
+  r28 <- effects.attempt (cancelling 2 (effects.race (work 0 2) (after 2 3)))
+  println ("cancel-success " + show r28)
+  r29 <- effects.attempt (cancelling 2 (effects.race (work 0 (-2)) (after 2 3)))
+  println ("cancel-failure " + show r29)
+  r30 <- effects.attempt (cancelling 2 (effects.race (effects.race (work 0 2) (after 2 3)) (after 2 4)))
+  println ("cancel-nested " + show r30)
 }

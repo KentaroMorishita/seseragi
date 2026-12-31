@@ -154,3 +154,132 @@ fn a_member_after_the_opening_brace_keeps_its_body() {
         "trait Foo<A> {\n  fn foo a: A -> Int\n}\n",
     );
 }
+
+#[test]
+fn wrapping_an_inner_block_also_breaks_its_enclosing_blocks() {
+    assert_formats(
+        &["fn f x: Int -> Int = { { { let value = aLongFunctionName x + anotherLongFunctionName x + x; value + value + value } } }\n"],
+        "fn f x: Int -> Int = {\n  {\n    {\n      let value = aLongFunctionName x + anotherLongFunctionName x + x;\n      value + value + value\n    }\n  }\n}\n",
+    );
+    let second = "fn f x: Int -> Int = { first (second (third x)) + first (second (third x)) + (do { match x { 1 -> 1; _ -> 2 } }) }\n";
+    let once = format(second);
+    let twice = format(&once);
+    assert_eq!(once, twice, "{once}");
+    assert!(
+        once.starts_with("fn f x: Int -> Int = {\n"),
+        "expected outer block brace to break on first pass:\n{once}"
+    );
+    assert_eq!(
+        format("fn f x: Int -> Int = { { { x } } }\n"),
+        "fn f x: Int -> Int = { { { x } } }\n"
+    );
+    let mut failures = Vec::new();
+    for source in [
+        "fn f x: Int -> Int = { ([aLongFunctionName, \"some text here\"], { let v = x; (third x) }) }\n",
+        "fn f x: Int -> Int = { { a: { let v = (for y <- xs { 1 }); [x, value] }, b: { { x } } } }\n",
+        "fn f x: Int -> Int = { (match x { 1 -> (\\y: Int -> 1); _ -> (do { let w = value; x }) }) }\n",
+    ] {
+        let once = format(source);
+        let twice = format(&once);
+        if once != twice {
+            failures.push(format!("input:\n{source}once:\n{once}twice:\n{twice}"));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "not idempotent:\n{}",
+        failures.join("\n---\n")
+    );
+}
+
+#[test]
+fn the_items_of_a_block_come_apart_before_what_they_hold() {
+    let long = "aLongFunctionName x + aLongFunctionName x + aLongFunctionName x";
+    for item in [
+        "({ let v = x; v }, [1, 2])",
+        "f ({ let v = x; v }) 1",
+        "(if x == 1 then ({ let v = x; v }, 1) else (x, 2))",
+    ] {
+        assert_formats(
+            &[&format!(
+                "fn f x: Int -> Int = {{ let a = {long}; {item} }}\n"
+            )],
+            &format!("fn f x: Int -> Int = {{\n  let a = {long};\n  {item}\n}}\n"),
+        );
+    }
+}
+
+#[test]
+fn a_group_that_fits_in_an_opened_one_stays_on_a_line() {
+    let long = "aLongFunctionName x + aLongFunctionName x + aLongFunctionName x";
+    assert_formats(
+        &[&format!(
+            "fn f x: Int -> Int = {{ ([{{ let v = x; 1 }}, (1, 1)], {{ let v = {long}; {long} }}) }}\n"
+        )],
+        &format!(
+            "fn f x: Int -> Int = {{\n  (\n    [{{ let v = x; 1 }}, (1, 1)],\n    {{\n      let v = {long};\n      {long}\n    }}\n  )\n}}\n"
+        ),
+    );
+}
+
+#[test]
+fn a_single_expression_keeps_the_block_layout() {
+    assert_formats(&[], "fn f x: Int -> Int = { x + 1 }\n");
+    assert_formats(
+        &[
+            "fn f x: Int -> Int = {\n  x + 1 }\n",
+            "fn f x: Int -> Int = { x + 1\n}\n",
+        ],
+        "fn f x: Int -> Int = {\n  x + 1\n}\n",
+    );
+    assert_formats(
+        &["fn f x: Int -> Int = { x + 1 // result\n}\n"],
+        "fn f x: Int -> Int = {\n  x + 1 // result\n}\n",
+    );
+    assert_formats(
+        &["fn f x: Int -> Int = { x +\n1 }\n"],
+        "fn f x: Int -> Int = { x + 1 }\n",
+    );
+    assert_formats(
+        &["effect fn f x: Int -> Int = do { x +\n1 }\n"],
+        "effect fn f x: Int -> Int = do { x + 1 }\n",
+    );
+    let expression = "x + ".repeat(16) + "1";
+    assert_formats(
+        &[&format!("fn f x: Int -> Int = {{ {expression} }}\n")],
+        &format!("fn f x: Int -> Int =\n  {{ {expression} }}\n"),
+    );
+}
+
+#[test]
+fn a_line_break_inside_an_arm_of_a_match_on_one_line_means_nothing() {
+    assert_formats(
+        &[
+            "let x = match 1 { n ->\n  n + 1 }\n",
+            "let x = match 1 { n -> n +\n  1 }\n",
+            "let x = match 1 { n -> n\n  + 1 }\n",
+        ],
+        "let x = match 1 { n -> n + 1 }\n",
+    );
+    assert_formats(
+        &[
+            "let x = match 1 { 1 ->\n  2; n -> n + 1 }\n",
+            "let x = match 1 { 1 -> 2; n ->\n  n + 1 }\n",
+        ],
+        "let x = match 1 { 1 -> 2; n -> n + 1 }\n",
+    );
+    assert_formats(
+        &["let x = match 1 { n -> match n { m ->\n  m } }\n"],
+        "let x = match 1 { n -> match n { m -> m } }\n",
+    );
+}
+
+#[test]
+fn a_line_break_between_the_arms_of_a_match_or_after_a_comment_stays() {
+    assert_formats(
+        &["let x = match 1 { 1 -> 2\n  n -> n + 1 }\n"],
+        "let x = match 1 {\n  1 -> 2\n  n -> n + 1\n}\n",
+    );
+    assert_formats(&[], "let x = match 1 { n -> // rest\n  n + 1 }\n");
+    assert_formats(&[], "let x = match 1 { n ->\n  n + 1 // rest\n}\n");
+}

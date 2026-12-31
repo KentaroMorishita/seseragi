@@ -295,8 +295,7 @@ pub fn native_standard_composite_dictionary(identity: &'static str, children: Ve
                 let V::Int(hash) = captures[1].field("hash").apply(value) else {
                     panic!("Rust ABI: Hash result")
                 };
-                let bits = hash as u64;
-                state = (state ^ (bits ^ (bits >> 32)) as u32).wrapping_mul(0x01000193);
+                state = native_mix_int(state, hash);
             }
             V::Int(state as i32 as i64)
         })

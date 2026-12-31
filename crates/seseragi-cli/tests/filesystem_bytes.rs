@@ -137,7 +137,12 @@ fn binary_and_chunked_files_match_ts_for_data_modes_errors_and_demand_boundaries
             ("binary".to_string(), Some(binary.clone()), None),
             ("empty".to_string(), Some(vec![]), None),
             ("./binary".to_string(), Some(binary.clone()), None),
-            ("missing/../binary".to_string(), Some(binary.clone()), None),
+            // Windows drops `missing/..` itself.
+            if cfg!(windows) {
+                ("missing/../binary".to_string(), Some(binary.clone()), None)
+            } else {
+                ("missing/../binary".to_string(), None, Some("FileNotFound"))
+            },
             ("missing".to_string(), None, Some("FileNotFound")),
             ("directory".to_string(), None, Some("IsADirectory")),
             ("file/child".to_string(), None, Some("NotADirectory")),

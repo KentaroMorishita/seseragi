@@ -417,7 +417,7 @@ fn filesystem_generated_typescript_is_strict_in_both_profiles() {
 
 #[cfg(unix)]
 #[test]
-fn filesystem_matches_std_wrapper_lexical_normalization_before_host_access() {
+fn filesystem_reads_and_writes_beside_the_target_of_a_link() {
     let scratch = Scratch::new();
     let source =
         include_str!("../../../examples/spec/fixtures/rust-backend/filesystem-transform.ssrg")
@@ -436,24 +436,21 @@ fn filesystem_matches_std_wrapper_lexical_normalization_before_host_access() {
         fs::create_dir(&cwd).unwrap();
         fs::create_dir_all(cwd.join("nested/inside")).unwrap();
         std::os::unix::fs::symlink("nested/inside", cwd.join("link")).unwrap();
-        fs::write(cwd.join("input.txt"), "lexical target").unwrap();
-        fs::write(cwd.join("nested/input.txt"), "symlink target").unwrap();
-        fs::write(cwd.join("nested/output.txt"), "untouched symlink output").unwrap();
+        fs::write(cwd.join("input.txt"), "beside the link").unwrap();
+        fs::write(cwd.join("nested/input.txt"), "beside the target").unwrap();
+        fs::write(cwd.join("nested/output.txt"), "old output").unwrap();
         successful(program.run(&cwd));
         assert_eq!(
-            fs::read_to_string(cwd.join("output.txt")).unwrap(),
-            "processed:\nlexical target",
+            fs::read_to_string(cwd.join("nested/output.txt")).unwrap(),
+            "processed:\nbeside the target",
             "{}",
             program.name
         );
         assert_eq!(
             fs::read_to_string(cwd.join("input.txt")).unwrap(),
-            "lexical target"
+            "beside the link"
         );
-        assert_eq!(
-            fs::read_to_string(cwd.join("nested/output.txt")).unwrap(),
-            "untouched symlink output"
-        );
+        assert!(!cwd.join("output.txt").exists());
     }
 }
 

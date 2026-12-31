@@ -37,7 +37,7 @@ pub(super) enum ContractType {
 }
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(in crate::typed::instances) enum TypeIdentity {
+pub(super) enum TypeIdentity {
     Canonical(String),
     Symbol(SymbolId),
 }

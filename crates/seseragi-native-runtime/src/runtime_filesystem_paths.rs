@@ -185,13 +185,13 @@ fn native_path_effect(operation: NativePathOperation, arguments: Vec<V>) -> V {
     }
     V::bind(
         V::leaf(arguments, |captures, context| {
-            let source = native_path_normalize(native_path_text(&captures[1]));
-            let destination = native_path_normalize(native_path_text(&captures[0]));
+            let source = native_host_path(native_path_text(&captures[1]));
+            let destination = native_host_path(native_path_text(&captures[0]));
             let blocked = context.temporaries.borrow().iter().any(|handle| {
                 let state = handle.lock().unwrap_or_else(|error| error.into_inner());
                 state.resource.as_ref().is_some_and(|resource| {
-                    let path = resource.path.to_string_lossy().replace('\\', "/");
-                    path == source || path == destination
+                    native_names_entry(&source, &resource.path)
+                        || native_names_entry(&destination, &resource.path)
                 })
             });
             if blocked {
@@ -205,6 +205,15 @@ fn native_path_effect(operation: NativePathOperation, arguments: Vec<V>) -> V {
         }),
         V::fun(vec![effect], |captures, _| captures[0].clone()),
     )
+}
+// Whether `path` names the entry at `target`, also through `..` or a link to
+// one of its parents. A link to the entry itself is another entry.
+fn native_names_entry(path: &str, target: &std::path::Path) -> bool {
+    let path = std::path::Path::new(path);
+    path == target
+        || std::fs::symlink_metadata(path).is_ok_and(|entry| !entry.file_type().is_symlink())
+            && std::fs::canonicalize(path)
+                .is_ok_and(|path| std::fs::canonicalize(target).is_ok_and(|target| path == target))
 }
 fn native_run_path_request(
     request: NativeFileRequest,
@@ -233,7 +242,7 @@ fn native_run_path_request(
             }
             NativePathOperation::CreateDirectory => unit(std::fs::create_dir(&path)),
             NativePathOperation::CreateDirectories => unit(std::fs::create_dir_all(&path)),
-            NativePathOperation::RemoveFile => unit(std::fs::remove_file(&path)),
+            NativePathOperation::RemoveFile => unit(native_remove_file(&path)),
             NativePathOperation::RemoveDirectory => unit(std::fs::remove_dir(&path)),
             NativePathOperation::Move => {
                 match std::fs::symlink_metadata(&other_path) {
@@ -271,8 +280,9 @@ fn native_run_path_request(
                             .map(|entry| {
                                 Ok(NativeDirectoryEntry {
                                     name: entry.file_name().to_string_lossy().into_owned(),
-                                    path: native_path_normalize(&entry.path().to_string_lossy())
-                                        .replace('\\', "/"),
+                                    path: native_kept_parent_path(
+                                        &entry.path().to_string_lossy().replace('\\', "/"),
+                                    ),
                                     file_type: entry.file_type()?,
                                 })
                             })
@@ -309,6 +319,18 @@ fn native_run_path_request(
         result,
         close: Ok(()),
     }
+}
+// macOS refuses to unlink a directory as if a permission were missing.
+fn native_remove_file(path: &str) -> std::io::Result<()> {
+    std::fs::remove_file(path).map_err(|error| {
+        let directory = native_file_error_code(&error) == "EPERM"
+            && std::fs::symlink_metadata(path).is_ok_and(|entry| entry.is_dir());
+        if directory {
+            std::io::ErrorKind::IsADirectory.into()
+        } else {
+            error
+        }
+    })
 }
 fn native_copy_io_error(error: &std::io::Error) -> std::io::Error {
     error
@@ -405,16 +427,12 @@ fn native_atomic_write(
             0,
             cancelled,
         )?;
-        native_run_file_action(
-            guard.host,
-            &mut guard.handle,
-            NativeFileAction::Flush,
-            path,
-            None,
-            &[],
-            0,
-            cancelled,
-        )
+        native_file_checkpoint(cancelled)?;
+        guard
+            .host
+            .sync(guard.handle.as_mut().expect("owned atomic file"))
+            .map_err(NativeFileFault::Io)?;
+        Ok(NativeFilePayload::Unit)
     }))
     .unwrap_or_else(|error| Err(NativeFileFault::Defect(native_panic_message(error))));
     let close = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -813,6 +831,51 @@ mod filesystem_path_tests {
         NativeContext::default()
             .root(plan)
             .unwrap_or_else(|_| panic!("unexpected failure"))
+    }
+    struct SyncHost {
+        syncs: usize,
+    }
+    impl NativeFileHost for SyncHost {
+        type Handle = std::fs::File;
+        fn open(&mut self, path: &str, mode: Option<&str>) -> std::io::Result<Self::Handle> {
+            NativeStdFileHost.open(path, mode)
+        }
+        fn read(&mut self, _: &mut Self::Handle, _: &mut [u8]) -> std::io::Result<usize> {
+            unreachable!()
+        }
+        fn write(&mut self, handle: &mut Self::Handle, bytes: &[u8]) -> std::io::Result<usize> {
+            NativeStdFileHost.write(handle, bytes)
+        }
+        fn flush(&mut self, handle: &mut Self::Handle) -> std::io::Result<()> {
+            NativeStdFileHost.flush(handle)
+        }
+        fn sync(&mut self, handle: &mut Self::Handle) -> std::io::Result<()> {
+            self.syncs += 1;
+            NativeStdFileHost.sync(handle)
+        }
+        fn close(&mut self, handle: Self::Handle) -> std::io::Result<()> {
+            NativeStdFileHost.close(handle)
+        }
+    }
+    #[test]
+    fn only_an_atomic_write_waits_for_the_disk() {
+        let scratch = Scratch::new();
+        let live = std::sync::atomic::AtomicBool::new(false);
+        let mut host = SyncHost { syncs: 0 };
+        let path = scratch.0.join("file").to_str().unwrap().to_owned();
+        for mode in ["Replace", "Append"] {
+            let request = NativeFileRequest::Write {
+                path: path.clone(),
+                bytes: b"plain".to_vec(),
+                mode,
+            };
+            let reply = native_run_file_request(&mut host, request, &live);
+            assert!(reply.result.is_ok() && reply.close.is_ok());
+        }
+        assert_eq!(host.syncs, 0);
+        assert!(native_atomic_write(&mut host, &path, b"atomic", &live).is_ok());
+        assert_eq!(host.syncs, 1);
+        assert_eq!(std::fs::read(&path).unwrap(), b"atomic");
     }
     struct AtomicHost {
         fail: &'static str,

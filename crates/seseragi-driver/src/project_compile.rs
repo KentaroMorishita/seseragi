@@ -13,7 +13,7 @@ use seseragi_semantics::{
 };
 use seseragi_syntax::{
     parse_diagnostics, parse_unlinked_module_interface, parse_unlinked_module_interface_recovering,
-    DiagnosticArtifact, DiagnosticSeverity, ModuleHeader, UnlinkedModuleInterface,
+    DiagnosticArtifact, DiagnosticSeverity, ModuleHeader, ModuleInterface, UnlinkedModuleInterface,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -595,6 +595,8 @@ fn analyze_project_frontend(
     // The modules that offer the same to their users as in the last analysis.
     let mut unchanged = BTreeSet::new();
     let mut headers: BTreeMap<String, ModuleHeader> = BTreeMap::new();
+    // The interface of each analyzed module that a later one can reach.
+    let mut link_interfaces: BTreeMap<String, ModuleInterface> = BTreeMap::new();
     // The modules with an import that does not link, and those that import them.
     let mut incomplete = BTreeSet::new();
     for module in order {
@@ -628,6 +630,16 @@ fn analyze_project_frontend(
             continue;
         }
 
+        let reachable = outputs::reachable_modules(module, graph);
+        for provider in &reachable {
+            if link_interfaces.contains_key(provider) {
+                continue;
+            }
+            if let Some(interface) = typed_interface(&analyzed, &reused, provider) {
+                link_interfaces.insert(provider.clone(), interface.clone().into_link_interface());
+            }
+        }
+
         let mut targets = unlinked
             .imports
             .iter()
@@ -638,10 +650,10 @@ fn analyze_project_frontend(
             .collect::<BTreeMap<_, _>>();
         for (specifier, dependency) in dependencies {
             let dependency_input = inputs.get(&dependency).expect("graph input was validated");
-            let dependency_interface = typed_interface(&analyzed, &reused, &dependency)
+            let dependency_interface = link_interfaces
+                .get(&dependency)
                 .expect("invalid dependencies were filtered before linking")
-                .clone()
-                .into_link_interface();
+                .clone();
             let same_package = match (&input.package_scope, &dependency_input.package_scope) {
                 (None, None) => true,
                 (Some(importer), Some(dependency)) => importer == dependency,
@@ -658,10 +670,9 @@ fn analyze_project_frontend(
             };
             targets.insert(specifier, target);
         }
-        let type_providers = outputs::reachable_modules(module, graph)
+        let type_providers = reachable
             .iter()
-            .filter_map(|provider| typed_interface(&analyzed, &reused, provider))
-            .map(|interface| interface.clone().into_link_interface())
+            .filter_map(|provider| link_interfaces.get(provider))
             .collect::<Vec<_>>();
         let incomplete_dependencies = graph
             .dependencies_for(module)

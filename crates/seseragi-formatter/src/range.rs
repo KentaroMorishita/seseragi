@@ -1,4 +1,4 @@
-use crate::{layout, FormatOptions};
+use crate::{settled_layout, FormatOptions};
 use seseragi_syntax::{lex, CstArtifact, CstNode, Token, TokenKind, TokenStream};
 use std::ops::Range;
 
@@ -61,7 +61,7 @@ pub fn format_cst_range(
     if selected.is_empty() {
         return vec![];
     }
-    let formatted = layout::format_valid_module(tokens, cst, options.line_width);
+    let formatted = settled_layout(tokens, cst, options.line_width);
     let formatted_tokens = lex(&tokens.source, &formatted);
     let anchors: Vec<_> = formatted_tokens
         .tokens

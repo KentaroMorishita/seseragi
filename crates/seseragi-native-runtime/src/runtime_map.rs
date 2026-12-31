@@ -290,11 +290,8 @@ pub fn native_process_hash_seed() -> u64 {
 }
 fn native_mix_hash(hash: i64, seed: u64) -> u32 {
     checked_int_value(hash);
-    let bits = hash as u64;
-    let folded = (bits ^ (bits >> 32)) as u32;
     let seed = (seed ^ (seed >> 32)) as u32;
-    let mut state = (0x811c9dc5_u32 ^ seed).wrapping_mul(0x01000193);
-    state = (state ^ folded).wrapping_mul(0x01000193);
+    let state = native_mix_int((0x811c9dc5_u32 ^ seed).wrapping_mul(0x01000193), hash);
     state ^ (state >> 16)
 }
 pub fn native_map_dictionaries(value: &V) -> Vec<V> {
@@ -1432,11 +1429,11 @@ mod map_tests {
             assert!(native_fixed_hash_seed(text).is_err(), "{text}");
         }
         for (hash, seed, expected) in [
-            (0, 0, 292980411),
-            (42, 1, 91505446),
-            (-1, u64::MAX, 292980411),
-            (9007199254740991, i64::MAX as u64, 2702587611),
-            (-9007199254740991, i64::MIN as u64, 2685810220),
+            (0, 0, 1253096711),
+            (42, 1, 3892992796),
+            (-1, u64::MAX, 1874009918),
+            (9007199254740991, i64::MAX as u64, 3809711006),
+            (-9007199254740991, i64::MIN as u64, 3826161984),
         ] {
             assert_eq!(native_mix_hash(hash, seed), expected);
         }

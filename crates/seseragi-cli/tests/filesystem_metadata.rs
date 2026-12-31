@@ -125,7 +125,6 @@ fn canonical(path: &Path) -> String {
 struct Case {
     path: String,
     expected: String,
-    node_expected: Option<String>,
 }
 
 impl Case {
@@ -135,7 +134,6 @@ impl Case {
             expected: format!(
                 "exists {found}\nmetadata {metadata}\nsymlinkMetadata {link}\ncanonicalize {canonical}\n"
             ),
-            node_expected: None,
         }
     }
 
@@ -203,20 +201,9 @@ fn filesystem_queries_match_ts_for_files_links_errors_and_lexical_boundaries() {
     }
     cases.push(Case::failure("file.txt/child", "NotADirectory", false));
     cases.push(Case::failure(&"a".repeat(300), "PathNotSupported", false));
-    cases.push(Case::new(
-        "missing/../file.txt",
-        "Right False",
-        &file,
-        &file,
-        &error("CanonicalizePath", "missing/../file.txt", "FileNotFound"),
-    ));
-    cases.push(Case::new(
-        "file.txt/../missing",
-        &error("ReadMetadata", "file.txt/../missing", "NotADirectory"),
-        &error("ReadMetadata", "file.txt/../missing", "FileNotFound"),
-        &error("ReadMetadata", "file.txt/../missing", "FileNotFound"),
-        &error("CanonicalizePath", "file.txt/../missing", "NotADirectory"),
-    ));
+    // Only the host knows where `a/..` leads.
+    cases.push(Case::failure("missing/../file.txt", "FileNotFound", true));
+    cases.push(Case::failure("file.txt/../missing", "NotADirectory", false));
     cases.push(Case::new(
         "file.txt/",
         &error("ReadMetadata", "file.txt/", "NotADirectory"),
@@ -281,10 +268,10 @@ fn filesystem_queries_match_ts_for_files_links_errors_and_lexical_boundaries() {
                 &error("CanonicalizePath", name, kind),
             ));
         }
-        for (path, exists_kind, canonical_kind) in [
-            ("loop/../file.txt", "SymbolicLinkLoop", "SymbolicLinkLoop"),
-            ("file-link/", "NotADirectory", "NotADirectory"),
-        ] {
+        cases.push(Case::failure("loop/../file.txt", "SymbolicLinkLoop", false));
+        for (path, exists_kind, canonical_kind) in
+            [("file-link/", "NotADirectory", "NotADirectory")]
+        {
             let link = if path == "file-link/" {
                 metadata(
                     "SymbolicLink",
@@ -319,8 +306,8 @@ fn filesystem_queries_match_ts_for_files_links_errors_and_lexical_boundaries() {
         cases.push(Case::new(
             "dir-link/../only.txt",
             "Right True",
-            &error("ReadMetadata", "dir-link/../only.txt", "FileNotFound"),
-            &error("ReadMetadata", "dir-link/../only.txt", "FileNotFound"),
+            &metadata("RegularFile", 6),
+            &metadata("RegularFile", 6),
             &canonical(&data.join("nested/only.txt")),
         ));
         unsafe extern "C" {
@@ -369,18 +356,6 @@ fn filesystem_queries_match_ts_for_files_links_errors_and_lexical_boundaries() {
         restore
     };
 
-    // Node uses macOS realpath's permissive handling of trailing slash and file/...
-    #[cfg(target_os = "macos")]
-    for case in &mut cases {
-        let canonical = match case.path.as_str() {
-            "file.txt/../missing" => error("CanonicalizePath", &case.path, "FileNotFound"),
-            "file.txt/" | "file-link/" => canonical(&data.join("file.txt")),
-            _ => continue,
-        };
-        let prefix = case.expected.rsplit_once("canonicalize ").unwrap().0;
-        case.node_expected = Some(format!("{prefix}canonicalize {canonical}\n"));
-    }
-
     // Directory size can change while the host fixtures are being created.
     let current = metadata("Directory", fs::metadata(&data).unwrap().len());
     *cases.iter_mut().find(|case| case.path == ".").unwrap() =
@@ -395,15 +370,7 @@ fn filesystem_queries_match_ts_for_files_links_errors_and_lexical_boundaries() {
         for program in &programs {
             let output = program.run(&data, &input, scratch);
             let actual = String::from_utf8(output.stdout).unwrap();
-            let expected = if program.name.ends_with("-node") {
-                case.node_expected.as_ref().unwrap_or(&case.expected)
-            } else {
-                &case.expected
-            };
-            assert_eq!(&actual, expected, "{} / {}", program.name, case.path);
-            if expected != &case.expected {
-                continue;
-            }
+            assert_eq!(&actual, &case.expected, "{} / {}", program.name, case.path);
             if let Some(first) = &first {
                 assert_eq!(&actual, first, "{} / {}", program.name, case.path);
             } else {
@@ -437,15 +404,10 @@ const path = parse(process.argv.at(-1))
 if (path.tag !== "Right") throw new Error("invalid test path")
 try {
   for (const [name, operation] of [["std/fs::metadata", metadata], ["std/fs::symlinkMetadata", symlinkMetadata]]) {
-    try {
-      const value = await operation(path.value)(environment, execution.context)
-      for (const field of ["modified", "created"]) {
-        const instant = value[field]
-        console.log(name, field, instant.tag === "Just" ? String(instantNanoseconds(instant.value)) : "Nothing")
-      }
-    } catch (error) {
-      if (error.name !== "ProviderBoundaryDefect" || error.message !== "filesystem metadata is invalid") throw error
-      console.log(name, "Defect", error.message)
+    const value = await operation(path.value)(environment, execution.context)
+    for (const field of ["modified", "created"]) {
+      const instant = value[field]
+      console.log(name, field, instant.tag === "Just" ? String(instantNanoseconds(instant.value)) : "Nothing")
     }
   }
 } finally {
@@ -473,12 +435,7 @@ fn main() {
         let plan = native_filesystem_operation(name, vec![native_path(&path)]);
         let value = match NativeContext::default().root(plan) {
             Ok(value) => value,
-            Err(NativeExit::Defect(errors)) => {
-                assert_eq!(errors, ["filesystem metadata is invalid"]);
-                println!("{name} Defect filesystem metadata is invalid");
-                continue;
-            }
-            Err(_) => panic!("metadata returned a typed failure or cancellation"),
+            Err(_) => panic!("metadata did not succeed"),
         };
         for field in ["modified", "created"] {
             let instant = value.field(field);
@@ -532,12 +489,18 @@ fn main() {
         }
         for path in paths {
             let native = successful(bounded(Command::new(&binary).arg(&path), scratch));
-            if index == 2 && path.file_name().unwrap() == "time-2" {
-                assert_eq!(
-                    native.stdout,
-                    b"std/fs::metadata Defect filesystem metadata is invalid\nstd/fs::symlinkMetadata Defect filesystem metadata is invalid\n"
-                );
-            }
+            // The Instant is what the host keeps, to the nanosecond and on both
+            // sides of the epoch.
+            let kept = fs::metadata(&path).unwrap().modified().unwrap();
+            let kept = kept.duration_since(UNIX_EPOCH).map_or_else(
+                |before| -(before.duration().as_nanos() as i128),
+                |after| after.as_nanos() as i128,
+            );
+            let shown = String::from_utf8(native.stdout.clone()).unwrap();
+            assert!(
+                shown.contains(&format!("std/fs::metadata modified {kept}\n")),
+                "{kept}: {shown}"
+            );
             for host in [&bun, &node] {
                 let ts = successful(bounded(
                     Command::new(host).arg(&javascript).arg(&path),
@@ -631,5 +594,52 @@ fn native_filesystem_queries_support_saved_generic_and_returned_functions() {
             "{}",
             case.path
         );
+    }
+}
+
+// `up` is a link to `far/deep`, so `up/..` is `far`, not the directory itself.
+#[cfg(unix)]
+#[test]
+fn every_filesystem_operation_follows_a_link_before_its_parent() {
+    let scratch = tempfile::tempdir().unwrap();
+    let scratch = scratch.path();
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/spec/fixtures/rust-backend/filesystem-link-parent.ssrg");
+    let expected =
+        include_str!("../../../examples/spec/fixtures/rust-backend/filesystem-link-parent.stdout");
+    let input = scratch.join("input");
+    fs::write(&input, "").unwrap();
+    for program in programs(&source, scratch) {
+        let cwd = scratch.join(format!("link-{}", program.name));
+        fs::create_dir_all(cwd.join("far/deep")).unwrap();
+        std::os::unix::fs::symlink("far/deep", cwd.join("up")).unwrap();
+        std::os::unix::fs::symlink("gone", cwd.join("dangling")).unwrap();
+        for name in ["text", "removed", "moved", "replaced"] {
+            fs::write(cwd.join(name), "near").unwrap();
+            fs::write(cwd.join("far").join(name), "far").unwrap();
+        }
+        for (directory, text) in [(cwd.clone(), "near"), (cwd.join("far"), "far")] {
+            use std::os::unix::fs::PermissionsExt;
+            let tool = directory.join("tool");
+            fs::write(&tool, format!("#!/bin/sh\nprintf {text}\n")).unwrap();
+            fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let result = program.run(&cwd, &input, scratch);
+        assert_eq!(
+            String::from_utf8(result.stdout).unwrap(),
+            expected,
+            "{}",
+            program.name
+        );
+        let read = |name: &str| fs::read_to_string(cwd.join(name)).ok();
+        for name in ["text", "removed", "moved", "replaced"] {
+            assert_eq!(read(name).as_deref(), Some("near"), "{}", program.name);
+        }
+        assert_eq!(read("far/removed"), None);
+        assert_eq!(read("far/moved"), None);
+        assert_eq!(read("far/target").as_deref(), Some("far"));
+        assert_eq!(read("far/replaced").as_deref(), Some("new"));
+        assert!(cwd.join("far/made/inner").is_dir());
+        assert!(!cwd.join("made").exists());
     }
 }

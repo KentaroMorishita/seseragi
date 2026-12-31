@@ -565,24 +565,23 @@ async function runCase(
   const execution = createEffectExecution()
   const environment = testEnvironment(options.seed, output)
   const timeoutMs = entry.timeoutMs ?? options.timeoutMs
-  let timer: ReturnType<typeof setTimeout> | undefined
+  let stopTimer: () => void
   const timeoutSignal = new Promise<"timeout">((resolve) => {
-    const check = (): void => {
-      // A Fiber that lets the host take its turn can go on at once, and a
-      // case is not cut off while one can, except where a yield ends (spec
-      // 10.18).
+    stopTimer = scheduleDeadline(timeoutMs, () => {
+      // A Fiber can keep running until a yield ends (spec 10.18).
       if (hasInternalTimer()) {
-        timer = setTimeout(check, 0)
         onYieldEnd(execution.context, () => resolve("timeout"))
-      } else resolve("timeout")
-    }
-    timer = setTimeout(check, timeoutMs)
+        return false
+      }
+      resolve("timeout")
+      return true
+    })
   })
   const body = run(entry.body, environment, execution.context)
     .then((result) => ({ kind: "result" as const, result }))
     .catch((error: unknown) => ({ kind: "defect" as const, error }))
   const outcome = await Promise.race([body, timeoutSignal, interruption])
-  if (timer !== undefined) clearTimeout(timer)
+  stopTimer!()
 
   if (outcome === "interrupted") {
     const teardown = await within(execution.cancel(), options.cleanupGraceMs)
@@ -813,6 +812,27 @@ export function testEnvironment(
   return environment
 }
 
+// Hosts can turn longer delays into a 1 ms timer. Recheck elapsed time
+// between chunks, and retry on the next turn while internal work drains.
+const maxTimerMs = 2_147_483_647
+
+export function scheduleDeadline(
+  timeoutMs: number,
+  expire: () => boolean
+): () => void {
+  const deadline = performance.now() + timeoutMs
+  const check = (): void => {
+    const remaining = Math.ceil(deadline - performance.now())
+    if (remaining > 0) {
+      timer = setTimeout(check, Math.min(remaining, maxTimerMs))
+    } else if (!expire()) {
+      timer = setTimeout(check, 0)
+    }
+  }
+  let timer = setTimeout(check, Math.min(timeoutMs, maxTimerMs))
+  return () => clearTimeout(timer)
+}
+
 /** How closing a case ended: a finalizer can raise a Defect of its own. */
 type Teardown = "released" | "leaked" | Readonly<{ defect: unknown }>
 
@@ -820,20 +840,14 @@ async function within(
   source: Promise<void>,
   timeoutMs: number
 ): Promise<Teardown> {
-  const deadline = Date.now() + timeoutMs
-  let timer: ReturnType<typeof setTimeout> | undefined
+  let stopTimer: () => void
   const expired = new Promise<"leaked">((resolve) => {
-    const check = (): void => {
-      // Wait behind internal drain timers so cleanup that neither waits nor
-      // yields finishes even when cleanup_grace_ms is 0 (spec 10.18).
-      const remaining = deadline - Date.now()
-      if (remaining > 0 || hasInternalTimer()) {
-        timer = setTimeout(check, Math.max(0, remaining))
-        return
-      }
+    stopTimer = scheduleDeadline(timeoutMs, () => {
+      // Let internal drains finish even with zero grace (spec 10.18).
+      if (hasInternalTimer()) return false
       resolve("leaked")
-    }
-    timer = setTimeout(check, timeoutMs)
+      return true
+    })
   })
   const result = await Promise.race([
     source.then(
@@ -842,7 +856,7 @@ async function within(
     ),
     expired,
   ])
-  if (timer !== undefined) clearTimeout(timer)
+  stopTimer!()
   return result
 }
 

@@ -94,18 +94,26 @@ export const nonEmptyListHash = <Value>(
 ): Hash<NonEmptyList<Value>> =>
   Object.freeze({
     hash: (values: NonEmptyList<Value>): number => {
-      let state = Math.imul(
-        FNV_OFFSET ^ foldInt(element.hash(values.head)),
-        FNV_PRIME
-      )
+      let state = mixInt(FNV_OFFSET, element.hash(values.head))
       let cursor = values.tail
       while (cursor.tag === "Cons") {
-        state = Math.imul(state ^ foldInt(element.hash(cursor.head)), FNV_PRIME)
+        state = mixInt(state, element.hash(cursor.head))
         cursor = cursor.tail
       }
       return finishHash(state)
     },
   })
+
+/**
+ * Mixes both 32-bit halves of a hash into the state, one after the other. One
+ * folded half would make different Ints collide whatever the seed is.
+ */
+const mixInt = (state: number, value: number): number => {
+  const checked = assertInt(value)
+  const high =
+    (checked | 0) === checked ? checked >> 31 : Math.floor(checked / TWO_TO_32)
+  return Math.imul(Math.imul(state ^ checked, FNV_PRIME) ^ high, FNV_PRIME)
+}
 
 const foldInt = (value: number): number => {
   const checked = assertInt(value)
@@ -127,7 +135,7 @@ export function foldHashSeed(seed: HashSeed): number {
 /** Mixes a pure user-level hash with an already validated and folded seed. */
 export function mixFoldedHash(hash: number, foldedSeed: number): number {
   let state = Math.imul(FNV_OFFSET ^ foldedSeed, FNV_PRIME)
-  state = Math.imul(state ^ foldInt(hash), FNV_PRIME)
+  state = mixInt(state, hash)
   state ^= state >>> 16
   return state >>> 0
 }
@@ -207,10 +215,7 @@ export const tupleHash = <Value extends readonly unknown[]>(
     hash: (value: Value): number => {
       let state = FNV_OFFSET
       for (let index = 0; index < elements.length; index += 1) {
-        state = Math.imul(
-          state ^ foldInt(elements[index]!.hash(value[index])),
-          FNV_PRIME
-        )
+        state = mixInt(state, elements[index]!.hash(value[index]))
       }
       return finishHash(state)
     },

@@ -158,7 +158,7 @@ unknown operator、ambiguous fixity、missing operandを含む範囲は、token�
 安全に整形できる周囲だけを整形します。formatter独自のoperator precedenceを持ちません。
 
 formatterはexplicitなlayout optionとしてline widthを受け取れます。optionを省略した場合のdefaultは88です。
-同じtoken列・構文構造・layout optionは同じbytesへ収束しなければなりません。line widthはlayout preferenceであり、
+以下で保持すると定めた改行が同じなら、同じtoken列・構文構造・layout optionは同じbytesへ収束しなければなりません。line widthはlayout preferenceであり、
 parse、name resolution、型、評価、ABIを変更しません。project manifestによるstyle設定は導入しません。
 
 - UTF-8、LF、file末尾newline一つ。trailing whitespaceと末尾の余分な空行を除く。
@@ -172,6 +172,8 @@ parse、name resolution、型、評価、ABIを変更しません。project mani
   `f (do {` と `})` のように置き、括弧の分のindentは加えない。その外でも改行が必要なら、括弧の内側の両端で改行し、
   中身を一段下げる。commentを含むgroupには適用しない。
 - block・`do`・`for`・`rec`・`trait`・`instance`・`impl`・`foreign`の本体は、波括弧の間に改行があるとき、`{` の直後と `}` の直前でも改行する。
+  結果の式だけを持つブロック、`do`、`for` の本体では、`{` の直後か `}` の直前の改行と、式を整えたあとに残る改行だけを数える。
+  たとえば、`{ x + 1 }` で `+` の直後だけに改行があっても、幅に収まれば一行にする。
   `match`の本体は、`{` の直後に改行があるとき、または改行で区切ったarmがあるときに同じ形にする。
   どちらもない`match`（armが一つのものや、armを`;`だけで区切ったもの）は、最初のarmを `{` と同じ行に残し、
   `}` の前の改行も入力のまま残す。一行へ書かれ、widthに収まるものは一行のままにする。
@@ -189,8 +191,8 @@ parse、name resolution、型、評価、ABIを変更しません。project mani
 - optional record field / query markerはfield名へ空白なしで付け、`id?: String`、`{ id? }` と出力する。
 - String、number、custom operatorのspellingは、構文上必要なescape修復を除いて保持する。
 - sourceに書かれた任意の物理改行はcanonical outputを決めない。同じtoken列・構文構造・layout optionは、
-  改行位置やintra-line whitespaceに関係なく同じbytesへ収束する。ただしblock item、match arm、ADT variant、attached
-  commentの構造上の境界は保持する。
+  改行位置やintra-line whitespaceに関係なく同じbytesへ収束する。ただし、上記の本体の規則で保持する改行と、
+  block item、match arm、ADT variant、attached commentの構造上の境界は保持する。
 
 同じoptionでformatを二回適用したbytesは一回目と同じでなければなりません。format後に再parse・fixity resolutionしたtreeは、
 source rangeとtriviaを除いてformat前と同じです。range formatはrangeと交差する最小の完全CST nodeだけを対象にし、

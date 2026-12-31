@@ -142,6 +142,39 @@ describe("std/path", () => {
     expect(c2.tag === "Right" && render(c2.value)).toBe("C:/dir/file.txt")
   })
 
+  test("keeps short results from long paths intact", () => {
+    const long = "b".repeat(65536)
+    const name = "名前🌿".repeat(8)
+    const file = mustParse(`${long}/x.${name}///`)
+    expect(fileName(file)).toEqual({ tag: "Just", value: `x.${name}` })
+    expect(extension(file)).toEqual({ tag: "Just", value: name })
+    const unc = "//long-server-name/share/"
+    for (const prefix of ["", "/", "C:/", unc]) {
+      const base = `${prefix}${name}`
+      const up = parent(mustParse(`${base}/${long}`))
+      expect(up.tag === "Just" && render(up.value)).toBe(base)
+      expect(render(normalize(mustParse(`${prefix}${long}/../${name}`)))).toBe(
+        base
+      )
+    }
+    const up = parent(mustParse(unc + long))
+    expect(up.tag === "Just" && render(up.value)).toBe(unc)
+    for (const tail of ["", "x/y"]) {
+      expect(render(normalize(mustParse(`${unc}${long}/../${tail}`)))).toBe(
+        unc + tail
+      )
+    }
+    const base = mustParse(name + "/".repeat(65536))
+    for (const result of [join(mustParse("x"), base), child("x", base)]) {
+      expect(result.tag === "Right" && render(result.value)).toBe(`${name}/x`)
+    }
+    const units = `${"a".repeat(1023)}🌿${String.fromCharCode(0xd800)}`
+    expect(fileName(mustParse(`dir/${units}`))).toEqual({
+      tag: "Just",
+      value: units,
+    })
+  })
+
   test("extracts parent, fileName, and extension", () => {
     expect(parent(mustParse("."))).toEqual({ tag: "Nothing" })
     expect(parent(mustParse("/"))).toEqual({ tag: "Nothing" })

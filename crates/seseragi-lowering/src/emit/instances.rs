@@ -275,7 +275,7 @@ fn structural_body(
         "eq" => format!("return {};", if calls.is_empty() { "true".to_owned() } else { calls.join(" && ") }),
         "compare" => format!("{} return {{ tag: \"Equal\" }};", calls.iter().enumerate().map(|(index, call)| format!("const order{index} = {call}; if (order{index}.tag !== \"Equal\") return order{index};")).collect::<Vec<_>>().join(" ")),
         "hash" => match seed {
-            Some(seed) => format!("let state = {seed}; {} return state | 0;", calls.iter().map(|call| format!("state = Math.imul(state ^ ({call}), 16777619);")).collect::<Vec<_>>().join(" ")),
+            Some(seed) => format!("let state = {seed}; {} return state | 0;", calls.iter().enumerate().map(|(index, call)| format!("const hash{index} = {call}; state = Math.imul(Math.imul(state ^ hash{index}, 16777619) ^ Math.floor(hash{index} / 4294967296), 16777619);")).collect::<Vec<_>>().join(" ")),
             None => {
                 let [call] = calls.as_slice() else { return Err(emission_evidence_error("transparent Hash instance must retain exactly one payload")); };
                 format!("return {call};")

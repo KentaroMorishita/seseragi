@@ -141,8 +141,7 @@ fn native_derived_structural_stage(captures: &[V], left: V) -> V {
                         let V::Int(hash) = result else {
                             panic!("Rust ABI: Hash result")
                         };
-                        let bits = hash as u64;
-                        state = (state ^ (bits ^ (bits >> 32)) as u32).wrapping_mul(16777619);
+                        state = native_mix_int(state, hash);
                     }
                     _ => {
                         let V::Text(child) = result else {

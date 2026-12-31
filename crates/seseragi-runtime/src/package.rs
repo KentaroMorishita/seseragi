@@ -135,6 +135,10 @@ const FILES: &[(&str, &str)] = &[
         include_str!("../../../runtime/ts/src/runtime-diagnostic.ts"),
     ),
     (
+        "src/long-timer.ts",
+        include_str!("../../../runtime/ts/src/long-timer.ts"),
+    ),
+    (
         "src/deferred.ts",
         include_str!("../../../runtime/ts/src/deferred.ts"),
     ),

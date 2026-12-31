@@ -250,19 +250,15 @@ pub fn run_native_clock_entry_with_show(
 impl NativeScheduler {
     fn poll_timers(&mut self) {
         // Do not read a host clock for programs with no pending timer.
-        if !self.hosted_tasks().any(|(_, task)| task.timer.is_some()) {
+        if self.sleepers.is_empty() {
             return;
         }
         let now = std::time::Instant::now();
-        let mut ready = self
-            .hosted_tasks()
-            .filter_map(|(id, task)| {
-                let timer = task.timer.as_ref()?;
-                (timer.deadline <= now).then_some((timer.deadline, id))
-            })
-            .collect::<Vec<_>>();
-        ready.sort();
-        for (_, id) in ready {
+        while let Some(&(deadline, id)) = self.sleepers.first() {
+            if deadline > now {
+                break;
+            }
+            self.sleepers.pop_first();
             let task = self.tasks.get_mut(&id).expect("registered native timer");
             drop(task.timer.take());
             task.machine.resume(
@@ -284,9 +280,8 @@ impl NativeScheduler {
         let environment = |id: &usize| self.tasks.get(id)?.machine.context.test.as_ref();
         let mut busy = Vec::<&Rc<RefCell<NativeTestEnvironment>>>::new();
         let hosted = self
-            .hosted_tasks()
-            .filter(|(_, task)| task.has_host_wait())
-            .filter_map(|(_, task)| task.machine.context.test.as_ref());
+            .host_waits()
+            .filter_map(|task| task.machine.context.test.as_ref());
         for test in self
             .ready
             .iter()
@@ -329,16 +324,12 @@ impl NativeScheduler {
             let test = task.machine.context.test.as_ref();
             test.is_some_and(|test| Rc::ptr_eq(test, environment))
         };
-        self.test_sleepers.iter().any(|id| owned(&self.tasks[id]))
-            && self
-                .hosted_tasks()
-                .any(|(_, task)| task.has_host_wait() && owned(task))
+        self.test_sleepers.iter().any(|id| owned(&self.tasks[id])) && self.host_waits().any(owned)
     }
     fn next_timer_wait(&self) -> Option<std::time::Duration> {
-        self.hosted_tasks()
-            .filter_map(|(_, task)| task.timer.as_ref().map(|t| t.deadline))
-            .min()
-            .map(|deadline| deadline.saturating_duration_since(std::time::Instant::now()))
+        self.sleepers
+            .first()
+            .map(|(deadline, _)| deadline.saturating_duration_since(std::time::Instant::now()))
     }
 }
 
@@ -613,6 +604,41 @@ mod clock_tests {
         }
         drop(plan);
         assert_eq!(LIVE.with(Cell::get), 0);
+    }
+    #[test]
+    fn a_sleeper_costs_a_turn_nothing_and_a_cancelled_one_is_forgotten() {
+        let mut scheduler = NativeScheduler::default();
+        let sleepers = [3, 1, 2].map(|minutes| {
+            scheduler
+                .spawn(NativeContext::default(), sleep(minutes * 60_000))
+                .fiber()
+                .task
+        });
+        while scheduler.tick(0).is_some() || !scheduler.ready.is_empty() {}
+        assert!(scheduler.hosted.is_empty());
+        let order = |scheduler: &NativeScheduler| {
+            scheduler
+                .sleepers
+                .iter()
+                .map(|(_, id)| *id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            order(&scheduler),
+            [sleepers[1], sleepers[2], sleepers[0]],
+            "the earliest deadline comes first"
+        );
+        scheduler.cancel(sleepers[1]);
+        assert_eq!(order(&scheduler), [sleepers[2], sleepers[0]]);
+        assert!(scheduler.next_timer_wait().unwrap() > std::time::Duration::from_secs(60));
+        scheduler.cancel(sleepers[0]);
+        scheduler.cancel(sleepers[2]);
+        assert!(scheduler.sleepers.is_empty());
+        assert!(scheduler.next_timer_wait().is_none());
+        while !scheduler.tasks.is_empty() {
+            scheduler.tick(0);
+        }
+        assert_eq!(NATIVE_TIMERS.with(Cell::get), 0);
     }
 
     fn then(first: V, next: V) -> V {

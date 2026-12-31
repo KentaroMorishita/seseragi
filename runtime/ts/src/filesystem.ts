@@ -467,7 +467,7 @@ export function writeAtomic(
   path: Path
 ): Effect<FileSystemEnvironment, FileSystemError, Unit> {
   return pathEffect(path, WriteFile, (fs, context) =>
-    fs.writeAtomic(toUint8Array(content), normalize(path), context)
+    fs.writeAtomic(toUint8Array(content), hostPath(path), context)
   )
 }
 
@@ -526,8 +526,8 @@ export function move(
   return serviceEffect(async (environment, context) =>
     mapServiceError(
       environment.fileSystem.move(
-        normalize(destination),
-        normalize(source),
+        hostPath(destination),
+        hostPath(source),
         context
       ),
       source,
@@ -571,6 +571,24 @@ export function fileSystemFailure(
   return serviceFailure(error)
 }
 
+const pathRoot = /^(?:\/\/[^/]+\/[^/]+\/|[A-Za-z]:\/|\/)?/
+
+/**
+ * The path a host operation gets. It has no empty or `.` segment, but keeps
+ * every `..`: only the host knows where `a/..` leads when `a` is a link.
+ */
+function hostPath(path: Path): Path {
+  const text = render(path)
+  if (!text.split("/").includes("..")) return normalize(path)
+  const root = pathRoot.exec(text)?.[0] ?? ""
+  const segments = text
+    .slice(root.length)
+    .split("/")
+    .filter((segment) => segment !== "" && segment !== ".")
+  const parsed = parse(`${root}${segments.join("/")}`)
+  return parsed.tag === "Right" ? parsed.value : path
+}
+
 function mapMetadata(
   path: Path,
   symlink: boolean
@@ -579,8 +597,8 @@ function mapMetadata(
     const active = activeContext(context)
     const raw = await pathEffect(path, ReadMetadata, (fs, operationContext) =>
       symlink
-        ? fs.symlinkMetadata(normalize(path), operationContext)
-        : fs.metadata(normalize(path), operationContext)
+        ? fs.symlinkMetadata(hostPath(path), operationContext)
+        : fs.metadata(hostPath(path), operationContext)
     )(environment, active)
     return Object.freeze({
       fileType: publicFileType(raw.fileType),
@@ -601,7 +619,7 @@ function unaryUnit(
 ): (path: Path) => Effect<FileSystemEnvironment, FileSystemError, Unit> {
   return (path) =>
     pathEffect(path, publicOperation, (fs, context) =>
-      fs[operation](normalize(path), context)
+      fs[operation](hostPath(path), context)
     )
 }
 
@@ -706,7 +724,7 @@ function rawOpenRead(
   path: Path
 ): Effect<FileSystemEnvironment, FileSystemError, FileHandle> {
   return pathEffect(path, ReadFile, (fs, context) =>
-    fs.openRead(normalize(path), context)
+    fs.openRead(hostPath(path), context)
   )
 }
 
@@ -725,7 +743,7 @@ function rawOpenWrite(
   mode: ProviderWriteMode
 ): Effect<FileSystemEnvironment, FileSystemError, FileHandle> {
   return pathEffect(path, WriteFile, (fs, context) =>
-    fs.openWrite(normalize(path), mode, context)
+    fs.openWrite(hostPath(path), mode, context)
   )
 }
 
@@ -760,7 +778,7 @@ function rawOpenDirectory(
   path: Path
 ): Effect<FileSystemEnvironment, FileSystemError, DirectoryHandle> {
   return pathEffect(path, OpenDirectory, (fs, context) =>
-    fs.openDirectory(normalize(path), context)
+    fs.openDirectory(hostPath(path), context)
   )
 }
 

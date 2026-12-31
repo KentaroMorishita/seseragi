@@ -307,10 +307,12 @@ function executableFor(command: CommandRequest): string {
     return command.executable.value
   }
   if (isAbsolute(command.executable.value)) return command.executable.value
-  return resolve(
-    command.hasDirectory ? command.directory : nodeProcess.cwd(),
-    command.executable.value
-  )
+  const path = command.hasDirectory
+    ? `${command.directory}/${command.executable.value}`
+    : command.executable.value
+  if (!path.split("/").includes("..")) return resolve(path)
+  // Only the host knows where `link/..` leads, so `resolve` must not drop it.
+  return isAbsolute(path) ? path : `${nodeProcess.cwd()}/${path}`
 }
 
 function environmentFor(command: CommandRequest): NodeJS.ProcessEnv {
@@ -778,7 +780,15 @@ async function waitForExit(
   const timedOut = await Promise.race([
     exited.then(() => false),
     new Promise<boolean>((resolveTimeout) => {
-      timer = setTimeout(() => resolveTimeout(true), graceMilliseconds)
+      // A host timer fires at once when its delay does not fit in 31 bits.
+      const wait = (remaining: number): void => {
+        const step = Math.min(remaining, 2_147_483_647)
+        timer = setTimeout(() => {
+          if (remaining > step) wait(remaining - step)
+          else resolveTimeout(true)
+        }, step)
+      }
+      wait(graceMilliseconds)
     }),
   ])
   if (timer !== undefined) clearTimeout(timer)

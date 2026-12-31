@@ -1,0 +1,10 @@
+read: Right far
+remove: ()
+move: ()
+replace: ()
+directories: ()
+[up/../made/inner]
+missing parent: FileNotFound
+directories at a dangling link: FileAlreadyExists
+remove a directory: IsADirectory
+run: Right far
