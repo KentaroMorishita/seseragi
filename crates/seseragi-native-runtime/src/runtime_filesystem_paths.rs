@@ -405,16 +405,12 @@ fn native_atomic_write(
             0,
             cancelled,
         )?;
-        native_run_file_action(
-            guard.host,
-            &mut guard.handle,
-            NativeFileAction::Flush,
-            path,
-            None,
-            &[],
-            0,
-            cancelled,
-        )
+        native_file_checkpoint(cancelled)?;
+        guard
+            .host
+            .sync(guard.handle.as_mut().expect("owned atomic file"))
+            .map_err(NativeFileFault::Io)?;
+        Ok(NativeFilePayload::Unit)
     }))
     .unwrap_or_else(|error| Err(NativeFileFault::Defect(native_panic_message(error))));
     let close = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -813,6 +809,51 @@ mod filesystem_path_tests {
         NativeContext::default()
             .root(plan)
             .unwrap_or_else(|_| panic!("unexpected failure"))
+    }
+    struct SyncHost {
+        syncs: usize,
+    }
+    impl NativeFileHost for SyncHost {
+        type Handle = std::fs::File;
+        fn open(&mut self, path: &str, mode: Option<&str>) -> std::io::Result<Self::Handle> {
+            NativeStdFileHost.open(path, mode)
+        }
+        fn read(&mut self, _: &mut Self::Handle, _: &mut [u8]) -> std::io::Result<usize> {
+            unreachable!()
+        }
+        fn write(&mut self, handle: &mut Self::Handle, bytes: &[u8]) -> std::io::Result<usize> {
+            NativeStdFileHost.write(handle, bytes)
+        }
+        fn flush(&mut self, handle: &mut Self::Handle) -> std::io::Result<()> {
+            NativeStdFileHost.flush(handle)
+        }
+        fn sync(&mut self, handle: &mut Self::Handle) -> std::io::Result<()> {
+            self.syncs += 1;
+            NativeStdFileHost.sync(handle)
+        }
+        fn close(&mut self, handle: Self::Handle) -> std::io::Result<()> {
+            NativeStdFileHost.close(handle)
+        }
+    }
+    #[test]
+    fn only_an_atomic_write_waits_for_the_disk() {
+        let scratch = Scratch::new();
+        let live = std::sync::atomic::AtomicBool::new(false);
+        let mut host = SyncHost { syncs: 0 };
+        let path = scratch.0.join("file").to_str().unwrap().to_owned();
+        for mode in ["Replace", "Append"] {
+            let request = NativeFileRequest::Write {
+                path: path.clone(),
+                bytes: b"plain".to_vec(),
+                mode,
+            };
+            let reply = native_run_file_request(&mut host, request, &live);
+            assert!(reply.result.is_ok() && reply.close.is_ok());
+        }
+        assert_eq!(host.syncs, 0);
+        assert!(native_atomic_write(&mut host, &path, b"atomic", &live).is_ok());
+        assert_eq!(host.syncs, 1);
+        assert_eq!(std::fs::read(&path).unwrap(), b"atomic");
     }
     struct AtomicHost {
         fail: &'static str,
