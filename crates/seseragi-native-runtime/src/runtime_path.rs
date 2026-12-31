@@ -25,6 +25,17 @@ pub fn native_path_from_provider(text: &str) -> Result<V, String> {
 pub fn native_path_to_provider(value: &V) -> String {
     native_path_text(value).to_owned()
 }
+/// A path of the host as the text of a `Path`, or `None` when a `Path` cannot
+/// name it. Only Windows separates segments with `\\`. Elsewhere it belongs to
+/// a name, and so may bytes that are not UTF-8.
+fn native_portable_host_path(path: &std::path::Path) -> Option<String> {
+    let text = path.to_str()?;
+    #[cfg(windows)]
+    let text = &text.replace('\\', "/");
+    native_path_validation(text)
+        .is_none()
+        .then(|| text.to_owned())
+}
 #[inline]
 fn native_path_text(value: &V) -> &str {
     let V::Adt(path) = value else {

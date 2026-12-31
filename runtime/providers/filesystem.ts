@@ -17,6 +17,7 @@ import {
 } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { basename, dirname, isAbsolute, join } from "node:path"
+import nodeProcess from "node:process"
 import {
   type ProviderResult,
   providerRuntimeAbi,
@@ -330,7 +331,9 @@ export function createFileSystemProvider(
                   tag: "entry",
                   value: {
                     name: entry.name,
-                    path: portable(entryPath(token.path, entry.name)),
+                    path: await portableExisting(
+                      entryPath(token.path, entry.name)
+                    ),
                     fileType: directoryEntryType(entry),
                   },
                 }
@@ -366,7 +369,7 @@ export function createFileSystemProvider(
       async canonicalize(value) {
         try {
           return success(
-            portable(
+            await portableExisting(
               await selected.canonicalize(stringField(value, "filesystem path"))
             )
           )
@@ -589,7 +592,9 @@ async function createTemporary(
   prefix: string,
   kind: TemporaryKind
 ): Promise<TemporaryResource> {
-  const cleanupRoot = await mkdtemp(join(tmpdir(), prefix))
+  const base = tmpdir()
+  portable(base)
+  const cleanupRoot = await mkdtemp(join(base, prefix))
   const path = kind === "directory" ? cleanupRoot : join(cleanupRoot, prefix)
   if (kind === "file") await writeFile(path, new Uint8Array(), { flag: "wx" })
   const details = await lstat(path)
@@ -771,8 +776,32 @@ function errorCode(value: unknown): string | undefined {
   return (value as { code?: unknown })?.code as string | undefined
 }
 
+// Only Windows separates segments with `\`. Elsewhere it belongs to a name,
+// and no `Path` can name such a file.
 function portable(path: string): string {
-  return path.replaceAll("\\", "/")
+  if (nodeProcess.platform === "win32") return path.replaceAll("\\", "/")
+  if (path.includes("\\")) throw unportable()
+  return path
+}
+
+// The host decodes a name that is not UTF-8 with replacement characters, and
+// the result names no file, or another one.
+async function portableExisting(path: string): Promise<string> {
+  const result = portable(path)
+  if (path.includes("\uFFFD")) {
+    try {
+      await lstat(path)
+    } catch (cause) {
+      throw errorCode(cause) === "ENOENT" ? unportable() : cause
+    }
+  }
+  return result
+}
+
+function unportable(): Error & { code: string } {
+  return Object.assign(new Error("the host path cannot be a Path"), {
+    code: "EINVAL",
+  })
 }
 
 function stringField(value: unknown, name: string): string {

@@ -731,3 +731,87 @@ fn filesystem_paths_original_generated_typescript_is_strict_in_both_profiles() {
         scratch.path(),
     ));
 }
+
+// Outside Windows `\` belongs to a name, and a `Path` cannot hold it. Reading
+// it as a separator made the listed path name another file.
+#[cfg(unix)]
+#[test]
+fn names_that_a_path_cannot_hold_never_name_another_file() {
+    use std::os::unix::ffi::OsStrExt;
+    let scratch = tempfile::tempdir().unwrap();
+    let scratch = scratch.path();
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/spec/fixtures/rust-backend/host-names.ssrg");
+    let bytes = std::ffi::OsStr::from_bytes(b"v\xff");
+    for (index, program) in programs(&source, scratch).into_iter().enumerate() {
+        let native = program.argument.is_none();
+        for (directory, held) in [("plain", true), ("odd\\name", false)] {
+            let cwd = scratch.join(format!("case-{index}")).join(directory);
+            fs::create_dir_all(cwd.join("keep")).unwrap();
+            fs::create_dir_all(cwd.join("folder")).unwrap();
+            fs::write(cwd.join("keep/data"), "kept").unwrap();
+            fs::write(cwd.join("folder/a\\b"), "inner").unwrap();
+            if !held {
+                fs::write(cwd.join("keep\\data"), "odd").unwrap();
+            }
+            let mut command = Command::new(&program.executable);
+            command.args(&program.argument).arg("ok").arg(bytes);
+            let output = bounded(
+                command
+                    .current_dir(&cwd)
+                    .env("TMPDIR", &cwd)
+                    .env("SESERAGI_NAME", bytes),
+                scratch,
+            );
+            let place = cwd.canonicalize().unwrap();
+            let place = place.to_str().unwrap();
+            let (list, canonical, temporary, here) = if held {
+                ("()", place.to_owned(), "made", place)
+            } else {
+                (
+                    "OpenDirectory . PathNotSupported",
+                    "CanonicalizePath . PathNotSupported".into(),
+                    "PathNotSupported",
+                    "CurrentDirectoryUnavailable",
+                )
+            };
+            let (arguments, value) = if native {
+                (
+                    "InvalidArgumentEncoding 1",
+                    "InvalidEnvironmentEncoding SESERAGI_NAME",
+                )
+            } else {
+                ("[ok, v\u{fffd}]", "Just v\u{fffd}")
+            };
+            assert_eq!(
+                String::from_utf8_lossy(&output.stdout),
+                format!(
+                    "list: {list}\ncanonicalize: {canonical}\nmove: ()\ntemporary: {temporary}\n\
+                     directory: {here}\narguments: {arguments}\nenvironment: {value}\n"
+                ),
+                "{} {directory}: {output:?}",
+                program.name
+            );
+            assert_eq!(fs::read(cwd.join("keep/data")).unwrap(), b"kept");
+            assert_eq!(fs::read(cwd.join("moved/a\\b")).unwrap(), b"inner");
+            assert_eq!(cwd.join("keep\\data").exists(), !held);
+        }
+        // macOS refuses such a name.
+        if cfg!(target_os = "linux") {
+            let cwd = scratch.join(format!("bytes-{index}"));
+            fs::create_dir(&cwd).unwrap();
+            fs::write(cwd.join(bytes), "odd").unwrap();
+            let mut command = Command::new(&program.executable);
+            command.args(&program.argument).current_dir(&cwd);
+            let output = bounded(&mut command, scratch);
+            assert!(
+                output
+                    .stdout
+                    .starts_with(b"list: OpenDirectory . PathNotSupported\n"),
+                "{}: {output:?}",
+                program.name
+            );
+            assert!(cwd.join(bytes).exists());
+        }
+    }
+}

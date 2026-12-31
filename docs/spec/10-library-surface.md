@@ -2604,6 +2604,11 @@ writeAtomicはtargetと同じdirectoryへtemporary fileを作り、全Bytesを�
 target directory自体のdurability flushをhostが提供できない場合もatomic visibilityは必須ですが、power-loss
 durabilityは保証せずcapability diagnosticを出せます。temporary artifactは失敗時にbest effortで削除します。
 
+FileSystemが返すPathは、必ずhost上の同じ対象を指します。名前がUTF-8でないか、Windows以外で `\` を含む対象は、
+Pathでは表せません。listがそのようなentryに達したときは、飛ばさずにPathNotSupportedで失敗します。errorのpathは
+listに渡したdirectoryです。canonicalizeの結果やtemporary rootがPathで表せないときも、PathNotSupportedです。
+名前をPathにして返さない操作は、この理由では失敗しません。例えば、そのような名前を含むdirectoryもmoveできます。
+
 listの順序はfilesystem依存で、deterministic処理はnameを明示sortします。entry.fileTypeはdirectory scanで
 追加I/Oなしに判定できない場合Nothingです。Stream終了時にはdirectory handleを閉じ、正常終了時のclose失敗は
 FileSystemError、既存failureまたはcancellation後のclose失敗はdiagnosticへ添付します。
@@ -2658,13 +2663,14 @@ fn signals watched: NonEmptyList<ProcessSignal>
 
 `arguments ()` はexecutable名を含めないapplication引数をsource順に返します。`environment name` は
 存在しないkeyを `Nothing`、存在する値を `Just value` にします。host byte列をUnicode Stringへ
-変換できない場合は位置またはkeyを持つProcessErrorです。environment全体をMapとしてsnapshotするAPIは
+変換できない場合は位置またはkeyを持つProcessErrorです。位置は0から数えます。NodeとBunは元のbyte列を渡さないので、
+この2つでは、読めない部分をU+FFFDに置き換えた値が返ります。environment全体をMapとしてsnapshotするAPIは
 coreへ置かず、必要なkeyだけを明示的に読みます。
 
 `currentDirectory ()` は呼び出し時点のworking directoryをabsoluteなportable Pathへ変換します。Windowsの
 host separatorは `/` へ変換し、drive / UNC rootは `std/path` の表現に従います。hostから取得できない、
 Unicode Stringへ変換できない、またはportable Pathとして表せない場合はCurrentDirectoryUnavailableです。
-lexical normalizeやsymlink解決は行いません。相対PathをFileSystemへ渡す場合のbaseは、このoperationで
+lexical normalizeやsymlink解決は行いません。Windows以外の `\` は名前の一部なので、`/` へ変換せずCurrentDirectoryUnavailableにします。相対PathをFileSystemへ渡す場合のbaseは、このoperationで
 観測するworking directoryと同じです。
 
 `signals watched` はterminal operationごとにhandlerを登録するcold Streamで、scope終了時に解除します。

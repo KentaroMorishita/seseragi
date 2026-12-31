@@ -1,3 +1,4 @@
+import { statSync } from "node:fs"
 import nodeProcess from "node:process"
 import {
   type Effect,
@@ -139,8 +140,18 @@ export function currentDirectory(
 ): Effect<ProcessEnvironment, ProcessError, Path> {
   return serviceRead(async () => {
     try {
-      const value = nodeProcess.cwd().replaceAll("\\", "/")
-      return serviceSuccess(pathFromProvider(value))
+      const directory = nodeProcess.cwd()
+      // The host decodes a name that is not UTF-8 with replacement characters.
+      if (directory.includes("\uFFFD")) statSync(directory)
+      // Only Windows separates segments with a backslash. Elsewhere it belongs
+      // to a name, and no Path can name such a directory.
+      return serviceSuccess(
+        pathFromProvider(
+          nodeProcess.platform === "win32"
+            ? directory.replaceAll("\\", "/")
+            : directory
+        )
+      )
     } catch {
       return serviceFailure(CurrentDirectoryUnavailable)
     }

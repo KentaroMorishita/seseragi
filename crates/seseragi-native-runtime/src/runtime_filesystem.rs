@@ -96,6 +96,16 @@ fn native_provider_path(path: &str) -> String {
     }
 }
 
+fn native_unportable_path() -> std::io::Error {
+    std::io::Error::new(
+        std::io::ErrorKind::InvalidInput,
+        "the host path cannot be a Path",
+    )
+}
+fn native_portable_file_path(path: &std::path::Path) -> std::io::Result<String> {
+    native_portable_host_path(path).ok_or_else(native_unportable_path)
+}
+
 fn native_inspect_file(
     operation: NativeFileOperation,
     path: &str,
@@ -120,14 +130,16 @@ fn native_inspect_file(
             // checking directory traversal. Match the default TS host (Bun).
             std::fs::metadata(&path)?;
             let path = std::fs::canonicalize(path)?;
-            let path = path.to_string_lossy();
             #[cfg(windows)]
-            let path = if let Some(unc) = path.strip_prefix(r"\\?\UNC\") {
-                format!("//{unc}")
-            } else {
-                path.strip_prefix(r"\\?\").unwrap_or(&path).into()
+            let path = {
+                let path = path.to_str().ok_or_else(native_unportable_path)?;
+                std::path::PathBuf::from(if let Some(unc) = path.strip_prefix(r"\\?\UNC\") {
+                    format!("//{unc}")
+                } else {
+                    path.strip_prefix(r"\\?\").unwrap_or(path).into()
+                })
             };
-            Ok(NativeFilePayload::CanonicalPath(path.replace('\\', "/")))
+            native_portable_file_path(&path).map(NativeFilePayload::CanonicalPath)
         }
         _ => panic!("Rust ABI: invalid filesystem inspection"),
     }
