@@ -65,6 +65,7 @@ on:
       - "crates/seseragi-cli/tests/filesystem.rs"
       - "crates/seseragi-cli/tests/filesystem_paths.rs"
       - "crates/seseragi-cli/tests/native_process.rs"
+      - "crates/seseragi-cli/tests/native_process_signals.rs"
       - "crates/seseragi-cli/tests/fibers.rs"
       - "crates/seseragi-cli/tests/diagnostic_causes.rs"
       - "examples/spec/fixtures/diagnostics/**"
@@ -165,6 +166,7 @@ on:
       - "crates/seseragi-cli/tests/filesystem.rs"
       - "crates/seseragi-cli/tests/filesystem_paths.rs"
       - "crates/seseragi-cli/tests/native_process.rs"
+      - "crates/seseragi-cli/tests/native_process_signals.rs"
       - "crates/seseragi-cli/tests/fibers.rs"
       - "crates/seseragi-cli/tests/diagnostic_causes.rs"
       - "examples/spec/fixtures/diagnostics/**"
@@ -354,9 +356,9 @@ jobs:
           --test native_external_provider
           --test native_foreign_bridge
       # The native HTTP, SSE and WebSocket hosts bind local ports; they are
-      # compared with Bun and Node on Linux. The interrupt suite sends SIGINT to
-      # a process group, which Windows does not have.
-      - name: Compare native HTTP, Server-Sent Events, WebSocket and interrupted programs
+      # compared with Bun and Node on Linux. The interrupt and process signal
+      # suites send signals, which Windows does not have.
+      - name: Compare native HTTP, Server-Sent Events, WebSocket, signals and interrupted programs
         if: runner.os == 'Linux'
         run: >-
           bun scripts/cargo-test-shard.ts ${{ matrix.shard }}/3
@@ -364,6 +366,7 @@ jobs:
           --test native_http
           --test native_websocket
           --test interrupt
+          --test native_process_signals
       # Each extra Cargo invocation after the CLI suites rebuilt the workspace
       # (~32s on Ubuntu) because seseragi-release reruns on .git/index changes.
       # The filters below match only the intended tests in each binary.

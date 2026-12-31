@@ -1,5 +1,18 @@
 # Change Log
 
+## [0.96.11] - 2027-01-01
+
+### Changed
+
+- While `seseragi dev` waits, it reads only the files that can have changed, so an app with large public assets no longer keeps the CPU busy (#2728).
+
+### Fixed
+
+- Text with a lone surrogate no longer becomes a `String`. `std/web/storage` `get` fails with `StorageUnavailable` for such a value and `keys` leaves such a key out. Such text from a provider is a defect, and inside a failure U+FFFD replaces the lone surrogate (#2730).
+- In DOM events, U+FFFD replaces a lone surrogate in the value of `onInput` and `onChange` and in `key`. When an input method sends one character in two `input` events, `onInput` waits for the whole character (#2731).
+- A string that a program WASM module passes to JavaScript keeps a leading U+FEFF (#2732).
+- A program that a second termination signal or the end of `shutdown_grace_ms` forces to stop says so on standard error (#2735).
+
 ## [0.96.10] - 2026-12-31
 
 ### Changed

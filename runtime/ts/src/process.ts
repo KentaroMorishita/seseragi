@@ -1,4 +1,4 @@
-import { statSync } from "node:fs"
+import { statSync, writeSync } from "node:fs"
 import nodeProcess from "node:process"
 import {
   type Effect,
@@ -337,14 +337,14 @@ export function installProcessShutdown(
     const handler = (): void => {
       if (closed) return
       if (firstSignal !== undefined) {
-        nodeProcess.exit(exitCodeForSignal(name))
+        forceExit(name, "second termination signal")
         return
       }
       firstSignal = name
       if (options.mode !== "cancel") return
       cancellation = execution.cancel()
       stopTimer = startTimer(Math.max(0, options.graceMs), () => {
-        nodeProcess.exit(exitCodeForSignal(name))
+        forceExit(name, "shutdown grace period expired")
       })
       void cancellation
         .finally(() => {
@@ -372,6 +372,19 @@ export function installProcessShutdown(
       await cancellation
     },
   })
+}
+
+function forceExit(signal: NodeSignal, reason: string): void {
+  try {
+    // The host opens standard error without blocking on first use. A full pipe
+    // then fails the write below instead of keeping the program alive.
+    void nodeProcess.stderr
+    // The exit does not wait for a stream, so the text goes to the file.
+    writeSync(2, `Seseragi forced termination: ${reason}\n`)
+  } catch {
+    // Standard error can be closed. The program still stops.
+  }
+  nodeProcess.exit(exitCodeForSignal(signal))
 }
 
 function exitCodeForSignal(signal: NodeSignal): number {

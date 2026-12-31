@@ -1,0 +1,16 @@
+schema = 1
+language = "0.1.0"
+standard_library = "0.1.0"
+unicode = "17.0.0"
+timezone_database = "2025b"
+root = "fixture/web-split-input@0.0.0#workspace:."
+
+[[packages]]
+id = "fixture/web-split-input@0.0.0#workspace:."
+name = "fixture/web-split-input"
+version = "0.0.0"
+source_kind = "workspace"
+source = "."
+manifest_digest = "sha256:e050bab200718b0db658dedc714bdd576f253cbcd684d021e668d8ca2327bd60"
+content_digest = "sha256:f6dc86021de8f07a813c2699bb476426d86c617ff710770639602266755dd333"
+dependencies = []

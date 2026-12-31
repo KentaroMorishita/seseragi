@@ -6,6 +6,7 @@ export type ImeInputCoordinator<Target extends object> = Readonly<{
   readonly end: (target: Target) => boolean
   readonly finalize: (target: Target) => boolean
   readonly commit: (target: Target) => boolean
+  readonly cancel: (target: Target) => void
   readonly targets: () => ReadonlyArray<Target>
   readonly busy: () => boolean
   readonly reset: () => void
@@ -54,6 +55,9 @@ export function createImeInputCoordinator<
       const wasBusy = active.delete(target) || pending.delete(target)
       if (wasBusy) pending.add(target)
       return wasBusy
+    },
+    cancel(target: Target) {
+      active.delete(target)
     },
     targets() {
       return Object.freeze([...new Set([...active, ...pending])])

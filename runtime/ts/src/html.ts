@@ -1,3 +1,4 @@
+import { toScalarText } from "./scalar-text"
 import { type Either, Just, Left, type Maybe, Nothing, Right } from "./sum"
 import { type File, wrapFile } from "./web-file"
 
@@ -1411,14 +1412,16 @@ export function resolveDomEvent<Action>(
     case "input":
       return dispatchResolution(
         handler.map(
-          Object.freeze({ value: eventTargetString("value", target) })
+          Object.freeze({
+            value: toScalarText(eventTargetString("value", target)),
+          })
         )
       )
     case "change":
       return dispatchResolution(
         handler.map(
           Object.freeze({
-            value: eventTargetString("value", target),
+            value: toScalarText(eventTargetString("value", target)),
             checked: changeCheckedSnapshot(target),
           })
         )
@@ -1577,7 +1580,7 @@ function modifierSnapshot(event: unknown) {
 
 function keyboardEventSnapshot(event: unknown): KeyboardEvent {
   return Object.freeze({
-    key: eventTargetString("key", event),
+    key: toScalarText(eventTargetString("key", event)),
     code: eventTargetString("code", event),
     repeat: eventTargetBoolean("repeat", event),
     altKey: eventTargetBoolean("altKey", event),
