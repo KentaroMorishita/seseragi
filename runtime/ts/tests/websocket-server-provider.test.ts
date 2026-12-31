@@ -21,6 +21,7 @@ test("WebSocket server isolates malformed input and handler failures in real Nod
       ["node", join(directory, "websocket-server-provider.js"), "node", "all"],
       [process.execPath, probe, "bun", "all"],
       [process.execPath, probe, "bun", "drain"],
+      [process.execPath, probe, "bun", "idle"],
     ]) {
       const child = Bun.spawn([command!, script!, target!, scenario!], {
         stdout: "pipe",
@@ -35,7 +36,7 @@ test("WebSocket server isolates malformed input and handler failures in real Nod
           new Promise<never>((_resolve, reject) => {
             timeout = setTimeout(
               () => reject(new Error("WebSocket probe timed out")),
-              12_000
+              25_000
             )
           }),
         ])
@@ -64,7 +65,26 @@ test("WebSocket server isolates malformed input and handler failures in real Nod
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }
-}, 30_000)
+}, 60_000)
+
+test("a failed connection ends the sends whose writes are still open", async () => {
+  const connection = new ServerConnectionToken(
+    {
+      protocol: "",
+      // The peer reads nothing.
+      write: () => new Promise<void>(() => undefined),
+      close: () => undefined,
+    },
+    4
+  )
+  const sends = ["first", "second"].map((text) =>
+    connection.send({ tag: "TextMessage", text })
+  )
+  connection.fail()
+  for (const outcome of await Promise.all(sends)) {
+    expect(outcome.kind).toBe("failure")
+  }
+})
 
 test("a close takes no place in the full queue of a server connection", () => {
   const closes: unknown[] = []
@@ -173,7 +193,7 @@ test("a failed WebSocket releases pending send slots and drops queued sends", as
       message: expect.stringContaining("backpressure"),
     },
   })
-  connection.fail(new Error("fixture transport failure"))
+  connection.fail()
   rejectWrite(new Error("fixture closed transport"))
   const outcomes = await Promise.all(sends)
   expect(outcomes.every((outcome) => outcome.kind === "failure")).toBe(true)

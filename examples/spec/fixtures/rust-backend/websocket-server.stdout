@@ -16,7 +16,10 @@ listening
 [chat.v1] closed 4100 "client" True
 [chat.v1] handler done
 [chat.v1] open
-[chat.v1] closed 1006 "Received an incorrectly masked frame" False
+[chat.v1] failed "WebSocket transport failed"
+[chat.v1] handler done
+[chat.v1] open
+[chat.v1] failed "WebSocket transport failed"
 [chat.v1] handler done
 [chat.v1] open
 [chat.v1] closed 1006 "" False
@@ -55,6 +58,9 @@ c end
 d 101 protocol "chat.v1" accept true
 d close 1002 "Received an incorrectly masked frame"
 d end
+h 101 protocol "chat.v1" accept true
+h close 1009 "Received too big message"
+h end
 e 101 protocol "chat.v1" accept true
 f 101 protocol "chat.v1" accept true
 g 101 protocol "chat.v2" accept true

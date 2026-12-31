@@ -8,6 +8,7 @@ import { absoluteRequestUrl } from "../http-request-url"
 import {
   connectionOperations,
   listenRequest,
+  maxMessageBytes,
   ServerConnectionToken,
   startConnectionHandler,
   success,
@@ -39,6 +40,8 @@ type ServerToken = Readonly<{
 }>
 
 const host = (globalThis as typeof globalThis & { Bun?: BunHost }).Bun
+
+const idleReason = "WebSocket timed out from inactivity"
 
 function createBunWebSocketServerProvider(): ProviderPackageEntry {
   const servers = new Set<ServerToken>()
@@ -97,6 +100,7 @@ function createBunWebSocketServerProvider(): ProviderPackageEntry {
                 : new Response(undefined, { status: 426 })
             },
             websocket: {
+              maxPayloadLength: maxMessageBytes,
               backpressureLimit: 1024 * 1024,
               closeOnBackpressureLimit: true,
               open(webSocket: BunSocket) {
@@ -130,6 +134,12 @@ function createBunWebSocketServerProvider(): ProviderPackageEntry {
               close(webSocket: BunSocket, code: number, reason: string) {
                 const connection = sockets.get(webSocket)
                 connection?.driver.closed()
+                // Bun gives a reason with 1006 when the peer broke the protocol
+                // or sent too large a message, and when a silent peer timed
+                // out. The last is a lost connection, as one without a reason.
+                if (code === 1006 && reason !== "" && reason !== idleReason) {
+                  connection?.token.fail()
+                }
                 connection?.token.emit({
                   tag: "RemoteClosed",
                   close: { code, reason, wasClean: code !== 1006 },
