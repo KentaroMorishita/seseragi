@@ -42,3 +42,6 @@ merge-left 3 Right stream
 merge-right 4 Right stream
 zip-right 4 Right stream
 merge-left 4 Right stream
+cancel-success Right 2
+cancel-failure Left f-2
+cancel-nested Right 2

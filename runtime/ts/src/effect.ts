@@ -481,6 +481,8 @@ export function awaitsHost(context: EffectContext): boolean {
 // Timers of the runtime itself. The work after them belongs to a turn that
 // began before they were set.
 let internalTimers = 0
+// Those of them that wait for a cancellation or a cleanup to end.
+let quietTimers = 0
 
 // A Fiber that gives way goes on after the microtasks of the others. Timers wait
 // at least a millisecond, which adds up when many Fibers take turns.
@@ -489,6 +491,12 @@ const nextMacrotask: (action: () => void) => void =
     ? (action) => void setImmediate(action)
     : (action) => void setTimeout(action, 0)
 
+// The end of a cancellation is no checkpoint, but the runtime waits for a timer
+// to see it. A Fiber that called `yieldNow` waits until then, or it would get
+// ahead of the one that cancels. Fibers that cancel without end do not hold it
+// back for ever.
+const mostHolds = 64
+
 /** Internal: whether a timer of the runtime itself is still pending. */
 export function hasInternalTimer(): boolean {
   return internalTimers > 0
@@ -496,9 +504,11 @@ export function hasInternalTimer(): boolean {
 
 function nextTimerTurn(): Promise<void> {
   internalTimers += 1
+  quietTimers += 1
   return new Promise((resolve) =>
     nextMacrotask(() => {
       internalTimers -= 1
+      quietTimers -= 1
       resolve()
     })
   )
@@ -1956,7 +1966,13 @@ export function yieldNow(_unit?: Unit): Effect<unknown, never, Unit> {
     try {
       await awaitWithCancellation(
         new Promise<void>((resolve) => {
+          let held = 0
           const resume = (): void => {
+            if (quietTimers > 0 && held < mostHolds) {
+              held += 1
+              nextMacrotask(resume)
+              return
+            }
             activity.yieldEnds?.()
             resolve()
           }
