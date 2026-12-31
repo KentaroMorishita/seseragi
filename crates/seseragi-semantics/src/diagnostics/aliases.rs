@@ -528,28 +528,16 @@ fn alias_parameters(
     resolved: &ResolvedModule,
     target: SymbolId,
 ) -> Option<Vec<seseragi_syntax::TypeParameter>> {
-    let canonical = resolved
-        .symbol(target)
-        .and_then(|symbol| symbol.canonical.as_deref());
+    let symbol = resolved.symbol(target);
+    let canonical = symbol.and_then(|symbol| symbol.canonical.as_deref());
     if canonical == Some("std/prelude::Task") {
         return Some(vec![seseragi_syntax::TypeParameter::value("A")]);
     }
-    if let Some(parameters) = resolved.declarations.iter().find_map(|declaration| {
-        let SurfaceDecl::Alias {
-            name_span,
-            type_parameters,
-            ..
-        } = declaration
-        else {
-            return None;
-        };
-        resolved
-            .symbol(target)
-            .into_iter()
-            .any(|symbol| symbol.origin == *name_span)
-            .then_some(type_parameters.clone())
-    }) {
-        return Some(parameters);
+    if let Some(SurfaceDecl::Alias {
+        type_parameters, ..
+    }) = symbol.and_then(|symbol| resolved.type_declaration_named_at(symbol.origin))
+    {
+        return Some(type_parameters.clone());
     }
     resolved
         .imports
@@ -619,33 +607,22 @@ fn named_type_arity(resolved: &ResolvedModule, name: &str, origin: ByteSpan) -> 
     {
         return crate::prelude::type_constructor_arity(name);
     }
-    if let Some(arity) = resolved.declarations.iter().find_map(|declaration| {
-        let (name_span, parameters) = match declaration {
-            SurfaceDecl::Newtype {
-                name_span,
-                type_parameters,
-                ..
-            }
-            | SurfaceDecl::Alias {
-                name_span,
-                type_parameters,
-                ..
-            }
-            | SurfaceDecl::Type {
-                name_span,
-                type_parameters,
-                ..
-            }
-            | SurfaceDecl::Struct {
-                name_span,
-                type_parameters,
-                ..
-            } => (name_span, type_parameters),
-            _ => return None,
-        };
-        (*name_span == symbol.origin).then_some(parameters.len() as u32)
-    }) {
-        return Some(arity);
+    if let Some(
+        SurfaceDecl::Newtype {
+            type_parameters, ..
+        }
+        | SurfaceDecl::Alias {
+            type_parameters, ..
+        }
+        | SurfaceDecl::Type {
+            type_parameters, ..
+        }
+        | SurfaceDecl::Struct {
+            type_parameters, ..
+        },
+    ) = resolved.type_declaration_named_at(symbol.origin)
+    {
+        return Some(type_parameters.len() as u32);
     }
     resolved
         .imports

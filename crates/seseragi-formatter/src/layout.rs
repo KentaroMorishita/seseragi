@@ -11,6 +11,9 @@ pub(super) fn format_valid_module(
 ) -> String {
     let source_lines = source_lines(&tokens.tokens, cst);
     let token_lines = token_line_map(&source_lines, tokens.tokens.len());
+    let declaration_continuations = declaration_continuations(cst, &tokens.tokens);
+    let mut do_items = vec![None; tokens.tokens.len()];
+    collect_do_items(&cst.root, &mut do_items);
     let angles = angle_tokens(&tokens.tokens);
     let mut match_keywords = HashMap::new();
     collect_match_body_braces(&cst.root, &tokens.tokens, &mut match_keywords);
@@ -150,9 +153,9 @@ pub(super) fn format_valid_module(
             let structural_depth = depths[..depths.len().saturating_sub(leading_closers)]
                 .iter()
                 .sum::<usize>();
-            let continuation = declaration_continuation(cst, first, &tokens.tokens);
+            let continuation = usize::from(declaration_continuations[first]);
             let do_item_continuation =
-                do_item_continuation(cst, &token_lines, first, &tokens.tokens);
+                do_item_continuation(do_items[first], &token_lines, first, &tokens.tokens);
             let branch_continuation = delimiters.branch_depth(first);
             open_constructs.retain(|construct| construct.close >= first);
             let constructs = open_constructs.clone();
@@ -650,6 +653,10 @@ fn collect_blocks(
     blocks.extend(statement_block_open(node, tokens));
     delimiters.results.extend(result_block_open(node, tokens));
     if let Some(open) = for_body_open(node, tokens) {
+        // The pattern holds no `<-`, so the first one belongs to this `for`.
+        delimiters.for_binds.extend(
+            (node.start_token..open).find(|index| tokens[*index].kind == TokenKind::OperatorBind),
+        );
         // A body with statements spans both braces. A lone result sits
         // strictly inside them, even when the result is itself a block.
         let body = &node.children[1];
@@ -913,8 +920,9 @@ fn should_join(
 
     if matches!(
         previous_token.kind,
-        TokenKind::KeywordMatch | TokenKind::KeywordDo
-    ) || delimiters.match_body_open(following)
+        TokenKind::KeywordMatch | TokenKind::KeywordDo | TokenKind::KeywordFor
+    ) || delimiters.for_binds.contains(&following)
+        || delimiters.match_body_open(following)
     {
         return true;
     }
@@ -965,7 +973,6 @@ fn should_join(
         && (current.iter().any(|index| {
             tokens[*index].kind == TokenKind::KeywordFn
                 || tokens[*index].kind == TokenKind::KeywordLet
-                    && delimiters.enclosing(*index).is_none()
         }) || matches!(
             (current.first(), current.get(1)),
             (Some(first), Some(second))
@@ -2790,6 +2797,8 @@ pub(super) struct Delimiters {
     /// The first items and the closing braces of the statement blocks that are
     /// on several lines.
     block_line_starts: HashSet<usize>,
+    /// The `<-` of each `for`, which always continues its header.
+    for_binds: HashSet<usize>,
     // A result alone has no statement boundary inside its expression.
     results: HashSet<usize>,
 }
@@ -2900,6 +2909,7 @@ impl Delimiters {
             type_argument_commas,
             group_line_starts: HashSet::new(),
             block_line_starts: HashSet::new(),
+            for_binds: HashSet::new(),
             results: HashSet::new(),
         }
     }
@@ -3371,15 +3381,15 @@ fn display_width(text: &str) -> usize {
 /// The extra indent of a line that continues a `let` or `<-` item of a `do`
 /// block. Lines inside a delimiter of the item take their indent from it.
 fn do_item_continuation(
-    cst: &CstArtifact,
+    item: Option<usize>,
     token_lines: &[usize],
     first: usize,
     tokens: &[Token],
 ) -> usize {
-    let Some(item) = enclosing_do_item(&cst.root, first) else {
+    let Some(item) = item else {
         return 0;
     };
-    let Some(start) = (item.start_token..first).find(|index| {
+    let Some(start) = (item..first).find(|index| {
         !is_trivia(tokens[*index].kind) && tokens[*index].kind != TokenKind::TriviaComment
     }) else {
         return 0;
@@ -3402,14 +3412,15 @@ fn do_item_continuation(
     usize::from(binds && depth == 0)
 }
 
-fn enclosing_do_item(node: &CstNode, token: usize) -> Option<&CstNode> {
-    node.children
-        .iter()
-        .find_map(|child| enclosing_do_item(child, token))
-        .or_else(|| {
-            (node.kind == "complete-do-item" && node.start_token <= token && token < node.end_token)
-                .then_some(node)
-        })
+/// Gives each token the start of the innermost `do` item around it. Looking an
+/// item up in the tree for each line would take time with their product.
+fn collect_do_items(node: &CstNode, items: &mut [Option<usize>]) {
+    if node.kind == "complete-do-item" {
+        items[node.start_token..node.end_token].fill(Some(node.start_token));
+    }
+    for child in &node.children {
+        collect_do_items(child, items);
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -3493,42 +3504,34 @@ fn token_line_map(lines: &[SourceLine], token_count: usize) -> Vec<usize> {
     result
 }
 
-fn declaration_continuation(cst: &CstArtifact, first: usize, tokens: &[Token]) -> usize {
-    let Some(declaration) = cst
-        .root
-        .children
-        .iter()
-        .find(|node| node.start_token <= first && first < node.end_token)
-    else {
-        return 0;
-    };
-    // CST declaration ranges include trailing trivia. Standalone comments
-    // after the last syntax token belong to the declaration boundary.
-    let last_syntax = (declaration.start_token..declaration.end_token)
-        .rev()
-        .find(|index| {
-            !is_trivia(tokens[*index].kind) && tokens[*index].kind != TokenKind::TriviaComment
-        });
-    if last_syntax.is_none_or(|last| first > last) {
-        return 0;
-    }
-    let mut depth = 0usize;
-    let mut follows_equals = false;
-    for (index, token) in tokens
-        .iter()
-        .enumerate()
-        .take(first)
-        .skip(declaration.start_token)
-    {
-        if is_open_delimiter(token.kind) {
-            depth += 1;
-        } else if is_close_delimiter(token.kind) {
-            depth = depth.saturating_sub(1);
-        } else if depth == 0 && token.kind == TokenKind::OperatorEquals {
-            follows_equals = first > index;
+/// Marks the tokens that continue the value of a declaration, outside every
+/// delimiter. A line that starts with one is indented by one more level.
+fn declaration_continuations(cst: &CstArtifact, tokens: &[Token]) -> Vec<bool> {
+    let mut continues = vec![false; tokens.len()];
+    for declaration in &cst.root.children {
+        // CST declaration ranges include trailing trivia. Standalone comments
+        // after the last syntax token belong to the declaration boundary.
+        let Some(last_syntax) = (declaration.start_token..declaration.end_token)
+            .rev()
+            .find(|index| is_code(&tokens[*index]))
+        else {
+            continue;
+        };
+        let mut depth = 0usize;
+        let mut follows_equals = false;
+        for index in declaration.start_token..=last_syntax {
+            continues[index] = follows_equals && depth == 0;
+            let kind = tokens[index].kind;
+            if is_open_delimiter(kind) {
+                depth += 1;
+            } else if is_close_delimiter(kind) {
+                depth = depth.saturating_sub(1);
+            } else if depth == 0 && kind == TokenKind::OperatorEquals {
+                follows_equals = true;
+            }
         }
     }
-    usize::from(follows_equals && depth == 0)
+    continues
 }
 
 fn leading_closers(indices: &[usize], tokens: &[Token], angles: &HashSet<usize>) -> usize {

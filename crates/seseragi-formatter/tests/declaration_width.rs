@@ -225,3 +225,25 @@ fn match_and_do_openers_converge_across_line_breaks() {
         assert_eq!(format(&output).unwrap(), output);
     }
 }
+
+#[test]
+fn local_let_headers_join_without_consuming_the_next_item() {
+    for (header, flat) in [
+        ("let x\n  = 1", "let x = 1"),
+        ("let\n  x = 1", "let x = 1"),
+        ("let x\n  : Int\n  = 1", "let x: Int = 1"),
+        ("let x:\n  Int = 1", "let x: Int = 1"),
+        ("let x =\n    1", "let x = 1"),
+    ] {
+        let source = format!("let a = {{\n  {header}\n  x\n}}\n");
+        let expected = format!("let a = {{\n  {flat}\n  x\n}}\n");
+        assert_eq!(
+            format(&source).as_deref(),
+            Some(expected.as_str()),
+            "{source}"
+        );
+        assert_eq!(format(&expected).as_deref(), Some(expected.as_str()));
+    }
+    let commented = "let a = {\n  let x // value\n    = 1\n  x\n}\n";
+    assert_eq!(format(commented).as_deref(), Some(commented));
+}

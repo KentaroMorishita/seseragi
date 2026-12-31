@@ -273,8 +273,8 @@ fn missing_eq_evidence(
     let head = canonical_candidate_head(candidate);
     if resolution
         .resolved()
-        .declarations
-        .iter()
+        .implementations_for(None, None)
+        .into_iter()
         .any(|declaration| {
             let SurfaceDecl::Instance {
                 trait_name_span,

@@ -18,6 +18,7 @@ pub fn render_terminal_diagnostics_with_sources(
     read: impl Fn(&str) -> Option<String>,
 ) -> String {
     let lines = LineIndex::new(source);
+    let source_lines: Vec<_> = source.split('\n').collect();
     let mut rendered = String::new();
     for diagnostic in &artifact.diagnostics {
         let location = lines.locate(diagnostic.primary.start.min(source.len()));
@@ -55,7 +56,7 @@ pub fn render_terminal_diagnostics_with_sources(
                 primary_label.get_or_insert(index);
             }
         }
-        if let Some(line) = source.split('\n').nth(location.line.saturating_sub(1)) {
+        if let Some(line) = source_lines.get(location.line.saturating_sub(1)) {
             rendered.push_str(&format!("  | {line}\n  | "));
             rendered.push_str(&" ".repeat(location.column.saturating_sub(1)));
             let end = lines.locate(diagnostic.primary.end.min(source.len()));

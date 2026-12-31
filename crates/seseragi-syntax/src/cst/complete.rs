@@ -9,9 +9,15 @@ pub(super) fn enrich(root: &mut CstNode, tokens: &TokenStream) {
     let builder = Builder(tokens);
     for decl in &module.declarations {
         let node = builder.declaration(decl);
-        if let Some(parent) = root.children.iter_mut().find(|parent| {
-            parent.start_token <= node.start_token && parent.end_token >= node.end_token
-        }) {
+        // The children are in the order of the source and do not overlap.
+        let parent = root
+            .children
+            .partition_point(|parent| parent.end_token < node.end_token);
+        if let Some(parent) = root
+            .children
+            .get_mut(parent)
+            .filter(|parent| parent.start_token <= node.start_token)
+        {
             parent.children.push(node);
         }
     }

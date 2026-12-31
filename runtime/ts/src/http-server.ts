@@ -21,6 +21,7 @@ import {
 import type { Stream, StreamCursor } from "./stream"
 import { Just, type Maybe, Nothing } from "./sum"
 import { encodeUtf8 } from "./text"
+import { copyString, copySubstring } from "./text-core"
 
 export type HttpHeader = Readonly<{ name: string; value: string }>
 
@@ -143,7 +144,7 @@ export function requestUrl(request: HttpServerRequest): string {
 }
 
 export function requestPath(request: HttpServerRequest): string {
-  return new URL(request.url).pathname
+  return copyString(new URL(request.url).pathname)
 }
 
 export function requestQuery(request: HttpServerRequest): Maybe<string> {
@@ -151,7 +152,8 @@ export function requestQuery(request: HttpServerRequest): Maybe<string> {
   if (queryStart < 0) return Nothing
   const fragmentStart = request.url.indexOf("#", queryStart + 1)
   return Just(
-    request.url.slice(
+    copySubstring(
+      request.url,
       queryStart + 1,
       fragmentStart < 0 ? request.url.length : fragmentStart
     )

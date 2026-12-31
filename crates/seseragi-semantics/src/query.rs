@@ -1590,8 +1590,8 @@ fn symbol_by_canonical(resolved: &ResolvedModule, canonical: &str) -> Option<Sym
 
 fn local_symbol_at(resolved: &ResolvedModule, name: &str, origin: ByteSpan) -> Option<SymbolId> {
     resolved
-        .symbols_spelled(&name)
-        .find(|symbol| symbol.origin == origin)
+        .symbols_at(origin)
+        .find(|symbol| symbol.spelling == name)
         .map(|symbol| symbol.id)
 }
 

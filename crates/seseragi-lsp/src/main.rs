@@ -41,8 +41,12 @@ fn main() {
 
     let stdin = io::stdin();
     let stdout = io::stdout();
-    if let Err(error) = seseragi_lsp::run(stdin.lock(), stdout.lock()) {
-        eprintln!("seseragi-lsp: {error}");
-        std::process::exit(1);
+    match seseragi_lsp::run_with_exit_code(stdin.lock(), stdout.lock()) {
+        Ok(0) => {}
+        Ok(code) => std::process::exit(code),
+        Err(error) => {
+            eprintln!("seseragi-lsp: {error}");
+            std::process::exit(1);
+        }
     }
 }
