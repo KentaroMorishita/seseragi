@@ -84,6 +84,36 @@ const units = (page: Page) =>
       )
     )
 
+type Key = Readonly<{
+  type: "keydown" | "keyup"
+  key: string
+  code?: string
+  repeat?: boolean
+  isComposing?: boolean
+  keyCode?: number
+}>
+
+/** Sends keys, and returns whether the page prevented one of them. */
+const press = (page: Page, keys: ReadonlyArray<Key>) =>
+  page.locator("#text").evaluate(
+    (element, keys) =>
+      keys
+        .map(({ type, code, ...init }) => {
+          const event = new KeyboardEvent(type, {
+            code: code ?? init.key,
+            bubbles: true,
+            cancelable: true,
+            ...init,
+          })
+          // WebKit ignores the key code of the constructor.
+          Object.defineProperty(event, "keyCode", { value: init.keyCode ?? 0 })
+          element.dispatchEvent(event)
+          return event.defaultPrevented
+        })
+        .includes(true),
+    keys
+  )
+
 const expectLog = async (page: Page, log: string) => {
   await page
     .waitForFunction(
@@ -167,6 +197,72 @@ for (const engine of testEngines) {
       await expectLog(page, "input \uFFFDあ;")
       await control.dispatchEvent("keydown", { key: "k" })
       await expectLog(page, "input \uFFFDあ;key k;")
+    })
+  }, 30_000)
+
+  test(`${engine}: keys that an input method takes reach no handler`, async () => {
+    const down = (key: string, more: Partial<Key> = {}): Key => ({
+      type: "keydown",
+      key,
+      ...more,
+    })
+    const up = (key: string, more: Partial<Key> = {}): Key => ({
+      type: "keyup",
+      key,
+      ...more,
+    })
+    await withPage(engine, async (page) => {
+      // The release of the Enter that ends a composition comes after it.
+      expect(
+        await press(page, [
+          down("Enter", { isComposing: true, keyCode: 229 }),
+          up("Enter"),
+        ])
+      ).toBe(false)
+      // Safari sends that Enter when the composition is over.
+      await press(page, [down("Enter", { keyCode: 229 }), up("Enter")])
+      await press(page, [down("Enter"), up("Enter")])
+      await expectLog(page, "key Enter;up Enter;")
+    })
+    await withPage(engine, async (page) => {
+      // A key pressed before the composition and released during it.
+      await press(page, [
+        down("Shift"),
+        down("a", { isComposing: true, keyCode: 229 }),
+        up("Shift", { isComposing: true }),
+        up("a", { isComposing: true }),
+      ])
+      await expectLog(page, "key Shift;up Shift;")
+    })
+    await withPage(engine, async (page) => {
+      // A key held down into a composition, and one held down out of it.
+      await press(page, [
+        down("a"),
+        down("a", { repeat: true, isComposing: true, keyCode: 229 }),
+        up("a"),
+        down("Enter", { keyCode: 229 }),
+        down("Enter", { repeat: true }),
+        up("Enter"),
+      ])
+      await expectLog(page, "key a;up a;")
+    })
+    await withPage(engine, async (page) => {
+      // The release of the first Enter never comes.
+      await press(page, [
+        down("Enter", { keyCode: 229 }),
+        down("Enter"),
+        up("Enter"),
+      ])
+      await press(page, [down("b", { keyCode: 229 })])
+      await page.evaluate(() => window.dispatchEvent(new Event("blur")))
+      await press(page, [up("b")])
+      // Keys without a code are told apart by their name.
+      await press(page, [
+        down("Unidentified", { code: "", keyCode: 229 }),
+        up("c", { code: "" }),
+        up("Unidentified", { code: "" }),
+      ])
+      await expectLog(page, "key Enter;up Enter;up b;up c;")
     })
   }, 30_000)
 }

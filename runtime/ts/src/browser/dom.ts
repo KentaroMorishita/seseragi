@@ -1005,12 +1005,45 @@ export function createBrowserDom(
           listen("change", commitHalfPair, true)
           listen("focusout", commitHalfPair, true)
 
+          // Keys whose press an input method took. The release follows the
+          // press: it can come after the composition, and a key pressed before
+          // the composition can be released during it.
+          const composingKeys = new Set<string>()
+          const inputMethodTakes = (event: Event): boolean => {
+            const { code, key, repeat } = event as globalThis.KeyboardEvent
+            // A keyboard on the screen can leave `code` empty.
+            const id = code === "" ? `key:${key}` : code
+            if (event.type === "keyup") return composingKeys.delete(id)
+            // A key held down belongs to whoever took its first press.
+            if (repeat)
+              return composingKeys.has(id) || nativeKeyIsComposing(event)
+            if (nativeKeyIsComposing(event)) {
+              composingKeys.add(id)
+              return true
+            }
+            composingKeys.delete(id)
+            return false
+          }
+          // A window that loses focus does not get the release.
+          listen(
+            "blur",
+            () => composingKeys.clear(),
+            false,
+            document.defaultView!
+          )
+
           for (const {
             nativeKind,
             handlerKind,
             capture,
           } of BROWSER_DOM_EVENT_BINDINGS) {
             const listener: EventListener = (event: Event): void => {
+              if (
+                (handlerKind === "keydown" || handlerKind === "keyup") &&
+                inputMethodTakes(event)
+              ) {
+                return
+              }
               if (settled || !interactive || rendering) return
               const eventTarget = event.target
               if (!(eventTarget instanceof document.defaultView!.Element))
@@ -2691,6 +2724,17 @@ function restoreFocus(root: Element, focus: CapturedFocus | undefined): void {
   } catch {
     // Checked controls do not expose a text selection.
   }
+}
+
+/**
+ * Whether an input method handles the key. Safari sends the Enter that ends a
+ * composition after `compositionend`, and only its key code, 229, tells.
+ */
+function nativeKeyIsComposing(event: Event): boolean {
+  return (
+    nativeInputIsComposing(event) ||
+    (event as Event & { readonly keyCode?: unknown }).keyCode === 229
+  )
 }
 
 function nativeInputIsComposing(event: Event): boolean {

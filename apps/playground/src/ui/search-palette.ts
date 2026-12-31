@@ -2,6 +2,7 @@
 // 一覧の作り方と並べ方は search-index.ts に置き、ここではキーボードとマウスの操作だけを扱う。
 // 入力欄は combobox、結果は listbox とし、選んでいる結果は aria-activedescendant で伝える。
 import type { AnalysisReferenceItem } from "../compiler/types"
+import { isComposingKey } from "./composing-key"
 import { JAPANESE_ONLY_LABEL, type UiLocale, uiMessages } from "./i18n"
 import {
   apiEntries,
@@ -281,7 +282,7 @@ export function connectSearchPalette(
     render()
   })
   input.addEventListener("keydown", (event) => {
-    if (event.isComposing) return
+    if (isComposingKey(event)) return
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault()
       if (visible.length === 0) return

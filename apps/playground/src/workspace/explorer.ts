@@ -1,3 +1,4 @@
+import { isComposingKey } from "../ui/composing-key"
 import { createIcon, type IconName } from "../ui/icons"
 import {
   beginExclusiveResize,
@@ -320,6 +321,7 @@ export function connectWorkspaceExplorer(
   elements.tree.addEventListener("keydown", (event) => {
     const target = event.target
     if (target instanceof HTMLInputElement) {
+      if (isComposingKey(event)) return
       if (event.key === "Enter") {
         event.preventDefault()
         applyDraft(target.value)

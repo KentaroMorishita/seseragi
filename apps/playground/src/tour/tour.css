@@ -609,7 +609,8 @@
 }
 
 /* Walkthrough の番号のピン（エディターの行の先頭） */
-.tour-code-card .cm-line-pin {
+.tour-code-card .cm-line-pin::before {
+  content: attr(data-label);
   display: inline-grid;
   place-items: center;
   width: 16px;
@@ -625,8 +626,11 @@
   vertical-align: 1px;
 }
 
-.tour-code-card .cm-line-pin::before {
-  content: attr(data-label);
+/* 番号を読み上げない */
+@supports (content: "1" / "") {
+  .tour-code-card .cm-line-pin::before {
+    content: attr(data-label) / "";
+  }
 }
 
 .tour-output-card {

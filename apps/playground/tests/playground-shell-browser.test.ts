@@ -130,4 +130,28 @@ for (const engine of testEngines) {
       expect(await page.locator("#panel").isHidden()).toBe(true)
     })
   }, 30_000)
+
+  test(`${engine}: the Enter that ends a composition does not name the folder`, async () => {
+    await withPage(engine, async (page) => {
+      await page.locator("#new-folder").click()
+      const input = page.locator(".explorer-name-input")
+      await input.fill("lib")
+      for (const isComposing of [true, false]) {
+        await input.evaluate((element, isComposing) => {
+          const event = new KeyboardEvent("keydown", {
+            key: "Enter",
+            bubbles: true,
+            cancelable: true,
+            isComposing,
+          })
+          Object.defineProperty(event, "keyCode", { value: 229 })
+          element.dispatchEvent(event)
+        }, isComposing)
+        expect(await input.count()).toBe(1)
+      }
+      await page.keyboard.press("Enter")
+      await input.waitFor({ state: "detached", timeout: 5_000 })
+      expect(await page.locator('[data-explorer-path="lib"]').count()).toBe(1)
+    })
+  }, 30_000)
 }

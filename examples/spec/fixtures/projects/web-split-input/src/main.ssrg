@@ -1,5 +1,6 @@
 // An input method can send one character in two `input` events. The handler
-// gets the whole character, and only text that is a `String`.
+// gets the whole character, and only text that is a `String`. The keys that an
+// input method takes do not reach the key handlers.
 import * as dom from "std/web/dom"
 import * as html from "std/web/html"
 import * as signals from "std/signal"
@@ -10,6 +11,7 @@ type Action =
   | Typed String
   | Changed String
   | Pressed String
+  | Released String
   | Submitted
   | Rendered
 
@@ -22,6 +24,7 @@ fn apply model: Model -> action: Action -> Model = match action {
   Typed text -> note (Model { ...model, text }) `input ${text}`
   Changed text -> note model `change ${text}`
   Pressed key -> note model `key ${key}`
+  Released key -> note model `up ${key}`
   Submitted -> note model "submit"
   Rendered -> note model "render"
 }
@@ -39,7 +42,8 @@ fn view model: Model -> html.Html<Action> = html.form {
       value: model.text,
       onInput: \event: html.InputEvent -> Typed event.value,
       onChange: \event: html.ChangeEvent -> Changed event.value,
-      onKeyDown: \event -> html.Dispatch (Pressed event.key)
+      onKeyDown: \event -> html.Dispatch (Pressed event.key),
+      onKeyUp: \event -> html.Dispatch (Released event.key)
     },
     html.button { id: "render", onClick: Rendered, children: "render" },
     html.p { id: "log", children: model.log }
