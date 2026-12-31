@@ -339,14 +339,20 @@ mod websocket_frame_tests {
             frame.extend_from_slice(&length.to_be_bytes());
             frame.resize(frame.len() + usize::from(length), 0);
             let end = native_ws_read_frames(&mut frame.as_slice(), false, |_| panic!());
-            assert!(matches!(end, NativeWsEnd::Violation(1002, _)), "16-bit {length}");
+            assert!(
+                matches!(end, NativeWsEnd::Violation(1002, _)),
+                "16-bit {length}"
+            );
         }
         for length in [0u64, 126, 65_535] {
             let mut frame = vec![0x82, 127];
             frame.extend_from_slice(&length.to_be_bytes());
             frame.resize(frame.len() + length as usize, 0);
             let end = native_ws_read_frames(&mut frame.as_slice(), false, |_| panic!());
-            assert!(matches!(end, NativeWsEnd::Violation(1002, _)), "64-bit {length}");
+            assert!(
+                matches!(end, NativeWsEnd::Violation(1002, _)),
+                "64-bit {length}"
+            );
         }
         for (marker, encoded, length) in [
             (126u8, 126u16.to_be_bytes().to_vec(), 126usize),
