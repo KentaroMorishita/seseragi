@@ -84,13 +84,20 @@ test("a cancelled send closes the connection and drops the waiting sends", async
   const first = connection.send({ tag: "TextMessage", text: "first" })
   const second = connection.send({ tag: "TextMessage", text: "second" })
   await Promise.resolve()
-  const cancel = (completion: Promise<unknown>): void =>
-    (completion as unknown as Record<symbol, () => void>)[
-      Symbol.for("seseragi.provider-operation.cancellation.v1")
-    ]!()
-  cancel(first)
-  cancel(second)
-  await Promise.all([first, second])
+  const cancel = (first as unknown as Record<symbol, () => void>)[
+    Symbol.for("seseragi.provider-operation.cancellation.v1")
+  ]!
+  cancel()
+  cancel()
+  await first
+  // The second send was not cancelled, but its connection closed.
+  expect(await second).toEqual({
+    kind: "failure",
+    failure: {
+      tag: "WebSocketClosed",
+      message: "WebSocket closed while sending",
+    },
+  })
   expect(writes).toBe(1)
   expect(closes).toEqual([[1000, "cancelled"]])
   expect(await connection.send({ tag: "TextMessage", text: "late" })).toEqual({
