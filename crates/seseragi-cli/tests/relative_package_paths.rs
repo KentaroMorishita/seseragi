@@ -204,7 +204,8 @@ fn a_file_that_the_package_does_not_start_from_is_an_error() {
                 .args(arguments)
                 .current_dir(fixture.package.join(directory));
             let result = bounded(&mut command, &fixture.output);
-            let stderr = String::from_utf8(result.stderr).unwrap();
+            // The error shows paths with the separator of the host.
+            let stderr = String::from_utf8(result.stderr).unwrap().replace('\\', "/");
             assert_eq!(result.status.code(), Some(2), "{arguments:?}: {stderr}");
             assert!(result.stdout.is_empty(), "{arguments:?}");
             assert!(
