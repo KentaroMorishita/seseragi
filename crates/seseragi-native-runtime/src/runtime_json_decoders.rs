@@ -529,18 +529,16 @@ mod json_decoder_tests {
         };
         // Five decoders for each level of the deepest text that `parse` takes.
         native_program_thread("json", move || {
-            assert_eq!(
-                layered(5 * 1024).apply(json("42")).payload().render(),
-                "42"
-            );
+            assert_eq!(layered(5 * 1024).apply(json("42")).payload().render(), "42");
         })
         .unwrap()
         .join()
         .unwrap();
         with_one_mebibyte_of_stack(move || {
             assert!(
-                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| layered(20_000)
-                    .apply(json("42"))))
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(
+                    || layered(20_000).apply(json("42"))
+                ))
                 .is_err()
             );
             assert_eq!(int().apply(json("42")).payload().render(), "42");

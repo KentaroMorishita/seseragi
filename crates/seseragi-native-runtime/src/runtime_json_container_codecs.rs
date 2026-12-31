@@ -184,7 +184,7 @@ fn native_json_container_decode(kind: &str, captures: &[V], value: V) -> V {
                     return native_json_prepend_path(
                         V::adt("std/json::JsonField", V::text("tag")),
                         native_json_decode_error("std/json::UnknownJsonTag", tag.get()),
-                    )
+                    );
                 }
             };
             // Like a derived ADT, the object has no field but `tag` and `value`.
@@ -789,22 +789,22 @@ mod json_container_codec_tests {
     #[test]
     fn dynamic_container_nesting_ends_in_a_defect_when_the_stack_does() {
         with_one_mebibyte_of_stack(|| {
-                let mut nested = primitive(true);
-                let mut value = V::Int(42);
-                for _ in 0..20_000 {
-                    nested = codec("Array", true, vec![nested]);
-                    value = V::Array(Shared::new(vec![value]));
-                }
-                let failure =
-                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| wire(nested, value)));
-                assert!(failure.is_err());
-                assert_eq!(
-                    wire(
-                        codec("Array", true, vec![primitive(true)]),
-                        V::Array(Shared::new(vec![V::Int(7)]))
-                    ),
-                    "[7]"
-                );
-            });
+            let mut nested = primitive(true);
+            let mut value = V::Int(42);
+            for _ in 0..20_000 {
+                nested = codec("Array", true, vec![nested]);
+                value = V::Array(Shared::new(vec![value]));
+            }
+            let failure =
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| wire(nested, value)));
+            assert!(failure.is_err());
+            assert_eq!(
+                wire(
+                    codec("Array", true, vec![primitive(true)]),
+                    V::Array(Shared::new(vec![V::Int(7)]))
+                ),
+                "[7]"
+            );
+        });
     }
 }
