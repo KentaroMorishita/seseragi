@@ -6,6 +6,7 @@ import {
   mkdtemp,
   open,
   opendir,
+  readdir,
   readlink,
   realpath,
   rename,
@@ -331,9 +332,7 @@ export function createFileSystemProvider(
                   tag: "entry",
                   value: {
                     name: entry.name,
-                    path: await portableExisting(
-                      entryPath(token.path, entry.name)
-                    ),
+                    path: await listedPath(token.path, entry.name),
                     fileType: directoryEntryType(entry),
                   },
                 }
@@ -368,10 +367,9 @@ export function createFileSystemProvider(
       },
       async canonicalize(value) {
         try {
+          const path = stringField(value, "filesystem path")
           return success(
-            await portableExisting(
-              await selected.canonicalize(stringField(value, "filesystem path"))
-            )
+            await canonicalPath(path, await selected.canonicalize(path))
           )
         } catch (cause) {
           return failure("canonicalize", cause)
@@ -687,7 +685,8 @@ function temporaryKind(value: unknown): TemporaryKind {
 
 // Not `join`, which would drop `link/..` without following the link.
 function entryPath(directory: string, name: string): string {
-  if (directory === ".") return name
+  // A name that reads as a drive keeps the `.` in front.
+  if (directory === ".") return /^[A-Za-z]:/.test(name) ? `./${name}` : name
   return directory.endsWith("/")
     ? `${directory}${name}`
     : `${directory}/${name}`
@@ -784,18 +783,37 @@ function portable(path: string): string {
   return path
 }
 
-// The host decodes a name that is not UTF-8 with replacement characters, and
-// the result names no file, or another one.
-async function portableExisting(path: string): Promise<string> {
-  const result = portable(path)
-  if (path.includes("\uFFFD")) {
-    try {
-      await lstat(path)
-    } catch (cause) {
-      throw errorCode(cause) === "ENOENT" ? unportable() : cause
-    }
+// The host decodes a name that is not UTF-8 with replacement characters. The
+// result names no file, or another one. A directory never holds one name twice,
+// so a repeated name means that one of them was decoded so.
+async function listedPath(directory: string, name: string): Promise<string> {
+  const path = portable(entryPath(directory, name))
+  if (name.includes("\uFFFD")) {
+    const same = (await readdir(directory)).filter((other) => other === name)
+    if (same.length > 1 || !(await names(path))) throw unportable()
+  }
+  return path
+}
+
+async function canonicalPath(path: string, resolved: string): Promise<string> {
+  const result = portable(resolved)
+  if (resolved.includes("\uFFFD") && !(await names(resolved, path))) {
+    throw unportable()
   }
   return result
+}
+
+/** Whether the path names something: with `source`, the same thing as it. */
+async function names(path: string, source?: string): Promise<boolean> {
+  try {
+    const found = await lstat(path, { bigint: true })
+    if (source === undefined) return true
+    const expected = await stat(source, { bigint: true })
+    return found.dev === expected.dev && found.ino === expected.ino
+  } catch (cause) {
+    if (errorCode(cause) === "ENOENT") return false
+    throw cause
+  }
 }
 
 function unportable(): Error & { code: string } {

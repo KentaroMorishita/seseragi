@@ -142,7 +142,14 @@ export function currentDirectory(
     try {
       const directory = nodeProcess.cwd()
       // The host decodes a name that is not UTF-8 with replacement characters.
-      if (directory.includes("\uFFFD")) statSync(directory)
+      // The result names no directory, or another one.
+      if (directory.includes("\uFFFD")) {
+        const here = statSync(".", { bigint: true })
+        const found = statSync(directory, { bigint: true })
+        if (here.dev !== found.dev || here.ino !== found.ino) {
+          return serviceFailure(CurrentDirectoryUnavailable)
+        }
+      }
       // Only Windows separates segments with a backslash. Elsewhere it belongs
       // to a name, and no Path can name such a directory.
       return serviceSuccess(

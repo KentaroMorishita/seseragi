@@ -2450,7 +2450,9 @@ fn fileName value: Path -> Maybe<String>
 fn extension value: Path -> Maybe<String>
 ```
 
-parseは`.` と `..` を含むsegmentを保持します。normalizeだけが空segmentと `.` を除き、通常segmentの直後に
+parseは`.` と `..` を含むsegmentを保持します。relative pathの最初の名前が英字一文字と `:` で始まるときは、drive rootと
+区別するため `./` を前に付けて表します。例えば `./C:/a` をnormalizeしても `./C:/a` のままで、`C:/a` にはなりません。
+currentをlistしたときの `a:b` というentryのpathも `./a:b` です。それ以外では、normalizeだけが空segmentと `.` を除き、通常segmentの直後に
 ある `..` を相殺します。absolute pathでrootより上へ出る `..` はrootに留め、relative path先頭の `..` は
 保持します。filesystemへ渡す前のnormalizeはsecurity boundaryではなく、symlinkを解決しません。
 

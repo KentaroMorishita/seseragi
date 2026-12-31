@@ -83,6 +83,15 @@ fn native_kept_parent_path(path: &str) -> String {
         .split('/')
         .filter(|segment| !matches!(*segment, "" | "."))
         .collect();
+    let root = if root.is_empty()
+        && segments
+            .first()
+            .is_some_and(|name| native_path_reads_as_drive(name))
+    {
+        "./"
+    } else {
+        root
+    };
     format!("{root}{}", segments.join("/"))
 }
 fn native_provider_path(path: &str) -> String {

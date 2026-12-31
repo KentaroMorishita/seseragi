@@ -215,6 +215,9 @@ fn native_path_normalize_cow(text: &str) -> std::borrow::Cow<'_, str> {
     }
     let mut out = String::with_capacity(len);
     out.push_str(&text[..body_start]);
+    if relative && native_path_reads_as_drive(normalized[0]) {
+        out.push_str("./");
+    }
     for (index, segment) in normalized.iter().enumerate() {
         if index > 0 {
             out.push('/');
@@ -222,6 +225,11 @@ fn native_path_normalize_cow(text: &str) -> std::borrow::Cow<'_, str> {
         out.push_str(segment);
     }
     std::borrow::Cow::Owned(out)
+}
+/// Whether a relative path that starts with this name reads as a drive. Such a
+/// path keeps a `.` in front.
+fn native_path_reads_as_drive(name: &str) -> bool {
+    matches!(name.as_bytes(), [letter, b':', ..] if letter.is_ascii_alphabetic())
 }
 fn native_path_normalize(text: &str) -> String {
     native_path_normalize_cow(text).into_owned()
@@ -342,6 +350,23 @@ fn native_path_operation(name: &str, args: &[V]) -> V {
 #[cfg(test)]
 mod path_tests {
     use super::*;
+    #[test]
+    fn a_relative_path_never_normalizes_to_a_drive() {
+        for (input, expected) in [
+            ("./C:/a", "./C:/a"),
+            ("./a:b", "./a:b"),
+            ("x/.././/C:/a/", "./C:/a"),
+            ("../C:/a", "../C:/a"),
+            ("./1:b", "1:b"),
+            ("C:/./a", "C:/a"),
+        ] {
+            assert_eq!(native_path_normalize(input), expected);
+            assert_eq!(native_path_normalize(expected), expected);
+            assert!(native_path_validation(expected).is_none());
+        }
+        assert_eq!(native_kept_parent_path("./C:/../a"), "./C:/../a");
+    }
+
     #[test]
     fn portable_roots_normalization_and_error_offsets_keep_the_path_contract() {
         for (input, expected) in [
