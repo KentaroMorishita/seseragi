@@ -9,7 +9,7 @@ pub(super) fn format_valid_module(
     cst: &CstArtifact,
     line_width: usize,
 ) -> String {
-    let source_lines = source_lines(&tokens.tokens);
+    let source_lines = source_lines(&tokens.tokens, cst);
     let token_lines = token_line_map(&source_lines, tokens.tokens.len());
     let angles = angle_tokens(&tokens.tokens);
     let mut match_keywords = HashMap::new();
@@ -3419,7 +3419,36 @@ struct SourceLine {
     indent: usize,
 }
 
-fn source_lines(tokens: &[Token]) -> Vec<SourceLine> {
+// Read each import as one line before applying the usual width rules.
+// Stop at the module path because a declaration also owns trailing trivia.
+fn optional_import_breaks(tokens: &[Token], cst: &CstArtifact) -> HashSet<usize> {
+    let mut breaks = HashSet::new();
+    for decl in &cst.root.children {
+        let mut indices =
+            (decl.start_token..decl.end_token).filter(|&i| !is_trivia(tokens[i].kind));
+        let Some(keyword) = indices.find(|&i| tokens[i].raw != "pub") else {
+            continue;
+        };
+        if tokens[keyword].raw != "import" {
+            continue;
+        }
+        let path = indices.find(|&i| {
+            matches!(
+                tokens[i].kind,
+                TokenKind::LiteralString | TokenKind::TriviaComment
+            )
+        });
+        if let Some(end) = path.filter(|&i| tokens[i].kind == TokenKind::LiteralString) {
+            breaks.extend(
+                (decl.start_token..end).filter(|&i| tokens[i].kind == TokenKind::TriviaNewline),
+            );
+        }
+    }
+    breaks
+}
+
+fn source_lines(tokens: &[Token], cst: &CstArtifact) -> Vec<SourceLine> {
+    let optional = optional_import_breaks(tokens, cst);
     let eof = tokens
         .iter()
         .position(|token| token.kind == TokenKind::Eof)
@@ -3427,7 +3456,7 @@ fn source_lines(tokens: &[Token]) -> Vec<SourceLine> {
     let mut lines = Vec::new();
     let mut start = 0usize;
     for (index, token) in tokens.iter().enumerate().take(eof) {
-        if token.kind == TokenKind::TriviaNewline {
+        if token.kind == TokenKind::TriviaNewline && !optional.contains(&index) {
             lines.push(SourceLine {
                 start,
                 end: index,
