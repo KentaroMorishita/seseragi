@@ -136,6 +136,35 @@ fn selection_is_matched_to_each_environment_field_and_service() {
 }
 
 #[test]
+fn one_provider_is_loaded_once_for_several_environment_fields() {
+    let contract = contract(&[
+        ("a", HostService::Clock),
+        ("b", HostService::Clock),
+        ("in", HostService::Stdin),
+        ("input", HostService::Stdin),
+    ]);
+    let first = selection("a", "std/clock::Clock");
+    let second = ProviderSelectionMetadata {
+        field: "b".to_owned(),
+        ..first.clone()
+    };
+    let source = entry_source(
+        &contract,
+        "./main.ts",
+        Some(&resolution(vec![first, second])),
+        ProcessRunOptions::default(),
+        true,
+    )
+    .unwrap();
+    assert_eq!(source.matches("new ProviderPackageLoader(").count(), 1);
+    assert_eq!(source.matches(".shutdown();").count(), 1);
+    assert_eq!(source.matches("createProcessStdin();").count(), 1);
+    assert!(source.contains("\"a\": clockProvider0"), "{source}");
+    assert!(source.contains("\"b\": clockProvider0"), "{source}");
+    assert!(source.contains("\"input\": stdinAdapter2"), "{source}");
+}
+
+#[test]
 fn malformed_provider_selections_are_errors_before_entry_generation() {
     let contract = contract(&[("client", HostService::HttpClient)]);
     let valid = selection("client", "std/http::HttpClient");

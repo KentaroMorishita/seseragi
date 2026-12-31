@@ -482,8 +482,8 @@ jobs:
           cargo test --locked -p seseragi-cli --bin seseragi experimental::
       - name: Compare fixed-seed generated programs on Bun, Node and native
         run: cargo test --locked -p seseragi-cli --test differential -- --nocapture
-      - name: Verify canonical reexport process builds on Bun and Node
-        run: cargo test --locked -p seseragi-cli --test build process_reexports_share_bindings_and_preserve_facade_initialization
+      - name: Verify process and web builds on Bun and Node
+        run: cargo test --locked -p seseragi-cli --test build
       - name: Verify opt-in cycle collection and resource research
         run: cargo test --locked -p seseragi-backend-rust --example native_lifetimes
       - name: Compare checked Effect and Ref sources with TypeScript

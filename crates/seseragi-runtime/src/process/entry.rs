@@ -101,8 +101,19 @@ pub(super) fn entry_source(
         imports.push("import { fileURLToPath } from \"node:url\";".to_owned());
         startup.push("const readDiagnosticSource = (url: string) => { try { return readFileSync(url.startsWith(\"file:\") ? fileURLToPath(url) : url, \"utf8\"); } catch { return undefined; } };".to_owned());
     }
+    // `main` can take one service under several names. A provider is loaded
+    // once, so the names share the value that the first one made.
+    let mut supplied: Vec<(HostService, Option<&str>, String)> = Vec::new();
     for (index, binding) in contract.environment.iter().enumerate() {
         let field = format!("{:?}", binding.field);
+        let provider = selected_provider(providers, &binding.field);
+        if let Some((_, _, value)) = supplied
+            .iter()
+            .find(|(service, selected, _)| *service == binding.service && *selected == provider)
+        {
+            fields.push(format!("{field}: {value}"));
+            continue;
+        }
         match binding.service {
             HostService::Console => {
                 fields.push(format!("{field}: liveConsole"));
@@ -598,6 +609,12 @@ pub(super) fn entry_source(
                 fields.push(format!("{field}: {local}"));
             }
         }
+        let value = fields
+            .last()
+            .and_then(|entry| entry.strip_prefix(&format!("{field}: ")))
+            .expect("each service adds its environment field")
+            .to_owned();
+        supplied.push((binding.service, provider, value));
     }
     let failure = match &contract.failure_renderer {
         FailureRenderer::Never => {
@@ -694,6 +711,17 @@ pub(super) fn entry_source(
         cancellation,
         failure,
     ))
+}
+
+fn selected_provider<'a>(
+    providers: Option<&'a ProviderResolution>,
+    field: &str,
+) -> Option<&'a str> {
+    providers?
+        .selected
+        .iter()
+        .find(|selection| selection.field == field)
+        .map(|selection| selection.provider.as_str())
 }
 
 fn required_provider<'a>(
