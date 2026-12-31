@@ -927,8 +927,11 @@ fn should_join(
     }) {
         return delimiters.joinable_open(*open)
             || delimiters.results.contains(open)
-            || previous_token.kind == TokenKind::PunctuationSemicolon
-                && delimiters.match_body_open(*open);
+            // A match body on several lines starts its arms on their own, so
+            // this one is on one line and a break inside an arm means nothing.
+            || delimiters.match_body_open(*open)
+                && (previous_token.kind == TokenKind::PunctuationSemicolon
+                    || !delimiters.contains_comment(*open));
     }
 
     if continuations.starts_item(following) {

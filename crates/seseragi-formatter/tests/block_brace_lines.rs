@@ -250,3 +250,36 @@ fn a_single_expression_keeps_the_block_layout() {
         &format!("fn f x: Int -> Int =\n  {{ {expression} }}\n"),
     );
 }
+
+#[test]
+fn a_line_break_inside_an_arm_of_a_match_on_one_line_means_nothing() {
+    assert_formats(
+        &[
+            "let x = match 1 { n ->\n  n + 1 }\n",
+            "let x = match 1 { n -> n +\n  1 }\n",
+            "let x = match 1 { n -> n\n  + 1 }\n",
+        ],
+        "let x = match 1 { n -> n + 1 }\n",
+    );
+    assert_formats(
+        &[
+            "let x = match 1 { 1 ->\n  2; n -> n + 1 }\n",
+            "let x = match 1 { 1 -> 2; n ->\n  n + 1 }\n",
+        ],
+        "let x = match 1 { 1 -> 2; n -> n + 1 }\n",
+    );
+    assert_formats(
+        &["let x = match 1 { n -> match n { m ->\n  m } }\n"],
+        "let x = match 1 { n -> match n { m -> m } }\n",
+    );
+}
+
+#[test]
+fn a_line_break_between_the_arms_of_a_match_or_after_a_comment_stays() {
+    assert_formats(
+        &["let x = match 1 { 1 -> 2\n  n -> n + 1 }\n"],
+        "let x = match 1 {\n  1 -> 2\n  n -> n + 1\n}\n",
+    );
+    assert_formats(&[], "let x = match 1 { n -> // rest\n  n + 1 }\n");
+    assert_formats(&[], "let x = match 1 { n ->\n  n + 1 // rest\n}\n");
+}
