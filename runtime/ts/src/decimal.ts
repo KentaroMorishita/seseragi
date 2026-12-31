@@ -1,6 +1,7 @@
 import type { Unit } from "./effect"
 import type { Eq } from "./equality"
 import type { Hash } from "./hash"
+import { activeIndexSeed, bigIntWords, seededWords } from "./index-seed"
 import { assertInt, MAX_INT, MIN_INT } from "./int"
 import type { RoundingMode } from "./number"
 import type { Ord } from "./sequence"
@@ -399,6 +400,12 @@ export const decimalOrd: Ord<Decimal> & Eq<Decimal> = /* @__PURE__ */ (() =>
 
 export const decimalHash: Hash<Decimal> = /* @__PURE__ */ Object.freeze({
   hash: (value): number => {
+    const seed = activeIndexSeed()
+    if (seed !== undefined) {
+      const words = bigIntWords(value.coefficient)
+      const scale = bigIntWords(value.scale)
+      return seededWords(seed, [words.length, ...words, ...scale])
+    }
     let state = hashBigInt(value.coefficient, 0x811c9dc5)
     state = hashBigInt(value.scale, state)
     return state | 0

@@ -6,12 +6,13 @@ import {
 import type { Unit } from "./effect"
 import { boolEq, charEq, type Eq, intEq, stringEq, unitEq } from "./equality"
 import {
-  foldHashSeed,
   type Hash,
   type HashSeed,
-  mixFoldedHash,
+  indexHash,
+  indexSeed,
   processHashSeed,
 } from "./hash"
+import type { IndexSeed } from "./index-seed"
 import type { Iterator } from "./iterator"
 import {
   type Index,
@@ -34,7 +35,7 @@ type Bucket = number | ReadonlyArray<number>
 
 type State<K, V> = Readonly<{
   seed: HashSeed
-  foldedSeed: number
+  indexSeed: IndexSeed
   buckets: Index<Bucket>
   order: Index<Entry<K, V>>
   first: number | undefined
@@ -49,10 +50,10 @@ export type Map<K, V> = Readonly<{ [stateKey]: State<K, V> }>
 const wrap = <K, V>(state: State<K, V>): Map<K, V> =>
   Object.freeze({ [stateKey]: state })
 
-const emptyWithSeed = <K, V>(seed: HashSeed, foldedSeed?: number): Map<K, V> =>
+const emptyWithSeed = <K, V>(seed: HashSeed, split?: IndexSeed): Map<K, V> =>
   wrap({
     seed,
-    foldedSeed: foldedSeed ?? foldHashSeed(seed),
+    indexSeed: split ?? indexSeed(seed),
     buckets: undefined,
     order: undefined,
     first: undefined,
@@ -144,7 +145,7 @@ function append<K, V>(
         : Object.freeze([...existing, id])
   return wrap({
     seed: state.seed,
-    foldedSeed: state.foldedSeed,
+    indexSeed: state.indexSeed,
     buckets: indexSet(state.buckets, hash, bucket),
     order,
     first: state.first ?? id,
@@ -157,7 +158,7 @@ function replace<K, V>(id: number, value: V, values: Map<K, V>): Map<K, V> {
   const prev = entryAt(state, id)
   return wrap({
     seed: state.seed,
-    foldedSeed: state.foldedSeed,
+    indexSeed: state.indexSeed,
     buckets: state.buckets,
     order: indexSet(state.order, id, {
       key: prev.key,
@@ -190,7 +191,7 @@ export function get<K, V>(
   const id = find(
     eq,
     key,
-    mixFoldedHash((hash as Hash<K>).hash(key), state.foldedSeed),
+    indexHash(hash as Hash<K>, key, state.indexSeed),
     state
   )
   return id === undefined ? Nothing : Just(entryAt(state, id).value)
@@ -204,12 +205,8 @@ export function containsKey<K, V>(
 ): boolean {
   const state = values[stateKey]
   return (
-    find(
-      eq,
-      key,
-      mixFoldedHash((hash as Hash<K>).hash(key), state.foldedSeed),
-      state
-    ) !== undefined
+    find(eq, key, indexHash(hash as Hash<K>, key, state.indexSeed), state) !==
+    undefined
   )
 }
 
@@ -221,7 +218,7 @@ export function insert<K, V>(
   values: Map<K, V>
 ): Map<K, V> {
   const state = values[stateKey]
-  const mixed = mixFoldedHash((hash as Hash<K>).hash(key), state.foldedSeed)
+  const mixed = indexHash(hash as Hash<K>, key, state.indexSeed)
   const id = find(eq, key, mixed, state)
   return id === undefined
     ? append(key, value, mixed, values)
@@ -236,7 +233,7 @@ export function upsert<K, V>(
   values: Map<K, V>
 ): Map<K, V> {
   const state = values[stateKey]
-  const mixed = mixFoldedHash((hash as Hash<K>).hash(key), state.foldedSeed)
+  const mixed = indexHash(hash as Hash<K>, key, state.indexSeed)
   const id = find(eq, key, mixed, state)
   const value = update(
     id === undefined ? Nothing : Just(entryAt(state, id).value)
@@ -253,7 +250,7 @@ export function remove<K, V>(
   values: Map<K, V>
 ): Map<K, V> {
   const state = values[stateKey]
-  const mixed = mixFoldedHash((hash as Hash<K>).hash(key), state.foldedSeed)
+  const mixed = indexHash(hash as Hash<K>, key, state.indexSeed)
   const id = find(eq, key, mixed, state)
   if (id === undefined) return values
   const entry = entryAt(state, id)
@@ -293,7 +290,7 @@ export function remove<K, V>(
   }
   return wrap({
     seed: state.seed,
-    foldedSeed: state.foldedSeed,
+    indexSeed: state.indexSeed,
     buckets,
     order,
     first: state.first === id ? entry.next : state.first,
@@ -303,13 +300,13 @@ export function remove<K, V>(
 
 function buildMapFromUniqueEntries<K, V>(
   seed: HashSeed,
-  foldedSeed: number,
+  split: IndexSeed,
   keys: ReadonlyArray<K>,
   values: ReadonlyArray<V>,
   hashes: ReadonlyArray<number>
 ): Map<K, V> {
   const count = keys.length
-  if (count === 0) return emptyWithSeed(seed, foldedSeed)
+  if (count === 0) return emptyWithSeed(seed, split)
   const bucketEntries = new globalThis.Map<number, number | number[]>()
   let order: Index<Entry<K, V>>
   for (let id = 0; id < count; id += 1) {
@@ -340,7 +337,7 @@ function buildMapFromUniqueEntries<K, V>(
   }
   return wrap({
     seed,
-    foldedSeed,
+    indexSeed: split,
     order,
     buckets,
     first: 0,
@@ -358,8 +355,7 @@ export function fromEntries<C, K, V>(
     if (source.length === 0) return empty<K, V>()
     if (isStrictPrimitiveEq(eq)) {
       const seed = processHashSeed()
-      const foldedSeed = foldHashSeed(seed)
-      const hashFn = (hash as Hash<K>).hash
+      const split = indexSeed(seed)
       const seen = new globalThis.Map<K, number>()
       const outKeys: K[] = []
       const outValues: V[] = []
@@ -368,7 +364,7 @@ export function fromEntries<C, K, V>(
         const entry = source[index] as readonly [K, V]
         const key = entry[0]
         const value = entry[1]
-        const mixed = mixFoldedHash(hashFn(key), foldedSeed)
+        const mixed = indexHash(hash as Hash<K>, key, split)
         const existingIndex = seen.get(key)
         if (existingIndex === undefined) {
           seen.set(key, outKeys.length)
@@ -381,7 +377,7 @@ export function fromEntries<C, K, V>(
       }
       return buildMapFromUniqueEntries(
         seed,
-        foldedSeed,
+        split,
         outKeys,
         outValues,
         outHashes
@@ -418,15 +414,14 @@ export function fromKeys<C, K>(
     if (source.length === 0) return empty<K, Unit>()
     if (isStrictPrimitiveEq(eq)) {
       const seed = processHashSeed()
-      const foldedSeed = foldHashSeed(seed)
-      const hashFn = (hash as Hash<K>).hash
+      const split = indexSeed(seed)
       const seen = new globalThis.Set<K>()
       const outKeys: K[] = []
       const outValues: Unit[] = []
       const outHashes: number[] = []
       for (let index = 0; index < source.length; index += 1) {
         const key = source[index] as K
-        const mixed = mixFoldedHash(hashFn(key), foldedSeed)
+        const mixed = indexHash(hash as Hash<K>, key, split)
         if (!seen.has(key)) {
           seen.add(key)
           outKeys.push(key)
@@ -436,7 +431,7 @@ export function fromKeys<C, K>(
       }
       return buildMapFromUniqueEntries(
         seed,
-        foldedSeed,
+        split,
         outKeys,
         outValues,
         outHashes
@@ -497,7 +492,7 @@ export function filter<K, V>(
   }
   return wrap({
     seed: sourceState.seed,
-    foldedSeed: sourceState.foldedSeed,
+    indexSeed: sourceState.indexSeed,
     order,
     buckets,
     first: selected.length === 0 ? undefined : 0,
@@ -526,7 +521,7 @@ export function mapValues<K, A, B>(
   // Buckets contain only integer addresses, so sharing cannot retain old values.
   return wrap({
     seed: state.seed,
-    foldedSeed: state.foldedSeed,
+    indexSeed: state.indexSeed,
     buckets: state.buckets,
     order,
     first: state.first,
@@ -542,7 +537,7 @@ export function mapKeysWith<K1, K2, V>(
   values: Map<K1, V>
 ): Map<K2, V> {
   const sourceState = values[stateKey]
-  let result = emptyWithSeed<K2, V>(sourceState.seed, sourceState.foldedSeed)
+  let result = emptyWithSeed<K2, V>(sourceState.seed, sourceState.indexSeed)
   let id = sourceState.first
   while (id !== undefined) {
     const entry = entryAt(sourceState, id)

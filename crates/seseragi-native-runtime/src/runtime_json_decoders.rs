@@ -12,7 +12,10 @@ fn native_json_prepend_path(segment: V, failure: V) -> V {
     ]))))
 }
 fn native_json_field_value_in_map<'a>(map: &'a NativeMap, name: &str) -> Option<&'a V> {
-    let hash = u64::from(native_mix_hash(native_hash_str(name), map.seed));
+    let hash = u64::from(native_mix_hash(
+        native_seeded_hash(map.seed, name),
+        map.seed,
+    ));
     match native_map_index_get(&map.buckets, hash)? {
         V::Int(id) => {
             let entry = native_map_entry(map, *id as u64);

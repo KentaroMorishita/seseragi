@@ -172,6 +172,10 @@ const FILES: &[(&str, &str)] = &[
     ("src/map.ts", include_str!("../../../runtime/ts/src/map.ts")),
     ("src/set.ts", include_str!("../../../runtime/ts/src/set.ts")),
     (
+        "src/index-seed.ts",
+        include_str!("../../../runtime/ts/src/index-seed.ts"),
+    ),
+    (
         "src/persistent-index.ts",
         include_str!("../../../runtime/ts/src/persistent-index.ts"),
     ),
