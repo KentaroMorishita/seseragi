@@ -67,26 +67,45 @@ struct State {
     projects: BTreeMap<ProjectKey, ProjectSnapshot>,
     documents: BTreeMap<String, DocumentState>,
     inlay_hints: features::InlayHintSettings,
+    shutdown_requested: bool,
 }
 
-pub fn run(mut reader: impl BufRead, mut writer: impl Write) -> Result<(), ServerError> {
+pub fn run(reader: impl BufRead, writer: impl Write) -> Result<(), ServerError> {
+    run_with_exit_code(reader, writer).map(|_| ())
+}
+
+pub fn run_with_exit_code(
+    mut reader: impl BufRead,
+    mut writer: impl Write,
+) -> Result<i32, ServerError> {
     let mut state = State::default();
     while let Some(message) = protocol::read_message(&mut reader)? {
         let method = message.get("method").and_then(Value::as_str);
         if method == Some("exit") {
-            break;
+            return Ok(if state.shutdown_requested { 0 } else { 1 });
         }
         for outgoing in state.handle(message)? {
             protocol::write_message(&mut writer, &outgoing)?;
         }
     }
-    Ok(())
+    Ok(0)
 }
 
 impl State {
     fn handle(&mut self, message: Value) -> Result<Vec<Value>, ServerError> {
         let method = message.get("method").and_then(Value::as_str);
         let id = message.get("id").cloned();
+        if self.shutdown_requested {
+            return Ok(if id.is_some() {
+                vec![error_response(
+                    id,
+                    -32600,
+                    "Invalid Request: server is shutting down".to_owned(),
+                )]
+            } else {
+                Vec::new()
+            });
+        }
         match method {
             Some("initialize") => {
                 let params: InitializeParams = parse_params(&message).unwrap_or_default();
@@ -192,7 +211,10 @@ impl State {
                 )])
             }
             Some("initialized") => Ok(Vec::new()),
-            Some("shutdown") => Ok(vec![response(id, Value::Null)]),
+            Some("shutdown") => {
+                self.shutdown_requested = true;
+                Ok(vec![response(id, Value::Null)])
+            }
             Some("textDocument/didOpen") => {
                 let params: DidOpenParams = match parse_params(&message) {
                     Some(params) => params,
@@ -2314,6 +2336,58 @@ pub fn view -> html.Html<Never> =
             &(manifest.to_owned() + "target = \"process\"\n"),
         );
         assert_eq!(diagnostics(state.handle(watch).unwrap()), json!([]));
+    }
+
+    #[test]
+    fn exit_without_shutdown_returns_error_exit_code() {
+        let mut input = Vec::new();
+        protocol::write_message(
+            &mut input,
+            &json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"capabilities": {}}}),
+        )
+        .unwrap();
+        protocol::write_message(&mut input, &json!({"jsonrpc": "2.0", "method": "exit"})).unwrap();
+
+        let mut output = Vec::new();
+        assert_eq!(
+            run_with_exit_code(Cursor::new(input), &mut output).unwrap(),
+            1
+        );
+    }
+
+    #[test]
+    fn requests_after_shutdown_fail_with_invalid_request() {
+        let mut input = Vec::new();
+        for message in [
+            json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"capabilities": {}}}),
+            json!({"jsonrpc": "2.0", "id": 2, "method": "shutdown"}),
+            json!({"jsonrpc": "2.0", "id": 3, "method": "textDocument/hover", "params": {"textDocument": {"uri": "file:///a.ssrg"}, "position": {"line": 0, "character": 0}}}),
+            json!({"jsonrpc": "2.0", "id": 4, "method": "shutdown"}),
+            json!({"jsonrpc": "2.0", "method": "textDocument/didClose", "params": {"textDocument": {"uri": "file:///a.ssrg"}}}),
+            json!({"jsonrpc": "2.0", "method": "exit"}),
+        ] {
+            protocol::write_message(&mut input, &message).unwrap();
+        }
+
+        let mut output = Vec::new();
+        assert_eq!(
+            run_with_exit_code(Cursor::new(input), &mut output).unwrap(),
+            0
+        );
+
+        let mut reader = Cursor::new(output);
+        let _initialize = protocol::read_message(&mut reader).unwrap().unwrap();
+        let shutdown = protocol::read_message(&mut reader).unwrap().unwrap();
+        let hover = protocol::read_message(&mut reader).unwrap().unwrap();
+        let second_shutdown = protocol::read_message(&mut reader).unwrap().unwrap();
+        assert!(protocol::read_message(&mut reader).unwrap().is_none());
+
+        assert_eq!(shutdown["id"], 2);
+        assert!(shutdown.get("error").is_none());
+        assert_eq!(hover["id"], 3);
+        assert_eq!(hover["error"]["code"], -32600);
+        assert_eq!(second_shutdown["id"], 4);
+        assert_eq!(second_shutdown["error"]["code"], -32600);
     }
 
     struct TempWorkspace {
