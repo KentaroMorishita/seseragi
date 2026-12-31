@@ -158,8 +158,8 @@ fn a_member_after_the_opening_brace_keeps_its_body() {
 #[test]
 fn wrapping_an_inner_block_also_breaks_its_enclosing_blocks() {
     assert_formats(
-        &["fn f x: Int -> Int = { { { let value = aLongFunctionName x + anotherLongFunctionName x + x; value + value } } }\n"],
-        "fn f x: Int -> Int = {\n  {\n    {\n      let value = aLongFunctionName x + anotherLongFunctionName x + x;\n      value + value\n    }\n  }\n}\n",
+        &["fn f x: Int -> Int = { { { let value = aLongFunctionName x + anotherLongFunctionName x + x; value + value + value } } }\n"],
+        "fn f x: Int -> Int = {\n  {\n    {\n      let value = aLongFunctionName x + anotherLongFunctionName x + x;\n      value + value + value\n    }\n  }\n}\n",
     );
     let second = "fn f x: Int -> Int = { first (second (third x)) + first (second (third x)) + (do { match x { 1 -> 1; _ -> 2 } }) }\n";
     let once = format(second);
@@ -189,5 +189,35 @@ fn wrapping_an_inner_block_also_breaks_its_enclosing_blocks() {
         failures.is_empty(),
         "not idempotent:\n{}",
         failures.join("\n---\n")
+    );
+}
+
+#[test]
+fn the_items_of_a_block_come_apart_before_what_they_hold() {
+    let long = "aLongFunctionName x + aLongFunctionName x + aLongFunctionName x";
+    for item in [
+        "({ let v = x; v }, [1, 2])",
+        "f ({ let v = x; v }) 1",
+        "(if x == 1 then ({ let v = x; v }, 1) else (x, 2))",
+    ] {
+        assert_formats(
+            &[&format!(
+                "fn f x: Int -> Int = {{ let a = {long}; {item} }}\n"
+            )],
+            &format!("fn f x: Int -> Int = {{\n  let a = {long};\n  {item}\n}}\n"),
+        );
+    }
+}
+
+#[test]
+fn a_group_that_fits_in_an_opened_one_stays_on_a_line() {
+    let long = "aLongFunctionName x + aLongFunctionName x + aLongFunctionName x";
+    assert_formats(
+        &[&format!(
+            "fn f x: Int -> Int = {{ ([{{ let v = x; 1 }}, (1, 1)], {{ let v = {long}; {long} }}) }}\n"
+        )],
+        &format!(
+            "fn f x: Int -> Int = {{\n  (\n    [{{ let v = x; 1 }}, (1, 1)],\n    {{\n      let v = {long};\n      {long}\n    }}\n  )\n}}\n"
+        ),
     );
 }

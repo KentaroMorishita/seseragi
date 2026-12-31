@@ -209,12 +209,12 @@ fn what_follows_a_split_block_stays_on_its_closing_line() {
         ),
         (
             "fn pick a: Int -> Int = {
-  let c = { let b = aaaaaaaaaaaaaaaaaaaaaaaaaaa; bbbbbbbbbbbbbbbbbbbbbbbbb b }; cccccccccccccccccc c
+  let c = { let b = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; bbbbbbbbbbbbbbbbbbbbbbbbb b }; cccccccccccccccccc c
 }
 ",
             "fn pick a: Int -> Int = {
   let c = {
-    let b = aaaaaaaaaaaaaaaaaaaaaaaaaaa;
+    let b = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;
     bbbbbbbbbbbbbbbbbbbbbbbbb b
   };
   cccccccccccccccccc c
