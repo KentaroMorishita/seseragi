@@ -209,12 +209,12 @@ fn what_follows_a_split_block_stays_on_its_closing_line() {
         ),
         (
             "fn pick a: Int -> Int = {
-  let c = { let b = aaaaaaaaaaaaaaaaaaaaaaaaaaa; bbbbbbbbbbbbbbbbbbbbbbbbb b }; cccccccccccccccccc c
+  let c = { let b = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; bbbbbbbbbbbbbbbbbbbbbbbbb b }; cccccccccccccccccc c
 }
 ",
             "fn pick a: Int -> Int = {
   let c = {
-    let b = aaaaaaaaaaaaaaaaaaaaaaaaaaa;
+    let b = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;
     bbbbbbbbbbbbbbbbbbbbbbbbb b
   };
   cccccccccccccccccc c
@@ -551,4 +551,45 @@ fn joining_a_result_preserves_the_tree_across_widths() {
             }
         }
     }
+}
+
+#[test]
+fn for_body_joins_only_breaks_inside_the_result() {
+    for (input, expected) in [
+        ("xs { x +\n1 }", "xs { x + 1 }"),
+        ("xs { g (\nx + 1) }", "xs { g (x + 1) }"),
+        (
+            "({ values: xs }).values { x +\n1 }",
+            "({ values: xs }).values { x + 1 }",
+        ),
+        (
+            "(for y <- xs { y }) { x +\n1 }",
+            "(for y <- xs { y }) { x + 1 }",
+        ),
+        ("xs {\nx }", "xs {\n  x\n}"),
+        ("xs { x\n}", "xs {\n  x\n}"),
+        ("xs { x // c\n}", "xs {\n  x // c\n}"),
+        ("xs { let y = x\ny + 1 }", "xs {\n  let y = x\n  y + 1\n}"),
+        (
+            "xs { { let y = x\ny } }",
+            "xs {\n  {\n    let y = x\n    y\n  }\n}",
+        ),
+    ] {
+        let prefix = "fn f xs: Array<Int> -> Array<Int> = for x <- ";
+        let source = format!("{prefix}{input}\n");
+        assert!(tree(&source).is_some(), "{source}");
+        assert_eq!(format(&source, 88), format!("{prefix}{expected}\n"));
+        assert_stable(&source);
+    }
+    let long = format!(
+        "fn f xs: Array<Int> -> Array<Int> = for x <- xs {{ g [x,\n{}1] }}\n",
+        "x, ".repeat(30)
+    );
+    assert!(tree(&long).is_some());
+    let output = format(&long, 88);
+    assert!(
+        output.contains("xs {\n") && output.ends_with("\n}\n"),
+        "{output}"
+    );
+    assert_stable(&long);
 }

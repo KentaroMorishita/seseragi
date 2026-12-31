@@ -105,3 +105,18 @@ fn opening_the_outer_group_may_keep_the_inner_block_on_its_line() {
         ),
     );
 }
+
+// Splitting one long line opens both groups, though the first one fits once
+// the second one is open.
+#[test]
+fn a_group_beside_an_opened_group_stays_on_its_line_when_it_fits() {
+    let long = "aLongFunctionName x + aLongFunctionName x";
+    assert_format(
+        &[&format!(
+            "fn f x: Int -> Int = {{ let a = (f (({{ a: 1, b: x }}, {{ let v = x; aLongFunctionName x }})) (((aLongFunctionName x, x), {{ let v = {long}; {long} }}))); x }}\n"
+        )],
+        &format!(
+            "fn f x: Int -> Int = {{\n  let a = (f (({{ a: 1, b: x }}, {{ let v = x; aLongFunctionName x }})) ((\n    (aLongFunctionName x, x),\n    {{\n      let v = {long};\n      {long}\n    }}\n  ))); x\n}}\n"
+        ),
+    );
+}
