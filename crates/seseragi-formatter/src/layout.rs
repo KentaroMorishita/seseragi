@@ -63,7 +63,9 @@ pub(super) fn format_valid_module(
         let lines = read_lines(&delimiters);
         let groups = delimiters.groups_around_blocks(&lines, &tokens.tokens, &angles);
         if !groups.is_empty() {
-            delimiters.open_groups(groups, &tokens.tokens);
+            if !delimiters.break_enclosing_blocks(&groups, &tokens.tokens) {
+                delimiters.open_groups(groups, &tokens.tokens);
+            }
             continue;
         }
         let split = |line, line_width, delimiters: &Delimiters| {
@@ -291,7 +293,9 @@ pub(super) fn format_valid_module(
         }
 
         if !groups.is_empty() {
-            delimiters.open_groups(groups, &tokens.tokens);
+            if !delimiters.break_enclosing_blocks(&groups, &tokens.tokens) {
+                delimiters.open_groups(groups, &tokens.tokens);
+            }
             continue;
         }
 
@@ -390,14 +394,23 @@ fn split_long_line(
         return vec![line];
     }
     let mut result = Vec::new();
-    let mut part = Vec::new();
+    let mut part: Vec<usize> = Vec::new();
     // Delimiters open at the current token, innermost last. A `;` splits
     // only when it separates the items of a split block itself, not the
     // arms of an inline match nested inside one.
     let mut open_delimiters = Vec::new();
     for (position, index) in indices.iter().copied().enumerate() {
         let kind = tokens[index].kind;
-        if blocks.iter().any(|(_, close)| *close == index) && !part.is_empty() {
+        if !part.is_empty()
+            && (blocks.iter().any(|(_, close)| *close == index)
+                || is_close_delimiter(kind)
+                    && part
+                        .iter()
+                        .all(|prev| is_close_delimiter(tokens[*prev].kind))
+                    && delimiters
+                        .matching(index)
+                        .is_none_or(|open| !delimiters.hugs(open, tokens)))
+        {
             result.push(LogicalLine::Content(std::mem::take(&mut part)));
         }
         part.push(index);
@@ -2785,6 +2798,31 @@ impl Delimiters {
             groups.extend(outermost);
         }
         groups
+    }
+
+    /// Breaks any not-yet-broken block braces around `groups` onto their own
+    /// lines. Returns `true` if any new line starts were added so the layout
+    /// can retry before opening the inner groups.
+    fn break_enclosing_blocks(&mut self, groups: &HashSet<usize>, tokens: &[Token]) -> bool {
+        let mut changed = false;
+        for &open in groups {
+            let mut token = open;
+            while let Some(outer) = self.enclosing(token) {
+                if is_block_brace(outer, tokens, self) {
+                    if let Some(outer_close) = self.matching(outer) {
+                        if let Some(first) = (outer + 1..outer_close)
+                            .find(|index| is_content(tokens, *index))
+                            .filter(|first| tokens[*first].kind != TokenKind::TriviaComment)
+                        {
+                            changed |= self.block_line_starts.insert(first);
+                        }
+                        changed |= self.block_line_starts.insert(outer_close);
+                    }
+                }
+                token = outer;
+            }
+        }
+        changed
     }
 
     /// Starts a line at each item and at the closer of `groups`.

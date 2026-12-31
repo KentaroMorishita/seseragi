@@ -173,4 +173,21 @@ fn wrapping_an_inner_block_also_breaks_its_enclosing_blocks() {
         format("fn f x: Int -> Int = { { { x } } }\n"),
         "fn f x: Int -> Int = { { { x } } }\n"
     );
+    let mut failures = Vec::new();
+    for source in [
+        "fn f x: Int -> Int = { ([aLongFunctionName, \"some text here\"], { let v = x; (third x) }) }\n",
+        "fn f x: Int -> Int = { { a: { let v = (for y <- xs { 1 }); [x, value] }, b: { { x } } } }\n",
+        "fn f x: Int -> Int = { (match x { 1 -> (\\y: Int -> 1); _ -> (do { let w = value; x }) }) }\n",
+    ] {
+        let once = format(source);
+        let twice = format(&once);
+        if once != twice {
+            failures.push(format!("input:\n{source}once:\n{once}twice:\n{twice}"));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "not idempotent:\n{}",
+        failures.join("\n---\n")
+    );
 }
