@@ -1,3 +1,6 @@
+#[path = "support/project_stdout.rs"]
+mod project_stdout;
+
 #[path = "support/project_diagnostics.rs"]
 mod project_diagnostics;
 
@@ -455,7 +458,10 @@ fn builds_self_contained_web_outputs_for_single_files_and_projects() {
         if index == 2 {
             assert!(output_text.contains("browser:"));
             assert!(output_text.contains("#app"));
-            assert!(run_web_app(&output_directory).is_empty());
+            assert_eq!(
+                run_web_app(&output_directory),
+                fs::read(project_stdout::expected_file(&source)).unwrap()
+            );
         }
 
         let second = Command::new(env!("CARGO_BIN_EXE_seseragi"))
