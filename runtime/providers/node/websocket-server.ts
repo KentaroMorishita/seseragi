@@ -9,6 +9,7 @@ import { type WebSocket, WebSocketServer } from "ws"
 import {
   connectionOperations,
   listenRequest,
+  maxMessageBytes,
   ServerConnectionToken,
   startConnectionHandler,
   success,
@@ -45,6 +46,7 @@ function createNodeWebSocketServerProvider(): ProviderPackageEntry {
           )
           const webSockets = new WebSocketServer({
             noServer: true,
+            maxPayload: maxMessageBytes,
             ...(protocolOrder.size === 0
               ? {}
               : {
@@ -194,10 +196,9 @@ function nodeConnection(
     },
     capacity
   )
-  webSocket.on("error", (cause) => {
-    token.fail(cause)
-    webSocket.terminate()
-  })
+  // The peer broke the protocol or sent too large a message. `ws` sends the
+  // close and drops the connection when the peer does not answer.
+  webSocket.on("error", () => token.fail())
   webSocket.on("message", (data, isBinary) => {
     token.emit(
       isBinary

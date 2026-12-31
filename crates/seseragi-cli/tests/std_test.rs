@@ -158,14 +158,14 @@ fn test_random_restarts_from_the_full_seed_regardless_of_case_order() {
         let expected = names
             .iter()
             .map(|name| {
-                format!("basic::suite::{name} stdout:\nseseragi-test-xorshift64\n-1633548537,-93560119\n")
+                format!("basic::suite::{name} stdout:\nseseragi-xoshiro256ss-v1\n755370490430936,3413550631330343\n")
             })
             .collect::<String>();
         assert_eq!(output.stderr, expected.as_bytes());
     }
     for (seed, draws) in [
-        ("9223372036854775806", "1961980460,227646408"),
-        ("9223372036854775807", "879972973,26251145"),
+        ("9223372036854775806", "-1210862518918325,2197995090997189"),
+        ("9223372036854775807", "496452743748888,882698540604443"),
     ] {
         let output = compare(
             &package,
@@ -175,7 +175,7 @@ fn test_random_restarts_from_the_full_seed_regardless_of_case_order() {
         );
         assert_eq!(
             output.stderr,
-            format!("basic::suite::a stdout:\nseseragi-test-xorshift64\n{draws}\n").as_bytes()
+            format!("basic::suite::a stdout:\nseseragi-xoshiro256ss-v1\n{draws}\n").as_bytes()
         );
     }
 }
@@ -203,12 +203,12 @@ effect fn check = do {
   t.isTrue one
   t.expectFailure (\_ -> True) (r.chance 1.1)
   n <- r.nextInt ()
-  t.equal (-1633548537) n
+  t.equal 755370490430936 n
 }
 effect fn interior = do {
   _ <- chance 0.5
   n <- r.nextInt ()
-  t.equal (-93560119) n
+  t.equal 3413550631330343 n
 }
 pub let tests:t.Test = t.suite "chance" [
   t.test "endpoints" (check ()),
@@ -246,7 +246,7 @@ fn native_test_runner_matches_results_output_timeout_skip_and_seed_in_discovery_
         "basic::suite::timeout: timed out after 2 ms\n",
         "basic::suite::output stdout:\nout雪\nbasic::suite::output stderr:\nerr🙂\n",
         "{\"level\":\"info\",\"message\":\"message\",\"fields\":[]}\n",
-        "basic::suite::environment stdout:\nseseragi-test-xorshift64\n-1633548537,-93560119\n"
+        "basic::suite::environment stdout:\nseseragi-xoshiro256ss-v1\n755370490430936,3413550631330343\n"
     ).as_bytes());
     let replay = compare(&package, directory, &["--jobs", "1"], 1);
     assert_eq!(replay.stdout, output.stdout);
@@ -263,7 +263,7 @@ fn native_test_runner_matches_results_output_timeout_skip_and_seed_in_discovery_
     );
     assert_eq!(
         selected.stderr,
-        b"basic::suite::environment stdout:\nseseragi-test-xorshift64\n-1633548537,-93560119\n"
+        b"basic::suite::environment stdout:\nseseragi-xoshiro256ss-v1\n755370490430936,3413550631330343\n"
     );
     let skipped = compare(&package, directory, &["--filter", "skipped"], 0);
     assert_eq!(skipped.stdout, b"SKIP basic::suite::skipped::one -- outer\nSKIP basic::suite::skipped::two -- inner\n0 passed; 0 failed; 2 skipped\n");
@@ -719,7 +719,7 @@ pub let tests:t.Test = t.suite "checks" [
     for expected in [
         "f::composition: expected true",
         "small: seed=9223372036854775807 input=1",
-        "bounded: seed=9223372036854775807 input=879972973",
+        "bounded: seed=9223372036854775807 input=496452743748888",
         "empty: property requires positive trials",
     ] {
         assert!(errors.contains(expected), "{errors}");

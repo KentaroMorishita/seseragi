@@ -3415,6 +3415,7 @@ fn errorMessage error: WebSocketError -> String
 fragment境界は公開せず、一つのWebSocket messageを一つのeventに復元します。remote closeは
 `WebSocketClose`を持つ最後のeventを一件出してからStreamを正常終了し、typed failureへ変換しません。
 transport failure、invalid frame、handshake failure、明示capacity超過だけがWebSocketErrorです。
+相手がclose frameを送らずに切断したときは、codeが1006で`closeWasClean`が`False`の`WebSocketClose`を出して、正常に終わります。
 
 `errorMessage`は、constructorの名前を付けずに中の文だけを返します。`Show`と`Debug`は
 `WebSocketClosed ...`のようにconstructorも書きます。標準のproviderが作る文は、接続先のURLも、
@@ -3468,6 +3469,10 @@ fn listen<R>
 effect fn closeServer handle: WebSocketServerHandle -> Unit
   with webSocketServer: WebSocketServer
 ```
+
+serverが受け取る一つのmessageは、16 MiB（16,777,216 bytes）までです。fragmentに分かれたmessageは、合計の大きさで数えます。
+超えたときは、codeを1009にしてconnectionを閉じます。このときとinvalid frameが届いたときは、`messages`が
+`WebSocketConnectionFailed`で失敗します。この上限はprogramから変えられません。clientが受け取るmessageの上限は決めません。
 
 server listenerは指定pathのHTTP/1.1 upgrade境界を所有し、upgrade成功ごとに独立したhandler child scopeを開始します。
 handlerの終了はそのconnectionをcloseし、server closeは新規upgradeを止め、全handlerをcancelしてconnectionを閉じ、
@@ -3727,7 +3732,7 @@ Effect requirement wideningでこのenvironmentへ揃えます。FileSystem、HT
 testを構築する前にtest doubleを`provide`し、exported Testへ未解決requirementを残しません。
 
 runnerはcaseごとに独立したTestEnvironmentを作ります。Clockはmonotonic zeroとUnix epochから始まるvirtual
-clockです。Randomの初期状態はテスト実行時のシードだけで決まります。
+clockです。Randomは10.10節の規則に従い、初期状態はテスト実行時のシードだけで決まります。
 同じシードなら全ケースが同じ初期状態から始まり、シードを変えると初期状態も変わります。
 各ケースのRandomは独立しており、ほかのケースで乱数をいくつ使っても影響を受けません。
 ConsoleとLoggerはcase専用captureです。case間でservice instance、
@@ -3852,7 +3857,14 @@ identity、Effect順序を追加で変更しません。
 
 exported Benchmarkへ未解決requirementを残せません。追加serviceはBenchmark構築前にtest doubleまたはlocal serviceを
 provideします。Randomはcase名とrunner seedから導く独立stream、ConsoleとLoggerはcase専用captureです。
-10.10節の例外として、ベンチマーク用Randomでは既存の乱数列と過去計測との比較可能性を維持するため、`chance 0.0`と`chance 1.0`も1 outputずつ消費します（返り値はそれぞれ常に`False`と`True`です）。
+ベンチマーク用のRandomは10.10節の例外です。過去の計測と比べられるように、既存の乱数列を保ちます。10.10節との違いは次のとおりです。
+
+- 算法はxorshift64で、`algorithmId` は `seseragi-test-xorshift64` です。
+- `nextInt` は乱数の下位32ビットを符号付き整数として返します。
+- `intBetween`、`choose`、`shuffle` は、乱数を候補の数で割った余りで選びます。
+- `randomBytes` は1バイトごとに乱数を一つ使い、その下位8ビットを取ります。
+- `chance 0.0` と `chance 1.0` も乱数を一つずつ使います。返り値は、それぞれ常に `False` と `True` です。
+
 benchmark bodyのtyped failure、defect、resource leakは測定値にせずcase failureです。runnerのmonotonic measurement
 clockはBenchmarkEnvironmentへ公開せず、applicationのClock serviceで測定を偽装できません。
 

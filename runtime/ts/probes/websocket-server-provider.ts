@@ -38,7 +38,12 @@ type Handle = Readonly<{
   children: Set<Promise<void>>
   sockets?: Set<WebSocket>
 }>
-type Event = Readonly<{ tag: string; text?: string }>
+type Event = Readonly<{
+  tag: string
+  text?: string
+  bytes?: Uint8Array
+  close?: Readonly<{ code: number; wasClean: boolean }>
+}>
 const clients = new Set<WebSocket>()
 const sockets = new Set<Socket>()
 let acquired = 0
@@ -56,6 +61,8 @@ if (target === "node" && (scenario === "all" || scenario === "frame")) {
 if (target === "node" && (scenario === "all" || scenario === "upgrade")) {
   await assertMalformedUpgrade()
 }
+if (scenario === "all" || scenario === "ending") await assertEndings()
+if (target === "bun" && scenario === "idle") await assertBunIdleClose()
 if (target === "bun" && scenario === "drain") await assertBunDrainClose()
 if (scenario === "all") await assertProviderShutdown()
 await loader.shutdown()
@@ -134,6 +141,51 @@ async function assertProviderShutdown(): Promise<void> {
     undefined,
     true
   )
+}
+
+// Bun names a reason when a silent peer timed out, but the connection was lost.
+async function assertBunIdleClose(): Promise<void> {
+  const host = (
+    globalThis as unknown as {
+      Bun: { serve: (options: { websocket: object }) => unknown }
+    }
+  ).Bun
+  const original = host.serve
+  host.serve = (options) =>
+    original.call(host, {
+      ...options,
+      websocket: { ...options.websocket, idleTimeout: 8 },
+    })
+  let ended: Event | undefined
+  let failures = 0
+  try {
+    await withServer(
+      ({ token }) =>
+        new Promise<void>((resolve) => {
+          token.subscribe({
+            next: (event) => {
+              ended = event as Event
+            },
+            complete: resolve,
+            failure: () => {
+              failures += 1
+              resolve()
+            },
+            defect: () => resolve(),
+          })
+        }),
+      async (_handle, port) => {
+        const socket = await rawUpgrade(port)
+        // It takes the pings and answers none.
+        socket.resume()
+        await once(socket, "close")
+      }
+    )
+  } finally {
+    host.serve = original
+  }
+  assert.equal(failures, 0)
+  assert.equal(ended?.close?.code, 1006)
 }
 
 async function assertBunDrainClose(): Promise<void> {
@@ -258,6 +310,111 @@ async function assertMalformedFrame(delayedReceiver: boolean): Promise<void> {
   )
 }
 
+// A message past the limit and a broken frame fail the connection, and the peer
+// hears why. A connection that was only lost ends with a close event. Bun tells
+// the two apart by the reason alone, so each kind is checked here.
+async function assertEndings(): Promise<void> {
+  const limit = 16 * 1024 * 1024
+  const zeros = (first: number, length: number): Buffer => {
+    const frame = Buffer.alloc(14 + length)
+    frame[0] = first
+    frame[1] = 0xff
+    frame.writeBigUInt64BE(BigInt(length), 2)
+    return frame
+  }
+  const half = zeros(0x02, limit / 2)
+  const failed = "WebSocketConnectionFailed: WebSocket transport failed"
+  const lost = "RemoteClosed 1006 false"
+  const cases: ReadonlyArray<
+    readonly [
+      label: string,
+      send: (socket: Socket) => void,
+      ending: string,
+      code: number | undefined,
+    ]
+  > = [
+    [
+      "a long message",
+      (socket) => socket.write(zeros(0x82, limit + 1).subarray(0, 14)),
+      failed,
+      1009,
+    ],
+    [
+      "long fragments",
+      (socket) =>
+        socket.write(Buffer.concat([half, zeros(0x80, limit / 2 + 1)])),
+      failed,
+      1009,
+    ],
+    [
+      "an unmasked frame",
+      (socket) => socket.write(Buffer.from([0x81, 1, 0x61])),
+      failed,
+      1002,
+    ],
+    [
+      "invalid UTF-8",
+      (socket) => socket.write(Buffer.from([0x81, 0x81, 0, 0, 0, 0, 0xff])),
+      failed,
+      1007,
+    ],
+    ["a reset", (socket) => socket.resetAndDestroy(), lost, undefined],
+    ["an end", (socket) => socket.end(), lost, undefined],
+  ]
+  for (const [label, send, ending, code] of cases) {
+    let ended = ""
+    await withServer(
+      async ({ token }) => {
+        const receiver = receive(token)
+        await receiver.finished
+        ended = [
+          ...receiver.failures.map(
+            (failure) => `${failure.tag}: ${failure.message}`
+          ),
+          ...receiver.events.map(
+            ({ tag, close }) => `${tag} ${close?.code} ${close?.wasClean}`
+          ),
+        ].join(", ")
+        receiver.unsubscribe()
+      },
+      async (_handle, port) => {
+        const socket = await rawUpgrade(port)
+        let received = Buffer.alloc(0)
+        socket.on("data", (chunk: Buffer) => {
+          received = Buffer.concat([received, chunk])
+        })
+        send(socket)
+        await waitUntil(
+          () => ended !== "" && (code === undefined || received.length >= 4),
+          label
+        )
+        assert.equal(ended, ending, label)
+        assert.equal(
+          code === undefined ? undefined : received.readUInt16BE(2),
+          code,
+          label
+        )
+      }
+    )
+  }
+  let length = 0
+  await withServer(
+    async ({ token }) => {
+      const receiver = receive(token, (event) => {
+        length = event.bytes?.length ?? length
+      })
+      await receiver.finished
+      receiver.unsubscribe()
+    },
+    async (_handle, port) => {
+      const socket = await rawUpgrade(port)
+      socket.write(Buffer.concat([half, zeros(0x80, limit / 2)]))
+      await waitUntil(() => length !== 0, "a message of the largest size")
+      assert.equal(length, limit)
+    }
+  )
+}
+
 async function assertMalformedUpgrade(): Promise<void> {
   await withServer(
     ({ token }) => echo(token),
@@ -298,7 +455,7 @@ function receive(
   onEvent?: (event: Event) => void
 ) {
   const events: Event[] = []
-  const failures: { tag?: string }[] = []
+  const failures: { tag?: string; message?: string }[] = []
   const defects: unknown[] = []
   let completions = 0
   let finish = (): void => undefined
@@ -316,7 +473,7 @@ function receive(
       finish()
     },
     failure(value) {
-      failures.push(value as { tag?: string })
+      failures.push(value as { tag?: string; message?: string })
       finish()
     },
     defect(cause) {
