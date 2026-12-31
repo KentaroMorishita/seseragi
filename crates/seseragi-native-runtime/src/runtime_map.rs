@@ -449,7 +449,10 @@ fn native_map_hash(values: &NativeMap, key: &V, dictionaries: &[V]) -> u32 {
             }
         } else if id == ids.string_hash {
             match key {
-                V::Text(value) => native_hash_str(value.get()),
+                V::Text(value) => {
+                    let text: &str = value.get();
+                    native_seeded_hash(values.seed, text)
+                }
                 _ => panic!("Rust ABI: Hash<String> requires String"),
             }
         } else if id == ids.bool_hash {
@@ -468,14 +471,18 @@ fn native_map_hash(values: &NativeMap, key: &V, dictionaries: &[V]) -> u32 {
                 _ => panic!("Rust ABI: Hash<Unit> requires Unit"),
             }
         } else {
-            let hash = dictionaries[1].field("hash").apply(key.clone());
+            let hash = native_hash_for_index(values.seed, || {
+                dictionaries[1].field("hash").apply(key.clone())
+            });
             let V::Int(hash) = hash else {
                 panic!("Rust ABI: Hash result must be Int")
             };
             hash
         }
     } else {
-        let hash = dictionaries[1].field("hash").apply(key.clone());
+        let hash = native_hash_for_index(values.seed, || {
+            dictionaries[1].field("hash").apply(key.clone())
+        });
         let V::Int(hash) = hash else {
             panic!("Rust ABI: Hash result must be Int")
         };

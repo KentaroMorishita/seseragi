@@ -50,6 +50,7 @@
     "src/html.ts": "pure-helper",
     "src/http-client.ts": "pure-helper",
     "src/http-server.ts": "pure-helper",
+    "src/index-seed.ts": "pure-helper",
     "src/index.ts": "pure-helper",
     "src/int.ts": "pure-helper",
     "src/iterator.ts": "pure-helper",

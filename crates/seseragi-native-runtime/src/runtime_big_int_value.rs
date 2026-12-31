@@ -369,6 +369,11 @@ impl NativeBigInt {
         }
     }
 
+    /// What tells two values apart, for a hash.
+    pub fn content(&self) -> (bool, &[u32]) {
+        (self.negative, &self.limbs)
+    }
+
     pub fn hash(&self) -> i64 {
         let mut state = (0x811c9dc5_u32 ^ u32::from(self.negative)).wrapping_mul(0x01000193);
         for limb in &self.limbs {

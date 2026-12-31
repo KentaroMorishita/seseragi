@@ -454,9 +454,13 @@ fn native_decimal_hash(value: V) -> V {
     let V::Decimal(value) = value else {
         panic!("Rust ABI: expected Decimal Hash argument")
     };
-    let state = native_decimal_hash_integer(&value.get().coefficient, 0x811c9dc5);
-    let state = native_decimal_hash_integer(&value.get().scale, state);
-    V::Int(i64::from(state as i32))
+    let NativeDecimal {
+        coefficient, scale, ..
+    } = value.get();
+    V::Int(native_content_hash((coefficient, scale), || {
+        let state = native_decimal_hash_integer(coefficient, 0x811c9dc5);
+        i64::from(native_decimal_hash_integer(scale, state) as i32)
+    }))
 }
 
 pub fn native_decimal_hash_dictionary() -> V {
