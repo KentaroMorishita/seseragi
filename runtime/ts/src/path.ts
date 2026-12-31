@@ -182,6 +182,13 @@ export function isAbsolute(value: Path): boolean {
   )
 }
 
+/** Keeps a `.` in front of a relative path whose first name reads as a drive. */
+export function relativePrefix(name: string): "" | "./" {
+  return name.charCodeAt(1) === 0x3a && isAsciiLetter(name.charCodeAt(0))
+    ? "./"
+    : ""
+}
+
 export function normalize(value: Path): Path {
   const text = PathBox.text(value)
   const len = text.length
@@ -267,7 +274,9 @@ export function normalize(value: Path): Path {
     if (bodyStart === 1) return POSIX_ROOT_PATH
     return pathValue(copyPathPart(text, 0, bodyStart))
   }
-  const prefix = isRelative ? "" : copyPathPart(text, 0, bodyStart)
+  const prefix = isRelative
+    ? relativePrefix(normalized[0] ?? "")
+    : copyPathPart(text, 0, bodyStart)
   // A single-element join may return the original slice.
   const only = normalized.length === 1 ? normalized[0] : undefined
   const body =

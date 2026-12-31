@@ -10,7 +10,14 @@ import {
   type Unit,
   unit,
 } from "./effect"
-import { current, normalize, type Path, parse, render } from "./path"
+import {
+  current,
+  normalize,
+  type Path,
+  parse,
+  relativePrefix,
+  render,
+} from "./path"
 import type { ProviderHandle } from "./provider"
 import {
   type ServiceResult,
@@ -580,11 +587,12 @@ const pathRoot = /^(?:\/\/[^/]+\/[^/]+\/|[A-Za-z]:\/|\/)?/
 function hostPath(path: Path): Path {
   const text = render(path)
   if (!text.split("/").includes("..")) return normalize(path)
-  const root = pathRoot.exec(text)?.[0] ?? ""
+  let root = pathRoot.exec(text)?.[0] ?? ""
   const segments = text
     .slice(root.length)
     .split("/")
     .filter((segment) => segment !== "" && segment !== ".")
+  if (root === "") root = relativePrefix(segments[0] ?? "")
   const parsed = parse(`${root}${segments.join("/")}`)
   return parsed.tag === "Right" ? parsed.value : path
 }

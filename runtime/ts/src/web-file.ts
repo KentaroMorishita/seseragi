@@ -153,7 +153,7 @@ export function readChunks(
               pending = next.value
             }
             const chunk = pending.slice(0, MAX_CHUNK_BYTES)
-            pending = pending.slice(chunk.length)
+            pending = pending.subarray(chunk.length)
             return { done: false, value: fromUint8Array(chunk) }
           } catch (cause) {
             releaseCancellation()

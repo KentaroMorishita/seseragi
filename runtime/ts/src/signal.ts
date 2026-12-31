@@ -26,6 +26,11 @@ type SignalState = {
   dependencies: readonly SignalState[]
   depth: number
   readonly subscribers: Set<Subscriber>
+  // The signals derived from this one that have a subscriber or lead to one.
+  // An update visits only these.
+  readonly dependents: Set<SignalState>
+  // Rises with the time of the first of the current subscribers.
+  subscriptionOrder: number
 }
 
 type Subscriber = {
@@ -73,7 +78,7 @@ let signalEpoch = 0
 let publicationActive = false
 let publicationSequence = 0
 let activePublicationId: number | undefined
-const subscribedSignals = new Set<SignalState>()
+let subscriptionSequence = 0
 const publishedRevisions = new WeakMap<SignalState, number>()
 const queuedTransactions: QueuedTransaction[] = []
 
@@ -86,6 +91,8 @@ function mutable<Value>(initial: Value): MutableSignal<Value> {
     dependencies: [],
     depth: 0,
     subscribers: new Set(),
+    dependents: new Set(),
+    subscriptionOrder: 0,
   }
   return Object.freeze({
     ...signalOf<Value>(state),
@@ -116,6 +123,8 @@ function derived<Value>(
     dependencies: dependencyStates,
     depth: depthAbove(dependencyStates),
     subscribers: new Set(),
+    dependents: new Set(),
+    subscriptionOrder: 0,
   }
   return signalOf(state)
 }
@@ -318,14 +327,7 @@ function commitChanges(changes: readonly SignalChange[]): Set<SignalState> {
 }
 
 function publish(changed: ReadonlySet<SignalState>): Promise<Unit> | undefined {
-  if (changed.size === 0 || subscribedSignals.size === 0) {
-    return undefined
-  }
-
-  const affected = new Map<SignalState, boolean>()
-  const candidates = [...subscribedSignals].filter((source) =>
-    signalWasAffected(source, changed, affected)
-  )
+  const candidates = subscribedSignalsFrom(changed)
   if (candidates.length === 0) {
     return undefined
   }
@@ -357,30 +359,44 @@ export function publicationIdForInstrumentation(): number | undefined {
   return activePublicationId
 }
 
-function signalWasAffected(
-  source: SignalState,
-  changed: ReadonlySet<SignalState>,
-  memo: Map<SignalState, boolean>
-): boolean {
-  const waiting = [source]
-  while (waiting.length > 0) {
-    const state = waiting[waiting.length - 1] as SignalState
-    if (!memo.has(state)) {
-      const affected =
-        changed.has(state) ||
-        state.dependencies.some((dependency) => memo.get(dependency) === true)
-      const unknown = affected
-        ? undefined
-        : state.dependencies.find((dependency) => !memo.has(dependency))
-      if (unknown !== undefined) {
-        waiting.push(unknown)
-        continue
-      }
-      memo.set(state, affected)
-    }
-    waiting.pop()
+/** The signals with a subscriber that a change can reach, oldest first. */
+function subscribedSignalsFrom(
+  changed: ReadonlySet<SignalState>
+): SignalState[] {
+  const reached = new Set(changed)
+  // A set also visits what is added to it on the way.
+  for (const state of reached) {
+    for (const dependent of state.dependents) reached.add(dependent)
   }
-  return memo.get(source) === true
+  return [...reached]
+    .filter((state) => state.subscribers.size > 0)
+    .sort((left, right) => left.subscriptionOrder - right.subscriptionOrder)
+}
+
+function isWatched(state: SignalState): boolean {
+  return state.subscribers.size > 0 || state.dependents.size > 0
+}
+
+/** Makes the signals that `source` is derived from lead to it. */
+function linkDependencies(source: SignalState): void {
+  const waiting = [source]
+  for (let state = waiting.pop(); state !== undefined; state = waiting.pop()) {
+    for (const dependency of state.dependencies) {
+      if (!isWatched(dependency)) waiting.push(dependency)
+      dependency.dependents.add(state)
+    }
+  }
+}
+
+/** Undoes `linkDependencies` for each signal that nothing watches any more. */
+function unlinkUnwatched(source: SignalState): void {
+  const waiting = [source]
+  for (let state = waiting.pop(); state !== undefined; state = waiting.pop()) {
+    if (isWatched(state)) continue
+    for (const dependency of state.dependencies) {
+      if (dependency.dependents.delete(state)) waiting.push(dependency)
+    }
+  }
 }
 
 async function notifySubscribers(
@@ -538,6 +554,8 @@ export function distinct<Value>(
     dependencies: [sourceState],
     depth: depthAbove([sourceState]),
     subscribers: new Set(),
+    dependents: new Set(),
+    subscriptionOrder: 0,
   }
   return signalOf(state)
 }
@@ -585,12 +603,22 @@ export function switchMap<Value, Result>(
     refresh: () => {
       if (needsRefresh(outerState)) return outerState
       if (outerState.revision !== outerRevision) {
+        const previous = selectedState
         selectedState = signalState(mapper(outerState.value as Value))
         outerRevision = outerState.revision
         // No revision equals this, so the new signal counts as a change.
         selectedRevision = -1
         state.dependencies = [outerState, selectedState]
         state.depth = depthAbove(state.dependencies)
+        if (isWatched(state)) {
+          linkDependencies(state)
+          if (
+            !state.dependencies.includes(previous) &&
+            previous.dependents.delete(state)
+          ) {
+            unlinkUnwatched(previous)
+          }
+        }
       }
       if (needsRefresh(selectedState)) return selectedState
       if (selectedState.revision !== selectedRevision) {
@@ -603,6 +631,8 @@ export function switchMap<Value, Result>(
     dependencies,
     depth: depthAbove(dependencies),
     subscribers: new Set(),
+    dependents: new Set(),
+    subscriptionOrder: 0,
   }
   return signalOf(state)
 }
@@ -669,6 +699,9 @@ function register<Environment, Value>(
   const state = signalState(source)
   if (state.subscribers.size === 0) {
     publishedRevisions.set(state, revisionOf(state))
+    subscriptionSequence += 1
+    state.subscriptionOrder = subscriptionSequence
+    if (!isWatched(state)) linkDependencies(state)
   }
   const subscriber: Subscriber = {
     active: true,
@@ -680,7 +713,6 @@ function register<Environment, Value>(
     missed: undefined,
   }
   state.subscribers.add(subscriber)
-  subscribedSignals.add(state)
   return subscriber
 }
 
@@ -707,7 +739,7 @@ function cancelSubscriber(subscriber: Subscriber): void {
   subscriber.active = false
   subscriber.source.subscribers.delete(subscriber)
   if (subscriber.source.subscribers.size === 0) {
-    subscribedSignals.delete(subscriber.source)
     publishedRevisions.delete(subscriber.source)
+    unlinkUnwatched(subscriber.source)
   }
 }

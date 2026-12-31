@@ -144,6 +144,30 @@ fn context_expected(arguments: &[OsString], value: &OsString, cwd: &Path) -> Vec
     .into_bytes()
 }
 
+// Checks a context that ends the program with a typed failure.
+#[cfg(unix)]
+fn compare_context_failure<'a>(
+    programs: impl IntoIterator<Item = &'a Program>,
+    directory: &Path,
+    arguments: &[OsString],
+    expected: &str,
+) {
+    for program in programs {
+        let output = bounded(program.command(directory).args(arguments), directory);
+        assert_eq!(
+            output.status.code(),
+            Some(1),
+            "{}: {output:?}",
+            program.name
+        );
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains(expected),
+            "{}: {output:?}",
+            program.name
+        );
+    }
+}
+
 fn compare_context(
     programs: &[Program],
     directory: &Path,
@@ -227,27 +251,32 @@ fn process_context_matches_strict_ts_bun_node_and_native() {
     #[cfg(unix)]
     {
         use std::os::unix::ffi::OsStringExt;
+        // Node and Bun give a program no bytes, only the decoded text.
+        let (native, hosted): (Vec<_>, Vec<_>) = programs
+            .into_iter()
+            .partition(|program| program.entry.is_none());
+        let bytes = [OsString::from_vec(b"bad\xff\xed\xa0\x80".to_vec())];
         compare_context(
-            &programs,
+            &hosted,
             &cwd,
-            &[OsString::from_vec(b"bad\xff\xed\xa0\x80".to_vec())],
+            &bytes,
             &OsString::from_vec(b"value\xff\xed\xa0\x80".to_vec()),
         );
-        let backslash = directory.join("back\\slash");
-        fs::create_dir(&backslash).unwrap();
-        compare_context(&programs, &backslash, &[], &OsString::from("backslash"));
-    }
-    #[cfg(target_os = "linux")]
-    {
-        use std::os::unix::ffi::OsStringExt;
-        let invalid = directory.join(OsString::from_vec(b"directory\xff".to_vec()));
-        fs::create_dir(&invalid).unwrap();
-        compare_context(
-            &programs,
-            &invalid,
-            &[],
-            &OsString::from("invalid cwd bytes"),
-        );
+        compare_context_failure(&native, &cwd, &bytes, "InvalidArgumentEncoding 0");
+        let mut unavailable = vec![OsString::from("back\\slash")];
+        if cfg!(target_os = "linux") {
+            unavailable.push(OsString::from_vec(b"directory\xff".to_vec()));
+        }
+        for name in unavailable {
+            let directory = directory.join(name);
+            fs::create_dir(&directory).unwrap();
+            compare_context_failure(
+                native.iter().chain(&hosted),
+                &directory,
+                &[],
+                "CurrentDirectoryUnavailable",
+            );
+        }
     }
 }
 

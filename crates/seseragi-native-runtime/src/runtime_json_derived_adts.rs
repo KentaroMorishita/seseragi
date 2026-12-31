@@ -8,7 +8,6 @@ fn native_json_adt_case(value: &V) -> (&str, &'static str, &V) {
     (tag.get(), constructor.get().0, thunk)
 }
 fn native_json_derived_adt_encode(captures: &[V], value: V) -> V {
-    let _frame = NativeJsonCodecFrame::enter();
     let V::Array(cases) = &captures[0] else {
         unreachable!()
     };
@@ -31,7 +30,6 @@ fn native_json_derived_adt_encode(captures: &[V], value: V) -> V {
     native_json_object(entries)
 }
 fn native_json_derived_adt_decode(captures: &[V], value: V) -> V {
-    let _frame = NativeJsonCodecFrame::enter();
     if !value.tagged("std/json::JsonObject") {
         return native_json_decode_error("std/json::ExpectedJsonType", "object");
     }
@@ -308,43 +306,36 @@ mod json_derived_adt_tests {
         assert_eq!(LIVE.with(Cell::get), 0);
     }
     #[test]
-    fn recursive_adt_dictionaries_bound_frames_and_restore_them_after_unwinding() {
-        // A program has a larger stack than a test thread.
-        std::thread::Builder::new()
-            .stack_size(64 * 1024 * 1024)
-            .spawn(|| {
-                clear_dictionaries();
-                enable_cycle_collection();
-                let cell = V::reference(V::Unit);
-                let child = V::fun(vec![cell.clone()], |captures, _| {
-                    captures[0].read_reference()
-                });
-                let parent = native_json_derived_adt_dictionary(
-                    true,
-                    vec![("End", "x::End", None), ("Next", "x::Next", Some(child))],
-                );
-                cell.write_reference(parent.clone());
-                let mut value = V::adt("x::End", V::Unit);
-                for _ in 0..=NATIVE_JSON_CODEC_NESTING {
-                    value = V::adt("x::Next", value);
-                }
-                let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    wire(parent.clone(), value)
-                }));
-                assert!(failed.is_err());
-                assert_eq!(JSON_CODEC_DEPTH.with(Cell::get), 0);
-                assert_eq!(
-                    wire(parent.clone(), V::adt("x::End", V::Unit)),
-                    r#"{"tag":"End"}"#
-                );
-                drop(parent);
-                drop(cell);
-                clear_dictionaries();
-                assert!(collect_cycles().unwrap().reclaimed > 0);
-                assert_eq!(LIVE.with(Cell::get), 0);
-            })
-            .unwrap()
-            .join()
-            .unwrap();
+    fn recursive_adt_dictionaries_end_in_a_defect_when_the_stack_does() {
+        with_one_mebibyte_of_stack(|| {
+            clear_dictionaries();
+            enable_cycle_collection();
+            let cell = V::reference(V::Unit);
+            let child = V::fun(vec![cell.clone()], |captures, _| {
+                captures[0].read_reference()
+            });
+            let parent = native_json_derived_adt_dictionary(
+                true,
+                vec![("End", "x::End", None), ("Next", "x::Next", Some(child))],
+            );
+            cell.write_reference(parent.clone());
+            let mut value = V::adt("x::End", V::Unit);
+            for _ in 0..20_000 {
+                value = V::adt("x::Next", value);
+            }
+            let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                wire(parent.clone(), value)
+            }));
+            assert!(failed.is_err());
+            assert_eq!(
+                wire(parent.clone(), V::adt("x::End", V::Unit)),
+                r#"{"tag":"End"}"#
+            );
+            drop(parent);
+            drop(cell);
+            clear_dictionaries();
+            assert!(collect_cycles().unwrap().reclaimed > 0);
+            assert_eq!(LIVE.with(Cell::get), 0);
+        });
     }
 }

@@ -172,3 +172,109 @@ test("one update notifies in the order of depth and then of subscription", async
   }
   expect(order).toEqual(["source", "first", "first again", "second", "deep"])
 })
+
+const dependentsOf = (source: Signal<unknown>): number => {
+  const symbols = Object.getOwnPropertySymbols(source)
+  const key = symbols.find(
+    (symbol) => symbol.description === "seseragi.signal-state"
+  )
+  const state = (source as never)[key as never] as { dependents: Set<unknown> }
+  return state.dependents.size
+}
+
+test("an update visits only the signals derived from what changed", async () => {
+  const hot = await result(make(0))
+  const cold = await result(make(0))
+  const stops: Array<() => Promise<unknown>> = []
+  let visited = 0
+  for (let index = 0; index < 100; index += 1) {
+    const derived = map((value: number) => value + 1, cold)
+    const key = Object.getOwnPropertySymbols(derived).find(
+      (symbol) => symbol.description === "seseragi.signal-state"
+    )
+    const state = (derived as never)[key as never] as {
+      dependencies: readonly unknown[]
+    }
+    stops.push((await observe(derived)).stop)
+    const dependencies = state.dependencies
+    Object.defineProperty(state, "dependencies", {
+      get: () => {
+        visited += 1
+        return dependencies
+      },
+    })
+  }
+  const { seen, stop } = await observe(hot)
+  await result(set(1, hot))
+  expect(visited).toBe(0)
+  expect(seen).toEqual([0, 1])
+  await stop()
+  for (const each of stops) await each()
+})
+
+test("signals of one depth are told in the order of their subscriptions", async () => {
+  const source = await result(make(0))
+  const log: string[] = []
+  const tell = (name: string, target: Signal<number>) =>
+    result(
+      subscribe((value: number) => {
+        log.push(`${name}${value}`)
+        return succeed(unit)
+      }, target)
+    )
+  const [first, second] = [
+    map((value: number) => value, source),
+    map((value: number) => value, source),
+  ]
+  const late = await tell("b", second)
+  const early = await tell("a", first)
+  await tell("source", source)
+  log.length = 0
+  await result(set(1, source))
+  expect(log).toEqual(["source1", "b1", "a1"])
+  await result(unsubscribe(late))
+  await tell("b", second)
+  log.length = 0
+  await result(set(2, source))
+  expect(log).toEqual(["source2", "a2", "b2"])
+  await result(unsubscribe(early))
+})
+
+test("switchMap follows the selected signal and lets go of the last one", async () => {
+  const [left, right] = [await result(make(1)), await result(make(10))]
+  const choice = await result(make(true))
+  const { seen, stop } = await observe(
+    map(
+      (value: number) => value,
+      switchMap(
+        (chosen: boolean): Signal<number> => (chosen ? left : right),
+        choice
+      )
+    )
+  )
+  expect([left, right].map(dependentsOf)).toEqual([1, 0])
+  await result(set(false, choice))
+  expect([left, right].map(dependentsOf)).toEqual([0, 1])
+  await result(set(2, left))
+  await result(set(11, right))
+  expect(seen).toEqual([1, 10, 11])
+  await stop()
+  expect([left, right, choice].map(dependentsOf)).toEqual([0, 0, 0])
+})
+
+test("a source keeps a derived signal only while something observes it", async () => {
+  const source = await result(make(0))
+  const middle = map((value: number) => value + 1, source)
+  const joined = combine(
+    (left: number) => (right: number) => left + right,
+    middle,
+    middle
+  )
+  const [one, two] = [await observe(joined), await observe(middle)]
+  await one.stop()
+  expect([source, middle].map(dependentsOf)).toEqual([1, 0])
+  await result(set(1, source))
+  expect([one.seen, two.seen]).toEqual([[2], [1, 2]])
+  await two.stop()
+  expect(dependentsOf(source)).toBe(0)
+})

@@ -4,6 +4,7 @@
 // line framing, and a per-event byte limit.
 
 const NATIVE_SSE_EVENT: &str = "std/sse::Event";
+const NATIVE_SSE_PARSER: &str = "std/sse::parser";
 const NATIVE_SSE_DECODE_LIMIT: &str = "std/sse::DecodeLimit";
 const NATIVE_SSE_DEFAULT_DECODE_LIMIT: i64 = 1024 * 1024;
 const NATIVE_SSE_MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
@@ -170,17 +171,22 @@ fn native_sse_js_whitespace(character: char) -> bool {
     (character.is_whitespace() && character != '\u{85}') || character == '\u{feff}'
 }
 
-// The parser state between pulls. A cursor keeps it in a reference cell as a
-// record, so it lives and dies with the cursor. The events of a chunk are
-// moved to the cursor's queue before the next pull.
+// The parser state between pulls. A cursor keeps it in place in a reference
+// cell, so it lives and dies with the cursor and no chunk copies it. The events
+// of a chunk are moved to the cursor's queue before the next pull, so the state
+// holds no managed value between pulls.
 #[derive(Default)]
 struct NativeSseParser {
     // Bytes of a UTF-8 sequence that the next chunk completes.
     partial: Vec<u8>,
     // Whether the first character was decoded, and its BOM dropped.
     decoded: bool,
-    // Decoded UTF-8 text after the last line ending.
-    text: Vec<u8>,
+    // Decoded text after the last line ending.
+    text: String,
+    // How much of `text` holds no line ending, and its first colon. Only the
+    // rest is scanned, so a long line costs the same in any number of chunks.
+    scanned: usize,
+    colon: Option<usize>,
     // The bytes of the lines of the event being read.
     block: usize,
     data: String,
@@ -213,45 +219,20 @@ fn native_sse_list(value: &V) -> Vec<V> {
 }
 
 impl NativeSseParser {
-    fn load(value: &V) -> Self {
-        let V::Record(fields) = value else {
-            panic!("Rust ABI: expected Record")
-        };
-        let map = fields.get();
-        Self {
-            partial: native_sse_bytes_ref(native_sse_record_field(map, "partial")).to_vec(),
-            decoded: native_sse_record_field(map, "decoded").boolean(),
-            text: native_sse_bytes_ref(native_sse_record_field(map, "text")).to_vec(),
-            block: native_http_int(native_sse_record_field(map, "block")) as usize,
-            data: native_text(native_sse_record_field(map, "data")).to_owned(),
-            has_data: native_sse_record_field(map, "has_data").boolean(),
-            event: native_sse_maybe_ref(native_sse_record_field(map, "event"))
-                .map(|v| native_text(v).to_owned()),
-            id: native_sse_maybe_ref(native_sse_record_field(map, "id"))
-                .map(|v| native_text(v).to_owned()),
-            retry: native_sse_maybe_ref(native_sse_record_field(map, "retry")).map(native_http_int),
-            recognized: native_sse_record_field(map, "recognized").boolean(),
-            events: Default::default(),
-            started: native_sse_record_field(map, "started").boolean(),
-            trailers: native_sse_record_field(map, "trailers").boolean(),
-        }
+    fn into_state(self) -> V {
+        V::host_object(NATIVE_SSE_PARSER, Box::new(RefCell::new(self)))
     }
 
-    fn store(self) -> V {
-        V::Record(Shared::new(Fields::from([
-            ("partial".into(), V::Bytes(Shared::new(self.partial))),
-            ("decoded".into(), V::Bool(self.decoded)),
-            ("text".into(), V::Bytes(Shared::new(self.text))),
-            ("block".into(), V::Int(self.block as i64)),
-            ("data".into(), V::string(self.data)),
-            ("has_data".into(), V::Bool(self.has_data)),
-            ("event".into(), native_sse_maybe_owned_text(self.event)),
-            ("id".into(), native_sse_maybe_owned_text(self.id)),
-            ("retry".into(), native_maybe(self.retry.map(V::Int))),
-            ("recognized".into(), V::Bool(self.recognized)),
-            ("started".into(), V::Bool(self.started)),
-            ("trailers".into(), V::Bool(self.trailers)),
-        ])))
+    fn from_state(state: &V) -> std::cell::RefMut<'_, Self> {
+        let V::HostObject(object) = state else {
+            panic!("Rust ABI: expected the SSE parser")
+        };
+        object
+            .get()
+            .value
+            .downcast_ref::<RefCell<Self>>()
+            .expect("Rust ABI: expected the SSE parser")
+            .borrow_mut()
     }
 
     // Decodes a chunk. An incomplete sequence at the end waits. An invalid one
@@ -299,20 +280,16 @@ impl NativeSseParser {
         if self.text.is_empty() {
             match self.drain_str(limit, decoded, false) {
                 Ok(consumed) => {
-                    if consumed < decoded.len() {
-                        self.text.extend_from_slice(&decoded.as_bytes()[consumed..]);
-                    }
+                    self.text.push_str(&decoded[consumed..]);
                     Ok(())
                 }
                 Err((consumed, error)) => {
-                    if consumed < decoded.len() {
-                        self.text.extend_from_slice(&decoded.as_bytes()[consumed..]);
-                    }
+                    self.text.push_str(&decoded[consumed..]);
                     Err(error)
                 }
             }
         } else {
-            self.text.extend_from_slice(decoded.as_bytes());
+            self.text.push_str(decoded);
             self.drain(limit, false)
         }
     }
@@ -327,14 +304,12 @@ impl NativeSseParser {
 
     fn drain(&mut self, limit: u64, end: bool) -> Result<(), V> {
         let mut text = std::mem::take(&mut self.text);
-        let result = {
-            let input = std::str::from_utf8(&text).expect("decoded SSE text is UTF-8");
-            self.drain_str(limit, input, end)
-        };
-        match result {
+        match self.drain_str(limit, &text, end) {
             Ok(consumed) => {
                 if end {
                     text.clear();
+                    self.scanned = 0;
+                    self.colon = None;
                 } else if consumed > 0 {
                     text.drain(..consumed);
                 }
@@ -357,8 +332,8 @@ impl NativeSseParser {
         let mut start = 0;
         loop {
             let rest = &bytes[start..];
-            let mut index = 0;
-            let mut first_colon = None;
+            let mut index = std::mem::take(&mut self.scanned);
+            let mut first_colon = self.colon.take();
             let mut ending = None;
             while index < rest.len() {
                 match rest[index] {
@@ -390,6 +365,8 @@ impl NativeSseParser {
                 if (self.block + pending) as u64 > limit {
                     return Err((start, too_large()));
                 }
+                self.scanned = index;
+                self.colon = first_colon;
                 return Ok(start);
             };
             let line = &input[start..start + index];
@@ -589,7 +566,8 @@ fn native_sse_pull(c: &[V]) -> V {
         V::effect(Instruction::Attempt, vec![stream_pull(&c[2])]),
         V::fun(c.to_vec(), |c, attempted| {
             let limit = native_sse_limit(&c[0]);
-            let mut parser = NativeSseParser::load(&c[1].read_reference());
+            let state = c[1].read_reference();
+            let mut parser = NativeSseParser::from_state(&state);
             let next = attempted.payload();
             let disconnected = attempted.tagged("std/prelude::Left");
             let finished = !disconnected && next.tagged("std/prelude::Nothing");
@@ -619,7 +597,10 @@ fn native_sse_pull(c: &[V]) -> V {
                     .map_err(native_right)
             };
             let events = std::mem::take(&mut parser.events);
-            c[1].write_reference(if finished { V::Unit } else { parser.store() });
+            drop(parser);
+            if finished {
+                c[1].write_reference(V::Unit);
+            }
             c[3].write_reference(native_sse_queue(
                 Shared::new(events.into_iter().collect()),
                 0,
@@ -646,7 +627,7 @@ fn native_sse_events(limit: V, source: V) -> V {
                 vec![native_sse_left(), stream_open(&c[1])],
             ),
             V::fun(vec![c[0].clone()], |c, cursor| {
-                let state = stream_cell(NativeSseParser::default().store());
+                let state = stream_cell(NativeSseParser::default().into_state());
                 let queue = stream_cell(native_sse_queue(
                     Shared::new(Vec::new()),
                     0,
@@ -828,6 +809,23 @@ mod sse_tests {
         assert_eq!(parse(1024, &pairs).unwrap(), whole);
     }
 
+    // Time is not checked: what a chunk scans is.
+    #[test]
+    fn a_line_in_many_chunks_is_scanned_once() {
+        let mut parser = NativeSseParser::default();
+        parser.push(1024, b"da").ok().unwrap();
+        assert_eq!((parser.scanned, parser.colon), (2, None));
+        parser.push(1024, b"ta: a:b\r").ok().unwrap();
+        assert_eq!((parser.scanned, parser.colon), (9, Some(4)));
+        assert_eq!(parser.text, "data: a:b\r");
+        parser.push(1024, b"\nid").ok().unwrap();
+        assert_eq!((parser.scanned, parser.colon), (2, None));
+        parser.push(1024, b": 7\n\n").ok().unwrap();
+        let event = parser.events.pop_front().unwrap();
+        assert_eq!(native_text(&native_sse_event_field(&event, "data")), "a:b");
+        assert_eq!((parser.scanned, parser.colon), (0, None));
+    }
+
     #[test]
     fn the_limit_counts_the_bytes_of_an_event_and_its_pending_line() {
         assert!(parse(10, &[b"data: ab\n\n"]).is_ok());
@@ -903,21 +901,21 @@ mod sse_tests {
     }
 
     #[test]
-    fn parser_preserves_empty_data_lines_state_roundtrip_and_colon_free_lines() {
+    fn parser_preserves_empty_data_lines_saved_state_and_colon_free_lines() {
         // Two empty `data:` lines produce "\n"; an event with only `id:` produces "".
         assert_eq!(
             parse(1024, &[b"data:\ndata:\n\nid: 1\n\n"]).unwrap(),
             ["\n", ""]
         );
 
-        // Saving and reloading parser state mid-event preserves all fields.
+        // The state kept between two chunks of an event holds all its fields.
         let mut parser = NativeSseParser::default();
         parser
             .push(1024, b"event: ping\r\nid: 9\r\nretry: 500\r\ndata: a\r")
             .map_err(|e| e.render())
             .unwrap();
-        let saved = parser.store();
-        let mut reloaded = NativeSseParser::load(&saved);
+        let saved = parser.into_state();
+        let mut reloaded = NativeSseParser::from_state(&saved);
         reloaded
             .push(1024, b"\ndata: b\r\n\r\n")
             .map_err(|e| e.render())

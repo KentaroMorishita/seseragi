@@ -25,6 +25,17 @@ pub fn native_path_from_provider(text: &str) -> Result<V, String> {
 pub fn native_path_to_provider(value: &V) -> String {
     native_path_text(value).to_owned()
 }
+/// A path of the host as the text of a `Path`, or `None` when a `Path` cannot
+/// name it. Only Windows separates segments with `\\`. Elsewhere it belongs to
+/// a name, and so may bytes that are not UTF-8.
+fn native_portable_host_path(path: &std::path::Path) -> Option<String> {
+    let text = path.to_str()?;
+    #[cfg(windows)]
+    let text = &text.replace('\\', "/");
+    native_path_validation(text)
+        .is_none()
+        .then(|| text.to_owned())
+}
 #[inline]
 fn native_path_text(value: &V) -> &str {
     let V::Adt(path) = value else {
@@ -204,6 +215,9 @@ fn native_path_normalize_cow(text: &str) -> std::borrow::Cow<'_, str> {
     }
     let mut out = String::with_capacity(len);
     out.push_str(&text[..body_start]);
+    if relative && native_path_reads_as_drive(normalized[0]) {
+        out.push_str("./");
+    }
     for (index, segment) in normalized.iter().enumerate() {
         if index > 0 {
             out.push('/');
@@ -211,6 +225,11 @@ fn native_path_normalize_cow(text: &str) -> std::borrow::Cow<'_, str> {
         out.push_str(segment);
     }
     std::borrow::Cow::Owned(out)
+}
+/// Whether a relative path that starts with this name reads as a drive. Such a
+/// path keeps a `.` in front.
+fn native_path_reads_as_drive(name: &str) -> bool {
+    matches!(name.as_bytes(), [letter, b':', ..] if letter.is_ascii_alphabetic())
 }
 fn native_path_normalize(text: &str) -> String {
     native_path_normalize_cow(text).into_owned()
@@ -331,6 +350,23 @@ fn native_path_operation(name: &str, args: &[V]) -> V {
 #[cfg(test)]
 mod path_tests {
     use super::*;
+    #[test]
+    fn a_relative_path_never_normalizes_to_a_drive() {
+        for (input, expected) in [
+            ("./C:/a", "./C:/a"),
+            ("./a:b", "./a:b"),
+            ("x/.././/C:/a/", "./C:/a"),
+            ("../C:/a", "../C:/a"),
+            ("./1:b", "1:b"),
+            ("C:/./a", "C:/a"),
+        ] {
+            assert_eq!(native_path_normalize(input), expected);
+            assert_eq!(native_path_normalize(expected), expected);
+            assert!(native_path_validation(expected).is_none());
+        }
+        assert_eq!(native_kept_parent_path("./C:/../a"), "./C:/../a");
+    }
+
     #[test]
     fn portable_roots_normalization_and_error_offsets_keep_the_path_contract() {
         for (input, expected) in [
