@@ -53,19 +53,41 @@ mod native_process_signal_host {
         fn _exit(code: i32) -> !;
         #[cfg(unix)]
         fn write(file: i32, bytes: *const u8, count: usize) -> isize;
+        #[cfg(unix)]
+        fn poll(files: *mut PollFile, count: PollCount, timeout: i32) -> i32;
         #[cfg(windows)]
         fn _write(file: i32, bytes: *const u8, count: u32) -> i32;
     }
 
-    /// Writes why the program stops, once. A signal handler can call this, and
-    /// a closed standard error does not keep the program from stopping.
+    #[cfg(unix)]
+    #[repr(C)]
+    struct PollFile {
+        file: i32,
+        events: i16,
+        ready: i16,
+    }
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    type PollCount = usize;
+    #[cfg(all(unix, not(any(target_os = "linux", target_os = "android"))))]
+    type PollCount = u32;
+
+    /// Writes why the program stops, once. A signal handler can call this. A
+    /// closed or full standard error does not keep the program from stopping.
     pub(super) fn announce_forced(text: &str) {
         if FORCED.swap(true, SeqCst) {
             return;
         }
         #[cfg(unix)]
         unsafe {
-            write(2, text.as_ptr(), text.len());
+            const WRITABLE: i16 = 4;
+            let mut file = PollFile {
+                file: 2,
+                events: WRITABLE,
+                ready: 0,
+            };
+            if poll(&mut file, 1, 0) == 1 && file.ready & WRITABLE != 0 {
+                write(2, text.as_ptr(), text.len());
+            }
         }
         #[cfg(windows)]
         unsafe {

@@ -122,6 +122,17 @@ struct Running {
 }
 impl Running {
     fn start(program: &Program, directory: &Path, mode: &str) -> Self {
+        let stderr = File::create(directory.join("signal-stderr")).unwrap();
+        Self::start_with(program, directory, mode, stderr)
+    }
+    /// Starts with `error` as standard error. The output has only what the
+    /// `signal-stderr` file holds.
+    fn start_with(
+        program: &Program,
+        directory: &Path,
+        mode: &str,
+        error: impl Into<Stdio>,
+    ) -> Self {
         let stdout = directory.join("signal-stdout");
         let stderr = directory.join("signal-stderr");
         let mut command = Command::new(&program.executable);
@@ -135,7 +146,7 @@ impl Running {
             .current_dir(directory)
             .env("PATH", "")
             .stdout(Stdio::from(File::create(&stdout).unwrap()))
-            .stderr(Stdio::from(File::create(&stderr).unwrap()));
+            .stderr(error);
         Self {
             child: command.spawn().unwrap(),
             stdout,
@@ -445,6 +456,58 @@ fn shutdown_and_reserved_signal_errors_match_ts_bun_node_and_native() {
                 );
             }
         }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_full_standard_error_does_not_keep_a_forced_program_alive() {
+    let scratch = tempfile::tempdir().unwrap();
+    for (name, grace_ms) in [("second", 60_000), ("deadline", 50)] {
+        let directory = scratch.path().join(name);
+        for program in programs(&directory, false, grace_ms) {
+            let (reader, writer) = std::io::pipe().unwrap();
+            File::create(directory.join("signal-stderr")).unwrap();
+            let mut running =
+                Running::start_with(&program, &directory, "slow", writer.try_clone().unwrap());
+            fill(writer);
+            running.until("ready\n");
+            running.signal("INT");
+            if name == "second" {
+                running.until("root:start\n");
+                running.signal("INT");
+            }
+            let output = running.finish();
+            assert_eq!(
+                output.status.code(),
+                Some(130),
+                "{} {name}: {output:?}",
+                program.name
+            );
+            drop(reader);
+        }
+    }
+}
+
+/// Writes until the pipe takes no more. The writer ends with the reader.
+#[cfg(unix)]
+fn fill(mut writer: std::io::PipeWriter) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let written = std::sync::Arc::new(AtomicUsize::new(0));
+    let count = written.clone();
+    std::thread::spawn(move || {
+        while std::io::Write::write_all(&mut writer, b".").is_ok() {
+            count.fetch_add(1, Ordering::SeqCst);
+        }
+    });
+    let mut seen = 0;
+    loop {
+        std::thread::sleep(Duration::from_millis(200));
+        let now = written.load(Ordering::SeqCst);
+        if now > 0 && now == seen {
+            return;
+        }
+        seen = now;
     }
 }
 

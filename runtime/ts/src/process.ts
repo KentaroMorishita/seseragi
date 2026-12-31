@@ -376,6 +376,9 @@ export function installProcessShutdown(
 
 function forceExit(signal: NodeSignal, reason: string): void {
   try {
+    // The host opens standard error without blocking on first use. A full pipe
+    // then fails the write below instead of keeping the program alive.
+    void nodeProcess.stderr
     // The exit does not wait for a stream, so the text goes to the file.
     writeSync(2, `Seseragi forced termination: ${reason}\n`)
   } catch {
