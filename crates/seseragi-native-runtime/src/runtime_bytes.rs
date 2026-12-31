@@ -167,13 +167,15 @@ pub fn native_bytes_trait_dictionary(identity: &'static str) -> V {
             "std/byte::Hash" => V::dict(vec![(
                 "hash",
                 V::fun(vec![], |_, value| {
-                    V::Int(i64::from(native_byte_value(&value)))
+                    let byte = native_byte_value(&value);
+                    V::Int(native_content_hash(byte, || i64::from(byte)))
                 }),
             )]),
             "std/bytes::Hash" => V::dict(vec![(
                 "hash",
                 V::fun(vec![], |_, value| {
-                    V::Int(native_bytes_hash(native_bytes(&value)))
+                    let bytes = native_bytes(&value);
+                    V::Int(native_content_hash(bytes, || native_bytes_hash(bytes)))
                 }),
             )]),
             _ => panic!("Rust ABI: unsupported Bytes dictionary"),

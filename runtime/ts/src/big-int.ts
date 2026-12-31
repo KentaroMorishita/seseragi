@@ -1,6 +1,7 @@
 import type { Unit } from "./effect"
 import type { Eq } from "./equality"
 import type { Hash } from "./hash"
+import { activeIndexSeed, bigIntWords, seededWords } from "./index-seed"
 import { assertInt, MAX_INT, MIN_INT } from "./int"
 import type { Ord } from "./sequence"
 import { type Either, Equal, Greater, Left, Less, Right } from "./sum"
@@ -186,6 +187,8 @@ export const bigIntOrd: Ord<BigInt> & Eq<BigInt> = /* @__PURE__ */ (() =>
 
 export const bigIntHash: Hash<BigInt> = /* @__PURE__ */ Object.freeze({
   hash: (value): number => {
+    const seed = activeIndexSeed()
+    if (seed !== undefined) return seededWords(seed, bigIntWords(value))
     let magnitude = value < 0n ? -value : value
     let state = Math.imul(0x811c9dc5 ^ (value < 0n ? 1 : 0), 0x01000193)
     do {

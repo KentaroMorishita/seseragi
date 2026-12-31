@@ -568,7 +568,9 @@ SetのEqは挿入順を比較せず、同じ要素を持つかを比較します
 ### Map / Setのhash seedとserialization
 
 `Hash.hash` が返すIntはpureなuser-level hashです。runtimeはその結果をprocess-localなhash seedで
-mixしてからMap / Setの内部indexへ使います。seedはMap / Setの値、Eq、Show、Debug、反復順、生成code、
+mixしてからMap / Setの内部indexへ使います。seedを知らない相手が選んだ入力でも `expected` の計算量を保つため、
+runtimeがindexのためにkeyの `Hash.hash` を呼ぶ間、標準のHash instanceは、keyの内容とseedから計算した値を返して
+かまいません。それ以外で呼んだときの値は、seedと関係なく決まります。seedはMap / Setの値、Eq、Show、Debug、反復順、生成code、
 serialized dataの一部ではありません。同じ内容を異なるseedで保持したcollectionは観測上同じ値です。
 
 default seedはprocess開始時にhostのcryptographically secureなentropyから一度生成します。pureな

@@ -49,7 +49,8 @@ pub fn native_big_int_hash_dictionary() -> V {
             let V::BigInt(value) = value else {
                 panic!("Rust ABI: expected BigInt Hash argument")
             };
-            V::Int(value.get().hash())
+            let value = value.get();
+            V::Int(native_content_hash(value.content(), || value.hash()))
         }),
     )])
 }

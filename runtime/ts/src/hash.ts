@@ -1,4 +1,11 @@
 import type { Unit } from "./effect"
+import {
+  activeIndexSeed,
+  hashForIndex,
+  type IndexSeed,
+  seededHash,
+  seededInt,
+} from "./index-seed"
 import { assertInt } from "./int"
 import type { NonEmptyList } from "./list"
 
@@ -42,6 +49,20 @@ const hashScalarSequence = (value: string): number => {
   return finishHash(state)
 }
 
+// The two UTF-16 code units of a word. A unit past the end counts as zero.
+const stringWord = (value: string, index: number): number =>
+  value.charCodeAt(index * 2) | (value.charCodeAt(index * 2 + 1) << 16)
+
+const seededString = (seed: IndexSeed, value: string): number =>
+  seededHash(seed, value, (value.length + 1) >> 1, stringWord, value.length)
+
+function hashString(value: string): number {
+  const seed = activeIndexSeed()
+  return seed === undefined
+    ? hashScalarSequence(value)
+    : seededString(seed, value)
+}
+
 const requireScalar = (value: string): string => {
   const scalars = [...value]
   if (scalars.length !== 1) {
@@ -65,22 +86,30 @@ const requireScalar = (value: string): string => {
 
 /** Standard `Hash<Int>` dictionary. */
 export const intHash: Hash<number> = /* @__PURE__ */ Object.freeze({
-  hash: (value: number): number => assertInt(value),
+  hash: (value: number): number => {
+    const seed = activeIndexSeed()
+    const checked = assertInt(value)
+    return seed === undefined ? checked : seededInt(seed, checked)
+  },
 })
 
 /** Standard `Hash<Bool>` dictionary. */
 export const boolHash: Hash<boolean> = /* @__PURE__ */ Object.freeze({
-  hash: (value: boolean): number => (value ? 1 : 0),
+  hash: (value: boolean): number => {
+    const seed = activeIndexSeed()
+    const number = value ? 1 : 0
+    return seed === undefined ? number : seededInt(seed, number)
+  },
 })
 
 /** Standard `Hash<Char>` dictionary. */
 export const charHash: Hash<string> = /* @__PURE__ */ Object.freeze({
-  hash: (value: string): number => hashScalarSequence(requireScalar(value)),
+  hash: (value: string): number => hashString(requireScalar(value)),
 })
 
 /** Standard `Hash<String>` dictionary. */
 export const stringHash: Hash<string> = /* @__PURE__ */ Object.freeze({
-  hash: hashScalarSequence,
+  hash: hashString,
 })
 
 /** Standard `Hash<Unit>` dictionary. */
@@ -130,6 +159,34 @@ export function foldHashSeed(seed: HashSeed): number {
   if (typeof seed === "number") return foldInt(seed)
   const seedBits = BigInt.asUintN(64, validateSeed(seed) as bigint)
   return Number(BigInt.asUintN(32, seedBits ^ (seedBits >> 32n)))
+}
+
+/** Splits a hash seed once for all the hashes of an index. */
+export function indexSeed(seed: HashSeed): IndexSeed {
+  const bits = BigInt(seed)
+  return Object.freeze({
+    folded: foldHashSeed(seed),
+    low: Number(BigInt.asIntN(32, bits)),
+    high: Number(BigInt.asIntN(32, bits >> 32n)),
+  })
+}
+
+/**
+ * The place of a key in a Map or Set index. It is backend-internal, and only
+ * calls the dictionary once.
+ */
+export function indexHash<Value>(
+  dictionary: Hash<Value>,
+  value: Value,
+  seed: IndexSeed
+): number {
+  const own: unknown = dictionary
+  let hash: number
+  if (own === stringHash) hash = seededString(seed, value as string)
+  // A key that is an Int is mixed with the seed whole.
+  else if (own === intHash) hash = dictionary.hash(value)
+  else hash = hashForIndex(dictionary.hash, value, seed)
+  return mixFoldedHash(hash, seed.folded)
 }
 
 /** Mixes a pure user-level hash with an already validated and folded seed. */

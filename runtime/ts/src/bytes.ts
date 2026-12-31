@@ -1,6 +1,7 @@
 import type { Unit } from "./effect"
 import { bytesEq, type Eq } from "./equality"
 import type { Hash } from "./hash"
+import { activeIndexSeed, seededHash, seededInt } from "./index-seed"
 import type { Ord } from "./sequence"
 import {
   type Either,
@@ -186,7 +187,10 @@ export const byteOrd: Ord<Byte> & Eq<Byte> = /* @__PURE__ */ (() =>
 
 /** Standard `Hash<Byte>` dictionary: the unsigned byte value. */
 export const byteHash: Hash<Byte> = /* @__PURE__ */ Object.freeze({
-  hash: (value): number => value,
+  hash: (value): number => {
+    const seed = activeIndexSeed()
+    return seed === undefined ? value : seededInt(seed, value)
+  },
 })
 
 export { bytesEq }
@@ -210,9 +214,25 @@ export const bytesOrd: Ord<Bytes> & Eq<Bytes> = /* @__PURE__ */ (() =>
     },
   }))()
 
+// The four bytes of a word. Bytes past the end count as zero.
+const wordAt = (value: Uint8Array, index: number): number => {
+  const start = index * 4
+  return (
+    (value[start] as number) |
+    ((value[start + 1] as number) << 8) |
+    ((value[start + 2] as number) << 16) |
+    ((value[start + 3] as number) << 24)
+  )
+}
+
 /** Standard `Hash<Bytes>` dictionary: 32-bit FNV-1a over the bytes. */
 export const bytesHash: Hash<Bytes> = /* @__PURE__ */ Object.freeze({
   hash: (value): number => {
+    const seed = activeIndexSeed()
+    if (seed !== undefined) {
+      const { length } = value
+      return seededHash(seed, value, Math.ceil(length / 4), wordAt, length)
+    }
     let state = 0x811c9dc5
     for (let index = 0; index < value.length; index += 1) {
       state = Math.imul(state ^ (value[index] as number), 0x01000193)

@@ -258,7 +258,7 @@ fn native_json_object(entries: Vec<(String, V)>) -> V {
     let mut bucket_pairs: Vec<(u64, i64)> = Vec::with_capacity(count);
     for (index, (name, value)) in entries.into_iter().enumerate() {
         let id = index as u64;
-        let hash = native_mix_hash(native_hash_str(&name), seed);
+        let hash = native_mix_hash(native_seeded_hash(seed, name.as_str()), seed);
         let entry = V::MapEntry(Shared::new(NativeMapEntry {
             key: V::string(name),
             value,
