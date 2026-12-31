@@ -1,5 +1,12 @@
 # Change Log
 
+## [0.97.1] - 2027-01-01
+
+### Fixed
+
+- Keys that an input method takes, such as the Enter that ends a Japanese composition, no longer reach `onKeyDown` and `onKeyUp`. In the Playground that Enter no longer names a file, moves the editor's search, or opens a search result (#2742).
+- In the Tour, the browser's Select All command selects the source on WebKit, so typing replaces it. It selected the whole page (#2740).
+
 ## [0.97.0] - 2027-01-01
 
 ### Changed
