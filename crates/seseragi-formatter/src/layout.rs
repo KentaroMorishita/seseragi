@@ -965,7 +965,6 @@ fn should_join(
         && (current.iter().any(|index| {
             tokens[*index].kind == TokenKind::KeywordFn
                 || tokens[*index].kind == TokenKind::KeywordLet
-                    && delimiters.enclosing(*index).is_none()
         }) || matches!(
             (current.first(), current.get(1)),
             (Some(first), Some(second))
