@@ -1,5 +1,19 @@
 # Change Log
 
+## [0.96.9] - 2026-12-31
+
+### Changed
+
+- Formatting a file with many declarations, or with a long `do` or block, no longer slows down with the square of its size (#2700).
+- Checking a module with many functions or types that derive `Eq`, `Ord` or `Hash` no longer slows down with the square of their number (#2702).
+
+### Fixed
+
+- The formatter joins a line break after `for` and before its `<-`, and the line breaks in the header of a short `let` inside a block, so that they always take the same layout (#2608, #2691).
+- On the process and web targets, a short path segment, fragment, query entry or origin taken from a URL no longer keeps the whole URL in memory. The same holds for the path and query of an HTTP server request, and for the scheme in an `UnsupportedHttpScheme` error (#2694).
+- The language server exits with status 1 when `exit` arrives without a `shutdown` before it. After `shutdown` it refuses requests and ignores notifications (#2703).
+- On the native target, a WebSocket frame whose payload length is written in a longer form than needed closes the connection with code 1002 (#2705).
+
 ## [0.96.8] - 2026-12-31
 
 ### Changed
