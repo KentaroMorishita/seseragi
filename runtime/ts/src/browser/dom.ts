@@ -758,9 +758,10 @@ export function createBrowserDom(
           const deferredControlWrites = new Map<Element, () => void>()
           const selections = new WeakMap<Element, SelectChoice>()
           // Writes the last value of a binding to its control again. One control
-          // can have a binding for `value` and another for `checked`.
+          // can have a binding for `value` and another for `checked`, and two
+          // regions can attach the same binding, so the key is its binding ID.
           const boundControls = new Map<
-            DomBinding<Action>,
+            string,
             readonly [ValueControl, () => BrowserDomBindingApplication]
           >()
           const resetTimers = new Set<number>()
@@ -1504,7 +1505,7 @@ export function createBrowserDom(
                     const control = valueControl(target, document)
                     childCleanups.add(async () => {
                       selections.delete(control)
-                      boundControls.delete(binding)
+                      boundControls.delete(bindingId)
                     })
                     await watch(binding.source, (next) => {
                       const write = () => {
@@ -1528,7 +1529,7 @@ export function createBrowserDom(
                         deferredLeafWrites.delete(control)
                         return write() ? "property" : "none"
                       }
-                      boundControls.set(binding, [control, apply])
+                      boundControls.set(bindingId, [control, apply])
                       return apply()
                     })
                     break
@@ -1536,7 +1537,7 @@ export function createBrowserDom(
                   case "checked": {
                     const control = checkedControl(target, document)
                     childCleanups.add(async () => {
-                      boundControls.delete(binding)
+                      boundControls.delete(bindingId)
                     })
                     await watch(binding.source, (next) => {
                       const apply = (): BrowserDomBindingApplication => {
@@ -1544,7 +1545,7 @@ export function createBrowserDom(
                         control.checked = next
                         return "property"
                       }
-                      boundControls.set(binding, [control, apply])
+                      boundControls.set(bindingId, [control, apply])
                       return apply()
                     })
                     break

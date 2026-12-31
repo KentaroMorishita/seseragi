@@ -48,6 +48,9 @@ const shown = (page: Page) =>
       bound: ["input", "area", "select", "outside", "region"].map(value),
       checked: (document.getElementById("check") as HTMLInputElement).checked,
       free: ["free", "free-select"].map(value),
+      twins: [...document.querySelectorAll<HTMLInputElement>(".twin")].map(
+        (twin) => twin.value
+      ),
     }
   })
 
@@ -63,7 +66,8 @@ for (const name of Object.keys(engines)) {
       await page.locator("#free-select").selectOption("c")
       await page.locator('#region[value="c"]').waitFor()
       const bound = ["c", "c", "c", "c", "c"]
-      const before = { bound, checked: false, free: ["typed", "c"] }
+      const twins = ["c", "c"]
+      const before = { bound, checked: false, free: ["typed", "c"], twins }
       expect(await shown(page)).toEqual(before)
 
       const settle = () =>
@@ -83,7 +87,7 @@ for (const name of Object.keys(engines)) {
 
       await page.locator("#restore").click()
       await settle()
-      const after = { bound, checked: false, free: ["a", "b"] }
+      const after = { bound, checked: false, free: ["a", "b"], twins }
       expect(await shown(page)).toEqual(after)
 
       await page.evaluate(() =>

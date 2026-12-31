@@ -25,6 +25,9 @@ fn owner -> Array<html.Attribute> = match html.attribute "form" "form" {
 fn picker value: String -> dom.DomContent<Action> =
   dom.content (html.select { id: "region", value: value, children: options () }) []
 
+fn twin text: signals.MutableSignal<String> -> dom.DomContent<Action> =
+  dom.content (html.input { class: "twin", value: "a" }) [dom.bindValue ".twin" text]
+
 fn update text: signals.MutableSignal<String> -> on: signals.MutableSignal<Bool>
   -> action: Action -> Effect<{}, Never, Unit> =
   match action {
@@ -33,40 +36,47 @@ fn update text: signals.MutableSignal<String> -> on: signals.MutableSignal<Bool>
   }
 
 fn page text: signals.MutableSignal<String> -> on: signals.MutableSignal<Bool>
-  -> dom.DomContent<Action> =
-  dom.content (
-    html.div {
-      children: [
-        html.form {
-          id: "form",
-          children: [
-            html.input { id: "input", value: "a", onInput: typed },
-            html.textarea { id: "area", value: "a", onInput: typed },
-            html.select { id: "select", value: "a", children: options () },
-            html.input {
-              id: "check",
-              inputType: "checkbox",
-              checked: True,
-              onChange: toggled
-            },
-            html.div { id: "picker", children: html.fragment [] },
-            html.input { id: "free", value: "a" },
-            html.select { id: "free-select", value: "b", children: options () },
-            html.button { id: "restore", buttonType: "reset", children: "reset" }
-          ]
-        },
-        html.input { id: "outside", value: "a", attributes: owner () }
-      ]
-    }
-  ) [
-    dom.bindValue "#input" text,
-    dom.bindValue "#area" text,
-    dom.bindValue "#select" text,
-    dom.bindValue "#outside" text,
-    dom.bindChecked "#check" on,
-    dom.bindValue "#check" text,
-    dom.bindRegion "#picker" (signals.map picker text)
-  ]
+  -> dom.DomContent<Action> = {
+    let shared = twin text
+    let twins = signals.map (\_on: Bool -> shared) on
+    dom.content (
+      html.div {
+        children: [
+          html.form {
+            id: "form",
+            children: [
+              html.input { id: "input", value: "a", onInput: typed },
+              html.textarea { id: "area", value: "a", onInput: typed },
+              html.select { id: "select", value: "a", children: options () },
+              html.input {
+                id: "check",
+                inputType: "checkbox",
+                checked: True,
+                onChange: toggled
+              },
+              html.div { id: "picker", children: html.fragment [] },
+              html.div { id: "left", children: html.fragment [] },
+              html.div { id: "right", children: html.fragment [] },
+              html.input { id: "free", value: "a" },
+              html.select { id: "free-select", value: "b", children: options () },
+              html.button { id: "restore", buttonType: "reset", children: "reset" }
+            ]
+          },
+          html.input { id: "outside", value: "a", attributes: owner () }
+        ]
+      }
+    ) [
+      dom.bindValue "#input" text,
+      dom.bindValue "#area" text,
+      dom.bindValue "#select" text,
+      dom.bindValue "#outside" text,
+      dom.bindChecked "#check" on,
+      dom.bindValue "#check" text,
+      dom.bindRegion "#picker" (signals.map picker text),
+      dom.bindRegion "#left" twins,
+      dom.bindRegion "#right" twins
+    ]
+  }
 
 pub effect fn main -> Unit with dom: dom.Dom fails String = do {
   root <- dom.query "#app" |> mapError (\_e: dom.DomError -> "missing #app")
