@@ -8,7 +8,7 @@ mod structure;
 mod target_diagnostics;
 mod workspace;
 
-pub use server::run;
+pub use server::{run, run_with_exit_code};
 
 pub const SERVER_NAME: &str = "seseragi-lsp";
 pub const SERVER_VERSION: &str = seseragi_release::TOOLCHAIN_VERSION;
