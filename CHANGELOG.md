@@ -1,5 +1,27 @@
 # Change Log
 
+## [0.96.6] - 2026-12-31
+
+### Changed
+
+- `std/fs` leaves `..` to the operating system, so `link/../file` names the file beside the target of the link. A path through a directory that does not exist, such as `none/../file`, is now `FileNotFound`; call `path.normalize` first to drop `..` by its text alone. A relative `ExecutablePath` follows the same rule (#2663).
+- Ordinary writes of `std/fs` no longer wait for the disk, which took milliseconds for each write with Node and on the native target on macOS. `writeAtomic` still waits (#2665).
+- `Map` and `Set` no longer slow down with `Int` keys that do not fit in 32 bits, which could all collide. The same holds for tuples and `deriving Hash`. The numbers that `hash` returns change (#2662).
+- Type checking is faster for modules with many types that implement an operator, and for packages with long chains of imports (#2629).
+- On the process and web targets, canceling Fibers is faster, also when many of them wait for the same `Deferred` (#2656).
+
+### Fixed
+
+- `fs.metadata` accepts files that were modified before 1970 and keeps every nanosecond of their times. `fs.createDirectories` and `fs.canonicalize` give the same results on Node as on Bun and native, and `fs.removeFile` reports `IsADirectory` for a directory on macOS (#2663).
+- A web app that uses a `foreign` package no longer stops before it starts. Two names of the same file share one load (#2644).
+- On the native target, many sleeping Fibers no longer slow down the others, so timed streams such as `throttleFirst` keep to their times (#2658), and `traverseParallel` and `forEachParallel` over many values no longer take time close to quadratic in their count (#2659).
+- On the process target, a Fiber that gives up its turn with `yieldNow` while another cancellation ends no longer gets ahead and changes the result of `race` or a parallel operation (#2577).
+- On the process target, a cancellation while both sides of `streams.buffer` are writing no longer skips a `release` (#2631).
+- With Node, waits longer than about 24.8 days no longer shrink to a millisecond: the timeouts and cleanup grace periods of tests (#2632) and benchmarks (#2639), and the grace periods for stopping a program or a child process (#2651).
+- On the process and web targets, a short result of `std/path` no longer keeps the long path it came from in memory (#2667).
+- `seseragi format` opens only the blocks, tuples and records that do not fit once a long line is split, and a second run no longer changes the result (#2646, #2653).
+- `seseragi format` ignores optional line breaks inside a block with one expression (#2635), the result of `for` (#2643), an arm of a `match` on one line (#2673), and `import` and `pub import` (#2666).
+
 ## [0.96.5] - 2026-12-31
 
 ### Changed
