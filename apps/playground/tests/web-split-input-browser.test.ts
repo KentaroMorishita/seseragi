@@ -88,6 +88,7 @@ type Key = Readonly<{
   type: "keydown" | "keyup"
   key: string
   code?: string
+  repeat?: boolean
   isComposing?: boolean
   keyCode?: number
 }>
@@ -232,6 +233,18 @@ for (const engine of testEngines) {
         up("a", { isComposing: true }),
       ])
       await expectLog(page, "key Shift;up Shift;")
+    })
+    await withPage(engine, async (page) => {
+      // A key held down into a composition, and one held down out of it.
+      await press(page, [
+        down("a"),
+        down("a", { repeat: true, isComposing: true, keyCode: 229 }),
+        up("a"),
+        down("Enter", { keyCode: 229 }),
+        down("Enter", { repeat: true }),
+        up("Enter"),
+      ])
+      await expectLog(page, "key a;up a;")
     })
     await withPage(engine, async (page) => {
       // The release of the first Enter never comes.

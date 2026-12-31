@@ -421,6 +421,7 @@ composition eventを個別に配線する必要はありません。
 - handler tableとDOM markerは確定まで同じsnapshotを使い、確定後のrenderで同時に更新する。
 - input methodが処理するkeyの`keydown`は、`onKeyDown`へ渡さない。変換を確定するEnterも同じである。`keyup`は、組になる
   `keydown`を渡さなかったときだけ、`onKeyUp`へ渡さない。渡さないkeyでは、browserの既定動作を止めない。
+  押し続けたkeyの繰り返しは、最初の`keydown`を渡さなかったなら、compositionが終わった後も渡さない。
 - composition中にsubmitされた場合は、未確定controlの最終Input Actionをsource順にqueueへ入れてからSubmit Actionをdispatchする。
 
 通常の英数字入力、paste、delete、autofillはcomposition sessionを作らず、従来どおり各`input`を直ちにActionへ

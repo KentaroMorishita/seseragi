@@ -1010,10 +1010,13 @@ export function createBrowserDom(
           // the composition can be released during it.
           const composingKeys = new Set<string>()
           const inputMethodTakes = (event: Event): boolean => {
-            const { code, key } = event as globalThis.KeyboardEvent
+            const { code, key, repeat } = event as globalThis.KeyboardEvent
             // A keyboard on the screen can leave `code` empty.
             const id = code === "" ? `key:${key}` : code
             if (event.type === "keyup") return composingKeys.delete(id)
+            // A key held down belongs to whoever took its first press.
+            if (repeat)
+              return composingKeys.has(id) || nativeKeyIsComposing(event)
             if (nativeKeyIsComposing(event)) {
               composingKeys.add(id)
               return true
