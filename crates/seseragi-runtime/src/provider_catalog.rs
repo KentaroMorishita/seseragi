@@ -202,17 +202,27 @@ pub struct BrowserProviderSelection {
 pub fn browser_provider_selections(
     resolution: Option<&ProviderResolution>,
 ) -> Vec<BrowserProviderSelection> {
-    resolution
+    let mut selections: Vec<BrowserProviderSelection> = Vec::new();
+    for selection in resolution
         .into_iter()
         .flat_map(|resolution| &resolution.selected)
-        .map(|selection| BrowserProviderSelection {
+    {
+        // `main` can take one service under several names.
+        if selections
+            .iter()
+            .any(|known| known.provider == selection.provider)
+        {
+            continue;
+        }
+        selections.push(BrowserProviderSelection {
             provider: selection.provider.clone(),
             service: selection.service.clone(),
             target: selection.target.clone(),
             entry_module: selection.entry_module.clone(),
             entry_export: selection.entry_export.clone(),
-        })
-        .collect()
+        });
+    }
+    selections
 }
 
 /// Returns the toolchain-owned provider catalog for Bun process execution.
