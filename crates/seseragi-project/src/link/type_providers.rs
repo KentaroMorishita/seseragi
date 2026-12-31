@@ -15,7 +15,7 @@ struct TypeProvider {
 pub(super) fn retain_type_definitions(
     dependencies: &mut Vec<LinkedDependency>,
     targets: &BTreeMap<String, ModuleLinkTarget>,
-    providers: &[ModuleInterface],
+    providers: &[&ModuleInterface],
 ) {
     let mut pending = Vec::new();
     let mut retained = BTreeSet::new();
@@ -35,6 +35,7 @@ pub(super) fn retain_type_definitions(
         }
         let interface = providers
             .iter()
+            .copied()
             .chain(targets.values().map(ModuleLinkTarget::interface))
             .find(|interface| interface.module == provider.module)
             .cloned()
@@ -237,7 +238,7 @@ mod tests {
                 "./model".into(),
                 model(external("fixture::provider", "Box")),
             )]),
-            &[provider],
+            &[&provider],
         )
         .unwrap();
         assert_eq!(linked.interface.dependencies.len(), 1);

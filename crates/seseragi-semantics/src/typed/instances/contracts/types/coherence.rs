@@ -101,14 +101,44 @@ pub(crate) enum HeadRelation {
     Unproved,
 }
 
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(crate) struct SoleNominal(TypeIdentity);
+
+/// The positions of the heads of one trait that were seen so far, in their
+/// order. Two heads that each have a sole nominal type, and not the same one,
+/// are disjoint, so they are never compared.
+#[derive(Default)]
+pub(crate) struct SeenHeads {
+    nominal: BTreeMap<SoleNominal, Vec<usize>>,
+    other: Vec<usize>,
+    all: Vec<usize>,
+}
+
+impl SeenHeads {
+    pub(crate) fn comparable(&self, nominal: Option<&SoleNominal>) -> Vec<usize> {
+        let Some(nominal) = nominal else {
+            return self.all.clone();
+        };
+        let mut comparable = self.other.clone();
+        comparable.extend(self.nominal.get(nominal).into_iter().flatten());
+        comparable.sort_unstable();
+        comparable
+    }
+
+    pub(crate) fn add(&mut self, nominal: Option<SoleNominal>, index: usize) {
+        self.all.push(index);
+        match nominal {
+            Some(nominal) => self.nominal.entry(nominal).or_default().push(index),
+            None => self.other.push(index),
+        }
+    }
+}
+
 impl CoherenceHead {
     /// The nominal type whose arguments alone tell this head from the others of
     /// the trait. Heads with different ones are `Disjoint`: no substitution
     /// turns one of the types into the other.
-    pub(in crate::typed::instances) fn sole_nominal(
-        &self,
-        trait_identity: &str,
-    ) -> Option<TypeIdentity> {
+    pub(crate) fn sole_nominal(&self, trait_identity: &str) -> Option<SoleNominal> {
         let [argument] = self.arguments.as_slice() else {
             return None;
         };
@@ -122,7 +152,7 @@ impl CoherenceHead {
             head = *constructor;
         }
         match head {
-            Term::Named(identity) => Some(identity),
+            Term::Named(identity) => Some(SoleNominal(identity)),
             _ => None,
         }
     }

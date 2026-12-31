@@ -285,6 +285,24 @@ pub(crate) fn imported_type_canonical(
     aliases::external_canonical(resolved, owner, false)
 }
 
+/// The symbols of the types of one kind, as a set or as a table of their
+/// definitions. Reading one type must not copy the whole table.
+pub(crate) trait OwnerSet {
+    fn contains(&self, owner: &SymbolId) -> bool;
+}
+
+impl OwnerSet for BTreeSet<SymbolId> {
+    fn contains(&self, owner: &SymbolId) -> bool {
+        BTreeSet::contains(self, owner)
+    }
+}
+
+impl<Definition> OwnerSet for BTreeMap<SymbolId, Definition> {
+    fn contains(&self, owner: &SymbolId) -> bool {
+        self.contains_key(owner)
+    }
+}
+
 pub(crate) fn nominal_type_ref(
     resolved: &ResolvedModule,
     owner: SymbolId,
@@ -321,17 +339,7 @@ pub(crate) fn nominal_type_ref(
                 .foreign_modules
                 .iter()
                 .any(|foreign| foreign_owner(&foreign.members, symbol.origin))
-                || resolved
-                    .declarations
-                    .iter()
-                    .any(|declaration| match declaration {
-                        seseragi_syntax::SurfaceDecl::Type { name_span, .. }
-                        | seseragi_syntax::SurfaceDecl::Newtype { name_span, .. }
-                        | seseragi_syntax::SurfaceDecl::Struct { name_span, .. } => {
-                            *name_span == symbol.origin
-                        }
-                        _ => false,
-                    }))
+                || resolved.declares_nominal(symbol.origin))
     });
     let selected_primitive =
         symbol.is_some_and(|symbol| primitive_name_is_reused(resolved, symbol));
@@ -1621,10 +1629,13 @@ impl SemanticTypeCatalog {
         resolved: &ResolvedModule,
         type_ref: &TypeRef,
     ) -> SemanticTypeKey {
-        let owners = self.adts.keys().copied().collect::<BTreeSet<_>>();
-        let struct_owners = self.structs.keys().copied().collect::<BTreeSet<_>>();
-        let mut key =
-            semantic_key_from_type_ref(resolved, &owners, &struct_owners, &self.aliases, type_ref);
+        let mut key = semantic_key_from_type_ref(
+            resolved,
+            &self.adts,
+            &self.structs,
+            &self.aliases,
+            type_ref,
+        );
         if !self.primitive_named_parameters.is_empty() {
             // An alias gives its arguments back without the binder they name.
             let parameters = lexical_type_parameters(
@@ -1875,8 +1886,8 @@ impl SemanticTypeCatalog {
 
 fn semantic_key_from_type_ref(
     resolved: &ResolvedModule,
-    owners: &BTreeSet<SymbolId>,
-    struct_owners: &BTreeSet<SymbolId>,
+    owners: &dyn OwnerSet,
+    struct_owners: &dyn OwnerSet,
     aliases: &aliases::AliasCatalog,
     type_ref: &TypeRef,
 ) -> SemanticTypeKey {
@@ -2114,8 +2125,8 @@ fn semantic_key_from_type_ref(
 
 fn semantic_key_from_expanded_type(
     resolved: &ResolvedModule,
-    owners: &BTreeSet<SymbolId>,
-    struct_owners: &BTreeSet<SymbolId>,
+    owners: &dyn OwnerSet,
+    struct_owners: &dyn OwnerSet,
     type_ref: &TypedType,
 ) -> SemanticTypeKey {
     match type_ref {

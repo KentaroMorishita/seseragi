@@ -1,9 +1,10 @@
 //! Where a module's symbols and references are, so that a lookup does not go
 //! through all of them. Each lookup keeps the order of the module.
 use super::{
-    ResolvedModule, ResolvedReference, ResolvedScope, ResolvedSymbol, ScopeId, SymbolId, SymbolKind,
+    ResolvedModule, ResolvedReference, ResolvedScope, ResolvedSymbol, ScopeId, SymbolId,
+    SymbolKind, SymbolNamespace,
 };
-use seseragi_syntax::{ByteSpan, SurfaceDecl};
+use seseragi_syntax::{ByteSpan, SurfaceDecl, TypeRef};
 use std::{
     collections::{BTreeMap, HashMap},
     sync::OnceLock,
@@ -18,6 +19,11 @@ pub struct ResolvedIndex(OnceLock<Positions>);
 struct Positions {
     ids: HashMap<SymbolId, usize>,
     declarations: HashMap<(usize, usize), Vec<usize>>,
+    /// The number of type parameters of each declared nominal type, by its name.
+    nominals: HashMap<(usize, usize), usize>,
+    /// The instances whose first argument is a nominal type of this module.
+    instances: HashMap<SymbolId, Vec<usize>>,
+    other_instances: Vec<usize>,
     scopes: HashMap<(usize, usize), Vec<usize>>,
     symbols: HashMap<(usize, usize), Vec<usize>>,
     spellings: HashMap<String, Vec<usize>>,
@@ -83,6 +89,26 @@ impl ResolvedModule {
                     .entry(key(declaration.span()))
                     .or_default()
                     .push(at);
+                if let SurfaceDecl::Type {
+                    name_span,
+                    type_parameters,
+                    ..
+                }
+                | SurfaceDecl::Newtype {
+                    name_span,
+                    type_parameters,
+                    ..
+                }
+                | SurfaceDecl::Struct {
+                    name_span,
+                    type_parameters,
+                    ..
+                } = declaration
+                {
+                    positions
+                        .nominals
+                        .insert(key(*name_span), type_parameters.len());
+                }
             }
             for (at, scope) in self.scopes.iter().enumerate() {
                 positions
@@ -97,6 +123,18 @@ impl ResolvedModule {
                     .entry(key(reference.origin))
                     .or_default()
                     .push(at);
+            }
+            for (at, declaration) in self.declarations.iter().enumerate() {
+                let SurfaceDecl::Instance { arguments, .. } = declaration else {
+                    continue;
+                };
+                match arguments
+                    .first()
+                    .and_then(|first| self.applied_nominal(&positions, first))
+                {
+                    Some(owner) => positions.instances.entry(owner).or_default().push(at),
+                    None => positions.other_instances.push(at),
+                }
             }
             positions
         });
@@ -123,6 +161,53 @@ impl ResolvedModule {
             .into_iter()
             .flatten()
             .map(|at| &self.declarations[*at])
+    }
+
+    /// Whether a type, newtype or struct declaration has its name exactly here.
+    pub fn declares_nominal(&self, name: ByteSpan) -> bool {
+        self.positions().nominals.contains_key(&key(name))
+    }
+
+    /// The type of this module that `type_ref` gives all its arguments to.
+    /// `None` when it is another type, or when it leaves an argument open.
+    fn applied_nominal(&self, positions: &Positions, type_ref: &TypeRef) -> Option<SymbolId> {
+        let TypeRef::Named {
+            arguments, span, ..
+        } = type_ref
+        else {
+            return None;
+        };
+        if arguments
+            .iter()
+            .any(|argument| matches!(argument, TypeRef::Hole { .. }))
+        {
+            return None;
+        }
+        let owner = positions
+            .references
+            .get(&key(*span))?
+            .iter()
+            .map(|at| &self.references[*at])
+            .find(|reference| reference.namespace == SymbolNamespace::Type)?
+            .target?;
+        let symbol = &self.symbols[*positions.ids.get(&owner)?];
+        let parameters = positions.nominals.get(&key(symbol.origin))?;
+        (*parameters == arguments.len()).then_some(owner)
+    }
+
+    /// The instances for the type `first` of this module, and those whose first
+    /// argument is no type of this module, in the order of the source.
+    pub fn instances_taking(&self, first: Option<SymbolId>) -> Vec<&SurfaceDecl> {
+        let positions = self.positions();
+        let mut found = positions.other_instances.clone();
+        found.extend(
+            first
+                .and_then(|first| positions.instances.get(&first))
+                .into_iter()
+                .flatten(),
+        );
+        found.sort_unstable();
+        found.into_iter().map(|at| &self.declarations[at]).collect()
     }
 
     /// The scopes of exactly this part of the source.

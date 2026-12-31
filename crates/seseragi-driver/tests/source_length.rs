@@ -1,5 +1,6 @@
 //! The time of an analysis follows the length of the source.
-use seseragi_driver::{analyze_module, CompileInput};
+use seseragi_driver::{analyze_module, analyze_project, CompileInput, ProjectModuleInput};
+use seseragi_project::ModuleGraph;
 use std::{
     fmt::Write,
     time::{Duration, Instant},
@@ -10,26 +11,31 @@ const GROWTH: usize = 6;
 /// Between the growth of a linear analysis (6) and a quadratic one (36).
 const LIMIT: u32 = 15;
 
-fn fastest(source: &str) -> Duration {
+fn fastest(analyze: impl Fn()) -> Duration {
     (0..3)
         .map(|_| {
             let started = Instant::now();
-            let analysis = analyze_module(CompileInput::new("long.ssrg", "fixture/long", source));
-            let elapsed = started.elapsed();
-            assert!(
-                analysis.diagnostics.diagnostics.is_empty(),
-                "{:?}",
-                analysis.diagnostics
-            );
-            elapsed
+            analyze();
+            started.elapsed()
         })
         .min()
         .expect("three runs")
 }
 
+fn analyze(source: &str) {
+    let analysis = analyze_module(CompileInput::new("long.ssrg", "fixture/long", source));
+    assert!(
+        analysis.diagnostics.diagnostics.is_empty(),
+        "{:?}",
+        analysis.diagnostics
+    );
+}
+
 fn assert_follows_length(name: &str, source: impl Fn(usize) -> String) {
-    let small = fastest(&source(SMALL));
-    let large = fastest(&source(SMALL * GROWTH));
+    let small_source = source(SMALL);
+    let large_source = source(SMALL * GROWTH);
+    let small = fastest(|| analyze(&small_source));
+    let large = fastest(|| analyze(&large_source));
     assert!(
         large < small * LIMIT,
         "{name}: {small:?} became {large:?} for {GROWTH} times the source"
@@ -113,9 +119,64 @@ fn derived_instances() {
 }
 
 #[test]
+fn operators_of_many_types() {
+    assert_follows_length("operators of many types", |count| {
+        (0..count / 3).fold(String::new(), |mut source, at| {
+            writeln!(
+                source,
+                "struct S{at} {{ v: Int }}\nimpl S{at} {{\n  operator + self -> other: S{at} -> S{at} = S{at} {{ v: self.v + other.v }}\n}}"
+            )
+            .unwrap();
+            source
+        })
+    });
+}
+
+#[test]
 fn lines_of_comments() {
     // A parser reads comments faster than code.
     assert_follows_length("comments", |count| {
         format!("{}let a = 1\n", "// a line\n".repeat(count * 40))
     });
+}
+
+/// Each module imports the one before it.
+fn analyze_chain(modules: usize) {
+    let name = |at: usize| format!("fixture/chain::m{at}");
+    let mut graph = ModuleGraph::new();
+    let mut inputs = Vec::new();
+    for at in 0..modules {
+        let mut source = format!("pub type T{at} deriving Eq, Show = | A{at} | B{at} Int\n");
+        let mut imports = Vec::new();
+        if at > 0 {
+            let before = at - 1;
+            imports.push((format!("./m{before}"), name(before)));
+            source.insert_str(0, &format!("import {{ g{before} }} from \"./m{before}\"\n"));
+            writeln!(source, "pub fn g{at} x: Int -> Int = g{before} x + 1").unwrap();
+        } else {
+            source.push_str("pub fn g0 x: Int -> Int = x\n");
+        }
+        graph.add_module(name(at), imports).unwrap();
+        inputs.push(ProjectModuleInput::new(
+            format!("m{at}.ssrg"),
+            name(at),
+            source,
+            format!("dist/m{at}.js"),
+        ));
+    }
+    let analysis = analyze_project(graph, inputs).unwrap();
+    assert_eq!(analysis.documents.len(), modules);
+    for document in analysis.documents.values() {
+        assert!(document.diagnostics.diagnostics.is_empty());
+    }
+}
+
+#[test]
+fn modules_that_import_one_another() {
+    let small = fastest(|| analyze_chain(25));
+    let large = fastest(|| analyze_chain(25 * GROWTH));
+    assert!(
+        large < small * LIMIT,
+        "chain: {small:?} became {large:?} for {GROWTH} times the modules"
+    );
 }
