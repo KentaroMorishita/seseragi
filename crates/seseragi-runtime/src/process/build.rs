@@ -236,6 +236,7 @@ fn build_main_with_optional_source(
                 &contract,
                 "./main.ts",
                 "web-single-file",
+                vec![("main.ts", compiled)],
                 &compiled.generated.metadata.profile,
                 None,
                 None,
@@ -423,6 +424,12 @@ pub fn build_local_project_with_programs(
                 &contract,
                 &format!("./{}", path_string(&entry_path)),
                 "web-local-project",
+                project
+                    .compiled
+                    .modules
+                    .values()
+                    .map(|m| (m.generated.metadata.outputs.typescript.as_str(), m))
+                    .collect(),
                 &entry.generated.metadata.profile,
                 project.web.as_ref(),
                 project.compiled.provider_resolution.as_ref(),
@@ -524,6 +531,7 @@ fn finish_web_build(
     contract: &crate::MainContract,
     entry_module: &str,
     kind: &'static str,
+    modules: Vec<(&str, &CompiledModule)>,
     profile: &str,
     web: Option<&(PathBuf, seseragi_project::ManifestWeb)>,
     providers: Option<&seseragi_driver::ProviderResolution>,
@@ -542,6 +550,7 @@ fn finish_web_build(
         staging,
         BuildTarget::Web,
         "assets/app.js",
+        &modules,
         profile,
         artifact_options,
     )?;
@@ -1278,6 +1287,7 @@ fn finish_process_release(
         staging,
         BuildTarget::Process,
         "entry.js",
+        &[],
         "release",
         artifact_options,
     )?;
@@ -1313,10 +1323,70 @@ fn finish_process_release(
     Ok(())
 }
 
+// Use the browser bundler's own resolution, including conditional exports.
+// Only generated modules with Task calls need a second bundling pass.
+fn bind_web_task_loaders(
+    staging: &Path,
+    modules: &[(&str, &CompiledModule)],
+) -> Result<bool, String> {
+    if !modules.iter().any(|(_, module)| {
+        module
+            .typescript_ir
+            .foreign_modules
+            .iter()
+            .any(|foreign| foreign.needs_task_loader())
+    }) {
+        return Ok(false);
+    }
+    let bytes = fs::read(staging.join(".seseragi-bundle-meta.json")).map_err(|e| e.to_string())?;
+    let metadata: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    let mut changed = false;
+    for &(path, module) in modules {
+        // Unreachable modules are absent from the bundle.
+        let Some(input) = metadata["inputs"].get(path) else {
+            continue;
+        };
+        let mut identities = std::collections::BTreeMap::new();
+        for foreign in module
+            .typescript_ir
+            .foreign_modules
+            .iter()
+            .filter(|f| f.needs_task_loader())
+        {
+            let resolved = input["imports"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|item| item["original"] == foreign.specifier)
+                .and_then(|item| item["path"].as_str())
+                .ok_or_else(|| {
+                    format!(
+                        "missing browser bundle resolution for {} in {path}",
+                        foreign.specifier
+                    )
+                })?;
+            identities.insert(foreign.specifier.clone(), format!("bundle:{resolved}"));
+        }
+        if identities.is_empty() {
+            continue;
+        }
+        let bound = seseragi_driver::bind_bundled_foreign_modules(module, &identities)
+            .map_err(|e| format!("failed to emit bundled foreign modules: {e:?}"))?;
+        fs::write(
+            staging.join(canonical_output_path(path)?),
+            bound.generated.typescript,
+        )
+        .map_err(|e| e.to_string())?;
+        changed = true;
+    }
+    Ok(changed)
+}
+
 fn bundle_program(
     staging: &Path,
     target: BuildTarget,
     output_path: &str,
+    modules: &[(&str, &CompiledModule)],
     profile: &str,
     options: crate::artifact::ArtifactOptions,
 ) -> Result<(), String> {
@@ -1365,6 +1435,9 @@ fn bundle_program(
         Ok(())
     };
     invoke(false)?;
+    if bind_web_task_loaders(staging, modules)? {
+        invoke(false)?;
+    }
     let unminified = fs::metadata(staging.join(output_path))
         .map_err(|error| error.to_string())?
         .len();

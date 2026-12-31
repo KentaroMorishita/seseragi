@@ -364,16 +364,18 @@ fn render_foreign_modules(output: &mut String, module: &TypeScriptModule) {
             render_foreign_namespace_types(output, namespace, foreign.exported);
         }
         let loader = format!("_ssrg_foreign_loader_{module_index}");
-        if foreign.pure_load {
+        if foreign.needs_task_loader() {
+            let identity = foreign.bundled_identity.as_ref().map_or_else(
+                || format!("import.meta.resolve({:?})", foreign.specifier),
+                |key| format!("{key:?}"),
+            );
+            let load = if foreign.pure_load {
+                format!("Promise.resolve(_ssrg_foreign_module_{module_index})")
+            } else {
+                format!("import({:?})", foreign.specifier)
+            };
             output.push_str(&format!(
-                "const {loader} = _ssrg_foreign_createTaskModule(() => Promise.resolve(_ssrg_foreign_module_{module_index}), import.meta.resolve({:?}));\n",
-                foreign.specifier,
-            ));
-        } else {
-            output.push_str(&format!(
-                "const {loader} = _ssrg_foreign_createTaskModule(() => import({:?}), import.meta.resolve({:?}));\n",
-                foreign.specifier,
-                foreign.specifier
+                "const {loader} = _ssrg_foreign_createTaskModule(() => {load}, {identity});\n"
             ));
         }
         for value in &foreign.values {
