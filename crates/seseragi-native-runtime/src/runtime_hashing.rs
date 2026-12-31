@@ -20,6 +20,13 @@ fn native_hash_str(text: &str) -> i64 {
     }
 }
 
+// Mixes both 32-bit halves of a hash into the state, one after the other. One
+// folded half would make different Ints collide whatever the seed is.
+pub fn native_mix_int(state: u32, hash: i64) -> u32 {
+    let low = (state ^ hash as u32).wrapping_mul(0x01000193);
+    (low ^ (hash >> 32) as u32).wrapping_mul(0x01000193)
+}
+
 pub fn native_hash_dictionary(identity: &'static str) -> V {
     cached(identity, || {
         let code: fn(&[V], V) -> V = match identity {
@@ -78,6 +85,18 @@ mod hashing_tests {
                 char_hash.apply(V::Char(scalar)).render(),
                 text_hash.apply(V::text(&scalar.to_string())).render()
             );
+        }
+        // The same numbers as `mixHash` of the TS runtime with the seed 0.
+        for (hash, expected) in [
+            (0, 1253096711),
+            (-1, 1874009918),
+            (1, 615406048),
+            (4294967296, 1236320148),
+            (4294967297, 632183631),
+            (-4294967296, 3025122041),
+            (9007199254740991, 1662194590),
+        ] {
+            assert_eq!(native_mix_hash(hash, 0), expected, "{hash}");
         }
         drop((int, char_hash, text_hash));
         clear_dictionaries();

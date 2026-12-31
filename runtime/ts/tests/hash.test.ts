@@ -8,6 +8,7 @@ import {
   processHashSeed,
   resetProcessHashSeedForTest,
   stringHash,
+  tupleHash,
   unitHash,
 } from "../src/hash"
 
@@ -68,6 +69,29 @@ describe("process-local hash indexing", () => {
     resetProcessHashSeedForTest()
     host.__SESERAGI_HASH_SEED__ = Number.MAX_SAFE_INTEGER + 1
     expect(() => processHashSeed()).toThrow("Seseragi Int overflow")
+  })
+
+  test("keeps Ints apart that differ in either half, whatever the seed", () => {
+    // The first two shapes were one bucket before both halves were mixed.
+    const shapes = [
+      (index: number) => index * 4_294_967_296 + index,
+      (index: number) => index * 4_294_967_296,
+      (index: number) => index,
+      (index: number) => -index,
+    ]
+    const pair = tupleHash(intHash, intHash)
+    for (const shape of shapes) {
+      const keys = Array.from({ length: 10_000 }, (_, index) => shape(index))
+      for (const seed of [0, 1, -77, 123_456_789]) {
+        const mixed = new Set(keys.map((key) => mixHash(key, seed)))
+        expect(mixed.size).toBeGreaterThan(9_990)
+      }
+      const inTuples = new Set(keys.map((key) => pair.hash([key, 1])))
+      expect(inTuples.size).toBeGreaterThan(9_990)
+    }
+    // The native runtime checks the same numbers.
+    expect(mixHash(4_294_967_297, 0)).toBe(632_183_631)
+    expect(mixHash(-4_294_967_296, 0)).toBe(3_025_122_041)
   })
 
   test("mixes deterministically for an explicit seed", () => {

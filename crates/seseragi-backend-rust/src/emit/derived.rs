@@ -487,7 +487,7 @@ impl Backend<'_> {
                 "eq" => body.push_str(&format!("if !{call}.apply({right}).boolean() {{ return V::Bool(false); }}")),
                 "compare" => body.push_str(&format!("let order = {call}.apply({right}); if !order.tagged(\"std/prelude::Equal\") {{ return order; }}")),
                 "hash" if seed.is_none() => body.push_str(&format!("return {call};")),
-                "hash" => body.push_str(&format!("let V::Int(hash) = {call} else {{ panic!(\"Rust ABI: Hash result\") }}; state = (state ^ hash as u32).wrapping_mul(16777619);")),
+                "hash" => body.push_str(&format!("let V::Int(hash) = {call} else {{ panic!(\"Rust ABI: Hash result\") }}; state = native_mix_int(state, hash);")),
                 // An ADT payload has no label. It is parenthesized when its
                 // dictionary renders an application, a negative number, or a
                 // Range.
