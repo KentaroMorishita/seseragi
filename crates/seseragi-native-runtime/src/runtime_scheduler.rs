@@ -273,15 +273,18 @@ struct NativeTask {
     yielding: bool,
 }
 impl NativeTask {
-    // The task waits for a host operation that the scheduler polls.
+    // The task sleeps on the host clock or waits for a host operation.
     fn has_host_wait(&self) -> bool {
+        self.timer.is_some() || self.has_polled_wait()
+    }
+    // The task waits for a host operation that the scheduler polls.
+    fn has_polled_wait(&self) -> bool {
         self.file.is_some()
             || self.external.is_some()
             || self.http_server.is_some()
             || self.websocket.is_some()
             || self.stdin.is_some()
             || self.child.is_some()
-            || self.timer.is_some()
             || self.process_signal.is_some()
     }
 }
@@ -304,10 +307,14 @@ struct NativeScheduler {
     // Boxed, so a turn that takes a task out and puts it back moves only a
     // pointer.
     tasks: BTreeMap<usize, Box<NativeTask>>,
-    // Every task with a host wait, and possibly tasks whose wait has ended.
-    // The polls visit only these, in task order, so a turn does not cost
-    // time for each Fiber blocked on a Queue, Semaphore, Deferred or Fiber.
+    // Every task with a host wait other than a sleep, and possibly tasks whose
+    // wait has ended. The polls visit only these, in task order, so a turn
+    // does not cost time for each Fiber that sleeps or is blocked on a Queue,
+    // Semaphore, Deferred or Fiber.
     hosted: std::collections::BTreeSet<usize>,
+    // The tasks that sleep on the host clock, by deadline and then by task.
+    // A turn looks only at the first ones.
+    sleepers: std::collections::BTreeSet<(std::time::Instant, usize)>,
     // The tasks that sleep on a test clock.
     test_sleepers: std::collections::BTreeSet<usize>,
     // A stdin or child wait began and no poll has seen it. Its input may be
@@ -496,7 +503,7 @@ impl NativeScheduler {
         }
         let tasks = &self.tasks;
         self.hosted
-            .retain(|id| tasks.get(id).is_some_and(|task| task.has_host_wait()));
+            .retain(|id| tasks.get(id).is_some_and(|task| task.has_polled_wait()));
         self.poll_process_signals();
         self.poll_files();
         native_run_host_service();
@@ -781,6 +788,7 @@ impl NativeScheduler {
             })
             .collect::<std::collections::BTreeSet<_>>();
         self.hosted.retain(|id| !removed.contains(id));
+        self.sleepers.retain(|(_, id)| !removed.contains(id));
         self.test_sleepers.retain(|id| !removed.contains(id));
         self.deciding.retain(|id| !removed.contains(id));
         // A parent of the case may wait for its child, and both go away here.
@@ -824,7 +832,8 @@ impl NativeScheduler {
             self.yielded.retain(|queued| *queued != id);
             self.ready.push_back(id);
         }
-        if task.timer.take().is_some() {
+        if let Some(timer) = task.timer.take() {
+            self.sleepers.remove(&(timer.deadline, id));
             task.machine.resume(Err(NativeExit::Cancelled));
             self.ready.push_back(id);
         }
@@ -889,16 +898,27 @@ impl NativeScheduler {
     }
     // Puts back a task taken out for a turn and notes a host wait it started.
     fn restore(&mut self, id: usize, task: Box<NativeTask>) {
-        if task.has_host_wait() {
+        if let Some(timer) = &task.timer {
+            self.sleepers.insert((timer.deadline, id));
+        }
+        if task.has_polled_wait() {
             self.hosted.insert(id);
         }
         self.tasks.insert(id, task);
     }
-    // The tasks with a host wait, in task order.
+    // The tasks with a host wait other than a sleep, in task order.
     fn hosted_tasks(&self) -> impl Iterator<Item = (usize, &NativeTask)> {
         self.hosted
             .iter()
             .filter_map(|id| self.tasks.get(id).map(|task| (*id, &**task)))
+    }
+    // The tasks that sleep on the host clock or wait for a host operation.
+    fn host_waits(&self) -> impl Iterator<Item = &NativeTask> {
+        self.sleepers
+            .iter()
+            .filter_map(|(_, id)| self.tasks.get(id).map(|task| &**task))
+            .chain(self.hosted_tasks().map(|(_, task)| task))
+            .filter(|task| task.has_host_wait())
     }
     fn poll_websocket(&mut self) {
         // A WebSocket delivers what it received only once no Fiber can run,
