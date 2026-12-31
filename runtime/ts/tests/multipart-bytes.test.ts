@@ -45,6 +45,41 @@ describe("Multipart and Bytes optimizations", () => {
     )
   })
 
+  test("parts keep their order, also when two forms share the first ones", async () => {
+    type Form = Multipart.Multipart<unknown, never>
+    const append = (name: string, form: Form): Form => {
+      const added = Multipart.appendText(name, "v", form)
+      if (added.tag !== "Right") throw new Error(`refused ${name}`)
+      return added.value
+    }
+    const names = async (form: Form): Promise<string[]> => {
+      const context = createEffectExecution().context
+      const cursor = await Multipart.body(form).stream.open(undefined, context)
+      const decoder = new TextDecoder()
+      let text = ""
+      for (
+        let next = await cursor.next(context);
+        !next.done;
+        next = await cursor.next(context)
+      ) {
+        text += decoder.decode(next.value)
+      }
+      await cursor.close()
+      return [...text.matchAll(/name="([^"]*)"/g)].map((match) => match[1]!)
+    }
+    const shared = append("b", append("a", Multipart.empty(undefined)))
+    const left = append("left", shared)
+    const right = append("right", shared)
+    expect(await names(shared)).toEqual(["a", "b"])
+    expect(await names(left)).toEqual(["a", "b", "left"])
+    expect(await names(right)).toEqual(["a", "b", "right"])
+
+    let many: Form = Multipart.empty(undefined)
+    const expected = Array.from({ length: 20_000 }, (_, index) => `f${index}`)
+    for (const name of expected) many = append(name, many)
+    expect(await names(many)).toEqual(expected)
+  })
+
   test("Multipart rejects empty/control disposition values and invalid MIME types", () => {
     const mp = Multipart.empty<unknown, never>(undefined)
     expect(Multipart.appendText("", "v", mp)).toEqual({

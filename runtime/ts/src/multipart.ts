@@ -6,7 +6,7 @@ import { type Either, Left, type Maybe, Right } from "./sum"
 
 const MULTIPART = Symbol("seseragi.multipart")
 const encoder = new TextEncoder()
-const CRLF_BYTES = /* @__PURE__ */ (new Uint8Array([13, 10]) as Bytes)
+const CRLF_BYTES = /* @__PURE__ */ new Uint8Array([13, 10]) as Bytes
 const HEX_CHARS = "0123456789abcdef"
 const MIME_TYPE_RE =
   // biome-ignore lint/suspicious/noControlCharactersInRegex: quoted values must reject control characters
@@ -22,7 +22,14 @@ const NOTHING_STRING: Maybe<string> = /* @__PURE__ */ Object.freeze({
 export type Multipart<Environment, Failure> = Readonly<{
   readonly [MULTIPART]: true
   readonly boundary: string
-  readonly parts: ReadonlyArray<MultipartPart<Environment, Failure>>
+  readonly parts: AddedParts<Environment, Failure> | undefined
+}>
+
+// The last part and those before it, so that adding a part copies none of the
+// others.
+type AddedParts<Environment, Failure> = Readonly<{
+  readonly before: AddedParts<Environment, Failure> | undefined
+  readonly part: MultipartPart<Environment, Failure>
 }>
 
 export type MultipartBuildError =
@@ -58,7 +65,7 @@ export const InvalidMultipartMimeType = (value: string): MultipartBuildError =>
 export function empty<Environment, Failure>(
   _unit: Unit
 ): Multipart<Environment, Failure> {
-  return multipartValue(randomBoundary(), [])
+  return multipartValue(randomBoundary(), undefined)
 }
 
 export function appendText<Environment, Failure>(
@@ -112,16 +119,18 @@ export function appendBody<Environment, Failure>(
   if (resolvedMime !== undefined && !validMimeType(resolvedMime)) {
     return Left(InvalidMultipartMimeType(resolvedMime))
   }
-  const nextParts = multipart.parts.slice()
-  nextParts.push(
-    Object.freeze({
-      name,
-      filename: resolvedFilename,
-      mimeType: resolvedMime,
-      body: content,
-    })
+  const part = Object.freeze({
+    name,
+    filename: resolvedFilename,
+    mimeType: resolvedMime,
+    body: content,
+  })
+  return Right(
+    multipartValue(
+      multipart.boundary,
+      Object.freeze({ before: multipart.parts, part })
+    )
   )
-  return Right(multipartValue(multipart.boundary, nextParts))
 }
 
 export function contentType<Environment, Failure>(
@@ -135,6 +144,7 @@ export function body<Environment, Failure>(
 ): Body<Environment, Failure> {
   const content = fromPull<Environment, Failure, Bytes>(
     async (environment, context) => {
+      const parts = partsInOrder(multipart)
       let index = 0
       let phase: "header" | "body" | "ending" | "final" = "header"
       let cursor: StreamCursor<Bytes> | undefined
@@ -153,7 +163,7 @@ export function body<Environment, Failure>(
         async pull() {
           if (closed) return { done: true, value: undefined }
           while (true) {
-            if (index >= multipart.parts.length) {
+            if (index >= parts.length) {
               if (phase === "final") {
                 await close()
                 return { done: true, value: undefined }
@@ -161,10 +171,7 @@ export function body<Environment, Failure>(
               phase = "final"
               return item(bytes(`--${multipart.boundary}--\r\n`))
             }
-            const part = multipart.parts[index] as MultipartPart<
-              Environment,
-              Failure
-            >
+            const part = parts[index] as MultipartPart<Environment, Failure>
             if (phase === "header") {
               phase = "body"
               cursor = await part.body.stream.open(environment, context)
@@ -195,13 +202,23 @@ export function body<Environment, Failure>(
 
 function multipartValue<Environment, Failure>(
   boundary: string,
-  parts: MultipartPart<Environment, Failure>[]
+  parts: AddedParts<Environment, Failure> | undefined
 ): Multipart<Environment, Failure> {
   return Object.freeze({
     [MULTIPART]: true as const,
     boundary,
-    parts: Object.freeze(parts),
+    parts,
   })
+}
+
+function partsInOrder<Environment, Failure>(
+  multipart: Multipart<Environment, Failure>
+): MultipartPart<Environment, Failure>[] {
+  const parts: MultipartPart<Environment, Failure>[] = []
+  for (let rest = multipart.parts; rest !== undefined; rest = rest.before) {
+    parts.push(rest.part)
+  }
+  return parts.reverse()
 }
 
 function randomBoundary(): string {
