@@ -778,7 +778,15 @@ async function waitForExit(
   const timedOut = await Promise.race([
     exited.then(() => false),
     new Promise<boolean>((resolveTimeout) => {
-      timer = setTimeout(() => resolveTimeout(true), graceMilliseconds)
+      // A host timer fires at once when its delay does not fit in 31 bits.
+      const wait = (remaining: number): void => {
+        const step = Math.min(remaining, 2_147_483_647)
+        timer = setTimeout(() => {
+          if (remaining > step) wait(remaining - step)
+          else resolveTimeout(true)
+        }, step)
+      }
+      wait(graceMilliseconds)
     }),
   ])
   if (timer !== undefined) clearTimeout(timer)
