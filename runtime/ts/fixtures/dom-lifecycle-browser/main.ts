@@ -1403,4 +1403,56 @@ const pointerMounted = await createBrowserDom(
 assert(pointerMounted.kind === "success", "the pointer target must mount")
 window.domLifecyclePointers = pointerLog
 
+// The references of a content are collected once, however many bindings use
+// them, and one that a region adds later is still its own.
+const manyRoot = document.createElement("div")
+host.append(manyRoot)
+const manyRefs = Array.from({ length: 50 }, (_, index) =>
+  elementRef(`many-${index}`)
+)
+const manyContent = (label: string) =>
+  reactiveContent(
+    div({
+      children: manyRefs.map((reference) => span({ elementRef: reference })),
+    }),
+    manyRefs.map((reference, index) =>
+      bind(textTarget(reference), constant(`${label}${index}`))
+    )
+  )
+const manySource = await effectValue(make(manyContent("a")))
+const collections: string[] = []
+const queryAll = Element.prototype.querySelectorAll
+Element.prototype.querySelectorAll = function (this: Element, query: string) {
+  if (query === "[data-ssrg-ref]") collections.push(query)
+  return queryAll.call(this, query)
+} as typeof queryAll
+try {
+  const manyMounted = await run(
+    mountContent(
+      defaultOptions(unit),
+      createDomTarget(manyRoot),
+      () => () => unit,
+      reactiveContent(div({ id: "many" }), [bindRegion("#many", manySource)])
+    ),
+    { dom: createBrowserDom(document, () => undefined).service },
+    createEffectExecution().context
+  )
+  assert(manyMounted.kind === "success", "many references must mount")
+  for (const label of ["a", "b"]) {
+    if (label === "b") {
+      await effectValue(update(() => manyContent("b"), manySource))
+    }
+    assert(
+      [...manyRoot.querySelectorAll("span")].every(
+        (element, index) => element.textContent === `${label}${index}`
+      ),
+      "each reference must bind its own element"
+    )
+  }
+  assert(collections.length === 2, "each content collects references once")
+  await unmountTwice(manyMounted.value)
+} finally {
+  Element.prototype.querySelectorAll = queryAll
+}
+
 document.documentElement.dataset.domLifecycle = "complete"
