@@ -43,6 +43,9 @@ for (const budget of budgets) {
       run(["lock", "update", input])
     }
     const artifact = join(output, budget.id)
+    // A restored CI cache keeps the directories of an earlier output but not
+    // its files, and the CLI refuses to replace a directory it cannot identify.
+    rmSync(artifact, { recursive: true, force: true })
     run([
       "build",
       entry,
