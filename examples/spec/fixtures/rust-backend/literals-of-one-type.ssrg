@@ -1,0 +1,32 @@
+import * as array from "std/array"
+import * as list from "std/list"
+import * as maybe from "std/maybe"
+
+alias Point = { y: Int }
+alias Entry = { point: Point, note?: String, tags: Array<String> }
+
+fn same a: Point -> b: Point -> Bool = a == b
+fn sameEntry a: Entry -> b: Entry -> Bool = a == b
+
+pub effect fn main = do {
+  println $ show (same { y: 1 } { y: 2 }, same { y: 1 } { y: 1 }, { y: 2 } != { y: 1 })
+  println $
+    show (sameEntry { point: { y: 1 }, tags: ["a"] } {
+      point: { y: 1 },
+      tags: ["a"]
+    })
+  println $
+    show (sameEntry { point: { y: 1 }, tags: [] } {
+      point: { y: 1 },
+      note: "n",
+      tags: []
+    })
+  println $ show (maybe.withDefault { y: 0 } (array.get 0 [{ y: 3 }]))
+  println $ show (maybe.withDefault { y: 0 } (array.get 5 [{ y: 3 }])).y
+  println $ show (maybe.withDefault (0, "a") (array.get 0 [(3, "b")]))
+  println $ show (maybe.withDefault Nothing (array.get 0 [Just 3]))
+  println $ show (maybe.orElse (Just (1, "a")) (array.get 1 [(3, "b")]))
+  println $ show (list.append `[(1, "a")] `[(2, "b")])
+  println $ show (list.append `[{ y: 1 }] `[{ y: 2 }])
+  println $ show (list.concat `[`[(1, "a")], `[], `[(2, "b")]])
+}

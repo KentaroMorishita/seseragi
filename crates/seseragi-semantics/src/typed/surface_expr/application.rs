@@ -1746,12 +1746,14 @@ pub(crate) fn type_known_application_with_explicit(
     };
     // An argument may be typed before the call fixes the parameter: the `B` of
     // `map narrow rows` comes from the expected result.
-    for ((child, known), parameter) in child_analyses
+    for (index, ((child, known), parameter)) in child_analyses
         .iter_mut()
         .zip(&mut semantic_arguments)
         .zip(&application.parameters)
+        .enumerate()
     {
-        if super::hidden_fields::drop_hidden_fields(child, Some(parameter)) {
+        let declared = signature.parameters.get(index);
+        if super::hidden_fields::take_fixed_type(child, parameter, declared) {
             *known = Some(parameter.clone());
         }
     }
@@ -2966,6 +2968,28 @@ pub(super) fn fill_holes(open: &TypedType, known: &TypedType) -> TypedType {
                     .collect(),
             }
         }
+        (
+            TypedType::Record { closed, fields },
+            TypedType::Record {
+                fields: known_fields,
+                ..
+            },
+        ) => TypedType::Record {
+            closed: *closed,
+            fields: fields
+                .iter()
+                .map(|field| {
+                    let known = known_fields.iter().find(|known| known.name == field.name);
+                    crate::TypedRecordField {
+                        type_ref: known.map_or_else(
+                            || field.type_ref.clone(),
+                            |known| fill_holes(&field.type_ref, &known.type_ref),
+                        ),
+                        ..field.clone()
+                    }
+                })
+                .collect(),
+        },
         (open, _) => open.clone(),
     }
 }

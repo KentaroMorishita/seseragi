@@ -136,11 +136,15 @@ export const eitherMonad = /* @__PURE__ */ (() =>
         >,
   }))()
 
-export function withDefault<A>(fallback: A, value: Maybe<A>): A {
+// Generated literals have narrow types, so the two values may differ in type.
+export function withDefault<A, B = A>(fallback: B, value: Maybe<A>): A | B {
   return value.tag === "Nothing" ? fallback : value.value
 }
 
-export function orElse<A>(fallback: Maybe<A>, value: Maybe<A>): Maybe<A> {
+export function orElse<A, B = A>(
+  fallback: Maybe<B>,
+  value: Maybe<A>
+): Maybe<A> | Maybe<B> {
   return value.tag === "Nothing" ? fallback : value
 }
 

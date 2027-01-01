@@ -666,7 +666,8 @@ export const tupleEq = <Value extends readonly unknown[]>(
 export const recordEq = <Value extends object>(
   names: ReadonlyArray<string>,
   optional: ReadonlyArray<boolean>,
-  ...fields: ReadonlyArray<Eq<unknown>>
+  // Each dictionary takes the type of its own field.
+  ...fields: ReadonlyArray<Eq<never>>
 ): Eq<Value> => {
   if (names.length !== optional.length || names.length !== fields.length) {
     throw new Error("record Eq metadata length mismatch")
