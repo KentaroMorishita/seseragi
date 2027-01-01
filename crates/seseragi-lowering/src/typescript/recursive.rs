@@ -111,12 +111,20 @@ fn cyclic_members(edges: &BTreeMap<String, BTreeSet<String>>) -> BTreeSet<String
 
 fn providerless_effect_type(module: &CoreModule, function: &CoreFunction) -> Option<CoreType> {
     if function.parameters.is_empty()
-        || !function.type_parameters.is_empty()
+        || function
+            .type_parameters
+            .iter()
+            .any(seseragi_syntax::TypeParameter::is_constructor)
         || !function.constraints.is_empty()
     {
         return None;
     }
-    let checked = closed_type(module, function.value_type.as_ref()?)?;
+    let type_params = function
+        .type_parameters
+        .iter()
+        .map(|parameter| parameter.name.as_str())
+        .collect::<BTreeSet<_>>();
+    let checked = closed_type(module, function.value_type.as_ref()?, &type_params)?;
     let mut result = &checked;
     for parameter in &function.parameters {
         let CoreType::Function {
@@ -126,7 +134,7 @@ fn providerless_effect_type(module: &CoreModule, function: &CoreFunction) -> Opt
         else {
             return None;
         };
-        let actual = closed_type(module, &parameter.type_ref)?;
+        let actual = closed_type(module, &parameter.type_ref, &type_params)?;
         if expected.as_ref() != &actual
             || !matches!(parameter.kind.as_str(), "named" | "implicit")
             || (parameter.kind == "implicit" && !canonical_is(&actual, "std/prelude::Unit"))
@@ -149,6 +157,7 @@ fn providerless_effect_type(module: &CoreModule, function: &CoreFunction) -> Opt
             result,
             CoreType::ExternalNamed { canonical, .. }
                 if module.structs.iter().any(|item| item.symbol == *canonical)
+                    || module.adts.iter().any(|item| item.symbol == *canonical)
         ))
     .then_some(checked)
 }
@@ -164,13 +173,10 @@ fn owner(module: &CoreModule, name: &str) -> Option<String> {
     if let Some(structure) = module.structs.iter().find(|item| item.name == name) {
         return Some(structure.symbol.clone());
     }
-    if module
-        .adts
-        .iter()
-        .map(|item| &item.name)
-        .chain(module.aliases.iter().map(|item| &item.name))
-        .any(|local| local == name)
-    {
+    if let Some(adt) = module.adts.iter().find(|item| item.name == name) {
+        return Some(adt.symbol.clone());
+    }
+    if module.aliases.iter().any(|local| local.name == name) {
         return None;
     }
     let mut bindings = module
@@ -218,16 +224,20 @@ fn owner(module: &CoreModule, name: &str) -> Option<String> {
     }
 }
 
-fn closed_type(module: &CoreModule, ty: &CoreType) -> Option<CoreType> {
+fn closed_type(
+    module: &CoreModule,
+    ty: &CoreType,
+    type_params: &BTreeSet<&str>,
+) -> Option<CoreType> {
     match ty {
         CoreType::Function { parameter, result } => Some(CoreType::Function {
-            parameter: Box::new(closed_type(module, parameter)?),
-            result: Box::new(closed_type(module, result)?),
+            parameter: Box::new(closed_type(module, parameter, type_params)?),
+            result: Box::new(closed_type(module, result, type_params)?),
         }),
         CoreType::Tuple { elements } => Some(CoreType::Tuple {
             elements: elements
                 .iter()
-                .map(|element| closed_type(module, element))
+                .map(|element| closed_type(module, element, type_params))
                 .collect::<Option<_>>()?,
         }),
         CoreType::Record {
@@ -241,22 +251,37 @@ fn closed_type(module: &CoreModule, ty: &CoreType) -> Option<CoreType> {
                     Some(crate::CoreRecordField {
                         name: field.name.clone(),
                         optional: field.optional,
-                        type_ref: closed_type(module, &field.type_ref)?,
+                        type_ref: closed_type(module, &field.type_ref, type_params)?,
                     })
                 })
                 .collect::<Option<_>>()?,
         }),
-        CoreType::Named { name, arguments } => named_type(module, owner(module, name)?, arguments),
+        CoreType::Named { name, arguments }
+            if arguments.is_empty() && type_params.contains(name.as_str()) =>
+        {
+            Some(CoreType::Named {
+                name: name.clone(),
+                arguments: Vec::new(),
+            })
+        }
+        CoreType::Named { name, arguments } => {
+            named_type(module, owner(module, name)?, arguments, type_params)
+        }
         CoreType::ExternalNamed {
             canonical,
             arguments,
             ..
-        } => named_type(module, canonical.clone(), arguments),
+        } => named_type(module, canonical.clone(), arguments, type_params),
         _ => None,
     }
 }
 
-fn named_type(module: &CoreModule, canonical: String, arguments: &[CoreType]) -> Option<CoreType> {
+fn named_type(
+    module: &CoreModule,
+    canonical: String,
+    arguments: &[CoreType],
+    type_params: &BTreeSet<&str>,
+) -> Option<CoreType> {
     let Some(name) = canonical.strip_prefix("std/prelude::") else {
         if let Some(structure) = module.structs.iter().find(|item| item.symbol == canonical) {
             if structure.type_parameters.len() != arguments.len()
@@ -269,10 +294,29 @@ fn named_type(module: &CoreModule, canonical: String, arguments: &[CoreType]) ->
             }
             let arguments = arguments
                 .iter()
-                .map(|argument| closed_type(module, argument))
+                .map(|argument| closed_type(module, argument, type_params))
                 .collect::<Option<_>>()?;
             return Some(CoreType::ExternalNamed {
                 name: structure.name.clone(),
+                canonical,
+                arguments,
+            });
+        }
+        if let Some(adt) = module.adts.iter().find(|item| item.symbol == canonical) {
+            if adt.type_parameters.len() != arguments.len()
+                || adt
+                    .type_parameters
+                    .iter()
+                    .any(seseragi_syntax::TypeParameter::is_constructor)
+            {
+                return None;
+            }
+            let arguments = arguments
+                .iter()
+                .map(|argument| closed_type(module, argument, type_params))
+                .collect::<Option<_>>()?;
+            return Some(CoreType::ExternalNamed {
+                name: adt.name.clone(),
                 canonical,
                 arguments,
             });
@@ -282,7 +326,7 @@ fn named_type(module: &CoreModule, canonical: String, arguments: &[CoreType]) ->
         }
         let arguments = arguments
             .iter()
-            .map(|argument| closed_type(module, argument))
+            .map(|argument| closed_type(module, argument, type_params))
             .collect::<Option<_>>()?;
         let name = canonical.rsplit("::").next().unwrap_or(&canonical);
         return Some(CoreType::ExternalNamed {
@@ -304,13 +348,13 @@ fn named_type(module: &CoreModule, canonical: String, arguments: &[CoreType]) ->
         ("Unit" | "Never" | "Bool" | "Int" | "Float" | "Char" | "String", []) => Vec::new(),
         ("Maybe" | "List" | "Array", [_]) | ("Either", [_, _]) => arguments
             .iter()
-            .map(|argument| closed_type(module, argument))
+            .map(|argument| closed_type(module, argument, type_params))
             .collect::<Option<_>>()?,
         ("Effect", [requirements @ CoreType::Record { closed: true, .. }, failure, success]) => {
             vec![
-                closed_type(module, requirements)?,
-                closed_type(module, failure)?,
-                closed_type(module, success)?,
+                closed_type(module, requirements, type_params)?,
+                closed_type(module, failure, type_params)?,
+                closed_type(module, success, type_params)?,
             ]
         }
         _ if !matches!(
@@ -333,7 +377,7 @@ fn named_type(module: &CoreModule, canonical: String, arguments: &[CoreType]) ->
         {
             arguments
                 .iter()
-                .map(|argument| closed_type(module, argument))
+                .map(|argument| closed_type(module, argument, type_params))
                 .collect::<Option<_>>()?
         }
         _ => return None,
@@ -385,6 +429,10 @@ pub(super) fn annotation_with_structs(
                     })
                 })
                 .collect::<Option<_>>()?,
+        },
+        CoreType::Named { name, arguments } if arguments.is_empty() => TypeScriptType::Reference {
+            name: name.clone(),
+            arguments: Vec::new(),
         },
         CoreType::ExternalNamed {
             canonical,

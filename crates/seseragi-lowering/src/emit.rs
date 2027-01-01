@@ -256,7 +256,17 @@ fn render_typescript_with_sources(module: &TypeScriptModule, source_text: &str) 
                 );
                 let annotation = value_type
                     .as_ref()
-                    .map(|ty| format!(": {}", render_typescript_type(ty)))
+                    .map(|ty| {
+                        if type_parameters.is_empty() {
+                            format!(": {}", render_typescript_type(ty))
+                        } else {
+                            format!(
+                                ": {}{}",
+                                render_type_parameters(type_parameters),
+                                render_typescript_type(ty)
+                            )
+                        }
+                    })
                     .unwrap_or_default();
                 output.push_str(&format!("const {name}{annotation} = {rendered_body}\n",));
             }

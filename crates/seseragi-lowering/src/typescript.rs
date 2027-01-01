@@ -846,6 +846,12 @@ pub fn lower_core_module_to_typescript_ir_with_options(
         .structs
         .iter()
         .map(|item| (item.symbol.clone(), local_name(&item.symbol)))
+        .chain(
+            module
+                .adts
+                .iter()
+                .map(|item| (item.symbol.clone(), local_name(&item.symbol))),
+        )
         .collect::<BTreeMap<_, _>>();
     let scalar_globals = plan.scalar_globals.clone().with_module(&module);
     let mut module_imports = lower_module_imports(&module, plan)?;
