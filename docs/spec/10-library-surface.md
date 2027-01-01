@@ -2698,6 +2698,10 @@ grace period中の二回目のInterrupt / Terminate、またはgrace period超�
 forced terminationでは未完了finalizer、buffer flush、foreign callback完了を保証しません。hostは可能なら
 stderrへforced termination diagnosticを一度出します。
 
+同じ種類のInterruptかTerminateが0.5秒以内に続いて届いたときは、1回と数えます。`signals` にも1回だけ届きます。
+端末のCtrl-Cは `seseragi` とprogramの両方に届き、`seseragi run`・`test`・`benchmark`・`doc --test` は、自分に届いた
+InterruptとTerminateをprogramへも送るからです。`kill` などで `seseragi` だけに送っても、programは同じように止まります。
+
 `run.signal_mode` が `forward` の場合、hostは最初のtermination signalを `signals` subscriberへ渡し、
 rootを自動cancelしません。applicationはsignal Streamと長時間処理を `race` するなどしてmainを正常終了
 させます。二回目のInterrupt / Terminateだけはforced terminationです。subscriberがないsignalも一回目は

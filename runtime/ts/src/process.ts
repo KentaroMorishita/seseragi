@@ -201,6 +201,22 @@ function signalForTag(tag: ProcessSignal["tag"]): ProcessSignal {
   }
 }
 
+/**
+ * Passes on a termination signal, and drops an equal one that comes together
+ * with it. A terminal sends Ctrl-C to the program and to the command that runs
+ * it, and that command passes it on. The two are one request.
+ */
+export function onceTogether(handler: () => void): () => void {
+  const togetherMs = 500
+  let last: number | undefined
+  return () => {
+    const now = performance.now()
+    if (last !== undefined && now - last < togetherMs) return
+    last = now
+    handler()
+  }
+}
+
 function supportsSignal(signal: ProcessSignal): boolean {
   return (
     nodeProcess.platform !== "win32" ||
@@ -268,7 +284,11 @@ export function signals(
       }
       for (const signal of unique) {
         const name = signalNames[signal.tag]
-        const handler = () => enqueue(signalForTag(signal.tag))
+        const receive = () => enqueue(signalForTag(signal.tag))
+        const handler =
+          name === "SIGINT" || name === "SIGTERM"
+            ? onceTogether(receive)
+            : receive
         handlers.set(name, handler)
         nodeProcess.on(name, handler)
       }
@@ -334,7 +354,7 @@ export function installProcessShutdown(
   const listeners: ReadonlyArray<readonly [NodeSignal, () => void]> = (
     ["SIGINT", "SIGTERM"] as const
   ).map((name) => {
-    const handler = (): void => {
+    const handler = onceTogether((): void => {
       if (closed) return
       if (firstSignal !== undefined) {
         forceExit(name, "second termination signal")
@@ -352,7 +372,7 @@ export function installProcessShutdown(
           stopTimer = undefined
         })
         .catch(() => undefined)
-    }
+    })
     nodeProcess.on(name, handler)
     return [name, handler] as const
   })

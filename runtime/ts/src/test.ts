@@ -22,6 +22,7 @@ import {
 } from "./effect"
 import type { LogEvent, Logger } from "./logger-service"
 import { renderLogEvent } from "./logger-service"
+import { onceTogether } from "./process"
 import type { Random } from "./random"
 import { EmptyRandomIntRange, InvalidProbability } from "./random"
 import { locatedDefectMessage } from "./runtime-diagnostic"
@@ -387,8 +388,10 @@ export async function runTestModules(
       resolve("interrupted")
     }
   })
-  process.on("SIGINT", interrupt)
-  process.on("SIGTERM", interrupt)
+  const onInterrupt = onceTogether(interrupt)
+  const onTerminate = onceTogether(interrupt)
+  process.on("SIGINT", onInterrupt)
+  process.on("SIGTERM", onTerminate)
   const workers = Array.from(
     { length: Math.min(options.jobs, cases.length) },
     async () => {
@@ -403,8 +406,8 @@ export async function runTestModules(
     }
   )
   await Promise.all(workers)
-  process.off("SIGINT", interrupt)
-  process.off("SIGTERM", interrupt)
+  process.off("SIGINT", onInterrupt)
+  process.off("SIGTERM", onTerminate)
 
   let passed = 0
   let failed = 0

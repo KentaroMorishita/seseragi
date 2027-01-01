@@ -858,6 +858,7 @@ name = "seseragi-runtime"
 version = "0.98.0"
 dependencies = [
  "ctrlc",
+ "libc",
  "serde",
  "serde_json",
  "seseragi-driver",

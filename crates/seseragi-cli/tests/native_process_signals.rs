@@ -475,6 +475,9 @@ fn a_full_standard_error_does_not_keep_a_forced_program_alive() {
             running.signal("INT");
             if name == "second" {
                 running.until("root:start\n");
+                // An equal signal within half a second counts as the first.
+                running.signal("INT");
+                std::thread::sleep(Duration::from_millis(700));
                 running.signal("INT");
             }
             let output = running.finish();
