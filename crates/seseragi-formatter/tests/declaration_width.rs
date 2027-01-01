@@ -119,7 +119,7 @@ fn type_headers_after_semicolons_ignore_optional_breaks() {
         assert_eq!(format(&expected).as_ref(), Some(&expected));
     }
     for source in [
-        "let a = 1;\ntype Color = | Red | Blue\n",
+        "let a = 1;\n\ntype Color = | Red | Blue\n",
         "let a = 1; type Color // note\n  = | Red | Blue\n",
     ] {
         assert_eq!(format(source).as_deref(), Some(source));
