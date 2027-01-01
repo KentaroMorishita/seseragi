@@ -1,5 +1,7 @@
 use crate::{TypedExpr, TypedType};
-use seseragi_syntax::{standard_operator, ByteSpan, StandardOperatorKind, SurfaceExpr};
+use seseragi_syntax::{
+    standard_operator, ByteSpan, StandardOperatorKind, SurfaceExpr, SurfaceRecordItem,
+};
 
 use super::open_branch::missing_instance_of;
 use super::retyped::Reader;
@@ -306,7 +308,84 @@ fn type_open_operands(
             retyped = true;
         }
     }
+    retyped |= retype_literal(sources[0], left, right, &comparable, context);
+    retyped |= retype_literal(sources[1], right, left, &comparable, context);
     retyped
+}
+
+/// `a == { m: Nothing }` or `a == []`: a literal that does not have the type of
+/// the other operand by itself is typed again with that type, and keeps the
+/// result only if it fits. Returns whether it was typed again.
+#[inline(never)]
+fn retype_literal(
+    source: &SurfaceExpr,
+    operand: &mut SurfaceExpressionAnalysis,
+    other: &SurfaceExpressionAnalysis,
+    comparable: &dyn Fn(&SemanticValueType) -> bool,
+    context: &PureExpressionContext<'_>,
+) -> bool {
+    if other.has_issues() || !is_collection_literal(source) {
+        return false;
+    }
+    let known = value_type(other);
+    if typed_type_contains_hole(&super::monad_do::unfixed_as_hole(
+        known.type_ref.clone(),
+        context,
+    )) || !operand.has_issues()
+        && semantic_values_have_same_identity(&value_type(operand), &known)
+        || !literal_shows_fields(source, &known.type_ref)
+        || !comparable(&known)
+    {
+        return false;
+    }
+    let mut retyped = type_surface_expression(source, &context.with_expected(Some(known.clone())));
+    // `{ y: 1 }` does not name the optional field of `{ f?: Int, y: Int }`.
+    super::hidden_fields::take_fixed_type(&mut retyped, &known, None);
+    if !retyped.has_issues() && semantic_values_have_same_identity(&value_type(&retyped), &known) {
+        *operand = retyped;
+    }
+    true
+}
+
+fn is_collection_literal(source: &SurfaceExpr) -> bool {
+    match source {
+        SurfaceExpr::Grouped { value, .. } => is_collection_literal(value),
+        SurfaceExpr::Record { .. }
+        | SurfaceExpr::Tuple { .. }
+        | SurfaceExpr::Array { .. }
+        | SurfaceExpr::List { .. } => true,
+        _ => false,
+    }
+}
+
+/// Whether the other type has every field that the literal writes. An expected
+/// type would hide the rest, and the comparison would ignore them.
+fn literal_shows_fields(source: &SurfaceExpr, known: &TypedType) -> bool {
+    match (source, known) {
+        (SurfaceExpr::Grouped { value, .. }, _) => literal_shows_fields(value, known),
+        (SurfaceExpr::Record { items, .. }, TypedType::Record { fields, .. }) => {
+            items.iter().all(|item| match item {
+                SurfaceRecordItem::Field { name, value, .. } => fields
+                    .iter()
+                    .find(|field| field.name == *name)
+                    .is_some_and(|field| literal_shows_fields(value, &field.type_ref)),
+                _ => false,
+            })
+        }
+        (SurfaceExpr::Tuple { elements, .. }, TypedType::Tuple { elements: known }) => elements
+            .iter()
+            .zip(known)
+            .all(|(element, known)| literal_shows_fields(element, known)),
+        (
+            SurfaceExpr::Array { elements, .. } | SurfaceExpr::List { elements, .. },
+            TypedType::Named { arguments, .. },
+        ) => arguments.first().is_some_and(|known| {
+            elements
+                .iter()
+                .all(|element| literal_shows_fields(element, known))
+        }),
+        _ => true,
+    }
 }
 
 /// `y + 1` where an `Int` is expected: an open operand takes the type of the

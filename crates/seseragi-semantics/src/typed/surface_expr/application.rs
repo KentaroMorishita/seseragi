@@ -2968,6 +2968,28 @@ pub(super) fn fill_holes(open: &TypedType, known: &TypedType) -> TypedType {
                     .collect(),
             }
         }
+        (
+            TypedType::Record { closed, fields },
+            TypedType::Record {
+                fields: known_fields,
+                ..
+            },
+        ) => TypedType::Record {
+            closed: *closed,
+            fields: fields
+                .iter()
+                .map(|field| {
+                    let known = known_fields.iter().find(|known| known.name == field.name);
+                    crate::TypedRecordField {
+                        type_ref: known.map_or_else(
+                            || field.type_ref.clone(),
+                            |known| fill_holes(&field.type_ref, &known.type_ref),
+                        ),
+                        ..field.clone()
+                    }
+                })
+                .collect(),
+        },
         (open, _) => open.clone(),
     }
 }

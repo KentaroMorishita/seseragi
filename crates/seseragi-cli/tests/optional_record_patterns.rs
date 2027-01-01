@@ -44,6 +44,11 @@ fn literals_of_one_type_pass_a_strict_type_check() {
     check_fixture("literals-of-one-type");
 }
 
+#[test]
+fn comparisons_give_literals_the_type_of_the_other_operand() {
+    check_fixture("record-comparison-literals");
+}
+
 fn check_fixture(name: &str) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()

@@ -1,0 +1,37 @@
+// A literal in a comparison takes the type of the other operand.
+alias Row = { m: Maybe<Int>, xs: Array<Int> }
+alias Note = { f?: Int, y: Int }
+
+fn empty row: Row -> Bool = row == { m: Nothing, xs: [] }
+fn emptyFirst row: Row -> Bool = { m: Nothing, xs: [] } == row
+fn allEmpty rows: Array<Row> -> Bool = rows == [{ m: Nothing, xs: [] }]
+fn nested value: { row: Row, n: Int } -> Bool = value != {
+  row: { m: Nothing, xs: [] },
+  n: 1
+}
+fn plain note: Note -> Bool = note == { y: 1 }
+fn mixed notes: Array<Note> -> Bool = notes == [{ y: 1 }, { f: 2, y: 1 }]
+fn right value: { e: Either<String, Int> } -> Bool = value == { e: Right 1 }
+fn none xs: Array<Int> -> Bool = xs == []
+fn noneIn pair: (Array<Int>, Int) -> Bool = pair == ([], 1)
+
+pub effect fn main = do {
+  let notes: Array<Note> = [{ y: 1 }, { f: 2, y: 1 }]
+  println $
+    show (
+      empty { m: Nothing, xs: [] },
+      empty { m: Just 1, xs: [] },
+      empty { m: Nothing, xs: [1] }
+    )
+  println $ show (emptyFirst { m: Nothing, xs: [] }, emptyFirst { m: Just 1, xs: [] })
+  println $ show (allEmpty [{ m: Nothing, xs: [] }], allEmpty [])
+  println $
+    show (
+      nested { row: { m: Nothing, xs: [] }, n: 1 },
+      nested { row: { m: Just 0, xs: [] }, n: 1 }
+    )
+  println $ show (plain { y: 1 }, plain { f: 2, y: 1 }, mixed notes)
+  println $ show (right { e: Right 1 }, right { e: Left "a" })
+  println $ show (none [], none [1], noneIn ([], 1), noneIn ([1], 1))
+  println $ show ({ m: Nothing, n: Just 1 } == { m: Just 1, n: Nothing })
+}
