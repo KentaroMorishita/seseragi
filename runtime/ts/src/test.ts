@@ -22,7 +22,7 @@ import {
 } from "./effect"
 import type { LogEvent, Logger } from "./logger-service"
 import { renderLogEvent } from "./logger-service"
-import { onceTogether } from "./process"
+import { onceTogether } from "./once-together"
 import type { Random } from "./random"
 import { EmptyRandomIntRange, InvalidProbability } from "./random"
 import { locatedDefectMessage } from "./runtime-diagnostic"

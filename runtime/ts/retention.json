@@ -64,6 +64,7 @@
     "src/multipart.ts": "pure-helper",
     "src/navigation.ts": "pure-helper",
     "src/number.ts": "pure-helper",
+    "src/once-together.ts": "pure-helper",
     "src/path.ts": "pure-helper",
     "src/persistent-index.ts": "pure-helper",
     "src/postgres.ts": "pure-helper",
