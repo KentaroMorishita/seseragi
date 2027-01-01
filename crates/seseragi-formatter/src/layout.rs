@@ -991,16 +991,11 @@ fn should_join(
     let declaration_header_continues = !statement
         .iter()
         .any(|index| tokens[*index].kind == TokenKind::OperatorEquals)
-        && (statement.iter().any(|index| {
+        && statement.iter().any(|index| {
             tokens[*index].kind == TokenKind::KeywordFn
                 || tokens[*index].kind == TokenKind::KeywordLet
-        }) || matches!(
-            (statement.first(), statement.get(1)),
-            (Some(first), Some(second))
-                if tokens[*first].raw == "operator"
-                    && matches!(tokens[*second].raw.as_str(), "infixl" | "infixr")
-        ));
-    if !statement.is_empty() && starts_type_header(statement, tokens, delimiters, angles) {
+        });
+    if !statement.is_empty() && starts_top_level_header(statement, tokens, delimiters, angles) {
         return true;
     }
     if declaration_header_continues {
@@ -1045,8 +1040,8 @@ fn should_join(
 }
 
 /// Whether the line `indices` ends inside the header of a declaration of a
-/// type, trait, instance or impl: before its `=` or the `{` of its body.
-fn starts_type_header(
+/// type, trait, instance, impl or custom operator, before its body.
+fn starts_top_level_header(
     indices: &[usize],
     tokens: &[Token],
     delimiters: &Delimiters,
@@ -1069,6 +1064,13 @@ fn starts_type_header(
             Some("pub" | "opaque") => {}
             Some("deprecated") => deprecated = true,
             Some(word) if deprecated && (word == "since" || word.starts_with('"')) => {}
+            // Standard operator overloads are impl members, excluded above.
+            // A brace in an operator signature can open a record type.
+            Some("operator") => {
+                return !indices
+                    .iter()
+                    .any(|index| tokens[*index].kind == TokenKind::OperatorEquals);
+            }
             Some("type" | "newtype" | "alias" | "struct" | "trait" | "instance" | "impl") => {
                 break;
             }
@@ -1569,7 +1571,15 @@ fn format_logical_line(
 
         if is_open_delimiter(token.kind) && !angles.contains(&index) {
             let child_indent = writer.current_indent + 1;
-            if expanded.contains(&position) && token.kind == TokenKind::PunctuationParenLeft {
+            if expanded.contains(&position)
+                && (matches!(
+                    token.kind,
+                    TokenKind::PunctuationParenLeft
+                        | TokenKind::PunctuationSquareLeft
+                        | TokenKind::PunctuationListLeft
+                ) || token.kind == TokenKind::PunctuationBraceLeft
+                    && delimiters.joinable_open(index))
+            {
                 mark_pipeline_breaks(
                     position,
                     indices,
@@ -1818,8 +1828,8 @@ fn operator_segment_fits(
         <= line_width
 }
 
-/// A tuple can span lines while individual pipelines still fit. Count the
-/// trailing comma on the item's line, but not the closing parenthesis.
+/// A group can span lines while individual pipelines still fit. Count the
+/// trailing comma on the item's line, but not the closing delimiter.
 #[allow(clippy::too_many_arguments)]
 fn mark_pipeline_breaks(
     open: usize,
@@ -1844,7 +1854,7 @@ fn mark_pipeline_breaks(
         match tokens[index].kind {
             TokenKind::OperatorPipeline => steps.push(at),
             TokenKind::PunctuationComma if delimiters.separates_type_arguments(index) => continue,
-            TokenKind::PunctuationComma | TokenKind::PunctuationParenRight => {
+            kind if kind == TokenKind::PunctuationComma || at == close => {
                 let end = at + usize::from(at != close);
                 if !steps.is_empty()
                     && display_width(&render_flat(&indices[start..end], tokens, angles)) > room
@@ -1883,14 +1893,18 @@ fn mark_expanded_groups(
             && is_record_like_brace(indices[position], tokens, angles);
         let member_body = tokens[indices[position]].kind == TokenKind::PunctuationBraceLeft
             && member_body_for_open(indices[position], tokens, angles).is_some();
-        let application_or_pipeline_group = tokens[indices[position]].kind
-            == TokenKind::PunctuationParenLeft
+        let paren = tokens[global_open].kind == TokenKind::PunctuationParenLeft;
+        let application_or_pipeline_group = (paren
+            || matches!(
+                tokens[global_open].kind,
+                TokenKind::PunctuationSquareLeft | TokenKind::PunctuationListLeft
+            ))
             && local_close.is_some_and(|close| {
                 (position + 1..close).any(|current| {
                     let previous = indices[current - 1];
                     let current_index = indices[current];
                     let next = indices.get(current + 1).copied();
-                    is_application_boundary(previous, current_index, next, tokens, angles)
+                    paren && is_application_boundary(previous, current_index, next, tokens, angles)
                         || tokens[current_index].kind == TokenKind::OperatorPipeline
                             && delimiters.enclosing(current_index) == Some(global_open)
                 })
@@ -1933,9 +1947,7 @@ fn mark_expanded_groups(
         {
             continue;
         }
-        let open_kind = tokens[indices[position]].kind;
-        let group_width = if application_or_pipeline_group
-            || local.depth(position) == 0 && open_kind == TokenKind::PunctuationParenLeft
+        let group_width = if paren && (application_or_pipeline_group || local.depth(position) == 0)
         {
             display_width(&render_flat(&indices[position..=close], tokens, angles))
         } else {
@@ -2253,8 +2265,13 @@ fn is_callable_header(indices: &[usize], tokens: &[Token]) -> bool {
         .iter()
         .any(|index| tokens[*index].kind == TokenKind::KeywordFn)
         || indices
-            .first()
-            .is_some_and(|index| tokens[*index].raw == "operator")
+            .iter()
+            .map(|index| &tokens[*index])
+            .find(|token| {
+                token.kind != TokenKind::LiteralString
+                    && !matches!(token.raw.as_str(), "pub" | "deprecated" | "since")
+            })
+            .is_some_and(|token| token.raw == "operator")
 }
 
 /// Whether the top-level token at `position` of a signature starts a parameter

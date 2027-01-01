@@ -511,10 +511,18 @@ export function drop<A>(count: number, values: List<A>): List<A> {
   return cursor
 }
 
-export function append<A>(suffix: List<A>, values: List<A>): List<A> {
-  return appendValues(values, suffix)
+export function append<A, B = A>(
+  suffix: List<B>,
+  values: List<A>
+): List<A | B> {
+  return appendValues<A | B>(values, suffix)
 }
 
+export function concat<A>(values: List<List<A>>): List<A>
+// Generated literals have narrow types, so the inner lists may differ in type.
+export function concat<Inner extends List<unknown>>(
+  values: List<Inner>
+): List<Inner extends Readonly<{ head: infer A }> ? A : never>
 export function concat<A>(values: List<List<A>>): List<A> {
   const result: A[] = []
   let outer = values

@@ -129,6 +129,59 @@ fn only_long_tuple_pipelines_break() {
 }
 
 #[test]
+fn short_array_pipelines_keep_item_breaks() {
+    let source = "fn f x: Int -> Int = [filter isReady |> floats.format |> countLines, (normalizeWhitespace |> countLines), 1]\n";
+    assert!(tree(source).is_some());
+    assert_stable(source);
+    assert_eq!(format(source, 88), "fn f x: Int -> Int = [\n  filter isReady |> floats.format |> countLines,\n  (normalizeWhitespace |> countLines),\n  1\n]\n");
+}
+
+#[test]
+fn wraps_collection_pipelines() {
+    let chain =
+        "input |> normalizeWhitespace |> removeTrailingWhitespace |> splitIntoLines |> countLines";
+    let comprehension = format!("let x = [{chain} | input <- inputs, valid input]\n");
+    assert!(tree(&comprehension).is_some());
+    assert_stable(&comprehension);
+    for value in [
+        format!("[{chain}]"),
+        format!("`[{chain}]"),
+        format!("`[{chain} |> render, 1]"),
+        format!("{{ data: {chain} }}"),
+        format!("[a |> f, {chain}, b |> g]"),
+        format!("{{ first: a |> f, data: {chain}, last: b |> g }}"),
+    ] {
+        let source = format!("let x = {value}\n");
+        assert!(tree(&source).is_some());
+        assert_stable(&source);
+        for width in WIDTHS {
+            let output = format(&source, width);
+            assert!(
+                output.lines().all(|line| line.chars().count() <= width),
+                "{output}"
+            );
+            let steps: Vec<_> = output
+                .lines()
+                .filter(|line| line.trim_start().starts_with("|>"))
+                .map(|line| line.len() - line.trim_start().len())
+                .collect();
+            assert_eq!(
+                steps.len(),
+                if value.contains(" |> render") { 5 } else { 4 },
+                "{output}"
+            );
+            assert!(steps.iter().all(|col| *col == steps[0]), "{output}");
+            if value.contains("a |> f") {
+                assert!(
+                    output.contains("a |> f,") && output.contains("b |> g"),
+                    "{output}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn wraps_parenthesized_pipelines() {
     let chain =
         "input |> normalizeWhitespace |> removeTrailingWhitespace |> splitIntoLines |> countLines";

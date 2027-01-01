@@ -9,19 +9,23 @@ use std::collections::BTreeMap;
 
 const WAIT: &str = "import * as effects from \"std/effect\"\nfn wait -> Effect<{}, Never, Unit> = effects.defer (\\_ -> wait ())\n";
 
-fn core(source: &str) -> CoreModule {
+fn core_with(source: &str, modules: &[&str]) -> CoreModule {
     let unlinked = parse_unlinked_module_interface("recursive.ssrg", "fixture/recursive", source);
     let linked = link_module(
         unlinked,
-        &BTreeMap::from([(
-            "std/effect".to_owned(),
-            standard_module_target("std/effect").unwrap(),
-        )]),
+        &modules
+            .iter()
+            .map(|name| ((*name).to_owned(), standard_module_target(name).unwrap()))
+            .collect::<BTreeMap<_, _>>(),
     )
     .unwrap();
     let analyzed =
         analyze_linked_module(parse_diagnostics("recursive.ssrg", source), linked, source).unwrap();
     lower_typed_module(analyzed.typed_hir).expect("valid test lowering input")
+}
+
+fn core(source: &str) -> CoreModule {
+    core_with(source, &["std/effect"])
 }
 
 #[test]
@@ -132,4 +136,153 @@ fn canonical_effect_annotation_freshens_only_its_runtime_import() {
         .typescript
         .contains("type Effect as __ssrg$Effect"));
     assert!(generated.typescript.contains("type Effect ="));
+}
+
+#[test]
+fn mutually_recursive_pure_functions_keep_type_annotations() {
+    let source = concat!(
+        "fn even n: Int -> Bool = if n == 0 then True else odd (n - 1)\n",
+        "fn odd n: Int -> Bool = if n == 0 then False else even (n - 1)\n",
+    );
+    let typescript =
+        lower_core_module_to_typescript_ir(core(source)).expect("valid test lowering input");
+    let generated = emit_typescript_module(typescript, source).expect("valid test lowering input");
+    assert!(
+        generated
+            .typescript
+            .contains("const even: (argument: number) => boolean ="),
+        "{}",
+        generated.typescript
+    );
+    assert!(
+        generated
+            .typescript
+            .contains("const odd: (argument: number) => boolean ="),
+        "{}",
+        generated.typescript
+    );
+}
+
+#[test]
+fn generic_range_parameter_avoids_dom_range_type() {
+    let source = "fn rangeText<A> value: Range<A> -> String where Show<A> = show value\n";
+    let typescript =
+        lower_core_module_to_typescript_ir(core(source)).expect("valid test lowering input");
+    let generated = emit_typescript_module(typescript, source).expect("valid test lowering input");
+    assert!(
+        !generated.typescript.contains("Range<A>"),
+        "{}",
+        generated.typescript
+    );
+    assert!(
+        generated.typescript.contains(
+            "{ readonly \"start\": A; readonly \"end\": A; readonly \"inclusive\": boolean }"
+        ),
+        "{}",
+        generated.typescript
+    );
+}
+
+#[test]
+fn recursive_effect_and_list_functions_keep_type_annotations() {
+    let source = concat!(
+        "fn build n: Int -> List<Int> = if n == 0 then `[] else n : build (n - 1)\n",
+        "rec {\n",
+        "  effect fn countDown n: Int -> Unit with Console fails ConsoleError = if n == 0 then println \"go\" else tick n\n",
+        "  effect fn tick n: Int -> Unit with Console fails ConsoleError = do {\n",
+        "    println (show n)\n",
+        "    countDown (n - 1)\n",
+        "  }\n",
+        "}\n",
+    );
+    let typescript =
+        lower_core_module_to_typescript_ir(core(source)).expect("valid test lowering input");
+    let generated = emit_typescript_module(typescript, source).expect("valid test lowering input");
+    assert!(
+        generated
+            .typescript
+            .contains("const build: (argument: number) => List<number> ="),
+        "{}",
+        generated.typescript
+    );
+    assert!(
+        generated.typescript.contains(
+            "const countDown: (argument: number) => Effect<{ readonly \"console\": Console }, ConsoleError, undefined> ="
+        ),
+        "{}",
+        generated.typescript
+    );
+    assert!(
+        generated.typescript.contains(
+            "const tick: (argument: number) => Effect<{ readonly \"console\": Console }, ConsoleError, undefined> ="
+        ),
+        "{}",
+        generated.typescript
+    );
+}
+
+#[test]
+fn multipart_empty_emits_explicit_type_arguments() {
+    let source = concat!(
+        "import * as multipart from \"std/http/multipart\"\n",
+        "fn emptyBody -> multipart.Multipart<{}, String> = multipart.empty ()\n",
+    );
+    let typescript = lower_core_module_to_typescript_ir(core_with(source, &["std/http/multipart"]))
+        .expect("valid test lowering input");
+    let generated = emit_typescript_module(typescript, source).expect("valid test lowering input");
+    assert!(
+        generated
+            .typescript
+            .contains("_ssrg_multipart_empty<{  }, string>(undefined)"),
+        "{}",
+        generated.typescript
+    );
+}
+
+#[test]
+fn mutually_recursive_maybe_array_and_record_keep_type_annotations() {
+    let source = concat!(
+        "struct Counter { value: Int }\n",
+        "rec {\n",
+        "  fn maybeA n: Int -> Maybe<Int> = if n <= 0 then Nothing else maybeB (n - 1)\n",
+        "  fn maybeB n: Int -> Maybe<Int> = if n <= 0 then Just 0 else maybeA (n - 1)\n",
+        "  fn arrayA n: Int -> Array<Int> = if n <= 0 then [] else arrayB (n - 1)\n",
+        "  fn arrayB n: Int -> Array<Int> = if n <= 0 then [0] else arrayA (n - 1)\n",
+        "  fn recordA n: Int -> { value: Int } = if n <= 0 then { value: 0 } else recordB (n - 1)\n",
+        "  fn recordB n: Int -> { value: Int } = if n <= 0 then { value: 1 } else recordA (n - 1)\n",
+        "  fn structA n: Int -> Counter = if n <= 0 then Counter { value: 0 } else structB (n - 1)\n",
+        "  fn structB n: Int -> Counter = if n <= 0 then Counter { value: 1 } else structA (n - 1)\n",
+        "}\n",
+    );
+    let typescript =
+        lower_core_module_to_typescript_ir(core(source)).expect("valid test lowering input");
+    let generated = emit_typescript_module(typescript, source).expect("valid test lowering input");
+    assert!(
+        generated
+            .typescript
+            .contains("const maybeA: (argument: number) => { readonly tag: \"Nothing\" } | { readonly tag: \"Just\"; readonly value: number } ="),
+        "{}",
+        generated.typescript
+    );
+    assert!(
+        generated
+            .typescript
+            .contains("const arrayA: (argument: number) => ReadonlyArray<number> ="),
+        "{}",
+        generated.typescript
+    );
+    assert!(
+        generated
+            .typescript
+            .contains("const recordA: (argument: number) => { readonly \"value\": number } ="),
+        "{}",
+        generated.typescript
+    );
+    assert!(
+        generated
+            .typescript
+            .contains("const structA: (argument: number) => Counter ="),
+        "{}",
+        generated.typescript
+    );
 }

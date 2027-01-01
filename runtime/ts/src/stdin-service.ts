@@ -1,7 +1,10 @@
 import { type Bytes, fromUint8Array } from "./bytes"
 import {
+  awaitEffectValue,
+  completeWait,
   type Effect,
   type EffectContext,
+  isEffectCancellation,
   throwIfCancelled,
   type Unit,
 } from "./effect"
@@ -13,7 +16,7 @@ import {
   serviceFailure,
   serviceSuccess,
 } from "./service"
-import { fromPull, type Stream } from "./stream"
+import { deferredSignal, fromPull, type Stream } from "./stream"
 import { type Either, Just, Left, type Maybe, Nothing, Right } from "./sum"
 
 const readSizeBrand: unique symbol = Symbol("seseragi.stdin-read-size")
@@ -227,7 +230,7 @@ export function createByteStdin(
   source: StdinByteSource,
   options: ByteStdinOptions = {}
 ): Stdin {
-  let buffered = new Uint8Array()
+  let buffered: Uint8Array = new Uint8Array()
   let offset = options.initialOffset ?? 0
   if (!Number.isSafeInteger(offset) || offset < 0) {
     throw new RangeError(
@@ -235,7 +238,10 @@ export function createByteStdin(
     )
   }
   let eof = false
-  let active = false
+  let active: { signal: AbortSignal; done: Promise<void> } | undefined
+  // A cancelled reader can leave one outstanding request for its successor.
+  type Reply = ServiceResult<StdinError, Maybe<Uint8Array>>
+  let pending: { signal: AbortSignal; reply: Promise<Reply> } | undefined
   let overflow = false
 
   const consume = (count: number): StdinPositionOverflow | undefined => {
@@ -252,46 +258,72 @@ export function createByteStdin(
   const fill = async (
     size: number,
     context: EffectContext
-  ): Promise<ServiceResult<StdinError, boolean>> => {
-    if (buffered.length > 0) return serviceSuccess(true)
-    if (eof) return serviceSuccess(false)
-    const result = await source.read(size, context)
-    if (result.kind === "failure") return result
-    if (result.value.tag === "Nothing") {
+  ): Promise<Reply | undefined> => {
+    if (buffered.length > 0 || eof) return undefined
+    while (true) {
+      pending ??= {
+        signal: context.signal,
+        reply: Promise.resolve(source.read(size, context)),
+      }
+      const request = pending
+      try {
+        return await awaitEffectValue(request.reply, context)
+      } catch (error) {
+        // Leave the host request in place if only this wait was cancelled.
+        throwIfCancelled(context)
+        pending = undefined
+        if (!request.signal.aborted || !isEffectCancellation(error)) throw error
+        // The host honoured the previous reader's cancellation. Ask again.
+      }
+    }
+  }
+
+  // There must be no await between accepting a reply and consuming bytes.
+  const accept = (reply: Reply | undefined, context: EffectContext) => {
+    throwIfCancelled(context)
+    if (reply === undefined) return undefined
+    pending = undefined
+    if (reply.kind === "failure") return reply
+    if (reply.value.tag === "Nothing") {
       eof = true
-      return serviceSuccess(false)
+      return undefined
     }
-    const chunk = result.value.value
-    if (chunk.length === 0) {
+    const chunk = reply.value.value
+    if (chunk.length === 0)
       throw new TypeError("stdin byte source returned an empty chunk")
-    }
     buffered = new Uint8Array(chunk)
-    if (context.signal.aborted) {
-      // A host chunk that lost the cancellation race remains at the front.
-      throwIfCancelled(context)
-    }
-    return serviceSuccess(true)
+    return undefined
   }
 
   const withLease = async <Value>(
+    context: EffectContext,
     operation: () => Promise<ServiceResult<StdinError, Value>>
   ): Promise<ServiceResult<StdinError, Value>> => {
     if (overflow) return serviceFailure(StdinPositionOverflow)
-    if (active) return serviceFailure(ConcurrentStdinRead)
-    active = true
+    const previous = active
+    if (previous && !previous.signal.aborted)
+      return serviceFailure(ConcurrentStdinRead)
+    const done = deferredSignal()
+    const lease = { signal: context.signal, done: done.promise }
+    active = lease
     try {
+      // Wait only for cursor cleanup, not for the cancelled host operation.
+      if (previous) await previous.done
+      throwIfCancelled(context)
       return await operation()
     } finally {
-      active = false
+      if (active === lease) active = undefined
+      done.resolve()
     }
   }
 
   return Object.freeze({
     readChunk(size, context) {
-      return withLease<Maybe<Bytes>>(async () => {
-        const available = await fill(size.value, context)
-        if (available.kind === "failure") return available
-        if (!available.value) return serviceSuccess(Nothing)
+      return withLease<Maybe<Bytes>>(context, async () => {
+        const error = accept(await fill(size.value, context), context)
+        completeWait(context)
+        if (error) return error
+        if (eof) return serviceSuccess(Nothing)
         const count = Math.min(size.value, buffered.length)
         const value = fromUint8Array(buffered.subarray(0, count))
         const failure = consume(count)
@@ -301,7 +333,7 @@ export function createByteStdin(
       })
     },
     readLine(limit, context) {
-      return withLease<Maybe<string>>(async () => {
+      return withLease<Maybe<string>>(context, async () => {
         const startOffset = offset
         const parts: Uint8Array[] = []
         let length = 0
@@ -309,9 +341,25 @@ export function createByteStdin(
         let tooLong = false
 
         while (true) {
-          const available = await fill(DEFAULT_READ_SIZE, context)
-          if (available.kind === "failure") return available
-          if (!available.value) break
+          try {
+            const error = accept(
+              await fill(DEFAULT_READ_SIZE, context),
+              context
+            )
+            if (error) {
+              completeWait(context)
+              return error
+            }
+          } catch (error) {
+            // A partial line has no terminator yet. Its bytes precede any
+            // outstanding reply. Discarded over-limit bytes cannot be replayed.
+            if (context.signal.aborted && !tooLong && length > 0) {
+              buffered = concatenate(parts, length)
+              offset = startOffset
+            }
+            throw error
+          }
+          if (eof) break
 
           const newline = buffered.indexOf(0x0a)
           const count = newline < 0 ? buffered.length : newline + 1
@@ -326,13 +374,17 @@ export function createByteStdin(
             }
           }
           const failure = consume(count)
-          if (failure !== undefined) return serviceFailure(failure)
+          if (failure !== undefined) {
+            completeWait(context)
+            return serviceFailure(failure)
+          }
           if (newline >= 0) {
             terminated = true
             break
           }
         }
 
+        completeWait(context)
         if (!terminated && length === 0 && !tooLong) {
           return serviceSuccess(Nothing)
         }

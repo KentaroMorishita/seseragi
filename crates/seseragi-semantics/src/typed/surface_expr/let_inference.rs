@@ -364,6 +364,7 @@ pub(crate) fn infer(
         value_variables: BTreeSet::new(),
         skips_unknown: false,
         widens_effects: false,
+        narrower_records: Vec::new(),
     };
     let environment = inference_environment(context, [expression]);
     let value = match operator_reference {
@@ -545,6 +546,7 @@ pub(super) fn infer_call_arguments(
         value_variables: BTreeSet::new(),
         skips_unknown: false,
         widens_effects: false,
+        narrower_records: Vec::new(),
     };
     let mut result = inference.signature(signature, None);
     let mut inferred = Vec::new();
@@ -561,13 +563,33 @@ pub(super) fn infer_call_arguments(
         inference.unify(&result, &expected.type_ref)?;
     }
     inference.solve_outputs()?;
-    let mut solved = |value: &TypedType| {
+    // In `second { y: 1 } (second { y: 2 } rows)`, the variable of the literals
+    // holds `{ y: Int }` even where `rows` has `{ x?: String, y: Int }` items.
+    let narrower = std::mem::take(&mut inference.narrower_records)
+        .iter()
+        .map(|record| inference.resolve(record))
+        .collect::<Vec<_>>();
+    let solved = |value: &TypedType| {
         let value = inference.resolve(value);
         (!mentions_inference_variable(&value) && !typed_type_contains_hole(&value))
             .then(|| context.semantic_value_from_typed_type(&value))
     };
     Some(InferredCall {
-        arguments: inferred.iter().map(&mut solved).collect(),
+        arguments: inferred
+            .iter()
+            .zip(arguments)
+            .map(|(value, argument)| {
+                solved(value).filter(|solved| {
+                    // A literal has its own type, whatever it meets.
+                    matches!(
+                        super::application::ungrouped(argument),
+                        SurfaceExpr::Record { .. }
+                    ) || !narrower
+                        .iter()
+                        .any(|record| mentions_type(&solved.type_ref, record))
+                })
+            })
+            .collect(),
         result: solved(&result),
     })
 }
@@ -606,6 +628,7 @@ pub(super) fn infer_failure_successes(
         value_variables: BTreeSet::new(),
         skips_unknown: false,
         widens_effects: true,
+        narrower_records: Vec::new(),
     };
     let callee = inference.signature(signature, None);
     let expected = expected.map(|expected| inference.holes_as_variables(&expected.type_ref));
@@ -683,6 +706,7 @@ pub(crate) fn infer_closed_type(
         value_variables: BTreeSet::new(),
         skips_unknown: false,
         widens_effects: false,
+        narrower_records: Vec::new(),
     };
     let inferred = inference.expression(value, &environment)?;
     inference.solve_outputs()?;
@@ -709,6 +733,7 @@ pub(super) fn infer_branch_result(
         value_variables: BTreeSet::new(),
         skips_unknown: false,
         widens_effects: false,
+        narrower_records: Vec::new(),
     };
     let yes = inference.expression(then_branch, &environment)?;
     let no = inference.expression(else_branch, &environment)?;
@@ -737,6 +762,7 @@ pub(super) fn infer_collection_element(
         value_variables: BTreeSet::new(),
         skips_unknown: false,
         widens_effects: false,
+        narrower_records: Vec::new(),
     };
     let element = inference.fresh();
     for expression in elements {
@@ -839,6 +865,7 @@ pub(super) fn infer_binary_operands(
         value_variables: BTreeSet::new(),
         skips_unknown: false,
         widens_effects: false,
+        narrower_records: Vec::new(),
     };
     let left = inference.expression(left, &environment)?;
     let right = inference.expression(right, &environment)?;
@@ -878,6 +905,7 @@ pub(super) fn infer_match_scrutinee(
         value_variables: BTreeSet::new(),
         skips_unknown: false,
         widens_effects: false,
+        narrower_records: Vec::new(),
     };
     let input = inference.expression(scrutinee, &environment)?;
     let result = inference.fresh();
@@ -978,6 +1006,9 @@ struct Inference<'a, 'b> {
     /// the arguments of one call may (spec 5.5, 5.6). The equations then decide
     /// only what the Effects succeed with.
     widens_effects: bool,
+    /// Records that met one with more optional fields. A variable keeps the
+    /// record it met first, which may be one of these.
+    narrower_records: Vec<TypedType>,
 }
 impl Inference<'_, '_> {
     fn instance_heads(
@@ -1325,9 +1356,21 @@ impl Inference<'_, '_> {
                         return None;
                     }
                 }
-                rf.iter()
+                if !rf
+                    .iter()
                     .all(|r| r.optional || lf.iter().any(|l| l.name == r.name))
-                    .then_some(())
+                {
+                    return None;
+                }
+                for (record, fields, other) in [(&left, lf, rf), (&right, rf, lf)] {
+                    if other
+                        .iter()
+                        .any(|field| fields.iter().all(|own| own.name != field.name))
+                    {
+                        self.narrower_records.push(record.clone());
+                    }
+                }
+                Some(())
             }
             _ if variables(&left).is_empty()
                 && variables(&right).is_empty()
@@ -2201,6 +2244,15 @@ pub(super) fn mentions_named_variable(value: &TypedType, name: &str) -> bool {
     let mut found = matches!(value, TypedType::Named { name: named, .. } if named == name);
     map_children(value, |child| {
         found |= mentions_named_variable(child, name);
+        child.clone()
+    });
+    found
+}
+
+fn mentions_type(value: &TypedType, wanted: &TypedType) -> bool {
+    let mut found = value == wanted;
+    map_children(value, |child| {
+        found |= mentions_type(child, wanted);
         child.clone()
     });
     found

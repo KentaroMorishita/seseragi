@@ -157,17 +157,24 @@ fn expected_conversion_stdout(package: &Path, entries: &[(&str, &str)]) -> Strin
 
 #[test]
 fn executes_every_dts_fixture_through_the_cli_product_route() {
-    for (name, output) in [
-        ("dts-basic-conversion", "fixture-api"),
-        ("dts-callback-during-call", "callback-api"),
-        ("dts-declaration-merge", "merge-api"),
-        ("dts-generated-name", "naming-api"),
-        ("dts-namespace-runtime", "analytics"),
-        ("dts-overload-selection", "parser-api"),
+    for name in [
+        "dts-basic-conversion",
+        "dts-callback-during-call",
+        "dts-declaration-merge",
+        "dts-generated-name",
+        "dts-namespace-runtime",
+        "dts-overload-selection",
     ] {
-        let directory = test_directory(name);
-        let package = directory.join("package");
+        let directory = tempfile::tempdir().unwrap();
+        let package = directory.path().join("package");
         copy_directory(&fixture(name), &package);
+        let expectation: Value =
+            serde_json::from_slice(&fs::read(package.join("project.expect.json")).unwrap())
+                .unwrap();
+        let artifacts = expectation["artifacts"]
+            .as_array()
+            .filter(|items| !items.is_empty())
+            .unwrap_or_else(|| panic!("{name}: expected a non-empty artifacts array"));
         let converted = run(&["dts", "convert", package.to_str().unwrap()]);
         assert_eq!(
             converted.status.code(),
@@ -175,17 +182,21 @@ fn executes_every_dts_fixture_through_the_cli_product_route() {
             "{name}: {}",
             String::from_utf8_lossy(&converted.stderr)
         );
-        assert_eq!(
-            fs::read_to_string(
-                package
-                    .join(".seseragi/generated")
-                    .join(format!("{output}.ssrg"))
-            )
-            .unwrap(),
-            fs::read_to_string(package.join("expected").join(format!("{output}.ssrg"))).unwrap(),
-            "{name}"
-        );
-        fs::remove_dir_all(directory).unwrap();
+        for (index, artifact) in artifacts.iter().enumerate() {
+            let read = |field: &str| {
+                let path = artifact[field].as_str().unwrap_or_else(|| {
+                    panic!("{name}: expected a string at artifacts[{index}].{field}")
+                });
+                fs::read_to_string(package.join(path)).unwrap_or_else(|error| {
+                    panic!("{name}: artifacts[{index}].{field} ({path}): {error}")
+                })
+            };
+            assert_eq!(
+                read("output"),
+                read("snapshot"),
+                "{name}: artifacts[{index}]"
+            );
+        }
     }
 
     for (name, code) in [

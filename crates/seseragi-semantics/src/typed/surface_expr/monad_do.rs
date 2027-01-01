@@ -655,6 +655,13 @@ pub(super) fn unfixed_as_hole(
                 .map(|element| unfixed_as_hole(element, context))
                 .collect(),
         },
+        TypedType::Record { mut fields, closed } => {
+            for field in &mut fields {
+                let type_ref = std::mem::replace(&mut field.type_ref, TypedType::Hole);
+                field.type_ref = unfixed_as_hole(type_ref, context);
+            }
+            TypedType::Record { fields, closed }
+        }
         other => other,
     }
 }

@@ -1785,6 +1785,40 @@ fn lower_call(
                     false,
                     origin,
                 )
+            } else if operation.canonical == "std/http/multipart::empty" && arguments.len() == 1 {
+                let type_arguments = match &type_ref {
+                    CoreType::Named {
+                        name, arguments, ..
+                    } if (name == "Multipart" || name == "std/http/multipart::Multipart")
+                        && arguments.len() == 2 =>
+                    {
+                        arguments.as_slice()
+                    }
+                    CoreType::ExternalNamed {
+                        canonical,
+                        arguments,
+                        ..
+                    } if canonical == "std/http/multipart::Multipart" && arguments.len() == 2 => {
+                        arguments.as_slice()
+                    }
+                    _ => &[],
+                };
+                if type_arguments.is_empty() {
+                    TypeScriptExpr::RuntimeCall {
+                        callee: operation.local_name.to_owned(),
+                        arguments,
+                    }
+                } else {
+                    let context = imported_types.erasing_unbound_names();
+                    TypeScriptExpr::TypeApplicationCall {
+                        callee: operation.local_name.to_owned(),
+                        type_arguments: type_arguments
+                            .iter()
+                            .map(|argument| type_ref_from_core_type(argument, &context))
+                            .collect::<Lowered<Vec<_>>>()?,
+                        arguments,
+                    }
+                }
             } else {
                 TypeScriptExpr::RuntimeCall {
                     callee: operation.local_name.to_owned(),

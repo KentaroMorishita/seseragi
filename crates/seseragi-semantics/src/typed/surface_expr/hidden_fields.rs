@@ -47,7 +47,7 @@ pub(super) fn drop_hidden_fields(
             origin,
         },
     );
-    analysis.value = rebuild(value, &expected.type_ref, origin, 0);
+    analysis.value = rebuild(value, &expected.type_ref, origin, 0, shows_new_field);
     analysis.semantic_type = expected.key.clone();
     true
 }
@@ -137,6 +137,137 @@ fn holds_only_typed_fields(value: &TypedExpr) -> bool {
     }
 }
 
+/// Gives an argument or a field the type that the whole call fixed for it.
+/// Returns whether its type changed. Targets may compare the two types, so a
+/// record literal must not keep `{ y: Int }` where `{ x?: String, y: Int }` is
+/// expected. A `declared` type without type parameters for records fixes
+/// nothing, and the record is passed on without a copy.
+pub(super) fn take_fixed_type(
+    analysis: &mut SurfaceExpressionAnalysis,
+    expected: &SemanticValueType,
+    declared: Option<&TypedType>,
+) -> bool {
+    drop_hidden_fields(analysis, Some(expected))
+        || (declared.is_none_or(|declared| fixes_record(declared, &expected.type_ref))
+            && convert_records(analysis, expected))
+}
+
+/// Whether a type parameter of `declared` stands for a record. A parameter that
+/// is declared as a record, such as the attributes of an HTML element, takes a
+/// literal with fewer fields as it is.
+fn fixes_record(declared: &TypedType, fixed: &TypedType) -> bool {
+    match (declared, fixed) {
+        (
+            TypedType::Record {
+                fields: declared, ..
+            },
+            TypedType::Record { fields: fixed, .. },
+        ) => declared.iter().any(|field| {
+            fixed
+                .iter()
+                .find(|item| item.name == field.name)
+                .is_some_and(|item| fixes_record(&field.type_ref, &item.type_ref))
+        }),
+        (TypedType::Tuple { elements: declared }, TypedType::Tuple { elements: fixed }) => declared
+            .iter()
+            .zip(fixed)
+            .any(|(declared, fixed)| fixes_record(declared, fixed)),
+        (_, TypedType::Record { .. } | TypedType::Tuple { .. }) => true,
+        _ => false,
+    }
+}
+
+/// Gives a literal the expected type, and copies any other record whose type
+/// differs from it, such as `x: Int` where `x?: Int` is expected.
+#[inline(never)]
+fn convert_records(analysis: &mut SurfaceExpressionAnalysis, expected: &SemanticValueType) -> bool {
+    let actual = SemanticValueType {
+        type_ref: inferred_type_from_expr(&analysis.value),
+        key: analysis.semantic_type.clone(),
+    };
+    if analysis.has_issues()
+        || !holds_other_record(&expected.type_ref, &actual.type_ref)
+        || !semantic_values_are_compatible(expected, &actual)
+    {
+        return false;
+    }
+    if holds_only_typed_fields(&analysis.value)
+        && mentions_every_field(&expected.type_ref, &actual.type_ref)
+    {
+        retype(&mut analysis.value, &expected.type_ref);
+    } else {
+        let origin = expression_origin(&analysis.value);
+        let value = std::mem::replace(
+            &mut analysis.value,
+            TypedExpr::Unit {
+                type_ref: expected.type_ref.clone(),
+                origin,
+            },
+        );
+        analysis.value = rebuild(value, &expected.type_ref, origin, 0, holds_other_record);
+    }
+    analysis.semantic_type = expected.key.clone();
+    true
+}
+
+/// Whether the two types hold records with different fields. Functions are
+/// left alone.
+fn holds_other_record(expected: &TypedType, actual: &TypedType) -> bool {
+    match (expected, actual) {
+        (
+            TypedType::Record {
+                fields: expected, ..
+            },
+            TypedType::Record { fields: actual, .. },
+        ) => {
+            expected.len() != actual.len()
+                || expected.iter().any(|field| {
+                    !actual
+                        .iter()
+                        .any(|item| item.name == field.name && item.optional == field.optional)
+                })
+        }
+        (TypedType::Tuple { elements: expected }, TypedType::Tuple { elements: actual }) => {
+            expected.len() == actual.len()
+                && expected
+                    .iter()
+                    .zip(actual)
+                    .any(|(expected, actual)| holds_other_record(expected, actual))
+        }
+        _ => false,
+    }
+}
+
+fn mentions_every_field(expected: &TypedType, actual: &TypedType) -> bool {
+    match (expected, actual) {
+        (
+            TypedType::Record {
+                fields: expected, ..
+            },
+            TypedType::Record { fields: actual, .. },
+        ) => actual
+            .iter()
+            .all(|field| expected.iter().any(|item| item.name == field.name)),
+        _ => false,
+    }
+}
+
+fn retype_literal(analysis: &mut SurfaceExpressionAnalysis, expected: &SemanticValueType) -> bool {
+    let actual = SemanticValueType {
+        type_ref: inferred_type_from_expr(&analysis.value),
+        key: analysis.semantic_type.clone(),
+    };
+    let takes = !analysis.has_issues()
+        && shows_new_field(&expected.type_ref, &actual.type_ref)
+        && holds_only_typed_fields(&analysis.value)
+        && semantic_values_are_compatible(expected, &actual);
+    if takes {
+        retype(&mut analysis.value, &expected.type_ref);
+        analysis.semantic_type = expected.key.clone();
+    }
+    takes
+}
+
 /// Gives the record literals among `branches` the expected type when another
 /// branch has it. The branches must agree, and `r` in `if b then { y: 1 } else r`
 /// may have been rebuilt to the expected type.
@@ -168,15 +299,7 @@ pub(super) fn agree_on_shown_fields(
         return;
     }
     for branch in branches {
-        let actual = type_of(branch);
-        if !branch.has_issues()
-            && holds_only_typed_fields(&branch.value)
-            && shows_new_field(&expected.type_ref, &actual.type_ref)
-            && semantic_values_are_compatible(expected, &actual)
-        {
-            retype(&mut branch.value, &expected.type_ref);
-            branch.semantic_type = expected.key.clone();
-        }
+        retype_literal(branch, expected);
     }
 }
 
@@ -203,9 +326,21 @@ fn retype(value: &mut TypedExpr, expected: &TypedType) {
     }
 }
 
-fn rebuild(value: TypedExpr, expected: &TypedType, origin: ByteSpan, depth: usize) -> TypedExpr {
+/// Gives the value the expected type where `differs` says that the types differ.
+fn rebuild(
+    value: TypedExpr,
+    expected: &TypedType,
+    origin: ByteSpan,
+    depth: usize,
+    differs: fn(&TypedType, &TypedType) -> bool,
+) -> TypedExpr {
     let actual = inferred_type_from_expr(&value);
-    if !shows_new_field(expected, &actual) || holds_only_typed_fields(&value) {
+    if !differs(expected, &actual) {
+        return value;
+    }
+    if holds_only_typed_fields(&value) && mentions_every_field(expected, &actual) {
+        let mut value = value;
+        retype(&mut value, expected);
         return value;
     }
     match (expected, actual) {
@@ -235,6 +370,7 @@ fn rebuild(value: TypedExpr, expected: &TypedType, origin: ByteSpan, depth: usiz
                 &actual_parameter,
                 origin,
                 depth + 1,
+                differs,
             );
             let call = TypedExpr::Call {
                 callee: function.to_owned(),
@@ -254,7 +390,7 @@ fn rebuild(value: TypedExpr, expected: &TypedType, origin: ByteSpan, depth: usiz
                     type_ref: parameter.clone(),
                     origin,
                 },
-                body: Box::new(rebuild(call, result, origin, depth + 1)),
+                body: Box::new(rebuild(call, result, origin, depth + 1, differs)),
                 type_ref: expected.clone(),
                 origin,
             }
@@ -268,7 +404,9 @@ fn rebuild(value: TypedExpr, expected: &TypedType, origin: ByteSpan, depth: usiz
                     elements: values
                         .into_iter()
                         .zip(elements)
-                        .map(|(value, expected)| rebuild(value, expected, origin, depth + 1))
+                        .map(|(value, expected)| {
+                            rebuild(value, expected, origin, depth + 1, differs)
+                        })
                         .collect(),
                     type_ref: expected.clone(),
                     origin,
@@ -294,7 +432,13 @@ fn rebuild(value: TypedExpr, expected: &TypedType, origin: ByteSpan, depth: usiz
                     .zip(&actual)
                     .zip(elements)
                     .map(|((name, actual), expected)| {
-                        rebuild(variable(name, actual, origin), expected, origin, depth + 1)
+                        rebuild(
+                            variable(name, actual, origin),
+                            expected,
+                            origin,
+                            depth + 1,
+                            differs,
+                        )
                     })
                     .collect(),
                 type_ref: expected.clone(),

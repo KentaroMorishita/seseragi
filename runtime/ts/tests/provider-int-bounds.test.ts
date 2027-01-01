@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { createPostgresProvider } from "../../providers/postgres/adapter"
 import { createEffectExecution } from "../src/effect"
 import { providerRuntimeAbi } from "../src/provider"
 import { createProviderEntropy } from "../src/provider-entropy"
@@ -152,5 +153,37 @@ describe("provider integer bound checks", () => {
     } finally {
       await execution.close()
     }
+  })
+
+  test("postgres adapter rejects maxConnections above 2147483647", async () => {
+    const adapter = createPostgresProvider({
+      createPool() {
+        return {
+          connect: async () => {
+            throw new Error("unused")
+          },
+          query: async () => ({ rows: [], rowCount: 0, command: "SELECT" }),
+          end: async () => {},
+        }
+      },
+      openCursor() {
+        throw new Error("unused")
+      },
+    })
+    const openPool = (adapter as unknown as {
+      openPool: (input: unknown) => Promise<{ kind: string }>
+    }).openPool
+    for (const bad of [0, -1, 1.5, 2_147_483_648]) {
+      const result = await openPool({
+        connectionString: "postgres://localhost/db",
+        maxConnections: bad,
+      })
+      expect(result.kind).toBe("failure")
+    }
+    const ok = await openPool({
+      connectionString: "postgres://localhost/db",
+      maxConnections: 2_147_483_647,
+    })
+    expect(ok.kind).toBe("success")
   })
 })

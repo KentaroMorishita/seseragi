@@ -1,0 +1,19 @@
+{ x?: Nothing, y: 1 }
+{ x?: Nothing, y: 2 }
+{ x?: Nothing, y: 3 }
+({ x?: Nothing, y: 5 }, 0)
+{ x?: Nothing, y: 6 }
+[{ x?: Nothing, y: 7 }]
+Map [(1, { x?: Nothing, y: 8 })]
+Map [(1, { x?: Just full, y: 0 }), (2, { x?: Nothing, y: 9 })]
+{ x?: Nothing, y: 10 }
+{ x?: Nothing, y: 11 }
+{ x?: Just required, y: 12 }
+{ x?: Just required, y: 13 }
+{ x?: Just literal, y: 14 }
+({ x?: Just required, y: 15 }, 0)
+[{ x?: Just required, y: 16 }]
+Map [(1, { x?: Just required, y: 17 })]
+Map [(1, { x?: Just full, y: 0 }), (2, { x?: Just required, y: 18 })]
+{ x?: Just required, y: 19 }
+[{ y: 20 }]

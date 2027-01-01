@@ -33,7 +33,7 @@ fn mutually_recursive_closed_effects_keep_checked_value_annotations() {
             CompileInput::new("mutual.ssrg", "fixture/mutual", ORIGINAL).with_profile(profile),
         )
         .unwrap();
-        for (name, annotated) in [("wait", true), ("checkpoint", false)] {
+        for (name, annotated) in [("wait", true), ("checkpoint", true)] {
             let TypeScriptFunction::ConstFunction { value_type, .. } = compiled
                 .typescript_ir
                 .functions

@@ -1339,15 +1339,19 @@ pub(crate) fn type_known_application_with_explicit(
     // the `map` call also waits, and only its result fixes `x`. A `pure 3`
     // comes between: `x` fixes its Applicative in `pure f <*> x`, and it fixes
     // the parameter in `pure (\x -> x + 1) <*> pure 3`.
+    // A record literal waits for calls: in `second { y: 1 } (second r rows)`,
+    // `{ y: 1 }` alone would fix a type that `rows` may not have.
     let mut argument_order = argument_nodes
         .iter()
         .enumerate()
         .map(|(index, argument)| {
             let stage = if is_unannotated_lambda(argument) {
-                3
+                4
             } else if requires_callable_context(argument, context) {
-                2
+                3
             } else if leaves_applicative_open(argument, context) {
+                2
+            } else if waits_for_calls(&signature, argument_nodes, index) {
                 1
             } else {
                 0
@@ -1746,12 +1750,14 @@ pub(crate) fn type_known_application_with_explicit(
     };
     // An argument may be typed before the call fixes the parameter: the `B` of
     // `map narrow rows` comes from the expected result.
-    for ((child, known), parameter) in child_analyses
+    for (index, ((child, known), parameter)) in child_analyses
         .iter_mut()
         .zip(&mut semantic_arguments)
         .zip(&application.parameters)
+        .enumerate()
     {
-        if super::hidden_fields::drop_hidden_fields(child, Some(parameter)) {
+        let declared = signature.parameters.get(index);
+        if super::hidden_fields::take_fixed_type(child, parameter, declared) {
             *known = Some(parameter.clone());
         }
     }
@@ -2966,6 +2972,28 @@ pub(super) fn fill_holes(open: &TypedType, known: &TypedType) -> TypedType {
                     .collect(),
             }
         }
+        (
+            TypedType::Record { closed, fields },
+            TypedType::Record {
+                fields: known_fields,
+                ..
+            },
+        ) => TypedType::Record {
+            closed: *closed,
+            fields: fields
+                .iter()
+                .map(|field| {
+                    let known = known_fields.iter().find(|known| known.name == field.name);
+                    crate::TypedRecordField {
+                        type_ref: known.map_or_else(
+                            || field.type_ref.clone(),
+                            |known| fill_holes(&field.type_ref, &known.type_ref),
+                        ),
+                        ..field.clone()
+                    }
+                })
+                .collect(),
+        },
         (open, _) => open.clone(),
     }
 }
@@ -3516,6 +3544,44 @@ fn type_arguments(type_ref: &TypedType) -> Option<&[TypedType]> {
         }
         _ => None,
     }
+}
+
+/// Whether the argument is a record literal for a type parameter that another
+/// argument, a call, also mentions.
+fn waits_for_calls(
+    signature: &TopLevelPureFunction,
+    arguments: &[&SurfaceExpr],
+    index: usize,
+) -> bool {
+    let Some(TypedType::Named {
+        name,
+        arguments: applied,
+    }) = signature.parameters.get(index)
+    else {
+        return false;
+    };
+    let Some(parameter) = signature
+        .type_parameters
+        .iter()
+        .find(|parameter| parameter.name == *name && applied.is_empty())
+    else {
+        return false;
+    };
+    matches!(ungrouped(arguments[index]), SurfaceExpr::Record { .. })
+        && arguments
+            .iter()
+            .zip(&signature.parameters)
+            .any(|(argument, declared)| {
+                matches!(ungrouped(argument), SurfaceExpr::Application { .. })
+                    && contains_type_parameter(declared, std::slice::from_ref(parameter))
+            })
+}
+
+pub(super) fn ungrouped(mut expression: &SurfaceExpr) -> &SurfaceExpr {
+    while let SurfaceExpr::Grouped { value, .. } = expression {
+        expression = value;
+    }
+    expression
 }
 
 /// A lambda without a parameter annotation, in parentheses or not.
