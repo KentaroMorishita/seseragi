@@ -113,7 +113,7 @@ fn trait_identity(name: &str, resolution: &TypedResolution<'_>) -> Option<String
                 .dependency_instances
                 .iter()
                 .filter(|instance| instance.trait_name == short)
-                .map(|instance| instance.trait_identity.clone()),
+                .map(|instance| instance.trait_identity().to_owned()),
         )
         .chain(crate::prelude::trait_by_name(short).map(|declaration| declaration.canonical.into()))
         .collect::<Vec<String>>();
@@ -257,7 +257,7 @@ impl Search<'_> {
     }
 
     fn imported(&mut self, instance: &crate::ResolvedDependencyInstance) -> Option<()> {
-        if !super::imported::same_canonical_trait(&instance.trait_identity, &self.trait_identity) {
+        if !super::imported::same_canonical_trait(instance.trait_identity(), &self.trait_identity) {
             return Some(());
         }
         let InterfaceType::Apply { arguments, .. } = &instance.head else {
@@ -271,7 +271,7 @@ impl Search<'_> {
                     resolution
                         .semantic_value_from_imported_type(
                             argument.clone(),
-                            &instance.provider_module,
+                            instance.provider_module(),
                             &instance.type_parameters,
                         )
                         .map(|value| value.type_ref)

@@ -2,6 +2,7 @@ use crate::{ResolveIssue, ResolvedDependencyInstance};
 use seseragi_project::LinkedDependency;
 use seseragi_syntax::{InterfaceInstance, InterfaceType};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 pub(super) fn resolve_dependency_instances(
     dependencies: &[LinkedDependency],
@@ -24,14 +25,14 @@ pub(super) fn resolve_dependency_instances(
                 continue;
             };
             let key = crate::instance_identity::canonical_instance_head_key(
-                &instance.trait_identity,
+                instance.trait_identity(),
                 &instance.argument_identities,
             );
             let candidates = resolved.entry(key).or_default();
             if candidates.iter().any(|existing| {
-                existing.identity == instance.identity
-                    && existing.provider_module == instance.provider_module
-                    && existing.trait_identity == instance.trait_identity
+                existing.identity() == instance.identity()
+                    && existing.provider_module() == instance.provider_module()
+                    && existing.trait_identity() == instance.trait_identity()
                     && existing.type_parameters == instance.type_parameters
                     && existing.head == instance.head
                     && existing.constraints == instance.constraints
@@ -40,7 +41,7 @@ pub(super) fn resolve_dependency_instances(
             }
             let head = crate::typed::instances::dependency_head(&instance);
             let canonical_trait =
-                crate::typed::instances::canonical_trait(&instance.trait_identity);
+                crate::typed::instances::canonical_trait(instance.trait_identity());
             let nominal = head
                 .as_ref()
                 .and_then(|head| head.sole_nominal(&canonical_trait));
@@ -77,7 +78,7 @@ pub(super) fn resolve_dependency_instances(
                 conflict_origins
                     .entry(origin)
                     .and_modify(|previous| {
-                        if relation == HeadRelation::Overlap {
+                        if relation == crate::typed::instances::HeadRelation::Overlap {
                             *previous = relation;
                         }
                     })
@@ -113,45 +114,39 @@ pub(super) fn resolve_dependency_instances(
 
 fn resolved_dependency_instance(
     dependency: &LinkedDependency,
-    instance: &InterfaceInstance,
+    declared: &Arc<InterfaceInstance>,
 ) -> Option<ResolvedDependencyInstance> {
-    let identity = instance.identity.clone()?;
-    let provider_module = instance
-        .provider_module
-        .clone()
-        .unwrap_or_else(|| dependency.interface.module.clone());
-    let argument_identities = if instance.argument_identities.is_empty() {
-        vec![canonical_head_type(dependency, instance)?]
-    } else {
-        instance.argument_identities.clone()
+    let instance = match ResolvedDependencyInstance::new(Arc::clone(declared)) {
+        Some(instance) => instance,
+        None => completed_instance(dependency, declared)?,
     };
-    let trait_identity = instance
-        .trait_identity
-        .clone()
-        .unwrap_or_else(|| instance.trait_name.clone());
-    let type_identity = instance.type_identity.clone();
     let names = |trait_name: &str| {
         crate::instance_identity::is_instance_head_identity(
-            &identity,
+            instance.identity(),
             trait_name,
-            &argument_identities,
+            &instance.argument_identities,
         )
     };
-    if !names(&trait_identity) && !names(&instance.trait_name) {
-        return None;
+    (names(instance.trait_identity()) || names(&instance.trait_name)).then_some(instance)
+}
+
+/// The instance with the identities that its interface leaves out.
+fn completed_instance(
+    dependency: &LinkedDependency,
+    declared: &InterfaceInstance,
+) -> Option<ResolvedDependencyInstance> {
+    let mut instance = declared.clone();
+    instance.identity.as_ref()?;
+    instance
+        .provider_module
+        .get_or_insert_with(|| dependency.interface.module.clone());
+    instance
+        .trait_identity
+        .get_or_insert_with(|| declared.trait_name.clone());
+    if instance.argument_identities.is_empty() {
+        instance.argument_identities = vec![canonical_head_type(dependency, declared)?];
     }
-    Some(ResolvedDependencyInstance {
-        identity,
-        provider_module,
-        trait_identity,
-        trait_name: instance.trait_name.clone(),
-        argument_identities,
-        type_identity,
-        type_parameters: instance.type_parameters.clone(),
-        head: instance.head.clone(),
-        constraints: instance.constraints.clone(),
-        origin: instance.origin,
-    })
+    ResolvedDependencyInstance::new(Arc::new(instance))
 }
 
 fn canonical_head_type(
@@ -188,6 +183,7 @@ mod tests {
     use super::resolve_dependency_instances;
     use seseragi_project::LinkedDependency;
     use seseragi_syntax::{ByteSpan, InterfaceInstance, InterfaceType, ModuleInterface};
+    use std::sync::Arc;
 
     #[test]
     fn preserves_conflicting_providers_and_reports_ambiguity() {
@@ -209,7 +205,7 @@ mod tests {
     fn reports_a_same_provider_contract_mismatch_as_ambiguity() {
         let first = dependency_with_instance("fixture/facade-a", "fixture/provider");
         let mut second = dependency_with_instance("fixture/facade-b", "fixture/provider");
-        second.interface.instances[0].head = InterfaceType::Named {
+        Arc::make_mut(&mut second.interface.instances[0]).head = InterfaceType::Named {
             name: "DifferentHead".to_owned(),
             arguments: Vec::new(),
         };
@@ -224,15 +220,16 @@ mod tests {
     #[test]
     fn keeps_same_spelling_traits_separate_by_canonical_identity() {
         let mut first = dependency_with_instance("fixture/left", "fixture/left");
-        first.interface.instances[0].trait_name = "Ready".to_owned();
-        first.interface.instances[0].trait_identity = Some("fixture/left::trait(Ready)".to_owned());
-        first.interface.instances[0].identity =
+        Arc::make_mut(&mut first.interface.instances[0]).trait_name = "Ready".to_owned();
+        Arc::make_mut(&mut first.interface.instances[0]).trait_identity =
+            Some("fixture/left::trait(Ready)".to_owned());
+        Arc::make_mut(&mut first.interface.instances[0]).identity =
             Some("fixture/left::trait(Ready)<fixture/types::InputError>".to_owned());
         let mut second = dependency_with_instance("fixture/right", "fixture/right");
-        second.interface.instances[0].trait_name = "Ready".to_owned();
-        second.interface.instances[0].trait_identity =
+        Arc::make_mut(&mut second.interface.instances[0]).trait_name = "Ready".to_owned();
+        Arc::make_mut(&mut second.interface.instances[0]).trait_identity =
             Some("fixture/right::trait(Ready)".to_owned());
-        second.interface.instances[0].identity =
+        Arc::make_mut(&mut second.interface.instances[0]).identity =
             Some("fixture/right::trait(Ready)<fixture/types::InputError>".to_owned());
 
         let (instances, issues) = resolve_dependency_instances(&[first, second]);
@@ -256,7 +253,7 @@ mod tests {
 
     fn dependency_with_two_instances(module: &str, provider_module: &str) -> LinkedDependency {
         let mut dependency = dependency_with_instance(module, provider_module);
-        let mut second = dependency.interface.instances[0].clone();
+        let mut second = InterfaceInstance::clone(&dependency.interface.instances[0]);
         second.identity = Some("Show<fixture/types::OtherError>".to_owned());
         second.argument_identities = vec!["fixture/types::OtherError".to_owned()];
         second.type_identity = Some("fixture/types::OtherError".to_owned());
@@ -264,7 +261,7 @@ mod tests {
             name: "OtherError".to_owned(),
             arguments: Vec::new(),
         };
-        dependency.interface.instances.push(second);
+        dependency.interface.instances.push(Arc::new(second));
         dependency
     }
 
@@ -281,7 +278,7 @@ mod tests {
                 dependencies: Vec::new(),
                 exports: Vec::new(),
                 operators: Vec::new(),
-                instances: vec![InterfaceInstance {
+                instances: vec![Arc::new(InterfaceInstance {
                     identity: Some("Show<fixture/types::InputError>".to_owned()),
                     provider_module: Some(provider_module.to_owned()),
                     trait_identity: Some("Show".to_owned()),
@@ -295,7 +292,7 @@ mod tests {
                     },
                     constraints: Vec::new(),
                     origin: ByteSpan { start: 0, end: 1 },
-                }],
+                })],
             },
             header: None,
             imports: Vec::new(),
@@ -310,6 +307,7 @@ mod overlap_tests {
     use seseragi_syntax::{
         ByteSpan, InterfaceInstance, InterfaceType, ModuleInterface, TypeParameter,
     };
+    use std::sync::Arc;
 
     fn dependency(provider: &str, generic: bool, origin: usize) -> LinkedDependency {
         let argument = if generic { "$0" } else { "std/prelude::Int" };
@@ -331,7 +329,7 @@ mod overlap_tests {
                 dependencies: Vec::new(),
                 exports: Vec::new(),
                 operators: Vec::new(),
-                instances: vec![InterfaceInstance {
+                instances: vec![Arc::new(InterfaceInstance {
                     identity: Some(format!("std/prelude::Show<{canonical}>")),
                     provider_module: Some(format!("fixture/{provider}")),
                     trait_identity: Some("std/prelude::Show".into()),
@@ -358,7 +356,7 @@ mod overlap_tests {
                     },
                     constraints: vec![],
                     origin: ByteSpan { start: 0, end: 1 },
-                }],
+                })],
             },
         }
     }
@@ -386,13 +384,14 @@ mod overlap_tests {
         assert_eq!(instances.len(), 1);
         assert!(issues.is_empty());
         let mut second = dependency("b", false, 3);
-        second.interface.instances[0].trait_identity = Some("fixture/custom::Show".into());
-        second.interface.instances[0].identity =
+        Arc::make_mut(&mut second.interface.instances[0]).trait_identity =
+            Some("fixture/custom::Show".into());
+        Arc::make_mut(&mut second.interface.instances[0]).identity =
             Some("fixture/custom::Show<fixture/types::Box<std/prelude::Int>>".into());
         let (_, issues) = resolve_dependency_instances(&[first.clone(), second]);
         assert!(issues.is_empty());
         let mut second = dependency("b", false, 3);
-        let instance = &mut second.interface.instances[0];
+        let instance = Arc::make_mut(&mut second.interface.instances[0]);
         instance.identity = instance
             .identity
             .as_ref()
@@ -416,7 +415,7 @@ mod overlap_tests {
     #[test]
     fn imported_applied_constructors_require_disjointness_and_keep_facades_unique() {
         let mut first = dependency("a", true, 11);
-        let instance = &mut first.interface.instances[0];
+        let instance = Arc::make_mut(&mut first.interface.instances[0]);
         instance.identity = Some("std/prelude::Show<$0<std/prelude::Bool>>".into());
         instance.argument_identities = vec!["$0<std/prelude::Bool>".into()];
         instance.type_identity = Some(instance.argument_identities[0].clone());

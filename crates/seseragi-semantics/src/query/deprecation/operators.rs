@@ -16,9 +16,9 @@ pub(in crate::query) fn catalog(
         .iter()
         .filter(|notice| {
             resolved.dependency_instances.iter().any(|instance| {
-                instance.identity == notice.instance
-                    && instance.provider_module == notice.provider_module
-                    && instance.trait_identity == notice.trait_identity
+                instance.identity() == notice.instance
+                    && instance.provider_module() == notice.provider_module
+                    && instance.trait_identity() == notice.trait_identity
             })
         })
         .cloned();

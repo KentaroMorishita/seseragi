@@ -50,7 +50,7 @@ fn transports_provider_show_and_effect_failure_through_a_facade() {
     let resolved = resolve_linked_module(linked.clone(), main_source);
     assert_eq!(resolved.dependency_instances.len(), 1);
     assert_eq!(
-        resolved.dependency_instances[0].provider_module,
+        resolved.dependency_instances[0].provider_module(),
         "fixture/closure::provider"
     );
     assert_eq!(
@@ -125,7 +125,7 @@ fn deduplicates_provider_show_reached_through_two_facades() {
 
     assert_eq!(resolved.dependency_instances.len(), 1);
     assert_eq!(
-        resolved.dependency_instances[0].identity,
+        resolved.dependency_instances[0].identity(),
         "Show<fixture/diamond::provider::InputError>"
     );
     assert!(analyze_linked_module(
@@ -176,7 +176,7 @@ fn keeps_same_spelling_transitive_instances_separate_by_canonical_owner() {
     let identities = resolved
         .dependency_instances
         .iter()
-        .map(|instance| instance.identity.as_str())
+        .map(|instance| instance.identity())
         .collect::<Vec<_>>();
 
     assert_eq!(identities.len(), 2);

@@ -1,5 +1,6 @@
 use crate::surface::{ByteSpan, TypeParameter, Visibility};
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -14,7 +15,9 @@ pub struct ModuleInterface {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub operator_deprecations: Vec<InterfaceOperatorDeprecation>,
     pub operators: Vec<InterfaceOperator>,
-    pub instances: Vec<InterfaceInstance>,
+    /// A module passes on the instances of every module before it, so they are
+    /// shared instead of copied.
+    pub instances: Vec<Arc<InterfaceInstance>>,
 }
 
 /// Namespace authoring metadata is separate from value/type exports. Member

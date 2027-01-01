@@ -298,7 +298,7 @@ fn validates_an_in_memory_entry_with_the_callers_exact_module_specifier() {
             },
         ],
         operators: Vec::new(),
-        instances: vec![InterfaceInstance {
+        instances: vec![std::sync::Arc::new(InterfaceInstance {
             identity: Some("Show<fixture/game::main::AppError>".to_owned()),
             provider_module: Some("fixture/game::main".to_owned()),
             trait_identity: Some("Show".to_owned()),
@@ -312,7 +312,7 @@ fn validates_an_in_memory_entry_with_the_callers_exact_module_specifier() {
             },
             constraints: Vec::new(),
             origin: ByteSpan { start: 0, end: 8 },
-        }],
+        })],
     };
     let generated: GeneratedModule = serde_json::from_value(serde_json::json!({
         "schema": 1,

@@ -1018,7 +1018,7 @@ impl Inference<'_, '_> {
             }
         }
         for instance in &resolution.resolved().dependency_instances {
-            if instance.trait_identity != identity {
+            if instance.trait_identity() != identity {
                 continue;
             }
             let seseragi_syntax::InterfaceType::Apply { arguments, .. } = &instance.head else {
@@ -1030,7 +1030,7 @@ impl Inference<'_, '_> {
                     resolution
                         .semantic_value_from_imported_type(
                             argument.clone(),
-                            &instance.provider_module,
+                            instance.provider_module(),
                             &instance.type_parameters,
                         )
                         .map(|value| value.type_ref)
