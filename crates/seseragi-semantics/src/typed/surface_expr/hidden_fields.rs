@@ -15,13 +15,14 @@ use crate::{
 };
 use seseragi_syntax::ByteSpan;
 
+/// Whether the value was rebuilt, and now has the `expected` type.
 #[inline(never)]
 pub(super) fn drop_hidden_fields(
     analysis: &mut SurfaceExpressionAnalysis,
     expected: Option<&SemanticValueType>,
-) {
+) -> bool {
     let Some(expected) = expected else {
-        return;
+        return false;
     };
     if !shows_new_field(
         &expected.type_ref,
@@ -29,14 +30,14 @@ pub(super) fn drop_hidden_fields(
     ) || holds_only_typed_fields(&analysis.value)
         || analysis.has_issues()
     {
-        return;
+        return false;
     }
     let actual = SemanticValueType {
         type_ref: inferred_type_from_expr(&analysis.value),
         key: analysis.semantic_type.clone(),
     };
     if !semantic_values_are_compatible(expected, &actual) {
-        return;
+        return false;
     }
     let origin = expression_origin(&analysis.value);
     let value = std::mem::replace(
@@ -48,6 +49,7 @@ pub(super) fn drop_hidden_fields(
     );
     analysis.value = rebuild(value, &expected.type_ref, origin, 0);
     analysis.semantic_type = expected.key.clone();
+    true
 }
 
 /// Whether some value could show a new field when it takes the `expected` type.
@@ -189,6 +191,14 @@ fn rebuild(value: TypedExpr, expected: &TypedType, origin: ByteSpan, depth: usiz
                 result: actual_result,
             },
         ) => named(value, origin, depth, |function| {
+            // The call may not have fixed the expected parameter yet. The one of
+            // the function itself is known, and says the same unless it would
+            // show a field again.
+            let parameter = if shows_new_field(&actual_parameter, parameter) {
+                &**parameter
+            } else {
+                &*actual_parameter
+            };
             let name = fresh("argument", origin, depth);
             let argument = rebuild(
                 variable(&name, parameter, origin),
@@ -211,7 +221,7 @@ fn rebuild(value: TypedExpr, expected: &TypedType, origin: ByteSpan, depth: usiz
             TypedExpr::Lambda {
                 parameter: TypedParameter::Named {
                     name,
-                    type_ref: (**parameter).clone(),
+                    type_ref: parameter.clone(),
                     origin,
                 },
                 body: Box::new(rebuild(call, result, origin, depth + 1)),
