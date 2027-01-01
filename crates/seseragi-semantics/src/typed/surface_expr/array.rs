@@ -210,6 +210,11 @@ fn element_fixed_by_siblings(
 ) -> Option<SemanticValueType> {
     let context = context.without_expected();
     let first = type_surface_expression(elements.first()?, &context);
+    let collection_kind = match elements.first()? {
+        SurfaceExpr::Array { .. } => Some(CollectionKind::Array),
+        SurfaceExpr::List { .. } => Some(CollectionKind::List),
+        _ => None,
+    };
     let fixed = is_open(&first, &context)
         .then(|| {
             let others = elements[1..]
@@ -221,10 +226,14 @@ fn element_fixed_by_siblings(
         .into_iter()
         .flatten()
         .find_map(|element| {
-            let first = type_surface_expression(
-                &elements[0],
-                &context.with_expected(Some(element.clone())),
-            );
+            let candidate_context = context.with_expected(Some(element.clone()));
+            let first = if collection_kind
+                .is_some_and(|kind| expected_element(&candidate_context, kind).is_none())
+            {
+                first.clone()
+            } else {
+                type_surface_expression(&elements[0], &candidate_context)
+            };
             first.pure_call_issue.is_none().then_some((element, first))
         });
     let (element, first) = match fixed {

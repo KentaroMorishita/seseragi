@@ -158,4 +158,37 @@ mod tests {
             "array.element-type-mismatch"
         );
     }
+
+    #[test]
+    fn nested_mismatched_collections_do_not_retype_exponentially() {
+        let mut array = "0".to_owned();
+        for _ in 0..24 {
+            array = format!("[{array}, \"a\"]");
+        }
+        let mut list = "0".to_owned();
+        for _ in 0..20 {
+            list = format!("`[{list}, \"a\"]");
+        }
+        for (name, source, expected_key) in [
+            (
+                "nested-array.ssrg",
+                format!("let x = {array}\n"),
+                "array.element-type-mismatch",
+            ),
+            (
+                "nested-list.ssrg",
+                format!("let x = {list}\n"),
+                "list.element-type-mismatch",
+            ),
+        ] {
+            let artifact = semantic_diagnostics(name, &source);
+            assert!(
+                artifact
+                    .diagnostics
+                    .iter()
+                    .any(|diagnostic| diagnostic.message_key == expected_key),
+                "{artifact:#?}"
+            );
+        }
+    }
 }
