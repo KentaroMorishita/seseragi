@@ -578,7 +578,10 @@ pub(super) fn infer_call_arguments(
         arguments: inferred
             .iter()
             .zip(arguments)
-            .map(|(value, argument)| {
+            .enumerate()
+            .map(|(index, (value, argument))| {
+                let declared = super::declared_type::argument(signature, index, None)
+                    .unwrap_or(TypedType::Hole);
                 solved(value).filter(|solved| {
                     // A literal has its own type, whatever it meets.
                     matches!(
@@ -586,7 +589,7 @@ pub(super) fn infer_call_arguments(
                         SurfaceExpr::Record { .. }
                     ) || !narrower
                         .iter()
-                        .any(|record| mentions_type(&solved.type_ref, record))
+                        .any(|record| mentions_undeclared(&solved.type_ref, &declared, record))
                 })
             })
             .collect(),
@@ -1413,6 +1416,26 @@ impl Inference<'_, '_> {
         }
         Some(self.unify(left_success, right_success))
     }
+    /// Relates the fields that two records both have. The elements
+    /// `{ o: { f: 1, y: 1 }, a: Nothing }` and `{ o: { y: 1 }, a: Just 1 }` may
+    /// both fit a declared type with an optional `f`, and decide `a` together.
+    fn relate_shared_fields(&mut self, left: &TypedType, right: &TypedType) {
+        let (TypedType::Record { fields: left, .. }, TypedType::Record { fields: right, .. }) =
+            (self.resolve(left), self.resolve(right))
+        else {
+            return;
+        };
+        for left in &left {
+            let Some(right) = right.iter().find(|right| right.name == left.name) else {
+                continue;
+            };
+            let related =
+                self.attempt(|inference| inference.unify(&left.type_ref, &right.type_ref));
+            if related.is_none() {
+                self.relate_shared_fields(&left.type_ref, &right.type_ref);
+            }
+        }
+    }
     /// Keeps what `equations` decide only when all of them hold.
     fn attempt(&mut self, equations: impl FnOnce(&mut Self) -> Option<()>) -> Option<()> {
         let before = (self.substitutions.clone(), self.obligations.len());
@@ -1955,6 +1978,7 @@ impl Inference<'_, '_> {
                     if self.unify(&element, &value).is_none() {
                         self.substitutions = before.0;
                         self.obligations.truncate(before.1);
+                        self.relate_shared_fields(&element, &value);
                     }
                 }
                 let name = if matches!(expression, SurfaceExpr::Array { .. }) {
@@ -2247,6 +2271,59 @@ pub(super) fn mentions_named_variable(value: &TypedType, name: &str) -> bool {
         child.clone()
     });
     found
+}
+
+/// Whether `value` mentions `wanted` outside the parts that the `declared` type
+/// fixes. Those parts take the declared type, whatever was solved for them.
+fn mentions_undeclared(value: &TypedType, declared: &TypedType, wanted: &TypedType) -> bool {
+    if !typed_type_contains_hole(declared) {
+        return false;
+    }
+    if value == wanted {
+        return true;
+    }
+    match (value, declared) {
+        (
+            TypedType::Record { fields, .. },
+            TypedType::Record {
+                fields: declared, ..
+            },
+        ) => {
+            fields.iter().any(
+                |field| match declared.iter().find(|item| item.name == field.name) {
+                    Some(declared) => {
+                        mentions_undeclared(&field.type_ref, &declared.type_ref, wanted)
+                    }
+                    None => mentions_type(&field.type_ref, wanted),
+                },
+            )
+        }
+        (TypedType::Tuple { elements: children }, TypedType::Tuple { elements: declared })
+        | (
+            TypedType::Named {
+                arguments: children,
+                ..
+            },
+            TypedType::Named {
+                arguments: declared,
+                ..
+            },
+        )
+        | (
+            TypedType::ExternalNamed {
+                arguments: children,
+                ..
+            },
+            TypedType::ExternalNamed {
+                arguments: declared,
+                ..
+            },
+        ) if children.len() == declared.len() => children
+            .iter()
+            .zip(declared)
+            .any(|(child, declared)| mentions_undeclared(child, declared, wanted)),
+        _ => mentions_type(value, wanted),
+    }
 }
 
 fn mentions_type(value: &TypedType, wanted: &TypedType) -> bool {

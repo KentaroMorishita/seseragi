@@ -22,6 +22,9 @@ fn closed value: Maybe<{ item: Item }> -> String = match value {
   Nothing -> "none"
 }
 
+fn rows<A> values: Array<Tagged<A>> -> String =
+  show (map (\value -> noteOf value.item) values)
+
 fn plain -> { y: Int } = { y: 5 }
 
 pub effect fn main = do {
@@ -32,4 +35,9 @@ pub effect fn main = do {
   println $ inner { box: { item: { y: 1 }, tag: 1 }, size: 1 }
   println $ maybe (Just ({ item: { y: 1 }, tag: 1 }))
   println $ closed (Just ({ item: { note: "c", y: 1 } }))
+  println $
+    rows [
+      { item: { note: "d", y: 1 }, tag: Nothing },
+      { item: { y: 1 }, tag: Just 1 }
+    ]
 }

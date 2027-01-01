@@ -26,6 +26,7 @@ fn items<A> r: { xs: Array<O>, a: A } -> A = r.a
 fn within<A> r: { p: { o: O, a: A }, n: Int } -> A = r.p.a
 fn perhaps<A> m: Maybe<{ o: O, a: A }> -> Int = 1
 fn rows<A> xs: Array<{ p: (O, Int), a: A }> -> Int = 1
+fn each<A> xs: Array<{ o: O, a: A }> -> Int = 1
 fn sure m: Maybe<{ o: O }> -> Int = 1
 "#;
 
@@ -127,6 +128,24 @@ fn fields_of_a_generic_parameter_keep_other_mismatches() {
         "field { o: { f: \"s\", y: 1 }, a: 1 }",
         "field { o: { f: 1 }, a: 1 }",
         "sure (Just ({ o: { y: 1, z: 2 } }))",
+    ] {
+        assert!(!errors(expression).is_empty(), "{expression}");
+    }
+}
+
+#[test]
+fn elements_with_different_fields_decide_a_type_parameter() {
+    for expression in [
+        "each [{ o: { f: 1, y: 1 }, a: Nothing }, { o: { y: 1 }, a: Just 1 }]",
+        "each [{ o: { f: 1, y: 1 }, a: [] }, { o: { y: 1 }, a: [1] }]",
+        "each [{ o: { f: 1, y: 1 }, a: Left \"x\" }, { o: { y: 1 }, a: Right 1 }]",
+        "each [{ o: { y: 1 }, a: Nothing }, { o: { f: 1, y: 1 }, a: Just 1 }]",
+    ] {
+        assert_eq!(errors(expression), [] as [&str; 0], "{expression}");
+    }
+    for expression in [
+        "each [{ o: { f: 1, y: 1 }, a: 1 }, { o: { y: 1 }, a: \"s\" }]",
+        "each [{ o: { f: 1, y: 1 }, a: Nothing }, { o: { z: 1 }, a: Just 1 }]",
     ] {
         assert!(!errors(expression).is_empty(), "{expression}");
     }
