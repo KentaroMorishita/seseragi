@@ -58,6 +58,14 @@ pub(super) fn format_valid_module(
     }));
     blocks.retain(|open| delimiters.contains_line_break(*open, &tokens.tokens));
     collect_broken_matches(&cst.root, &tokens.tokens, &delimiters, &mut blocks);
+    // A break before the closing brace alone leaves the first arm inline.
+    for &open in match_body_braces.difference(&blocks) {
+        if let Some(close) = delimiters.matching(open) {
+            if follows_line_break(&tokens.tokens, close) {
+                delimiters.block_line_starts.insert(close);
+            }
+        }
+    }
     let mut pending = HashSet::new();
     for &open in &delimiters.results {
         let Some(close) = delimiters.matching(open) else {
@@ -988,7 +996,7 @@ fn should_join(
                 if tokens[*first].raw == "operator"
                     && matches!(tokens[*second].raw.as_str(), "infixl" | "infixr")
         ));
-    if starts_type_header(current, tokens, delimiters, angles) {
+    if !statement.is_empty() && starts_type_header(statement, tokens, delimiters, angles) {
         return true;
     }
     if declaration_header_continues {

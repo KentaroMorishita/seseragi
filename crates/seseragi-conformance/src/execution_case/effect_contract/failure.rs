@@ -130,18 +130,22 @@ fn selected_show_instances<'a>(
     interface: &'a TypedModuleInterface,
     failure: &'a InterfaceType,
 ) -> impl Iterator<Item = &'a InterfaceInstance> {
-    interface.instances.iter().filter(move |instance| {
-        instance.trait_name == "Show"
-            && matches!(
-                &instance.head,
-                InterfaceType::Apply {
-                    constructor,
-                    arguments,
-                } if constructor == "Show"
-                    && arguments.len() == 1
-                    && local_head_matches(interface, failure, &arguments[0])
-            )
-    })
+    interface
+        .instances
+        .iter()
+        .map(|instance| &**instance)
+        .filter(move |instance| {
+            instance.trait_name == "Show"
+                && matches!(
+                    &instance.head,
+                    InterfaceType::Apply {
+                        constructor,
+                        arguments,
+                    } if constructor == "Show"
+                        && arguments.len() == 1
+                        && local_head_matches(interface, failure, &arguments[0])
+                )
+        })
 }
 
 fn local_head_matches(

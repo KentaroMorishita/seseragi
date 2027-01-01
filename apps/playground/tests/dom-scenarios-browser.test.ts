@@ -15,6 +15,7 @@ import {
   parseDomScenario,
   runDomScenario,
 } from "./dom-scenario-support"
+import { readProjectStdout } from "./project-stdout"
 
 const examples = resolve(import.meta.dir, "../../../examples/spec")
 const scenarios: Array<{
@@ -45,6 +46,9 @@ for (const path of [
 
 async function expectedStdout(source: string): Promise<string | undefined> {
   if (!source.endsWith(".ssrg")) {
+    if (await Bun.file(resolve(source, "project.expect.json")).exists()) {
+      return readProjectStdout(source)
+    }
     const file = Bun.file(resolve(source, "expected.stdout"))
     return (await file.exists()) ? await file.text() : undefined
   }

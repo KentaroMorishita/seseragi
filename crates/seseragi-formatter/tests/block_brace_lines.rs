@@ -118,6 +118,18 @@ fn a_loop_that_fits_after_the_equals_sign_stays_on_one_line() {
 }
 
 #[test]
+fn inline_match_arms_preserve_the_break_before_the_closing_brace() {
+    for arms in ["_ -> 1", "1 -> 1; _ -> 2"] {
+        for gap in [" ", "\n"] {
+            let source = format!("let x = match 1 {{ {arms}{gap}}}\n");
+            let formatted = format(&source);
+            assert_eq!(formatted, source);
+            assert_eq!(format(&formatted), formatted);
+        }
+    }
+}
+
+#[test]
 fn a_match_body_and_a_rec_group_follow_the_same_rule() {
     assert_formats(
         &[

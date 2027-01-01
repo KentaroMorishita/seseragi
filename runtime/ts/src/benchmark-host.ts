@@ -10,7 +10,6 @@ import {
   writeFileSync,
 } from "node:fs"
 import { arch, cpus, platform } from "node:os"
-import { resolve } from "node:path"
 import {
   type BenchmarkComparison,
   compareBaseline,
@@ -35,9 +34,12 @@ export type BenchmarkHostOptions = {
   json: boolean
   version: string
 }
-export function saveBaseline(path: string, report: BenchmarkReport): void {
+export function saveBaseline(
+  destination: string,
+  report: BenchmarkReport
+): void {
   validateBaseline(report)
-  const destination = resolve(path)
+  // Let the filesystem traverse symlinks and .. for both paths.
   const temporary = `${destination}.${randomUUID()}.tmp`
   let descriptor: number | undefined
   try {

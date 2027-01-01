@@ -350,17 +350,13 @@ function incompleteEnd(partial: Uint8Array, chunk: Uint8Array): Uint8Array {
 }
 
 // The text before the first invalid UTF-8 sequence.
-function validPrefix(
-  partial: Uint8Array,
-  chunk: Uint8Array,
-  decoded: boolean
-): string {
+function validPrefix(partial: Uint8Array, chunk: Uint8Array): string {
   const bytes = joined(partial, chunk)
   const decode = (length: number): string | undefined => {
     try {
       return new TextDecoder("utf-8", {
         fatal: true,
-        ignoreBOM: decoded,
+        ignoreBOM: true,
       }).decode(bytes.subarray(0, length), { stream: true })
     } catch {
       return undefined
@@ -377,14 +373,13 @@ function validPrefix(
 }
 
 class EventStreamParser {
-  readonly #decoder = new TextDecoder("utf-8", { fatal: true })
+  readonly #decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
   readonly #limit: number
   readonly #events: Event[] = []
   #eventHead = 0
   // The bytes of a UTF-8 sequence that the next chunk completes.
   #partial: Uint8Array = new Uint8Array(0)
-  // Whether the decoder has read a character, or the BOM that it drops.
-  #decoded = false
+  #atStart = true
   // The pieces of the line that no line ending has closed yet. Only new text is
   // scanned, so a long line costs the same in any number of chunks.
   #held: string[] = []
@@ -407,12 +402,10 @@ class EventStreamParser {
     try {
       decoded = this.#decoder.decode(chunk, { stream: true })
     } catch {
-      const valid = validPrefix(this.#partial, chunk, this.#decoded)
+      const valid = validPrefix(this.#partial, chunk)
       return this.#drain(valid, true) ?? SseInvalidUtf8
     }
-    const partial = incompleteEnd(this.#partial, chunk)
-    this.#decoded ||= this.#partial.length + chunk.length > partial.length
-    this.#partial = partial
+    this.#partial = incompleteEnd(this.#partial, chunk)
     return this.#drain(decoded, false)
   }
 
@@ -446,6 +439,12 @@ class EventStreamParser {
   }
 
   #drain(decoded: string, end: boolean): SseParseError | undefined {
+    // A streaming decoder may drop two BOMs when the first spans chunks.
+    // Strip exactly one, including when recovering the valid prefix of a failed decode.
+    if (this.#atStart && decoded.length > 0) {
+      this.#atStart = false
+      if (decoded.charCodeAt(0) === 0xfeff) decoded = decoded.slice(1)
+    }
     const text = this.#heldCr ? `\r${decoded}` : decoded
     this.#heldCr = false
     const len = text.length

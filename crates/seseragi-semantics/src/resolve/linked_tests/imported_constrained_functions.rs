@@ -111,7 +111,7 @@ pub fn status value: Unit -> String = describe Active
     assert!(matches!(
         resolved.dependency_instances.as_slice(),
         [instance]
-            if instance.trait_identity == "fixture/game::domain::trait(Ready)"
+            if instance.trait_identity() == "fixture/game::domain::trait(Ready)"
                 && instance.argument_identities == ["fixture/game::domain::Badge"]
     ));
 

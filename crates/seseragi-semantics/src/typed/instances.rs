@@ -416,7 +416,7 @@ fn local_dependency_conflicts(
             .map(|(_, _, _, nominal)| nominal.as_ref().and_then(SoleNominal::canonical))
             .collect::<Option<Vec<_>>>();
         for imported in &resolved.dependency_instances {
-            if !same_trait(&imported.trait_identity, trait_identity) {
+            if !same_trait(imported.trait_identity(), trait_identity) {
                 continue;
             }
             if let (Some(owners), Some(plain)) = (&owners, plain_nominal(imported)) {
@@ -441,7 +441,7 @@ fn local_dependency_conflicts(
                 .map(|index| &heads[index])
                 .find_map(|(imported, imported_head)| {
                     let exact = same_instance_head(
-                        (&imported.trait_identity, &imported.argument_identities),
+                        (imported.trait_identity(), &imported.argument_identities),
                         (&local.trait_identity, &local.argument_identities),
                     );
                     let relation = if exact {
@@ -459,7 +459,7 @@ fn local_dependency_conflicts(
                                 trait_name: local.trait_name.clone(),
                                 primary: local.origin,
                                 first: None,
-                                provider_module: Some(imported.provider_module.clone()),
+                                provider_module: Some(imported.provider_module().to_owned()),
                             })
                         }
                         HeadRelation::Overlap => Some(DerivedInstanceIssue::AmbiguousInstance {
@@ -468,7 +468,7 @@ fn local_dependency_conflicts(
                                 .type_identity
                                 .clone()
                                 .unwrap_or_else(|| local.argument_identities.join(",")),
-                            provider_module: imported.provider_module.clone(),
+                            provider_module: imported.provider_module().to_owned(),
                             primary: local.origin,
                         }),
                     }

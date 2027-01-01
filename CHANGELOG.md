@@ -1,5 +1,19 @@
 # Change Log
 
+## [0.98.3] - 2027-01-01
+
+### Changed
+
+- Projects with many modules that import one another need less memory and time to check. A chain of 600 modules needs about 60 MiB instead of 850 MiB, and about a third of the time (#2779).
+
+### Fixed
+
+- The Playground reports unresolved imports, import cycles and undeclared dependencies with the codes of the CLI and at the specifier. An import that names its own package resolves through `[exports]` (#2784).
+- `seseragi format` removes line breaks before the `=` of a short `type`, `newtype` or `alias` that follows a semicolon on the same line (#2776).
+- `seseragi format` keeps the line break before the closing `}` of a `match` whose first arm is on the line of the `{` (#2792).
+- On Node.js, `std/sse` drops only the first byte order mark of a stream, wherever the chunks are split. When the mark was split, a second one was lost too, which changed the events and errors (#2773).
+- On Node.js, `seseragi benchmark --save-baseline` follows the path as given, as the native target does. It shortened `link/../base` and `base/`, so it could replace a different file (#2775).
+
 ## [0.98.2] - 2027-01-01
 
 ### Changed

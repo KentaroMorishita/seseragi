@@ -1,4 +1,4 @@
-mod cycle;
+pub(crate) mod cycle;
 mod error;
 mod import;
 mod model;
