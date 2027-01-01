@@ -49,6 +49,11 @@ fn comparisons_give_literals_the_type_of_the_other_operand() {
     check_fixture("record-comparison-literals");
 }
 
+#[test]
+fn nested_generic_calls_fix_the_type_of_record_literals() {
+    check_fixture("nested-generic-records");
+}
+
 fn check_fixture(name: &str) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()

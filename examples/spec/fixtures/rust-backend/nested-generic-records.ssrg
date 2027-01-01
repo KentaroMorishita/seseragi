@@ -1,0 +1,23 @@
+import * as map from "std/map"
+import { Map } from "std/map"
+
+alias W = { x?: String, y: Int }
+
+fn rows u: Unit -> Array<W> = [{ x: "full", y: 0 }]
+
+fn stored u: Unit -> Map<Int, W> = map.singleton 1 { x: "full", y: 0 }
+
+fn second<A> a: A -> b: Array<A> -> Array<A> = b
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  // The literals take the type that the innermost argument fixes.
+  println $ show (second { y: 1 } (second { y: 2 } (rows ())))
+  println $ show (second { y: 1 } (second { y: 2 } (second { y: 3 } (rows ()))))
+  println $ show (map.insert 2 { y: 2 } (map.insert 3 { y: 3 } (stored ())))
+
+  // So does a literal inside a function.
+  println $ show (reduce (stored ()) (\m -> \n -> map.insert n { y: n } m) [4, 5])
+
+  // Without another argument that fixes it, the literal does.
+  println $ show (second { y: 1 } (second { y: 2 } []))
+}
