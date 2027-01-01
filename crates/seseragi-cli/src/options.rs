@@ -241,7 +241,7 @@ const COMMANDS: &[Command] = &[
                 &["--target"],
                 Value::Enum(crate::target::DOC_TARGETS),
             )
-            .default(Default::String("node")),
+            .manifest("test.target"),
             O::new("test", &["--test"], Value::Boolean),
         ],
     },
