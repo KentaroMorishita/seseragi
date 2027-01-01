@@ -23,6 +23,7 @@ import {
 } from "./stream"
 import { type Either, Just, Left, type Maybe, Nothing, Right } from "./sum"
 import { encodeUtf8 } from "./text"
+import { copySubstring } from "./text-core"
 
 declare const eventBrand: unique symbol
 declare const decodeLimitBrand: unique symbol
@@ -478,7 +479,7 @@ class EventStreamParser {
           return SseEventTooLarge(this.#limit)
         }
         this.#heldCr = text.charCodeAt(len - 1) === 0x0d
-        const held = text.slice(cursor, this.#heldCr ? len - 1 : len)
+        const held = copySubstring(text, cursor, this.#heldCr ? len - 1 : len)
         if (held.length > 0) this.#held.push(held)
         this.#heldBytes += this.#heldCr ? bytes - 1 : bytes
         return undefined
@@ -554,7 +555,7 @@ class EventStreamParser {
     ) {
       // "data"
       this.#recognized = true
-      this.#data.push(valStart >= end ? "" : text.slice(valStart, end))
+      this.#data.push(copySubstring(text, valStart, end))
       return undefined
     }
 
@@ -568,7 +569,7 @@ class EventStreamParser {
     ) {
       // "event"
       this.#recognized = true
-      this.#event = Just(valStart >= end ? "" : text.slice(valStart, end))
+      this.#event = Just(copySubstring(text, valStart, end))
       return undefined
     }
 
@@ -578,7 +579,7 @@ class EventStreamParser {
       text.charCodeAt(start + 1) === 0x64
     ) {
       // "id"
-      const value = valStart >= end ? "" : text.slice(valStart, end)
+      const value = copySubstring(text, valStart, end)
       if (value.indexOf("\0") >= 0) return SseMalformedId
       this.#recognized = true
       this.#id = Just(value)
@@ -595,9 +596,10 @@ class EventStreamParser {
     ) {
       // "retry"
       const value = valStart >= end ? "" : text.slice(valStart, end)
-      if (!isAsciiDigits(value)) return SseMalformedRetry(value)
-      const retryMillis = Number(value)
-      if (!Number.isSafeInteger(retryMillis)) return SseMalformedRetry(value)
+      const retryMillis = isAsciiDigits(value) ? Number(value) : NaN
+      if (!Number.isSafeInteger(retryMillis)) {
+        return SseMalformedRetry(copySubstring(text, valStart, end))
+      }
       this.#recognized = true
       this.#retryMillis = Just(retryMillis)
       return undefined
