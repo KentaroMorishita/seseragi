@@ -290,7 +290,8 @@ pub(super) fn format_valid_module(
                         &tokens.tokens,
                         Some(MemberBody::Implementation),
                     );
-                if (declaration_starts.contains(&first)
+                if ((declaration_starts.contains(&first)
+                    && !starts_import(&tokens.tokens[first..]))
                     || (implementation_member && implementation_member_seen))
                     && start > 0
                     && !output[start - 1].is_empty()
@@ -3440,6 +3441,14 @@ struct SourceLine {
     start: usize,
     end: usize,
     indent: usize,
+}
+
+fn starts_import(tokens: &[Token]) -> bool {
+    tokens
+        .iter()
+        .filter(|token| is_code(token))
+        .find(|token| token.kind != TokenKind::KeywordPub)
+        .is_some_and(|token| token.raw == "import")
 }
 
 // Read each import as one line before applying the usual width rules.

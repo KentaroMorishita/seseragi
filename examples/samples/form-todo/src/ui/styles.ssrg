@@ -1,6 +1,5 @@
 // 夜のコンサートホールをイメージしたダーク＆シャンパンゴールドのスタイル定義です。
 import * as html from "std/web/html"
-
 import {
   SeatAvailability,
   SeatTier,

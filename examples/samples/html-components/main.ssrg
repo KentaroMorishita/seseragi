@@ -1,5 +1,4 @@
 import * as html from "std/web/html"
-
 import * as svg from "std/web/svg"
 
 // ── データ: 今週読んだ本 ─────────────────────────────

@@ -2,7 +2,6 @@
 // 前提: Lessons 08, 10, 22
 
 import { RegexCompileError } from "std/regex"
-
 import * as regex from "std/regex"
 
 // パターンの誤りは例外ではなく Either で返るので、呼び出した側が型として扱えます。

@@ -1,9 +1,6 @@
 import * as dom from "std/web/dom"
-
 import * as html from "std/web/html"
-
 import * as signals from "std/signal"
-
 import { MutableSignal } from "std/signal"
 
 struct Model { draft: String, pinned: Bool, status: String }

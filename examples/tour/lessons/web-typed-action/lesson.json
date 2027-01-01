@@ -9,24 +9,24 @@
         "heading": "操作の種類を Action 型で表す",
         "body": "5〜7 行目の `Action` は画面で起こる操作を表す代数的データ型です。文字の更新には文字列付きの `DraftChanged`、消去には値なしの `Cleared` を使います。",
         "sourceRange": {
-          "startLine": 7,
-          "endLine": 9
+          "startLine": 5,
+          "endLine": 7
         }
       },
       {
         "heading": "handle で Action を分岐して状態を更新する",
         "body": "9〜12 行目の `handle` は `MutableSignal` と `Action` を受け取り、`match` で全ケースを分岐して `signals.set` で状態を書き換えます。",
         "sourceRange": {
-          "startLine": 11,
-          "endLine": 14
+          "startLine": 9,
+          "endLine": 12
         }
       },
       {
         "heading": "onClick と main で操作から描画までをつなぐ",
         "body": "20 行目のボタンでは `onClick: Cleared` を指定します。24〜29 行目の `main` では `handle` を呼んでから現在値を読み取り、`view` を文字列化して出力します。",
         "sourceRange": {
-          "startLine": 16,
-          "endLine": 31
+          "startLine": 14,
+          "endLine": 29
         }
       }
     ],

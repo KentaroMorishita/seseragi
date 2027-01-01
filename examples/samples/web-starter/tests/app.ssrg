@@ -1,6 +1,5 @@
 // `seseragi test` で実行するテストです。画面を使わない update を確かめます。
 import * as test from "std/test"
-
 import { Increment, StarterState, update } from "self/app"
 
 let next = update Increment (StarterState { count: 0 })

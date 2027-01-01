@@ -138,6 +138,20 @@ mod tests {
     }
 
     #[test]
+    fn preserves_import_groups_with_and_without_blank_lines() {
+        for gap in ["\n", "\n\n"] {
+            for prefix in ["", "pub "] {
+                for comment in ["", "// next\n"] {
+                    let source = format!(
+                        "import {{ a }} from \"one\"{gap}{comment}{prefix}import {{ b }} from \"two\"\n"
+                    );
+                    assert_safe_and_converged_fixture(&source, &source);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn short_imports_ignore_optional_breaks() {
         for (input, expected) in [
             ("*\n  as math", "* as math"),

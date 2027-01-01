@@ -1,9 +1,6 @@
 import { single } from "one"
-
 import { parse as parseJson } from "json"
-
 import { identity, operator <+> } from "./operators"
-
 import {
   alpha,
   beta,

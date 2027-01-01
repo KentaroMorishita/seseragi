@@ -2,7 +2,6 @@
 // 前提: Lessons 21, 23
 
 import * as graphemes from "std/text/grapheme"
-
 import * as unicode from "std/text/unicode"
 
 // 文字列の Unicode の文字（スカラー値）の数と、人が1文字と見る数（書記素クラスター）は、同じとは限りません。

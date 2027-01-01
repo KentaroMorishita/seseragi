@@ -1,5 +1,4 @@
 import * as dom from "std/web/dom"
-
 import * as html from "std/web/html"
 
 struct Counter { count: Int }

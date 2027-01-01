@@ -2159,24 +2159,24 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
           "heading": "signals.make で更新できる Signal を作る",
           "body": "5 行目の `signals.make 42` は、初期値 `42` を持つ `MutableSignal<Int>` を作る `Effect` を返し、`<-` で取り出します。通常の `Int` とは異なり、あとから現在値を書き換えられます。",
           "sourceRange": {
-            "startLine": 6,
-            "endLine": 6
+            "startLine": 5,
+            "endLine": 5
           }
         },
         {
           "heading": "Signal 型の読み取り専用として受け取る",
           "body": "6 行目の `view` は `MutableSignal<Int>` を `Signal<Int>` 型として受け取っています。書き換え権限を隠して、読み取り専用として他の処理へ渡したいときに使います。",
           "sourceRange": {
-            "startLine": 7,
-            "endLine": 7
+            "startLine": 6,
+            "endLine": 6
           }
         },
         {
           "heading": "signals.read と前置の * で現在値を読む",
           "body": "7〜9 行目の `signals.read view` と `*view`・`*state` は、どちらも現在値を取り出す `Task<Int>` を返します。取り出した値は通常の `Int` として出力できます。",
           "sourceRange": {
-            "startLine": 8,
-            "endLine": 13
+            "startLine": 7,
+            "endLine": 12
           }
         }
       ],
@@ -2318,24 +2318,24 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
           "heading": "signals.map と <$> で 1 つの Signal を変換する",
           "body": "7〜8 行目の `signals.map` と `<$>` は、元の `price` を変更せずに、現在値を 2 倍にした新しい `Signal` を作ります。どちらの書き方でも最初の値は同じ `200` になります。",
           "sourceRange": {
-            "startLine": 8,
-            "endLine": 9
+            "startLine": 7,
+            "endLine": 8
           }
         },
         {
           "heading": "signals.combine で 2 つの Signal を合成する",
           "body": "9 行目の `signals.combine` は 2 引数関数と 2 つの `Signal` を受け取り、両方の現在値を組み合わせた `total` を作ります。ここでは単価 `price` と個数 `count` を掛け合わせた `200` が求まります。",
           "sourceRange": {
-            "startLine": 10,
-            "endLine": 16
+            "startLine": 9,
+            "endLine": 15
           }
         },
         {
           "heading": "元の Signal を更新すると派生 Signal も自動で変わる",
           "body": "16 行目で `count := 3` と元の値だけを書き換えたあと、17 行目で `*total` を読むと `300` に変わっています。派生 `Signal` は依存関係を保ったまま、常に最新の計算結果を返します。",
           "sourceRange": {
-            "startLine": 17,
-            "endLine": 19
+            "startLine": 16,
+            "endLine": 18
           }
         }
       ],
@@ -2400,24 +2400,24 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
           "heading": "applyBatch に MutableSignal を渡してまとめて更新する",
           "body": "9〜13 行目の `applyBatch` は `MutableSignal<Int>` を受け取る更新ハンドラーです。`signals.transaction` の中に `signals.planSet` を並べることで、2 つの更新を 1 つのまとまった更新として反映できます。",
           "sourceRange": {
-            "startLine": 10,
-            "endLine": 14
+            "startLine": 9,
+            "endLine": 13
           }
         },
         {
           "heading": "Applicative の <*> で読み取り専用の合計を組み立てる",
           "body": "20 行目の `total` は `<$>` と `<*>` で `left` と `right` を組み合わせた読み取り専用の `Signal<Int>` です。更新権限を持たない `Signal` として扱うため、表示や購読の側から元の値を書き換えることはできません。",
           "sourceRange": {
-            "startLine": 21,
-            "endLine": 21
+            "startLine": 20,
+            "endLine": 20
           }
         },
         {
           "heading": "subscribe で途中状態が出ないことを確かめる",
           "body": "21〜26 行目で `total` を購読した状態で `applyBatch` を呼び、最後に `signals.unsubscribe` で解除します。片方だけが変わった `22` のような途中状態は通知されず、初期値 `3` から確定後の `42` へ直接移ります。",
           "sourceRange": {
-            "startLine": 22,
-            "endLine": 31
+            "startLine": 21,
+            "endLine": 30
           }
         }
       ],
@@ -2626,24 +2626,24 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
           "heading": "操作の種類を Action 型で表す",
           "body": "5〜7 行目の `Action` は画面で起こる操作を表す代数的データ型です。文字の更新には文字列付きの `DraftChanged`、消去には値なしの `Cleared` を使います。",
           "sourceRange": {
-            "startLine": 7,
-            "endLine": 9
+            "startLine": 5,
+            "endLine": 7
           }
         },
         {
           "heading": "handle で Action を分岐して状態を更新する",
           "body": "9〜12 行目の `handle` は `MutableSignal` と `Action` を受け取り、`match` で全ケースを分岐して `signals.set` で状態を書き換えます。",
           "sourceRange": {
-            "startLine": 11,
-            "endLine": 14
+            "startLine": 9,
+            "endLine": 12
           }
         },
         {
           "heading": "onClick と main で操作から描画までをつなぐ",
           "body": "20 行目のボタンでは `onClick: Cleared` を指定します。24〜29 行目の `main` では `handle` を呼んでから現在値を読み取り、`view` を文字列化して出力します。",
           "sourceRange": {
-            "startLine": 16,
-            "endLine": 31
+            "startLine": 14,
+            "endLine": 29
           }
         }
       ],
@@ -2782,24 +2782,24 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
           "heading": "表示関数 view と更新関数 handle を分ける",
           "body": "9〜17 行目の `view` は現在の数値から `Html<Action>` を返し、`handle` は `Increment` を受け取って `signals.update` で `state` を 1 増やします。",
           "sourceRange": {
-            "startLine": 12,
-            "endLine": 20
+            "startLine": 9,
+            "endLine": 17
           }
         },
         {
           "heading": "Signal<Html<Action>> とマウント先を準備する",
           "body": "21 行目では `signals.map` に `view` と `state` を渡して画面用の `Signal` を作り、23 行目の `dom.query` で `\"#app\"` 要素を `DomTarget` として取得します。",
           "sourceRange": {
-            "startLine": 22,
-            "endLine": 26
+            "startLine": 19,
+            "endLine": 23
           }
         },
         {
           "heading": "dom.run でブラウザーにマウントして動かす",
           "body": "24〜25 行目の `dom.run` へ設定・マウント先・ハンドラー・表示用 `Signal` を渡すと、`Preview` に描画されてクリックごとに表示が自動で更新されます。",
           "sourceRange": {
-            "startLine": 27,
-            "endLine": 29
+            "startLine": 24,
+            "endLine": 26
           }
         }
       ],
@@ -3907,24 +3907,24 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
           "heading": "状態と純粋な遷移規則を機能単位でまとめる",
           "body": "6〜21 行目ではフォームが持つ `Model`、操作を表す `Action`、初期値 `initial`、次の状態を計算する純粋な関数 `update` を定義しています。",
           "sourceRange": {
-            "startLine": 9,
-            "endLine": 24
+            "startLine": 6,
+            "endLine": 21
           }
         },
         {
           "heading": "画面部品は Model から Html を返す純粋な関数に保つ",
           "body": "29〜59 行目の `form` と `page` は受け取った `Model` から `Html<Action>` を組み立てるだけで、内部で状態を直接書き換えたり保持したりしません。",
           "sourceRange": {
-            "startLine": 33,
-            "endLine": 63
+            "startLine": 30,
+            "endLine": 60
           }
         },
         {
           "heading": "main だけが MutableSignal を持ち、dom.run へ渡す",
           "body": "61〜70 行目では `main` が `signals.make` で状態を作り、更新権限を `handle` の `signals.update` に閉じ込めます。`dom.run` へは `signals.map` で導出した読み取り専用の `Signal` を渡します。",
           "sourceRange": {
-            "startLine": 65,
-            "endLine": 74
+            "startLine": 62,
+            "endLine": 71
           }
         }
       ],

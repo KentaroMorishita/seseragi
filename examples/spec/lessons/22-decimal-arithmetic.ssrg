@@ -2,7 +2,6 @@
 // 前提: Lessons 08, 10, 21
 
 import { Decimal } from "std/decimal"
-
 import * as decimal from "std/decimal"
 
 // Decimal の足し算と掛け算では、丸めは起きません。

@@ -2,9 +2,7 @@
 // 前提: Lessons 10, 18, 24
 
 import * as effects from "std/effect"
-
 import * as refs from "std/ref"
-
 import * as time from "std/time"
 
 pub type AttemptError deriving Show =

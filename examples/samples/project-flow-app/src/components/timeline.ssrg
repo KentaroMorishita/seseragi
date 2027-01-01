@@ -1,8 +1,6 @@
 // 日程タイムライン: 順番の入れ替え・削除・プリセット追加で地図と移動時間が即座に連動します。
 import * as arrays from "std/array"
-
 import * as html from "std/web/html"
-
 import {
   AddPresetSpot,
   ClearDaySpots,
@@ -25,7 +23,6 @@ import {
   spotsForDay,
   totalTransitMinutes,
 } from "self/trip/model"
-
 import * as styles from "self/ui/styles"
 
 fn spotItem dispatch: (TripAction -> Task<Unit>) -> focusedId: String

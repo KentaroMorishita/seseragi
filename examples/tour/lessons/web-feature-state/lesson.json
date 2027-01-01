@@ -10,24 +10,24 @@
         "heading": "状態と純粋な遷移規則を機能単位でまとめる",
         "body": "6〜21 行目ではフォームが持つ `Model`、操作を表す `Action`、初期値 `initial`、次の状態を計算する純粋な関数 `update` を定義しています。",
         "sourceRange": {
-          "startLine": 9,
-          "endLine": 24
+          "startLine": 6,
+          "endLine": 21
         }
       },
       {
         "heading": "画面部品は Model から Html を返す純粋な関数に保つ",
         "body": "29〜59 行目の `form` と `page` は受け取った `Model` から `Html<Action>` を組み立てるだけで、内部で状態を直接書き換えたり保持したりしません。",
         "sourceRange": {
-          "startLine": 33,
-          "endLine": 63
+          "startLine": 30,
+          "endLine": 60
         }
       },
       {
         "heading": "main だけが MutableSignal を持ち、dom.run へ渡す",
         "body": "61〜70 行目では `main` が `signals.make` で状態を作り、更新権限を `handle` の `signals.update` に閉じ込めます。`dom.run` へは `signals.map` で導出した読み取り専用の `Signal` を渡します。",
         "sourceRange": {
-          "startLine": 65,
-          "endLine": 74
+          "startLine": 62,
+          "endLine": 71
         }
       }
     ],

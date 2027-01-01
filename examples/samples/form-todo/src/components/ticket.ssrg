@@ -1,10 +1,7 @@
 // 予約確定後に表示する、席番バッジと SVG バーコード付きの電子チケットを描画します。
 import * as arrays from "std/array"
-
 import * as html from "std/web/html"
-
 import * as svg from "std/web/svg"
-
 import {
   BookingAction,
   BookingState,
@@ -19,7 +16,6 @@ import {
   selectedSeats,
   tierLabel,
 } from "self/booking/model"
-
 import * as styles from "self/ui/styles"
 
 fn barcodeBar entry: (Float, Float) -> svg.Svg<Task<Unit>> = {

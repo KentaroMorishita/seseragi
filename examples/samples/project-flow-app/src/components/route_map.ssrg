@@ -1,12 +1,8 @@
 // 京都・宇治の実測位置に基づく下絵地図画像の上に、緯度経度投影で地名・ルート線・ピンを重ねる地図コンポーネントです。
 import * as arrays from "std/array"
-
 import * as floats from "std/float"
-
 import * as html from "std/web/html"
-
 import * as svg from "std/web/svg"
-
 import {
   FocusSpot,
   Spot,
@@ -17,7 +13,6 @@ import {
   formatYen,
   spotsForDay,
 } from "self/trip/model"
-
 import * as styles from "self/ui/styles"
 
 pub struct MapAssets { centralMapUrl: html.WebUrl, wideMapUrl: html.WebUrl, }

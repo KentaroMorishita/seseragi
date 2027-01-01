@@ -1,10 +1,7 @@
 // ファーストビュー: 言語を一文で伝え、Playground と同じ配色の本物のコードと行動リンクを並べます。
 import * as html from "std/web/html"
-
 import { header } from "./header"
-
 import { heroCodeCard } from "./chapter/code-panel"
-
 import * as styles from "../ui/styles"
 
 fn heroImage heroImageUrl: html.WebUrl -> html.Html<Task<Unit>> = html.img {

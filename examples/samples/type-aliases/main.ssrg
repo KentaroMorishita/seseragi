@@ -1,6 +1,5 @@
 // 透明な型エイリアスと標準の Task を使い、ページ遷移の前後を記録します。
 import * as signals from "std/signal"
-
 import { MutableSignal } from "std/signal"
 
 alias PageNumber = Int

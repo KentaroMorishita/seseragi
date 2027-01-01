@@ -3,8 +3,8 @@
   "sampleId": "project-flow-app",
   "sourcePath": "examples/samples/project-flow-app/src/main.ssrg",
   "manifest": {
-    "sourceHash": "sha256:0424b11fb69489efab919930bc2c016813526043f95646b2f8c38170383cf6c4",
-    "workspaceHash": "sha256:43527ff8f3dca99e81b1ab4d59a028533cfdf2f94932e7fbd3829da8b8ae6a63"
+    "sourceHash": "sha256:f8617e4c87101381ff5e092b2e9bb11d4ff952134dfa2dfb0735073f6d915c0a",
+    "workspaceHash": "sha256:5baeb47d40dc4c015bfb970d45fe3272e95918b04853e6066974cba89b28bbfd"
   },
   "runner": {
     "kind": "browser-use",

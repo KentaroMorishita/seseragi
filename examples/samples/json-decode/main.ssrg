@@ -1,8 +1,6 @@
 // JSON 文字列を自動導出したデコーダーで型に読み込み、失敗の理由と場所を取り出します。
 import * as arrays from "std/array"
-
 import * as text from "std/text"
-
 import {
   DecodeError,
   DecodeErrorKind,
@@ -20,7 +18,6 @@ import {
   UnknownJsonField,
   UnknownJsonTag,
 } from "std/json"
-
 import * as json from "std/json"
 
 struct Endpoint deriving Eq, Show, JsonEncode, JsonDecode { host: String, port: Int, }

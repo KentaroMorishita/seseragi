@@ -1,10 +1,7 @@
 // ステージの建築 SVG と 5 列×8 席のインタラクティブ座席マップを描画します。
 import * as arrays from "std/array"
-
 import * as html from "std/web/html"
-
 import * as svg from "std/web/svg"
-
 import {
   AutoPickAdjacent,
   BookingAction,
@@ -25,7 +22,6 @@ import {
   seatPrice,
   tierLabel,
 } from "self/booking/model"
-
 import * as styles from "self/ui/styles"
 
 fn stageCanopy -> html.Html<Task<Unit>> = svg.svg {

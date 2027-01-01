@@ -1,8 +1,6 @@
 // 標準入力から複数行の CSV を読み、成績表と行番号付きのエラーを出力します。
 import * as arrays from "std/array"
-
 import * as ints from "std/int"
-
 import * as text from "std/text"
 
 pub type AppError deriving Show =

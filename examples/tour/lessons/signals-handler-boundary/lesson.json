@@ -9,24 +9,24 @@
         "heading": "applyBatch に MutableSignal を渡してまとめて更新する",
         "body": "9〜13 行目の `applyBatch` は `MutableSignal<Int>` を受け取る更新ハンドラーです。`signals.transaction` の中に `signals.planSet` を並べることで、2 つの更新を 1 つのまとまった更新として反映できます。",
         "sourceRange": {
-          "startLine": 10,
-          "endLine": 14
+          "startLine": 9,
+          "endLine": 13
         }
       },
       {
         "heading": "Applicative の <*> で読み取り専用の合計を組み立てる",
         "body": "20 行目の `total` は `<$>` と `<*>` で `left` と `right` を組み合わせた読み取り専用の `Signal<Int>` です。更新権限を持たない `Signal` として扱うため、表示や購読の側から元の値を書き換えることはできません。",
         "sourceRange": {
-          "startLine": 21,
-          "endLine": 21
+          "startLine": 20,
+          "endLine": 20
         }
       },
       {
         "heading": "subscribe で途中状態が出ないことを確かめる",
         "body": "21〜26 行目で `total` を購読した状態で `applyBatch` を呼び、最後に `signals.unsubscribe` で解除します。片方だけが変わった `22` のような途中状態は通知されず、初期値 `3` から確定後の `42` へ直接移ります。",
         "sourceRange": {
-          "startLine": 22,
-          "endLine": 31
+          "startLine": 21,
+          "endLine": 30
         }
       }
     ],

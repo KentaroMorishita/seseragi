@@ -1,5 +1,4 @@
 import * as dom from "std/web/dom"
-
 import { create } from "./app"
 
 fn perform action: Task<Unit> -> Task<Unit> = action

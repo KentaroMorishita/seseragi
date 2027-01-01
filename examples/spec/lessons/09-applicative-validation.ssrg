@@ -2,9 +2,7 @@
 // 前提: Lessons 07-08
 
 import { Invalid, Valid, Validation } from "std/validation"
-
 import * as validation from "std/validation"
-
 import * as text from "std/text"
 
 type FormError deriving Eq, Show =

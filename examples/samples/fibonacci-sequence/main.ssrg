@@ -1,8 +1,6 @@
 // 100 番目のフィボナッチ数を、桁あふれせずに正確に求めます。
 import { BigInt } from "std/big-int"
-
 import * as bigints from "std/big-int"
-
 import * as text from "std/text"
 
 // 直前の 2 つの数だけを持って進む。関数の中の関数が、最後に自分を呼ぶ（末尾再帰）

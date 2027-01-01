@@ -1,8 +1,6 @@
 // ページ上部のブランドロゴと主要ナビゲーションです。
 import * as html from "std/web/html"
-
 import { brandMark } from "./brand"
-
 import * as styles from "../ui/styles"
 
 fn navLink label: String -> href: html.WebUrl -> html.Html<Task<Unit>> = html.a {

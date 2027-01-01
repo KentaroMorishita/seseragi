@@ -1,6 +1,5 @@
 // Playground と同じトークン配色で Seseragi コードを描画するパネルです。
 import * as html from "std/web/html"
-
 import * as styles from "../../ui/styles"
 
 type TokenKind =

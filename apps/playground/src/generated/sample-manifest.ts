@@ -329,8 +329,8 @@ export const generatedSamples: readonly GeneratedSample[] = [
       "sourcePath": "examples/samples/either-and-monad/main.ssrg",
       "guidePath": "examples/samples/either-and-monad/guide.md",
       "expectedOutputPath": "examples/samples/either-and-monad/stdout.txt",
-      "sourceHash": "sha256:d53417c4fe7c71d7fba51c1947a64d5ab72b14c414e9ab9e003a942adc5847ae",
-      "workspaceHash": "sha256:cd56265924f1e4fcc9ec8563c7e0fe649704ecf080aa81377615cfcacfaf5194"
+      "sourceHash": "sha256:22f2d6588358f32be525219f0e509171fe9ab9923cdd1ad353b886b459ed1e7f",
+      "workspaceHash": "sha256:909798e6e3a616efaf4ae69167ae27e8132cdbe63095347bd4bbe6e9015a73b4"
     },
     source: sample2Source,
     manifest: "",
@@ -436,8 +436,8 @@ export const generatedSamples: readonly GeneratedSample[] = [
       "manifestPath": "examples/samples/feature-composition/seseragi.toml",
       "manifestHash": "sha256:b30a444a0112805ce6781dfb020c452649680cfa410a09369fd88aaf70b212a0",
       "guidePath": "examples/samples/feature-composition/guide.md",
-      "sourceHash": "sha256:27fb1498f530745a09ebd1f824e1a48a16f82dabe568a538e4f414c14d864719",
-      "workspaceHash": "sha256:4cba04f974c4f3cab77ba4db3a2b920301920ffec102b56acd580191e2f45bed",
+      "sourceHash": "sha256:c78dbe5d3415275e5d0b62dde3b25bfa4d8933bdff135bc13a89eb8547a5b5c7",
+      "workspaceHash": "sha256:b4af526d66d9497665ac7c74cf61ab6af52ccf6f010d7813785034b76478c2c9",
       "project": {
         "entryFile": "main.ssrg",
         "activeFile": "app.ssrg",
@@ -459,27 +459,27 @@ export const generatedSamples: readonly GeneratedSample[] = [
           {
             "path": "main.ssrg",
             "sourcePath": "examples/samples/feature-composition/src/main.ssrg",
-            "sourceHash": "sha256:27fb1498f530745a09ebd1f824e1a48a16f82dabe568a538e4f414c14d864719"
+            "sourceHash": "sha256:c78dbe5d3415275e5d0b62dde3b25bfa4d8933bdff135bc13a89eb8547a5b5c7"
           },
           {
             "path": "app.ssrg",
             "sourcePath": "examples/samples/feature-composition/src/app.ssrg",
-            "sourceHash": "sha256:884732153a4af16f3f156b40a340a5112dce0287c549e9d30f2f29564402424b"
+            "sourceHash": "sha256:daae8d35d9240ae2019ea1cbaa80fa9892bb8a2246f2ad27c0daabd1eb0fca4e"
           },
           {
             "path": "features/servings.ssrg",
             "sourcePath": "examples/samples/feature-composition/src/features/servings.ssrg",
-            "sourceHash": "sha256:3cef329a50ed0e90fbd94c9e5ff1c063f9a43ade3f133559970b1780bb636764"
+            "sourceHash": "sha256:64b8bf2929149673506e211f322a406c3bd6354927143d2273648c79fd2917c8"
           },
           {
             "path": "features/steps.ssrg",
             "sourcePath": "examples/samples/feature-composition/src/features/steps.ssrg",
-            "sourceHash": "sha256:21f40037edb72845a485125729a93fdac81aa9bfbd8310b6956085ff66c89a12"
+            "sourceHash": "sha256:36f13113a1cbf3207a60ded8c040bfbd78179d1f3fa26fee3f115acd7dfaae4e"
           },
           {
             "path": "features/timer.ssrg",
             "sourcePath": "examples/samples/feature-composition/src/features/timer.ssrg",
-            "sourceHash": "sha256:0968e28bd8e54b4f7c7d58fb6afa272228ea645081f26e240c4bd0e7a8c23ab4"
+            "sourceHash": "sha256:639527e62ef94faae87b1adc0e6b654ebfcebe89b57ecc69acfff28a2b71e81b"
           },
           {
             "path": "kitchen/countdown.ssrg",
@@ -489,7 +489,7 @@ export const generatedSamples: readonly GeneratedSample[] = [
           {
             "path": "kitchen/recipe.ssrg",
             "sourcePath": "examples/samples/feature-composition/src/kitchen/recipe.ssrg",
-            "sourceHash": "sha256:0fd778a900be9039c30a8cc6be27700ffcffba03199f76ff68d2c4e2f5b2246c"
+            "sourceHash": "sha256:42ab523a089cedec08c3592b8ff88661f93304c3039058e4ca28632da1743b74"
           },
           {
             "path": "ui/styles.ssrg",
@@ -564,8 +564,8 @@ export const generatedSamples: readonly GeneratedSample[] = [
       "sourcePath": "examples/samples/fibonacci-sequence/main.ssrg",
       "guidePath": "examples/samples/fibonacci-sequence/guide.md",
       "expectedOutputPath": "examples/samples/fibonacci-sequence/stdout.txt",
-      "sourceHash": "sha256:e2bbfe0c14ccc29ed3c2c02da0bf7e6d2fe6d7596ec8032573b9a966b96110ec",
-      "workspaceHash": "sha256:a7a39905190dbfdb7abb082d09d4d3969f6ff7d8edf30c3eae2875b659e09960"
+      "sourceHash": "sha256:61873d1ea1adb4a42819b13011e57a28834fa1fca2b4c6152123067796343cbe",
+      "workspaceHash": "sha256:78b196faf714bb9f22c9a6dea47b8b3d4919335151f93c6a7b90675b99ba8dd8"
     },
     source: sample5Source,
     manifest: "",
@@ -681,8 +681,8 @@ export const generatedSamples: readonly GeneratedSample[] = [
       "manifestPath": "examples/samples/form-todo/seseragi.toml",
       "manifestHash": "sha256:81d7e7953ab270ea17bcd53edaabef97f24f03c58fb989d8faaa69626fa8c45c",
       "guidePath": "examples/samples/form-todo/guide.md",
-      "sourceHash": "sha256:c0b9889e0249070bf5ed4ff0bea40fc16ef8dc6105df43a58a546ebcde318a17",
-      "workspaceHash": "sha256:522bf597045d3da5135552dfe5ba05283bbde48a84151f70afd0882c6bfba5e6",
+      "sourceHash": "sha256:0a787f56f71344b395ea135efe1ddd1a8a3fba0bb6bc4cf2c9402fd1dc73a971",
+      "workspaceHash": "sha256:8f32ed45598a18fd5d18e161a661eefc13fb944688113c65c2441f86861e7608",
       "project": {
         "entryFile": "main.ssrg",
         "activeFile": "app.ssrg",
@@ -704,37 +704,37 @@ export const generatedSamples: readonly GeneratedSample[] = [
           {
             "path": "main.ssrg",
             "sourcePath": "examples/samples/form-todo/src/main.ssrg",
-            "sourceHash": "sha256:c0b9889e0249070bf5ed4ff0bea40fc16ef8dc6105df43a58a546ebcde318a17"
+            "sourceHash": "sha256:0a787f56f71344b395ea135efe1ddd1a8a3fba0bb6bc4cf2c9402fd1dc73a971"
           },
           {
             "path": "app.ssrg",
             "sourcePath": "examples/samples/form-todo/src/app.ssrg",
-            "sourceHash": "sha256:8ad000a88e49483af70d33eb93cb5d7ab02a2527e39af8f972bdc5c6acf52396"
+            "sourceHash": "sha256:0d73eee24f8a0a4603927ae00532078af271aaeae9a4629815d5e9af9d359624"
           },
           {
             "path": "booking/model.ssrg",
             "sourcePath": "examples/samples/form-todo/src/booking/model.ssrg",
-            "sourceHash": "sha256:7fed43c21757f1eb3b9458e27ce45f771c232e19e8a62681b6f23ff9a2a42965"
+            "sourceHash": "sha256:202b85ad6110026d7639d7348649ab31f5aafa261def1f0dee7bf3d5cb29c295"
           },
           {
             "path": "components/checkout.ssrg",
             "sourcePath": "examples/samples/form-todo/src/components/checkout.ssrg",
-            "sourceHash": "sha256:ed7d7752c6c862d140a19a28a558eb84e3b4d5a0febcab569956dd2dff0fa927"
+            "sourceHash": "sha256:6d965b086e73d12d2f6a3892fb75d4ca085661805df377a852aa1f4ddeb8212e"
           },
           {
             "path": "components/seat_map.ssrg",
             "sourcePath": "examples/samples/form-todo/src/components/seat_map.ssrg",
-            "sourceHash": "sha256:68a90c98d82cf75daf13f5680f3d72f9e4b7cc98b55c7e53de0255eee0a412e6"
+            "sourceHash": "sha256:bd7ee20db9148a42b383691e1dde56e35a43345e406e40bd9612d81597d23cc4"
           },
           {
             "path": "components/ticket.ssrg",
             "sourcePath": "examples/samples/form-todo/src/components/ticket.ssrg",
-            "sourceHash": "sha256:1fd76c1034af9e6a0ad547a0ff2719882251d83d187e8ca1544da274367125aa"
+            "sourceHash": "sha256:65906c82c5ddba1d505bed5c116cc0fc6aa59da2629ee61675bfde8fc68dc7c1"
           },
           {
             "path": "ui/styles.ssrg",
             "sourcePath": "examples/samples/form-todo/src/ui/styles.ssrg",
-            "sourceHash": "sha256:7d2a135181107a99cc5e7ef7db559c176b0dba71525c401f06154d65a795fa4e"
+            "sourceHash": "sha256:9fc457927624f69707f8a8c8cf4d9ded470999c46ff19440b81ff7843c33f119"
           }
         ]
       }
@@ -820,8 +820,8 @@ export const generatedSamples: readonly GeneratedSample[] = [
       "sourcePath": "examples/samples/html-components/main.ssrg",
       "guidePath": "examples/samples/html-components/guide.md",
       "expectedOutputPath": "examples/samples/html-components/stdout.html",
-      "sourceHash": "sha256:62cd2401dc46b0511550038d94ad42fc1acce42d7ad85289968b6ea5e14dd845",
-      "workspaceHash": "sha256:5dbcf3ffa43f70368b656489f4e668ed0151cbdec3a09cee4a221d632e0845b4"
+      "sourceHash": "sha256:41fa1023c002af6581a93cf853a1b0df9a811e9e4d5e5d9e7671ca1aa34b41dc",
+      "workspaceHash": "sha256:bbfa849907ac409564fc5072747678cdc28e2ffbb01e69dae6c42044ae03efde"
     },
     source: sample9Source,
     manifest: "",
@@ -923,8 +923,8 @@ export const generatedSamples: readonly GeneratedSample[] = [
       "interactive": true,
       "sourcePath": "examples/samples/interactive-app/main.ssrg",
       "guidePath": "examples/samples/interactive-app/guide.md",
-      "sourceHash": "sha256:34294543bc88156f354c53b2c3dde556a68b21ed411e425708455ac454693ba3",
-      "workspaceHash": "sha256:cfec86e522c2a80a87a5cad961088b3d2559036a800e4594f22917b83edaadf9"
+      "sourceHash": "sha256:36bb7c20203f37f14d38bac9a5af2209e5fe1bd54b3b2a5e6bb66b1b5e5677d6",
+      "workspaceHash": "sha256:2e90e5fbf45d4661aa08b0d523ccae99f5f8d9f83d435c98028685faee29915e"
     },
     source: sample11Source,
     manifest: "",
@@ -984,8 +984,8 @@ export const generatedSamples: readonly GeneratedSample[] = [
       "sourcePath": "examples/samples/json-decode/main.ssrg",
       "guidePath": "examples/samples/json-decode/guide.md",
       "expectedOutputPath": "examples/samples/json-decode/stdout.txt",
-      "sourceHash": "sha256:d91ca70d1b81ec2b1585102afe39d4d63bd0d902ef3822e480ed33e17b3547ee",
-      "workspaceHash": "sha256:dc00f6462101e225f03c38ba175fcd4b02fa2438a67fcbc23bb548291d863160"
+      "sourceHash": "sha256:6d5c45dec0918b8f2f8bb196bb372503bbf884e0b6b3a30a42f4020c4023d819",
+      "workspaceHash": "sha256:0e9a3b821fcf970687c5a8d57a518b91cf56d8560af594575bf7bd5fa3ea8c64"
     },
     source: sample12Source,
     manifest: "",
@@ -1108,8 +1108,8 @@ export const generatedSamples: readonly GeneratedSample[] = [
       "sourcePath": "examples/samples/newtypes/main.ssrg",
       "guidePath": "examples/samples/newtypes/guide.md",
       "expectedOutputPath": "examples/samples/newtypes/stdout.txt",
-      "sourceHash": "sha256:77210e61bbec7d2ed294c1a443a540c23f21420eda6589bc090cc8abc85b2439",
-      "workspaceHash": "sha256:96c8beb73cade0fd5fa7508ce0d31e319817e44af52599a6e90d6e6e51ad78a8"
+      "sourceHash": "sha256:7713eca576bd8772463ca16f9461dae5703aa1f5084533686aba62be701a0053",
+      "workspaceHash": "sha256:5caaa531a70bde17e5e674a8bba597238b5751d0b8317b280b2ab4d8f895d9be"
     },
     source: sample14Source,
     manifest: "",
@@ -1155,8 +1155,8 @@ export const generatedSamples: readonly GeneratedSample[] = [
       "manifestPath": "examples/samples/project-flow-app/seseragi.toml",
       "manifestHash": "sha256:f2a154ae83ab1c88dc489b538a98965e7a5671ceea0b6f2b25b296134bea0d34",
       "guidePath": "examples/samples/project-flow-app/guide.md",
-      "sourceHash": "sha256:0424b11fb69489efab919930bc2c016813526043f95646b2f8c38170383cf6c4",
-      "workspaceHash": "sha256:43527ff8f3dca99e81b1ab4d59a028533cfdf2f94932e7fbd3829da8b8ae6a63",
+      "sourceHash": "sha256:f8617e4c87101381ff5e092b2e9bb11d4ff952134dfa2dfb0735073f6d915c0a",
+      "workspaceHash": "sha256:5baeb47d40dc4c015bfb970d45fe3272e95918b04853e6066974cba89b28bbfd",
       "project": {
         "entryFile": "main.ssrg",
         "activeFile": "app.ssrg",
@@ -1176,32 +1176,32 @@ export const generatedSamples: readonly GeneratedSample[] = [
           {
             "path": "main.ssrg",
             "sourcePath": "examples/samples/project-flow-app/src/main.ssrg",
-            "sourceHash": "sha256:0424b11fb69489efab919930bc2c016813526043f95646b2f8c38170383cf6c4"
+            "sourceHash": "sha256:f8617e4c87101381ff5e092b2e9bb11d4ff952134dfa2dfb0735073f6d915c0a"
           },
           {
             "path": "app.ssrg",
             "sourcePath": "examples/samples/project-flow-app/src/app.ssrg",
-            "sourceHash": "sha256:bb351dea80e0dd04128eb4dc3873a6e0518cbb4df3a969eafd81280bd5eed0d8"
+            "sourceHash": "sha256:064311952b2162472854bbba3877c76f073f7ebf08be57d6382b6527cb97536f"
           },
           {
             "path": "components/budget.ssrg",
             "sourcePath": "examples/samples/project-flow-app/src/components/budget.ssrg",
-            "sourceHash": "sha256:c4f8b669e6af2bff9ed4095e5a1620d1b98cadc44a8e3fbf3e6dc52f4393f042"
+            "sourceHash": "sha256:74c47f6c6f5161c3bfc030beef47b1bde03941fa26ad86498e8edb667e8daef2"
           },
           {
             "path": "components/route_map.ssrg",
             "sourcePath": "examples/samples/project-flow-app/src/components/route_map.ssrg",
-            "sourceHash": "sha256:398406b7292704b33514241a127ce84a54cdd052468b8b3bcc7415998c6633f1"
+            "sourceHash": "sha256:fc8627186b752490090d441d38d9edd6bfbf97ce1a603f179af9dbfd801a5e86"
           },
           {
             "path": "components/share_view.ssrg",
             "sourcePath": "examples/samples/project-flow-app/src/components/share_view.ssrg",
-            "sourceHash": "sha256:5bc095d4222b2bc2a6ebfb68b8d423e8ee5b7e26bfea89e64de9303d710cb8d9"
+            "sourceHash": "sha256:10f457376987a5213ac8d7adee8480ee6c4f9127e9041080e88fa272dfefc125"
           },
           {
             "path": "components/timeline.ssrg",
             "sourcePath": "examples/samples/project-flow-app/src/components/timeline.ssrg",
-            "sourceHash": "sha256:3a2661167bfbcf7abc62ebed779f4865ecdb3af305d6d828aaff367e51053118"
+            "sourceHash": "sha256:752df9ce5d62cc3a90e61d61db68782a556e4e62db614a23e9705afc91e96c5e"
           },
           {
             "path": "trip/model.ssrg",
@@ -1211,7 +1211,7 @@ export const generatedSamples: readonly GeneratedSample[] = [
           {
             "path": "ui/styles.ssrg",
             "sourcePath": "examples/samples/project-flow-app/src/ui/styles.ssrg",
-            "sourceHash": "sha256:871447473554cf73443ddf0f9e3e9494d9eaca4028f5ca61fe9fe9c82e1c6437"
+            "sourceHash": "sha256:63d9966c8b91a97c2c35cc6ce26687778c68fdea7da4f24c5921f2803b8f48cb"
           }
         ]
       }
@@ -1284,8 +1284,8 @@ export const generatedSamples: readonly GeneratedSample[] = [
       "manifestHash": "sha256:1cc99f98d8ff8db12f37887a8042eb69d5ebb976c6d026708d5a549617b6f9e8",
       "guidePath": "examples/samples/project-greeting/guide.md",
       "expectedOutputPath": "examples/samples/project-greeting/stdout.txt",
-      "sourceHash": "sha256:1a1c601bdd70c33cc9047ff60e08a446708edba5acd2e041a4e72308a1785116",
-      "workspaceHash": "sha256:f0b18660b11416d5d472581f53289107e81fee98b74f6368620fde749d0ae132",
+      "sourceHash": "sha256:1a7dca28095f2f9df7aff0ec04b7f9e3c3f22e8888a213c0c65af916b137ad17",
+      "workspaceHash": "sha256:3e040ec755969df45c667cceeb34eca71ee9e24ace7eaf516bbe4c9af5cf234d",
       "project": {
         "entryFile": "main.ssrg",
         "activeFile": "main.ssrg",
@@ -1301,7 +1301,7 @@ export const generatedSamples: readonly GeneratedSample[] = [
           {
             "path": "main.ssrg",
             "sourcePath": "examples/samples/project-greeting/src/main.ssrg",
-            "sourceHash": "sha256:1a1c601bdd70c33cc9047ff60e08a446708edba5acd2e041a4e72308a1785116"
+            "sourceHash": "sha256:1a7dca28095f2f9df7aff0ec04b7f9e3c3f22e8888a213c0c65af916b137ad17"
           },
           {
             "path": "pricing/format.ssrg",
@@ -1422,8 +1422,8 @@ export const generatedSamples: readonly GeneratedSample[] = [
       "manifestPath": "examples/samples/seseragi-landing-page/seseragi.toml",
       "manifestHash": "sha256:fc0ae07afa43259aceef4b81e4385cc8b2340973075035d8d47bf35a9a2c1950",
       "guidePath": "examples/samples/seseragi-landing-page/guide.md",
-      "sourceHash": "sha256:bdf84f3afca90f1c90e257cd75de5521a2e143de81a965fee7a8bd2629a0bc12",
-      "workspaceHash": "sha256:e224d393936574e1115968fcd0214a79a2946fd6cf844409affa51e99e4ddda4",
+      "sourceHash": "sha256:a1b9bc82d1c92c4d220752eb9e6d0bef2e88fca2413e14a8b8e4dbffa5780880",
+      "workspaceHash": "sha256:dc596abc96742b057bcec46f33f98c45b04179926b8ed830d2932670512d4d3c",
       "project": {
         "entryFile": "main.ssrg",
         "activeFile": "app.ssrg",
@@ -1443,12 +1443,12 @@ export const generatedSamples: readonly GeneratedSample[] = [
           {
             "path": "main.ssrg",
             "sourcePath": "examples/samples/seseragi-landing-page/src/main.ssrg",
-            "sourceHash": "sha256:bdf84f3afca90f1c90e257cd75de5521a2e143de81a965fee7a8bd2629a0bc12"
+            "sourceHash": "sha256:a1b9bc82d1c92c4d220752eb9e6d0bef2e88fca2413e14a8b8e4dbffa5780880"
           },
           {
             "path": "app.ssrg",
             "sourcePath": "examples/samples/seseragi-landing-page/src/app.ssrg",
-            "sourceHash": "sha256:b2ba06a9906d6930e4ed49ce5a37f6373bf7d1dfdf6da9417f8f4395fc35e3f0"
+            "sourceHash": "sha256:d2c172e258d7ef68b1e7f61482dca9523251611784cc8916b8b7109505f7270a"
           },
           {
             "path": "components/brand.ssrg",
@@ -1458,47 +1458,47 @@ export const generatedSamples: readonly GeneratedSample[] = [
           {
             "path": "components/chapter/code-panel.ssrg",
             "sourcePath": "examples/samples/seseragi-landing-page/src/components/chapter/code-panel.ssrg",
-            "sourceHash": "sha256:f9a089c16b3d5c7635ec12e589b2277db25cee21af53c180ec679e5c04e9c441"
+            "sourceHash": "sha256:520d62056694e7de0b0558a464f941bcb53abae91e6fb69949d90913396f6359"
           },
           {
             "path": "components/chapter/model.ssrg",
             "sourcePath": "examples/samples/seseragi-landing-page/src/components/chapter/model.ssrg",
-            "sourceHash": "sha256:9ce60016d484782a5e4f18883f09a09206ab3f92dcee3c4036151302fd62d5f9"
+            "sourceHash": "sha256:a0e2d8d2c78960ef29bda2ea846a624d6bc272da27080f0cd9c3b6ef4052eada"
           },
           {
             "path": "components/chapter/view.ssrg",
             "sourcePath": "examples/samples/seseragi-landing-page/src/components/chapter/view.ssrg",
-            "sourceHash": "sha256:9c735e49f3a94702f544fb97838828740fa69850980edb54603c113205859463"
+            "sourceHash": "sha256:3492c9ba78dd9c0f290aa99009a074f22316b1ca24987311eb607e6ffad84ee8"
           },
           {
             "path": "components/closing.ssrg",
             "sourcePath": "examples/samples/seseragi-landing-page/src/components/closing.ssrg",
-            "sourceHash": "sha256:e0816de96293d2f6b95ff09168dd156e1b1039da59807d07be6ddadff43efb94"
+            "sourceHash": "sha256:fabdc132a8ce58f860ddf6ff6c05b5d7d5650e036e864a457c41d56569cfb277"
           },
           {
             "path": "components/footer.ssrg",
             "sourcePath": "examples/samples/seseragi-landing-page/src/components/footer.ssrg",
-            "sourceHash": "sha256:4930802ea896657c10d6359e91cf23cba94ca440fadeced08631ec6e096cf991"
+            "sourceHash": "sha256:1398967036c5c61fba4a2048fab3f90fca0b8fead9d1584c76959cb25ad2bbeb"
           },
           {
             "path": "components/header.ssrg",
             "sourcePath": "examples/samples/seseragi-landing-page/src/components/header.ssrg",
-            "sourceHash": "sha256:4ac694a6678ae7ae3d58e958477ea1664ed5a169afbc241da939ac2d13ac808d"
+            "sourceHash": "sha256:cb5e94f0eb44e65db0ad9c693c48fd390ae09e468834aa754f67d54afe343dd3"
           },
           {
             "path": "components/hero.ssrg",
             "sourcePath": "examples/samples/seseragi-landing-page/src/components/hero.ssrg",
-            "sourceHash": "sha256:b0b00f12f0e271b371469557b02371c75d79df5b24872c702b23938d5d19dfa9"
+            "sourceHash": "sha256:2569a68976affe869d68409608d9e89ecec8445c5d7123ab59de9350848a3e95"
           },
           {
             "path": "components/image-statement.ssrg",
             "sourcePath": "examples/samples/seseragi-landing-page/src/components/image-statement.ssrg",
-            "sourceHash": "sha256:a1a5f3ebfdf2c7139b415bad59059cc1a52c2fff9ecec92eb8e75427a118e273"
+            "sourceHash": "sha256:9ec699ec757c25c311c86fabe7760e1b93283f5868acaf934de8078c21a0e599"
           },
           {
             "path": "components/principles.ssrg",
             "sourcePath": "examples/samples/seseragi-landing-page/src/components/principles.ssrg",
-            "sourceHash": "sha256:a5aeb48622b41cbd7abbeadfc44e02c0490bb52f93bdb235d75210cd1cd34acd"
+            "sourceHash": "sha256:4308364b02d4716333619398b62248610ebbe84dddfb1659d65aa29bd2b1fa42"
           },
           {
             "path": "ui/styles.ssrg",
@@ -1647,8 +1647,8 @@ export const generatedSamples: readonly GeneratedSample[] = [
       "guidePath": "examples/samples/stdin-greeting/guide.md",
       "stdinPath": "examples/samples/stdin-greeting/stdin.txt",
       "expectedOutputPath": "examples/samples/stdin-greeting/stdout.txt",
-      "sourceHash": "sha256:98eb8cc3e284e16247c151b0eebcde24c17adedad92085b4d8c2293c59b1b299",
-      "workspaceHash": "sha256:131ea060a38c09d4094837d6c18c7c1ac65b96fcda1ca8eb7e850c3302611137"
+      "sourceHash": "sha256:65720b0158e2aafd7ea8eae49188147a8e2913f391f2c7867157a4ca2d174a33",
+      "workspaceHash": "sha256:e724f5e9fbb0585b6fe0699e6d016e4204f426a88999580ce817215314908f96"
     },
     source: sample20Source,
     manifest: "",
@@ -1709,8 +1709,8 @@ export const generatedSamples: readonly GeneratedSample[] = [
       "sourcePath": "examples/samples/type-aliases/main.ssrg",
       "guidePath": "examples/samples/type-aliases/guide.md",
       "expectedOutputPath": "examples/samples/type-aliases/stdout.txt",
-      "sourceHash": "sha256:57e8b289dd88f6addca228f26b01877488ab76a7705b42309dca76cf46fcfdad",
-      "workspaceHash": "sha256:7711e6e348eb4c3f880fe47a6f75ec42bb48c4f2a824443dc6e6642258b205e9"
+      "sourceHash": "sha256:a8694d4ff97c25554769a2083a83a48ea28520b7d10bba6c5c7871e05eeadabc",
+      "workspaceHash": "sha256:cb15d04652a77c76ecfceae0151eaec788cebf0ed3b0f77a9ea504187410b171"
     },
     source: sample21Source,
     manifest: "",
@@ -1832,8 +1832,8 @@ export const generatedSamples: readonly GeneratedSample[] = [
       "manifestPath": "examples/samples/web-starter/seseragi.toml",
       "manifestHash": "sha256:819372a6322dc873a827e4e3199da2da28f11f0af9a8083f38e4f285d00a3c75",
       "guidePath": "examples/samples/web-starter/guide.md",
-      "sourceHash": "sha256:bdf84f3afca90f1c90e257cd75de5521a2e143de81a965fee7a8bd2629a0bc12",
-      "workspaceHash": "sha256:a9b807630f5ba78db629192cae122ac8f7120dd2d467acf7383e10da9877985e",
+      "sourceHash": "sha256:a1b9bc82d1c92c4d220752eb9e6d0bef2e88fca2413e14a8b8e4dbffa5780880",
+      "workspaceHash": "sha256:8bbd481ce7703fcc679824e2289f35b55a4bca89926ee364148bfc155c242d49",
       "project": {
         "entryFile": "main.ssrg",
         "activeFile": "app.ssrg",
@@ -1846,12 +1846,12 @@ export const generatedSamples: readonly GeneratedSample[] = [
           {
             "path": "main.ssrg",
             "sourcePath": "examples/samples/web-starter/src/main.ssrg",
-            "sourceHash": "sha256:bdf84f3afca90f1c90e257cd75de5521a2e143de81a965fee7a8bd2629a0bc12"
+            "sourceHash": "sha256:a1b9bc82d1c92c4d220752eb9e6d0bef2e88fca2413e14a8b8e4dbffa5780880"
           },
           {
             "path": "app.ssrg",
             "sourcePath": "examples/samples/web-starter/src/app.ssrg",
-            "sourceHash": "sha256:8e0feae944f4aba220d4d468ffb937829092cd99fc73864ae7183e05f8be149e"
+            "sourceHash": "sha256:1665438b2d55969fb5cfbbd675365837c92230c0f44f2a918f608d499a74c3c0"
           }
         ]
       }
