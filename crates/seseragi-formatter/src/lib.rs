@@ -118,6 +118,26 @@ mod tests {
     }
 
     #[test]
+    fn separates_top_level_declarations_with_their_comments() {
+        for (before, after) in [
+            ("let a = 1", "let b = 2"),
+            ("fn a x: Int -> Int = x", "fn b x: Int -> Int = x"),
+            ("let a = 1 // first", "// next\n/// Second\nlet b = 2"),
+        ] {
+            let expected = format!("{before}\n\n{after}\n");
+            for gap in ["\n", "\n\n", "\n\n\n"] {
+                assert_safe_and_converged_fixture(&format!("{before}{gap}{after}\n"), &expected);
+            }
+        }
+    }
+
+    #[test]
+    fn keeps_adjacent_local_bindings_together() {
+        let source = "let result = {\n  let a = 1\n  let b = 2\n  a + b\n}\n";
+        assert_safe_and_converged_fixture(source, source);
+    }
+
+    #[test]
     fn short_imports_ignore_optional_breaks() {
         for (input, expected) in [
             ("*\n  as math", "* as math"),
@@ -128,7 +148,7 @@ mod tests {
         ] {
             for prefix in ["import", "pub import"] {
                 let module =
-                    |items: &str| format!("{prefix} {items} from \"std/math\"\nlet x = 1\n");
+                    |items: &str| format!("{prefix} {items} from \"std/math\"\n\nlet x = 1\n");
                 assert_safe_and_converged_fixture(&module(input), &module(expected));
             }
         }
@@ -136,7 +156,8 @@ mod tests {
 
     #[test]
     fn imports_keep_comments_and_wrap_long_lists() {
-        let commented = "import {\n  pi, // keep\n  tau as turn\n} from \"std/math\"\nlet x = 1\n";
+        let commented =
+            "import {\n  pi, // keep\n  tau as turn\n} from \"std/math\"\n\nlet x = 1\n";
         assert_safe_and_converged_fixture(commented, commented);
         let long = "import { alpha, beta, gamma, delta, epsilon, zeta, eta, theta, veryLongImportedName } from \"./long-module\"\n";
         let wrapped = format(long).text;
@@ -467,7 +488,7 @@ let result=(account','\u{03BB}','\'','\\')
             assert_eq!(format(&format(&formatted.text).text).text, expected);
         }
         let tight = input.replace("\n\n//", "\n//");
-        assert_eq!(format(&tight).text, expected.replace("\n\n//", "\n//"));
+        assert_eq!(format(&tight).text, expected);
     }
 
     #[test]
@@ -1294,7 +1315,7 @@ let result=(account','\u{03BB}','\'','\\')
         let expected = concat!(
             "pub alias Pair<A> = { left: A, right: A }\n",
             "\n",
-            "alias TaskResult<A> = Effect<{}, Never, A>\n",
+            "alias TaskResult<A> = Effect<{}, Never, A>\n\n",
             "alias StateT<S, M<_>, A> = S -> M<(A, S)>\n",
         );
 

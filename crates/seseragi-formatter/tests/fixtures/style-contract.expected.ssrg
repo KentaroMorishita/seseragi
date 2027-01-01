@@ -1,6 +1,9 @@
 import { single } from "one"
+
 import { parse as parseJson } from "json"
+
 import { identity, operator <+> } from "./operators"
+
 import {
   alpha,
   beta,
@@ -14,6 +17,7 @@ import {
 } from "./long-module"
 
 struct Point { x: Int, y: Int }
+
 struct DetailedCard {
   title: String,
   subtitle: String,
@@ -79,7 +83,9 @@ fails ConsoleError =
   }
 
 let emptyArray = []
+
 let shortArray = [1, 2, 3]
+
 let longArray = [
   firstLongValue,
   secondLongValue,
@@ -87,11 +93,14 @@ let longArray = [
   fourthLongValue,
   fifthLongValue
 ]
+
 let nestedArray = [
   shortArray,
   [firstLongValue, secondLongValue, thirdLongValue, fourthLongValue]
 ]
+
 let shortList = `[1, 2, 3]
+
 let longList = `[
   firstLongValue,
   secondLongValue,
@@ -99,9 +108,11 @@ let longList = `[
   fourthLongValue,
   fifthLongValue
 ]
+
 let pair = (shortArray, shortList)
 
 let shortRecord = Point { x: 1, y: 2 }
+
 let longRecord = DetailedCard {
   title: "Seseragi",
   subtitle: "Canonical formatter",
@@ -128,6 +139,9 @@ fn applyMany renderer: String -> String -> String -> String -> String -> String
   renderer firstArgument secondArgument thirdArgument fourthArgument fifthArgument sixthArgument seventhArgument eighthArgument
 
 let unitResult = identity ()
+
 let operatorResult = 1 + 2 * 3 == 7 && True || False
+
 let pipelineResult = values |> map show |> filter nonEmpty |> join ", " |> println
+
 let rangeResult = 1 ..= 100

@@ -355,10 +355,13 @@ fn a_record_type_in_an_instance_header_stays_on_its_line() {
     let source = "trait Tag<A> {
   fn tag value: A -> String
 }
+
 struct Box<A> { item: A }
+
 instance Tag<Box<{}>> {
   fn tag value: Box<{}> -> String = \"empty\"
 }
+
 instance Tag<Box<{ a: Int }>> {
   fn tag value: Box<{ a: Int }> -> String = \"one\"
 }
