@@ -230,7 +230,7 @@ export function createByteStdin(
   source: StdinByteSource,
   options: ByteStdinOptions = {}
 ): Stdin {
-  let buffered = new Uint8Array()
+  let buffered: Uint8Array = new Uint8Array()
   let offset = options.initialOffset ?? 0
   if (!Number.isSafeInteger(offset) || offset < 0) {
     throw new RangeError(
