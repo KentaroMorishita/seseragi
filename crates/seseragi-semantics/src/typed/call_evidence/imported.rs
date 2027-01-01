@@ -108,7 +108,7 @@ fn infer_binary_instance_candidate(
     resolution: &TypedResolution<'_>,
     scoped: &[super::ScopedCallEvidence],
 ) -> Option<(TypedType, TypedInstanceEvidence)> {
-    if !same_canonical_trait(&instance.trait_identity, trait_identity) {
+    if !same_canonical_trait(instance.trait_identity(), trait_identity) {
         return None;
     }
     let InterfaceType::Apply { arguments, .. } = &instance.head else {
@@ -123,7 +123,7 @@ fn infer_binary_instance_candidate(
             resolution
                 .semantic_value_from_imported_type(
                     template.clone(),
-                    &instance.provider_module,
+                    instance.provider_module(),
                     &instance.type_parameters,
                 )
                 .map(|value| value.type_ref)
@@ -176,7 +176,7 @@ fn infer_binary_instance_candidate_from_partial(
     resolution: &TypedResolution<'_>,
     scoped: &[super::ScopedCallEvidence],
 ) -> Option<([TypedType; 3], TypedInstanceEvidence)> {
-    if !same_canonical_trait(&instance.trait_identity, trait_identity) {
+    if !same_canonical_trait(instance.trait_identity(), trait_identity) {
         return None;
     }
     let InterfaceType::Apply { arguments, .. } = &instance.head else {
@@ -191,7 +191,7 @@ fn infer_binary_instance_candidate_from_partial(
             resolution
                 .semantic_value_from_imported_type(
                     template.clone(),
-                    &instance.provider_module,
+                    instance.provider_module(),
                     &instance.type_parameters,
                 )
                 .map(|value| value.type_ref)
@@ -254,7 +254,7 @@ fn infer_functional_instance_candidate(
     resolution: &TypedResolution<'_>,
     scoped: &[super::ScopedCallEvidence],
 ) -> Option<(TypedType, TypedInstanceEvidence)> {
-    if !same_canonical_trait(&instance.trait_identity, trait_identity) {
+    if !same_canonical_trait(instance.trait_identity(), trait_identity) {
         return None;
     }
     let InterfaceType::Apply { arguments, .. } = &instance.head else {
@@ -265,7 +265,7 @@ fn infer_functional_instance_candidate(
     };
     let collection_template = resolution.semantic_value_from_imported_type(
         collection_template.clone(),
-        &instance.provider_module,
+        instance.provider_module(),
         &instance.type_parameters,
     )?;
     let (collection_template, aligned_collection) =
@@ -286,7 +286,7 @@ fn infer_functional_instance_candidate(
     }
     let element_template = resolution.semantic_value_from_imported_type(
         element_template.clone(),
-        &instance.provider_module,
+        instance.provider_module(),
         &instance.type_parameters,
     )?;
     let element = substitute_type_parameters(&element_template.type_ref, &substitutions);
@@ -348,7 +348,7 @@ fn match_imported_instance(
     scoped: &[super::ScopedCallEvidence],
     stack: &mut Vec<(String, Vec<TypedType>)>,
 ) -> Option<TypedInstanceEvidence> {
-    if !same_canonical_trait(&instance.trait_identity, trait_identity) {
+    if !same_canonical_trait(instance.trait_identity(), trait_identity) {
         return None;
     }
     let (type_arguments, substitutions) = if instance.type_parameters.is_empty() {
@@ -367,7 +367,7 @@ fn match_imported_instance(
             })
             .as_deref()?;
         if !crate::instance_identity::same_instance_head(
-            (&instance.trait_identity, &instance.argument_identities),
+            (instance.trait_identity(), &instance.argument_identities),
             (trait_identity, identities),
         ) {
             return None;
@@ -387,7 +387,7 @@ fn match_imported_instance(
                 resolution
                     .semantic_value_from_imported_type(
                         argument,
-                        &instance.provider_module,
+                        instance.provider_module(),
                         &instance.type_parameters,
                     )
                     .map(|value| value.type_ref)
@@ -442,7 +442,7 @@ fn match_imported_instance(
                         resolution
                             .semantic_value_from_imported_type(
                                 argument,
-                                &instance.provider_module,
+                                instance.provider_module(),
                                 &instance.type_parameters,
                             )
                             .map(|value| {
@@ -466,8 +466,8 @@ fn match_imported_instance(
         })
         .collect::<Option<Vec<_>>>()?;
     Some(TypedInstanceEvidence::Imported {
-        identity: instance.identity.clone(),
-        provider_module: instance.provider_module.clone(),
+        identity: instance.identity().to_owned(),
+        provider_module: instance.provider_module().to_owned(),
         type_arguments,
         evidence_arguments,
     })

@@ -713,10 +713,8 @@ fn collect_nested_hash_eq(
         });
     if let (None, TypedType::ExternalNamed { canonical, .. }) = (&declaration, type_ref) {
         for instance in &resolution.resolved().dependency_instances {
-            if !matches!(
-                instance.trait_identity.as_str(),
-                "Hash" | "std/prelude::Hash"
-            ) || instance.trait_name != "Hash"
+            if !matches!(instance.trait_identity(), "Hash" | "std/prelude::Hash")
+                || instance.trait_name != "Hash"
                 || !instance
                     .argument_identities
                     .first()
@@ -740,7 +738,7 @@ fn collect_nested_hash_eq(
                     .filter_map(|argument| {
                         resolution.semantic_value_from_imported_type(
                             argument.clone(),
-                            &instance.provider_module,
+                            instance.provider_module(),
                             &instance.type_parameters,
                         )
                     })
@@ -919,8 +917,8 @@ fn derived_parameter_needs(
             .iter()
             .any(|instance| {
                 instance.trait_name == trait_name
-                    && (instance.trait_identity == trait_name
-                        || instance.trait_identity == format!("std/prelude::{trait_name}"))
+                    && (instance.trait_identity() == trait_name
+                        || instance.trait_identity() == format!("std/prelude::{trait_name}"))
                     && instance.constraints.is_empty()
                     && instance.argument_identities.first().is_some_and(|head| {
                         head.split('<').next() == Some(imported.export.symbol.as_str())

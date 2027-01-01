@@ -195,6 +195,7 @@ fn parse_unlinked_module_interface_inner(
             .declarations
             .iter()
             .flat_map(instances_from_surface_decl)
+            .map(std::sync::Arc::new)
             .collect(),
     };
     UnlinkedModuleInterface {

@@ -577,7 +577,7 @@ fn instance_target(module: &str, provider_module: &str, type_identity: &str) -> 
         dependencies: Vec::new(),
         exports: Vec::new(),
         operators: Vec::new(),
-        instances: vec![InterfaceInstance {
+        instances: vec![std::sync::Arc::new(InterfaceInstance {
             identity: Some(format!("Show<{type_identity}>")),
             provider_module: Some(provider_module.to_owned()),
             trait_identity: Some("Show".to_owned()),
@@ -594,7 +594,7 @@ fn instance_target(module: &str, provider_module: &str, type_identity: &str) -> 
             },
             constraints: Vec::new(),
             origin: ByteSpan { start: 0, end: 1 },
-        }],
+        })],
     })
 }
 

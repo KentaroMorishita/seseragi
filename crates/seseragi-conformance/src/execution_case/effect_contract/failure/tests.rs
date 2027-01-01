@@ -76,7 +76,7 @@ fn interface_with_exports(
         dependencies: Vec::new(),
         exports,
         operators: Vec::new(),
-        instances,
+        instances: instances.into_iter().map(std::sync::Arc::new).collect(),
     }
 }
 

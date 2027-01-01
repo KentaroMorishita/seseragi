@@ -68,7 +68,7 @@ fn selects_direct_dependency_show_evidence_for_a_derived_payload() {
     let resolved = resolve_linked_module(linked.clone(), main_source);
     assert_eq!(resolved.dependency_instances.len(), 1);
     assert_eq!(
-        resolved.dependency_instances[0].identity,
+        resolved.dependency_instances[0].identity(),
         "Show<fixture/game::domain::ImportedError>"
     );
     assert_eq!(
@@ -153,11 +153,11 @@ fn selects_imported_json_evidence_for_a_nested_nominal() {
     assert!(resolved
         .dependency_instances
         .iter()
-        .any(|instance| { instance.identity == "JsonEncode<fixture/json::domain::Envelope>" }));
+        .any(|instance| { instance.identity() == "JsonEncode<fixture/json::domain::Envelope>" }));
     assert!(resolved
         .dependency_instances
         .iter()
-        .any(|instance| { instance.identity == "JsonDecode<fixture/json::domain::Envelope>" }));
+        .any(|instance| { instance.identity() == "JsonDecode<fixture/json::domain::Envelope>" }));
 
     analyze_linked_module(
         seseragi_syntax::parse_diagnostics("main.ssrg", main_source),

@@ -30,7 +30,10 @@ pub fn resolve_module_interface(interface: ModuleInterface) -> ResolvedInterface
     for instance in instances {
         let symbol = SymbolId(next_symbol);
         next_symbol += 1;
-        declarations.push(resolved_instance(symbol, instance));
+        declarations.push(resolved_instance(
+            symbol,
+            std::sync::Arc::unwrap_or_clone(instance),
+        ));
     }
 
     ResolvedInterface {

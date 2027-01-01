@@ -6,6 +6,7 @@ use seseragi_syntax::{
     InterfaceConstraint, InterfaceExport, InterfaceInstance, InterfaceRecordField, InterfaceScheme,
     InterfaceType, ModuleInterface, Visibility,
 };
+use std::sync::Arc;
 
 mod types;
 
@@ -374,12 +375,13 @@ pub(crate) fn typed_interface_from_modules(
         typed
             .instances
             .iter()
-            .map(|instance| interface_instance_from_typed(instance, &typed.module, &types)),
+            .map(|instance| interface_instance_from_typed(instance, &typed.module, &types))
+            .map(Arc::new),
     );
     instances.extend(
         dependency_instances
             .iter()
-            .map(interface_instance_from_dependency),
+            .map(|instance| Arc::clone(instance.shared())),
     );
 
     TypedModuleInterface {
@@ -432,21 +434,6 @@ fn interface_instance_from_typed(
                     .collect(),
             })
             .collect(),
-        origin: instance.origin,
-    }
-}
-
-fn interface_instance_from_dependency(instance: &ResolvedDependencyInstance) -> InterfaceInstance {
-    InterfaceInstance {
-        identity: Some(instance.identity.clone()),
-        provider_module: Some(instance.provider_module.clone()),
-        trait_identity: Some(instance.trait_identity.clone()),
-        argument_identities: instance.argument_identities.clone(),
-        type_identity: instance.type_identity.clone(),
-        trait_name: instance.trait_name.clone(),
-        type_parameters: instance.type_parameters.clone(),
-        head: instance.head.clone(),
-        constraints: instance.constraints.clone(),
         origin: instance.origin,
     }
 }

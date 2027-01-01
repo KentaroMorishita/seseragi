@@ -218,7 +218,7 @@ pub struct TypedModuleInterface {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub operator_deprecations: Vec<seseragi_syntax::InterfaceOperatorDeprecation>,
     pub operators: Vec<InterfaceOperator>,
-    pub instances: Vec<InterfaceInstance>,
+    pub instances: Vec<std::sync::Arc<InterfaceInstance>>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
