@@ -1391,6 +1391,13 @@ fn format_logical_line(
                 .map(|(_, child_indent)| child_indent + 1)
                 .unwrap_or(base_indent + 1);
             writer.break_line(indent);
+        } else if token.kind == TokenKind::OperatorPipeline && !stack.is_empty() {
+            if let Some((_, child_indent)) = stack.last().filter(|(open, _)| {
+                expanded.contains(open)
+                    && tokens[indices[*open]].kind == TokenKind::PunctuationParenLeft
+            }) {
+                writer.break_line(child_indent + 1);
+            }
         } else if needs_breaking && stack.is_empty() {
             let rhs_head_does_not_fit = position > 0
                 && equals == Some(position - 1)
@@ -1813,13 +1820,16 @@ fn mark_expanded_groups(
             && is_record_like_brace(indices[position], tokens, angles);
         let member_body = tokens[indices[position]].kind == TokenKind::PunctuationBraceLeft
             && member_body_for_open(indices[position], tokens, angles).is_some();
-        let application_group = tokens[indices[position]].kind == TokenKind::PunctuationParenLeft
+        let application_or_pipeline_group = tokens[indices[position]].kind
+            == TokenKind::PunctuationParenLeft
             && local_close.is_some_and(|close| {
                 (position + 1..close).any(|current| {
                     let previous = indices[current - 1];
                     let current_index = indices[current];
                     let next = indices.get(current + 1).copied();
                     is_application_boundary(previous, current_index, next, tokens, angles)
+                        || tokens[current_index].kind == TokenKind::OperatorPipeline
+                            && delimiters.enclosing(current_index) == Some(global_open)
                 })
             });
         if local_close.is_none() && record_like {
@@ -1854,14 +1864,14 @@ fn mark_expanded_groups(
             || !member_body && fitting_header.is_some_and(|equals| close < equals)
             || (!record_like
                 && !member_body
-                && !application_group
+                && !application_or_pipeline_group
                 && !opens_lone_field
                 && !local.has_direct_comma(position, close, indices, tokens, angles))
         {
             continue;
         }
         let open_kind = tokens[indices[position]].kind;
-        let group_width = if application_group
+        let group_width = if application_or_pipeline_group
             || local.depth(position) == 0 && open_kind == TokenKind::PunctuationParenLeft
         {
             display_width(&render_flat(&indices[position..=close], tokens, angles))
