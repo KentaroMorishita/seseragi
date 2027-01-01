@@ -122,7 +122,10 @@ fn native_inspect_file(
     match operation {
         NativeFileOperation::Exists => match std::fs::metadata(native_provider_path(path)) {
             Ok(_) => Ok(NativeFilePayload::Exists(true)),
-            Err(error) if native_file_error_code(&error) == "ENOENT" => {
+            Err(error)
+                if native_file_error_code(&error) == "ENOENT"
+                    && !(cfg!(windows) && native_below_file(&native_provider_path(path))) =>
+            {
                 Ok(NativeFilePayload::Exists(false))
             }
             Err(error) => Err(error),
@@ -408,6 +411,8 @@ fn native_file_error_code(error: &std::io::Error) -> &'static str {
     }
     #[cfg(windows)]
     match error.raw_os_error() {
+        // A name that is too long, or has a character that no name can have.
+        Some(123) => return "EINVAL",
         Some(206) => return "ENAMETOOLONG",
         Some(1921) => return "ELOOP",
         _ => (),
@@ -483,7 +488,26 @@ fn native_file_error_with_other(
     other: Option<V>,
     error: std::io::Error,
 ) -> V {
-    native_file_error_from_code(operation, path, other, native_file_error_code(&error))
+    let mut code = native_file_error_code(&error);
+    if cfg!(windows)
+        && code == "ENOENT"
+        && std::iter::once(&path)
+            .chain(other.as_ref())
+            .any(|path| native_below_file(&native_host_path(native_path_text(path))))
+    {
+        code = "ENOTDIR";
+    }
+    native_file_error_from_code(operation, path, other, code)
+}
+/// Whether the path goes through something that is not a directory. Windows
+/// reports `file/child` and `missing/child` alike.
+fn native_below_file(path: &str) -> bool {
+    std::path::Path::new(path)
+        .ancestors()
+        .skip(1)
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .find_map(|parent| std::fs::metadata(parent).ok())
+        .is_some_and(|parent| !parent.is_dir())
 }
 fn native_file_error_from_code(
     operation: &'static str,

@@ -990,6 +990,22 @@ mod filesystem_path_tests {
     }
 
     #[test]
+    fn a_path_below_a_file_is_told_from_a_missing_one() {
+        let directory =
+            std::env::temp_dir().join(format!("seseragi-below-file-{}", native_atomic_name()));
+        std::fs::create_dir(&directory).unwrap();
+        std::fs::write(directory.join("file"), []).unwrap();
+        let below = |path: &str| native_below_file(directory.join(path).to_str().unwrap());
+        assert!(below("file/child"));
+        assert!(below("file/child/deep"));
+        assert!(!below("file"));
+        assert!(!below("missing"));
+        assert!(!below("missing/child"));
+        assert!(!native_below_file("seseragi-missing/child"));
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
     fn temporary_scope_cleans_after_success_failure_defect_and_cancellation_and_is_cold() {
         for file in [false, true] {
             for ending in 0..4 {

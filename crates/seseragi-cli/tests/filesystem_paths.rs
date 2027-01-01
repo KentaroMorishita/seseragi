@@ -549,15 +549,17 @@ fn directory_mutations_atomic_writes_and_scoped_temporaries_match_both_ts_profil
                 let cwd = scratch.join(format!("{}-{command}-invalid-{index}", program.name));
                 seed(&cwd);
                 let output = successful(program.run(&cwd, command, prefix, "success", scratch));
-                assert_eq!(
-                    String::from_utf8(output.stdout).unwrap(),
-                    format!(
-                        "Left Left {}\n",
-                        failure("CreateTemporary", ".", None, "PathNotSupported")
-                    ),
-                    "{} / {command} / {prefix:?}",
-                    program.name
+                let actual = String::from_utf8(output.stdout).unwrap();
+                let expected = format!(
+                    "Left Left {}\n",
+                    failure("CreateTemporary", ".", None, "PathNotSupported")
                 );
+                if actual != expected {
+                    different.push(format!(
+                        "{} / {command} / {prefix:?}\n  {actual}  {expected}",
+                        program.name
+                    ));
+                }
                 assert!(!cwd.join("observed").exists());
                 assert_eq!(
                     fs::read_dir(scratch.join("temporaries")).unwrap().count(),
@@ -605,12 +607,13 @@ fn directory_mutations_atomic_writes_and_scoped_temporaries_match_both_ts_profil
                         "remove" => "Right temporary 😀\n".into(),
                         _ => "Right []:temporary 😀\n".into(),
                     };
-                    assert_eq!(
-                        String::from_utf8(output.stdout).unwrap(),
-                        expected,
-                        "{} / {command} / {mode}",
-                        program.name
-                    );
+                    let actual = String::from_utf8(output.stdout).unwrap();
+                    if actual != expected {
+                        different.push(format!(
+                            "{} / {command} / {mode}\n  {actual}  {expected}",
+                            program.name
+                        ));
+                    }
                 }
                 assert!(
                     !Path::new(&observed).exists(),
