@@ -465,6 +465,11 @@ jobs:
           bun build runtime/ts/probes/effect-defer-stack.ts --target=node --outfile target/effect-defer-stack.mjs
           node target/effect-defer-stack.mjs
           bun target/effect-defer-stack.mjs
+      - name: Verify SSE framing across split UTF-8 BOMs on Node and Bun
+        run: |
+          bun build runtime/ts/probes/sse-bom.ts --target=node --outfile target/sse-bom.mjs
+          node target/sse-bom.mjs
+          bun target/sse-bom.mjs
       - name: Verify sample command deadlines and inherited output
         run: bun test scripts/sample-cli-process.test.ts
       - name: Check Rust formatting
