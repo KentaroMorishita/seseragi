@@ -111,6 +111,18 @@ fn twice(value: &str) -> String {
     format!("{value}\n{value}\n")
 }
 
+/// Keeps a difference for the end, so that one run shows all of them.
+fn compare(different: &mut Vec<String>, actual: &str, expected: &str, name: &str) {
+    if actual != expected {
+        let short = |text: &str| text.chars().take(1000).collect::<String>();
+        different.push(format!(
+            "{name}\n  {}\n  {}",
+            short(actual),
+            short(expected)
+        ));
+    }
+}
+
 #[test]
 fn binary_and_chunked_files_match_ts_for_data_modes_errors_and_demand_boundaries() {
     let scratch = tempfile::tempdir().unwrap();
@@ -120,6 +132,7 @@ fn binary_and_chunked_files_match_ts_for_data_modes_errors_and_demand_boundaries
     let programs = programs(&source, scratch);
     let input = scratch.join("input");
     let binary = vec![0, 1, 127, 128, 255, 0xc3, 0x28, 13, 10, 0];
+    let mut different = Vec::new();
     for program in &programs {
         let cwd = scratch.join(format!("data-{}", program.name));
         fs::create_dir(&cwd).unwrap();
@@ -158,10 +171,7 @@ fn binary_and_chunked_files_match_ts_for_data_modes_errors_and_demand_boundaries
             for command in ["read", "small", "one", "zero", "negative"] {
                 fs::write(&input, format!("{command}\n{path}\n")).unwrap();
                 let expected = if let Some(kind) = failure {
-                    if matches!(command, "zero" | "negative")
-                        && kind == "IsADirectory"
-                        && !cfg!(windows)
-                    {
+                    if matches!(command, "zero" | "negative") && kind == "IsADirectory" {
                         twice("Right []")
                     } else {
                         twice(&format!("Left {}", error("ReadFile", &path, kind)))
@@ -186,11 +196,11 @@ fn binary_and_chunked_files_match_ts_for_data_modes_errors_and_demand_boundaries
                     twice(&format!("Right {value}"))
                 };
                 let output = program.run(&cwd, &input, scratch);
-                assert_eq!(
-                    String::from_utf8(output.stdout).unwrap(),
-                    expected,
-                    "{} / {command} / {path}",
-                    program.name
+                compare(
+                    &mut different,
+                    &String::from_utf8(output.stdout).unwrap(),
+                    &expected,
+                    &format!("{} / {command} / {path}", program.name),
                 );
             }
         }
@@ -207,11 +217,11 @@ fn binary_and_chunked_files_match_ts_for_data_modes_errors_and_demand_boundaries
                         bytes.chunks(65536).map(ints).collect::<Vec<_>>().join(", ")
                     )
                 };
-                assert_eq!(
-                    String::from_utf8(program.run(&cwd, &input, scratch).stdout).unwrap(),
-                    twice(&format!("Right {value}")),
-                    "{} / {command} / {length}",
-                    program.name
+                compare(
+                    &mut different,
+                    &String::from_utf8(program.run(&cwd, &input, scratch).stdout).unwrap(),
+                    &twice(&format!("Right {value}")),
+                    &format!("{} / {command} / {length}", program.name),
                 );
             }
         }
@@ -275,11 +285,11 @@ fn binary_and_chunked_files_match_ts_for_data_modes_errors_and_demand_boundaries
                         twice(&format!("Left {}", error("ReadFile", path, read_kind)))
                     )
                 };
-                assert_eq!(
-                    String::from_utf8(program.run(&cwd, &input, scratch).stdout).unwrap(),
-                    expected,
-                    "{} / {command} / {path}",
-                    program.name
+                compare(
+                    &mut different,
+                    &String::from_utf8(program.run(&cwd, &input, scratch).stdout).unwrap(),
+                    &expected,
+                    &format!("{} / {command} / {path}", program.name),
                 );
                 if matches!(path, "new" | "existing") {
                     assert_eq!(fs::read(cwd.join(path)).unwrap(), payload);
@@ -293,11 +303,11 @@ fn binary_and_chunked_files_match_ts_for_data_modes_errors_and_demand_boundaries
             } else {
                 format!("Left Right {}\n", error("WriteFile", path, "IsADirectory"))
             };
-            assert_eq!(
-                String::from_utf8(program.run(&cwd, &input, scratch).stdout).unwrap(),
-                expected,
-                "{} / failed / {path}",
-                program.name
+            compare(
+                &mut different,
+                &String::from_utf8(program.run(&cwd, &input, scratch).stdout).unwrap(),
+                &expected,
+                &format!("{} / failed / {path}", program.name),
             );
             if path == "partial" {
                 assert_eq!(fs::read(cwd.join(path)).unwrap(), [0, 128, 255]);
@@ -341,11 +351,11 @@ fn binary_and_chunked_files_match_ts_for_data_modes_errors_and_demand_boundaries
                 } else {
                     "Right ()".into()
                 };
-                assert_eq!(
-                    String::from_utf8(program.run(&cwd, &input, scratch).stdout).unwrap(),
-                    format!("{status}\n{}", twice(&format!("Right {}", ints(&bytes)))),
-                    "{} / {command} / existing={existing}",
-                    program.name
+                compare(
+                    &mut different,
+                    &String::from_utf8(program.run(&cwd, &input, scratch).stdout).unwrap(),
+                    &format!("{status}\n{}", twice(&format!("Right {}", ints(&bytes)))),
+                    &format!("{} / {command} / existing={existing}", program.name),
                 );
                 assert_eq!(fs::read(cwd.join(path)).unwrap(), bytes);
             }
@@ -373,25 +383,25 @@ fn binary_and_chunked_files_match_ts_for_data_modes_errors_and_demand_boundaries
                 ),
                 _ => ("Right ()\n".into(), fs::read(cwd.join(path)).unwrap()),
             };
-            assert_eq!(
-                String::from_utf8(program.run(&cwd, &input, scratch).stdout).unwrap(),
-                expected,
-                "{} / copy / {path}",
-                program.name
+            compare(
+                &mut different,
+                &String::from_utf8(program.run(&cwd, &input, scratch).stdout).unwrap(),
+                &expected,
+                &format!("{} / copy / {path}", program.name),
             );
             assert_eq!(fs::read(cwd.join("copy.bin")).unwrap(), bytes);
         }
         fs::remove_file(cwd.join("copy.bin")).unwrap();
         fs::create_dir(cwd.join("copy.bin")).unwrap();
         fs::write(&input, "copy\nmissing\n").unwrap();
-        assert_eq!(
-            String::from_utf8(program.run(&cwd, &input, scratch).stdout).unwrap(),
-            format!(
+        compare(
+            &mut different,
+            &String::from_utf8(program.run(&cwd, &input, scratch).stdout).unwrap(),
+            &format!(
                 "Left Right {}\n",
                 error("WriteFile", "copy.bin", "IsADirectory")
             ),
-            "{} / destination before source",
-            program.name
+            &format!("{} / destination before source", program.name),
         );
         fs::write(&input, "cancel\ncancelled\n").unwrap();
         assert_eq!(
@@ -402,9 +412,10 @@ fn binary_and_chunked_files_match_ts_for_data_modes_errors_and_demand_boundaries
         );
         assert_eq!(fs::read(cwd.join("cancelled")).unwrap(), [0, 128, 255]);
         fs::write(&input, "huge\nbinary\n").unwrap();
-        assert_eq!(
-            String::from_utf8(program.run(&cwd, &input, scratch).stdout).unwrap(),
-            twice(&format!(
+        compare(
+            &mut different,
+            &String::from_utf8(program.run(&cwd, &input, scratch).stdout).unwrap(),
+            &twice(&format!(
                 "Left {}",
                 error(
                     "ReadFile",
@@ -412,11 +423,11 @@ fn binary_and_chunked_files_match_ts_for_data_modes_errors_and_demand_boundaries
                     "OtherFileSystemError FILESYSTEM_ERROR"
                 )
             )),
-            "{} / allocation boundary",
-            program.name
+            &format!("{} / allocation boundary", program.name),
         );
         assert_eq!(fs::read(cwd.join("binary")).unwrap(), binary);
     }
+    assert!(different.is_empty(), "{}", different.join("\n"));
 }
 
 #[test]

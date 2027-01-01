@@ -366,6 +366,7 @@ fn directory_mutations_atomic_writes_and_scoped_temporaries_match_both_ts_profil
         ("move", "file", long.as_str(), Some("PathNotSupported")),
         ("atomic", long.as_str(), "bytes", Some("PathNotSupported")),
     ]);
+    let mut different = Vec::new();
     for program in &programs {
         #[cfg(windows)]
         let variables = ["TEMP", "TMP"].as_slice();
@@ -419,12 +420,14 @@ fn directory_mutations_atomic_writes_and_scoped_temporaries_match_both_ts_profil
             } else {
                 "Right ()\n".into()
             };
-            assert_eq!(
-                String::from_utf8(output.stdout).unwrap(),
-                expected,
-                "{} / {command} / {path} / {other}",
-                program.name
-            );
+            let actual = String::from_utf8(output.stdout).unwrap();
+            if actual != expected {
+                different.push(format!(
+                    "{} / {command} / {path} / {other}\n  {actual}  {expected}",
+                    program.name
+                ));
+                continue;
+            }
             if error.is_some() {
                 assert_eq!(
                     snapshot(&cwd),
@@ -530,12 +533,13 @@ fn directory_mutations_atomic_writes_and_scoped_temporaries_match_both_ts_profil
                 values.sort();
                 format!("Right [{}]", values.join(", "))
             };
-            assert_eq!(
-                String::from_utf8(output.stdout).unwrap(),
-                format!("{expected}\n{expected}\n"),
-                "{} / {command} / {path}",
-                program.name
-            );
+            let actual = String::from_utf8(output.stdout).unwrap();
+            if actual != format!("{expected}\n{expected}\n") {
+                different.push(format!(
+                    "{} / {command} / {path}\n  {actual}  {expected}\n",
+                    program.name
+                ));
+            }
         }
         for command in ["temporary-directory", "temporary-file"] {
             for (index, prefix) in ["", ".", "..", "a/b", "a\\b", "a\0b", long.as_str()]
@@ -545,15 +549,17 @@ fn directory_mutations_atomic_writes_and_scoped_temporaries_match_both_ts_profil
                 let cwd = scratch.join(format!("{}-{command}-invalid-{index}", program.name));
                 seed(&cwd);
                 let output = successful(program.run(&cwd, command, prefix, "success", scratch));
-                assert_eq!(
-                    String::from_utf8(output.stdout).unwrap(),
-                    format!(
-                        "Left Left {}\n",
-                        failure("CreateTemporary", ".", None, "PathNotSupported")
-                    ),
-                    "{} / {command} / {prefix:?}",
-                    program.name
+                let actual = String::from_utf8(output.stdout).unwrap();
+                let expected = format!(
+                    "Left Left {}\n",
+                    failure("CreateTemporary", ".", None, "PathNotSupported")
                 );
+                if actual != expected {
+                    different.push(format!(
+                        "{} / {command} / {prefix:?}\n  {actual}  {expected}",
+                        program.name
+                    ));
+                }
                 assert!(!cwd.join("observed").exists());
                 assert_eq!(
                     fs::read_dir(scratch.join("temporaries")).unwrap().count(),
@@ -601,12 +607,13 @@ fn directory_mutations_atomic_writes_and_scoped_temporaries_match_both_ts_profil
                         "remove" => "Right temporary 😀\n".into(),
                         _ => "Right []:temporary 😀\n".into(),
                     };
-                    assert_eq!(
-                        String::from_utf8(output.stdout).unwrap(),
-                        expected,
-                        "{} / {command} / {mode}",
-                        program.name
-                    );
+                    let actual = String::from_utf8(output.stdout).unwrap();
+                    if actual != expected {
+                        different.push(format!(
+                            "{} / {command} / {mode}\n  {actual}  {expected}",
+                            program.name
+                        ));
+                    }
                 }
                 assert!(
                     !Path::new(&observed).exists(),
@@ -665,6 +672,7 @@ fn directory_mutations_atomic_writes_and_scoped_temporaries_match_both_ts_profil
         );
         fs::remove_dir_all(Path::new(&observed).parent().unwrap()).unwrap();
     }
+    assert!(different.is_empty(), "{}", different.join("\n"));
 }
 
 // Every name of the temporary root is refused, not only the one it was given.

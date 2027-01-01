@@ -323,10 +323,12 @@ fn native_run_path_request(
         close: Ok(()),
     }
 }
-// macOS refuses to unlink a directory as if a permission were missing.
+// macOS and Windows refuse to unlink a directory as if a permission were
+// missing.
 fn native_remove_file(path: &str) -> std::io::Result<()> {
     std::fs::remove_file(path).map_err(|error| {
-        let directory = native_file_error_code(&error) == "EPERM"
+        let directory = (native_file_error_code(&error)
+            == if cfg!(windows) { "EACCES" } else { "EPERM" })
             && std::fs::symlink_metadata(path).is_ok_and(|entry| entry.is_dir());
         if directory {
             std::io::ErrorKind::IsADirectory.into()
@@ -987,6 +989,22 @@ mod filesystem_path_tests {
         assert_eq!(host.closes, 0);
         assert_eq!(std::fs::read(&path).unwrap(), bytes);
         assert_eq!(std::fs::read_dir(&scratch.0).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_path_below_a_file_is_told_from_a_missing_one() {
+        let directory =
+            std::env::temp_dir().join(format!("seseragi-below-file-{}", native_atomic_name()));
+        std::fs::create_dir(&directory).unwrap();
+        std::fs::write(directory.join("file"), []).unwrap();
+        let below = |path: &str| native_below_file(directory.join(path).to_str().unwrap());
+        assert!(below("file/child"));
+        assert!(below("file/child/deep"));
+        assert!(!below("file"));
+        assert!(!below("missing"));
+        assert!(!below("missing/child"));
+        assert!(!native_below_file("seseragi-missing/child"));
+        std::fs::remove_dir_all(&directory).unwrap();
     }
 
     #[test]

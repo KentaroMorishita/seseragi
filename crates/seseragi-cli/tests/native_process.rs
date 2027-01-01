@@ -15,6 +15,16 @@ fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
+/// The path as a program reports it: on Windows without the `\\?\` that
+/// `fs::canonicalize` puts before it.
+fn canonical(path: &Path) -> PathBuf {
+    let path = fs::canonicalize(path).unwrap();
+    match path.to_str().and_then(|path| path.strip_prefix(r"\\?\")) {
+        Some(path) => PathBuf::from(path),
+        None => path,
+    }
+}
+
 struct Program {
     name: String,
     executable: PathBuf,
@@ -193,7 +203,7 @@ fn compare_context(
 #[test]
 fn process_context_matches_strict_ts_bun_node_and_native() {
     let scratch = tempfile::tempdir().unwrap();
-    let directory = fs::canonicalize(scratch.path()).unwrap();
+    let directory = canonical(scratch.path());
     let source = root().join("examples/spec/fixtures/rust-backend/process-context.ssrg");
     let mut programs = programs(&source, &directory);
     let saved = directory.join("saved.ssrg");
@@ -296,7 +306,7 @@ fn deleted_directory_is_observed_when_each_cold_effect_runs() {
         }
     }
     let scratch = tempfile::tempdir().unwrap();
-    let directory = fs::canonicalize(scratch.path()).unwrap();
+    let directory = canonical(scratch.path());
     let source =
         root().join("examples/spec/fixtures/rust-backend/process-directory-unavailable.ssrg");
     let programs = programs(&source, &directory);

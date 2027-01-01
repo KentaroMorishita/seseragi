@@ -24,6 +24,11 @@ impl NativeFileHost for NativeStdFileHost {
         match mode {
             None => {
                 options.read(true);
+                // Without FILE_FLAG_BACKUP_SEMANTICS Windows refuses to open a
+                // directory. Other systems open it and fail when it is read,
+                // and so does the standard Node/Bun provider.
+                #[cfg(windows)]
+                std::os::windows::fs::OpenOptionsExt::custom_flags(&mut options, 0x0200_0000);
             }
             Some("Replace") => {
                 options.write(true).create(true).truncate(true);
@@ -38,20 +43,29 @@ impl NativeFileHost for NativeStdFileHost {
         }
         let result = options.open(&host_path);
         // Windows reports ERROR_ACCESS_DENIED for opening a directory as a
-        // file. Match the standard Node/Bun provider's IsADirectory result;
+        // file. Match the standard Node/Bun provider's result;
         // ordinary permission errors retain their primary classification.
         #[cfg(windows)]
         if let Err(error) = &result {
             if error.raw_os_error() == Some(5)
                 && std::fs::metadata(&host_path).is_ok_and(|metadata| metadata.is_dir())
             {
-                return Err(std::io::ErrorKind::IsADirectory.into());
+                return Err(if mode == Some("CreateNew") {
+                    std::io::ErrorKind::AlreadyExists.into()
+                } else {
+                    std::io::ErrorKind::IsADirectory.into()
+                });
             }
         }
         result
     }
     fn read(&mut self, handle: &mut Self::Handle, bytes: &mut [u8]) -> std::io::Result<usize> {
-        handle.read(bytes)
+        let result = handle.read(bytes);
+        #[cfg(windows)]
+        if result.is_err() && handle.metadata().is_ok_and(|metadata| metadata.is_dir()) {
+            return Err(std::io::ErrorKind::IsADirectory.into());
+        }
+        result
     }
     fn write(&mut self, handle: &mut Self::Handle, bytes: &[u8]) -> std::io::Result<usize> {
         handle.write(bytes)
@@ -122,7 +136,10 @@ fn native_inspect_file(
     match operation {
         NativeFileOperation::Exists => match std::fs::metadata(native_provider_path(path)) {
             Ok(_) => Ok(NativeFilePayload::Exists(true)),
-            Err(error) if native_file_error_code(&error) == "ENOENT" => {
+            Err(error)
+                if native_file_error_code(&error) == "ENOENT"
+                    && !(cfg!(windows) && native_below_file(&native_provider_path(path))) =>
+            {
                 Ok(NativeFilePayload::Exists(false))
             }
             Err(error) => Err(error),
@@ -408,6 +425,8 @@ fn native_file_error_code(error: &std::io::Error) -> &'static str {
     }
     #[cfg(windows)]
     match error.raw_os_error() {
+        // A name that is too long, or has a character that no name can have.
+        Some(123) => return "EINVAL",
         Some(206) => return "ENAMETOOLONG",
         Some(1921) => return "ELOOP",
         _ => (),
@@ -483,7 +502,30 @@ fn native_file_error_with_other(
     other: Option<V>,
     error: std::io::Error,
 ) -> V {
-    native_file_error_from_code(operation, path, other, native_file_error_code(&error))
+    let mut code = native_file_error_code(&error);
+    if cfg!(windows) {
+        let below = |path: &V| native_below_file(&native_host_path(native_path_text(path)));
+        let target = other.as_ref().unwrap_or(&path);
+        if match code {
+            "ENOENT" | "EINVAL" => below(&path) || below(target),
+            // Creating the parents of `file/child` finds `file`.
+            "EEXIST" => below(target),
+            _ => false,
+        } {
+            code = "ENOTDIR";
+        }
+    }
+    native_file_error_from_code(operation, path, other, code)
+}
+/// Whether the path goes through something that is not a directory. Windows
+/// reports `file/child` and `missing/child` alike.
+fn native_below_file(path: &str) -> bool {
+    std::path::Path::new(path)
+        .ancestors()
+        .skip(1)
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .find_map(|parent| std::fs::metadata(parent).ok())
+        .is_some_and(|parent| !parent.is_dir())
 }
 fn native_file_error_from_code(
     operation: &'static str,

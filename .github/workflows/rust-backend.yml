@@ -66,6 +66,7 @@ on:
       - "crates/seseragi-cli/tests/build.rs"
       - "crates/seseragi-cli/tests/dev.rs"
       - "crates/seseragi-cli/tests/filesystem.rs"
+      - "crates/seseragi-cli/tests/filesystem_bytes.rs"
       - "crates/seseragi-cli/tests/filesystem_paths.rs"
       - "crates/seseragi-cli/tests/native_process.rs"
       - "crates/seseragi-cli/tests/native_process_signals.rs"
@@ -170,6 +171,7 @@ on:
       - "crates/seseragi-cli/tests/build.rs"
       - "crates/seseragi-cli/tests/dev.rs"
       - "crates/seseragi-cli/tests/filesystem.rs"
+      - "crates/seseragi-cli/tests/filesystem_bytes.rs"
       - "crates/seseragi-cli/tests/filesystem_paths.rs"
       - "crates/seseragi-cli/tests/native_process.rs"
       - "crates/seseragi-cli/tests/native_process_signals.rs"
@@ -326,6 +328,7 @@ jobs:
           bun scripts/cargo-test-shard.ts ${{ matrix.shard }}/3
           --locked -p seseragi-cli
           --test filesystem
+          --test filesystem_bytes
           --test filesystem_paths
           --test native_process
           --test relative_package_paths
