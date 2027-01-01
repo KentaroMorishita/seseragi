@@ -4,7 +4,8 @@ use seseragi_syntax::{ByteSpan, SurfaceExpr};
 use super::hidden_fields::agree_on_shown_fields;
 use super::open_branch::{retype_against_siblings, share_open_type};
 use super::{
-    primitive_type_is, type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis,
+    primitive_type_is, type_surface_expression, PureExpressionContext, Reader,
+    SurfaceExpressionAnalysis,
 };
 use crate::typed::pure_issues::{ConditionalIssue, SavedConflict};
 use crate::typed::semantic_types::{
@@ -21,14 +22,23 @@ pub(super) fn type_if(
     span: ByteSpan,
     context: &PureExpressionContext<'_>,
 ) -> SurfaceExpressionAnalysis {
-    type_if_with(
+    if let Some(known) = &context.retyped {
+        if known.holds(Reader::Conditional, span, context) {
+            return known.analysis(Reader::Conditional, span, context);
+        }
+    }
+    let analysis = type_if_with(
         condition,
         then_branch,
         else_branch,
         span,
         context,
         type_surface_expression,
-    )
+    );
+    if let Some(known) = &context.retyped {
+        known.record(Reader::Conditional, span, context, &analysis);
+    }
+    analysis
 }
 
 pub(crate) fn type_if_with(

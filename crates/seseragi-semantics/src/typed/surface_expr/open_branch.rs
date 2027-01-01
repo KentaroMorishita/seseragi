@@ -38,7 +38,11 @@ pub(super) fn retype_against_siblings<'a>(
 ) -> Option<SurfaceExpressionAnalysis> {
     fixed_types(branch, siblings, context)
         .into_iter()
-        .map(|expected| type_body(surface, &context.with_expected(Some(expected))))
+        .map(|expected| {
+            // Nested branches reach the same expression at the same type again.
+            let context = context.with_expected(Some(expected));
+            type_body(surface, &context.with_shared_analyses())
+        })
         .find(|retyped| {
             retyped.pure_call_issue.is_none() && retyped.semantic_type != SemanticTypeKey::Invalid
         })
