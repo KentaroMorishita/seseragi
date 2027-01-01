@@ -5,6 +5,7 @@ use crate::{
     SurfaceTemplatePart,
 };
 use std::cell::RefCell;
+use std::collections::HashMap;
 
 pub(crate) const RECURSION_LIMIT: usize = 64;
 pub(crate) const EXPRESSION_DEPTH_LIMIT: usize = 128;
@@ -20,6 +21,10 @@ struct Budget {
     pattern_depth: usize,
     work: usize,
     exceeded: Option<ByteSpan>,
+    /// Expressions that were read to see whether a line completes them, by the
+    /// bytes they cover. Reading them again would double the work of each
+    /// nested block. `None` marks a range that is no expression.
+    probed: HashMap<(usize, usize), Option<SurfaceExpr>>,
 }
 thread_local! { static BUDGET: RefCell<Option<Budget>> = const { RefCell::new(None) }; }
 
@@ -107,8 +112,29 @@ impl Drop for PatternDepth {
         }
     }
 }
+/// Whether a probe of this range found an expression, if there was one.
+pub(crate) fn probed(range: (usize, usize)) -> Option<bool> {
+    BUDGET.with_borrow(|current| Some(current.as_ref()?.probed.get(&range)?.is_some()))
+}
+/// Keeps what a probe read for the parse of the same range.
+pub(crate) fn keep_probe(range: (usize, usize), expression: Option<SurfaceExpr>) {
+    BUDGET.with_borrow_mut(|current| {
+        if let Some(budget) = current {
+            if budget.exceeded.is_none() {
+                budget.probed.insert(range, expression);
+            }
+        }
+    });
+}
+pub(crate) fn take_probe(range: (usize, usize)) -> Option<Option<SurfaceExpr>> {
+    BUDGET.with_borrow_mut(|current| current.as_mut()?.probed.remove(&range))
+}
 pub(crate) fn exceeded() -> Option<ByteSpan> {
     BUDGET.with_borrow(|current| current.as_ref().and_then(|budget| budget.exceeded))
+}
+#[cfg(test)]
+pub(crate) fn spent() -> usize {
+    BUDGET.with_borrow(|current| current.as_ref().map_or(0, |budget| budget.work))
 }
 #[cfg(test)]
 pub(crate) fn spend_all_but_one() {
