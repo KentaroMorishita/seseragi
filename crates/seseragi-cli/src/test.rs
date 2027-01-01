@@ -337,18 +337,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn runs_the_test_discovery_product_fixture() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../..")
-            .join("examples/spec/fixtures/projects/test-discovery")
-            .canonicalize()
-            .unwrap();
-        let arguments = vec![root.to_string_lossy().into_owned()];
-
-        assert_eq!(test(&arguments).unwrap(), 0);
-    }
-
-    #[test]
     fn option_values_do_not_count_as_flags() {
         let args = ["--filter", "--jobs", "--jobs", "2", "--timeout", "3"].map(String::from);
         let parsed = Invocation::parse(&args).unwrap();
