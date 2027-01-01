@@ -1,5 +1,17 @@
 # Change Log
 
+## [0.99.0] - 2027-01-01
+
+### Changed
+
+- A function that needs a record field can no longer be used as a function type whose parameter does not have that field. Such a program passed the type check and then stopped with a Defect. To fix a rejected program, add the field to the parameter of the function type, or make it optional (`x?: Int`) in the function. A function that needs fewer fields than the function type passes is now accepted (#2819).
+- In a call of a generic function, an `if` or `match` whose branches have different record types is rejected in some calls that passed before. `let` already rejects such branches. Give the branches the same type (#2819).
+- `seseragi format` puts one blank line between top-level declarations on separate lines. Consecutive `import` lines stay as they are (#2796).
+
+### Fixed
+
+- `seseragi format` breaks a long pipeline inside parentheses before each `|>`. In a tuple, only the items that do not fit are broken (#2800).
+
 ## [0.98.5] - 2027-01-01
 
 ### Fixed
