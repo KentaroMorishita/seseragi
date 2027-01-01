@@ -210,19 +210,20 @@ export function containsKey<K, V>(
   )
 }
 
-export function insert<K, V>(
+export function insert<K, V, W = V>(
   eq: Eq<K> | RuntimeDictionary,
   hash: Hash<K> | RuntimeDictionary,
   key: K,
-  value: V,
+  // Generated literals have narrow types: `{ y: 9 }` and `{ y: 3 }` differ.
+  value: W,
   values: Map<K, V>
-): Map<K, V> {
+): Map<K, V | W> {
   const state = values[stateKey]
   const mixed = indexHash(hash as Hash<K>, key, state.indexSeed)
   const id = find(eq, key, mixed, state)
   return id === undefined
-    ? append(key, value, mixed, values)
-    : replace(id, value, values)
+    ? append<K, V | W>(key, value, mixed, values)
+    : replace<K, V | W>(id, value, values)
 }
 
 export function upsert<K, V>(
