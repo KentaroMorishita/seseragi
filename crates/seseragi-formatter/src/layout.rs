@@ -1881,7 +1881,8 @@ fn mark_expanded_groups(
 ) {
     // A header that fits up to its `=` keeps its groups on that line, however
     // long the right side is.
-    let fitting_header = top_level_equals(indices, tokens, angles).filter(|equals| {
+    let equals = top_level_equals(indices, tokens, angles);
+    let fitting_header = equals.filter(|equals| {
         display_width(&render_flat(&indices[..=*equals], tokens, angles)) + base_indent * 2
             <= line_width
     });
@@ -1953,11 +1954,10 @@ fn mark_expanded_groups(
         } else {
             group_line_width(position, close, indices, tokens, angles, local)
         };
-        let rhs_continuation = top_level_equals(indices, tokens, angles).is_some_and(|equals| {
-            equals < position
-                && display_width(&render_flat(&indices[..=equals], tokens, angles))
-                    + base_indent * 2
-                    > line_width
+        // Even with a short header, a flat parenthesized RHS may need
+        // its own indented line. Only charge that indent to the outer group.
+        let rhs_continuation = equals.is_some_and(|eq| {
+            eq < position && (fitting_header.is_none() || (paren && position == eq + 1))
         });
         let group_is_long = group_width
             + (base_indent + local.depth(position) + usize::from(rhs_continuation)) * 2
