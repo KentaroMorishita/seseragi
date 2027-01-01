@@ -330,7 +330,7 @@ fn replace_open_positions(
 }
 
 /// `None` when the two types are not built alike.
-fn fill_children(
+pub(super) fn fill_children(
     value: &SemanticValueType,
     sibling: &SemanticValueType,
     fill: &dyn Fn(&SemanticValueType, &SemanticValueType) -> SemanticValueType,

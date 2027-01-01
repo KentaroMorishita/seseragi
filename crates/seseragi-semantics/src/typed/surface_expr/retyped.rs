@@ -46,7 +46,14 @@ pub(crate) enum Reader {
 
 /// How the context treats a value that is being generalized, and whether its
 /// expected type may still change.
-type Mode = (bool, Option<ByteSpan>, bool, usize, bool);
+type Mode = (
+    bool,
+    Option<ByteSpan>,
+    bool,
+    usize,
+    bool,
+    Option<std::rc::Rc<crate::TypedType>>,
+);
 
 fn mode(context: &PureExpressionContext<'_>) -> Mode {
     (
@@ -55,6 +62,7 @@ fn mode(context: &PureExpressionContext<'_>) -> Mode {
         context.deferred_method_value,
         context.recursive_groups.len(),
         context.expected_may_change,
+        context.declared.clone(),
     )
 }
 

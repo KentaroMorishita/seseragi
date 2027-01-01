@@ -64,6 +64,11 @@ fn do_lets_keep_hidden_fields_hidden() {
     check_fixture("do-let-hidden-fields");
 }
 
+#[test]
+fn generic_calls_keep_the_declared_types_of_fields() {
+    check_fixture("generic-record-fields");
+}
+
 fn check_fixture(name: &str) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()

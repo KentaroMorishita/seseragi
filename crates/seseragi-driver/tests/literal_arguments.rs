@@ -21,6 +21,12 @@ fn narrow r: { o: { y: Int } } -> Int = r.o.y
 fn plain -> { y: Int } = { y: 1 }
 fn wide -> { y: Int, z: Int } = { y: 1, z: 2 }
 fn nested xs: Array<O> -> O = { y: take xs }
+fn field<A> r: { o: O, a: A } -> A = r.a
+fn items<A> r: { xs: Array<O>, a: A } -> A = r.a
+fn within<A> r: { p: { o: O, a: A }, n: Int } -> A = r.p.a
+fn perhaps<A> m: Maybe<{ o: O, a: A }> -> Int = 1
+fn rows<A> xs: Array<{ p: (O, Int), a: A }> -> Int = 1
+fn sure m: Maybe<{ o: O }> -> Int = 1
 "#;
 
 fn errors(expression: &str) -> Vec<String> {
@@ -94,4 +100,34 @@ fn nested_calls_do_not_double_the_work() {
         value = format!("nested [{value}, {{ y: 1 }}]");
     }
     assert_eq!(errors(&value), Vec::<String>::new());
+}
+
+#[test]
+fn fields_of_a_generic_parameter_take_their_declared_type() {
+    for expression in [
+        "field { o: { y: 1 }, a: 1 }",
+        "field { o: { f: 2, y: 1 }, a: 1 }",
+        "field { o: plain (), a: 1 }",
+        "field { o: wide (), a: 1 }",
+        "field { o: { y: 1 }, a: Nothing }",
+        "items { xs: [{ y: 1 }, { f: 2, y: 1 }], a: 1 }",
+        "within { p: { o: { y: 1 }, a: 1 }, n: 1 }",
+        "perhaps (Just ({ o: { y: 1 }, a: 1 }))",
+        "sure (Just ({ o: { y: 1 } }))",
+        "rows [{ p: ({ f: 1, y: 3 }, 7), a: 1 }, { p: (plain (), 6), a: 2 }]",
+    ] {
+        assert_eq!(errors(expression), [] as [&str; 0], "{expression}");
+    }
+}
+
+#[test]
+fn fields_of_a_generic_parameter_keep_other_mismatches() {
+    for expression in [
+        "field { o: { y: 1, z: 2 }, a: 1 }",
+        "field { o: { f: \"s\", y: 1 }, a: 1 }",
+        "field { o: { f: 1 }, a: 1 }",
+        "sure (Just ({ o: { y: 1, z: 2 } }))",
+    ] {
+        assert!(!errors(expression).is_empty(), "{expression}");
+    }
 }
