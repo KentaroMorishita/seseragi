@@ -66,8 +66,16 @@ pub(super) fn type_record(
                     });
                 }
                 let field_expected = expected_field(name);
-                let analysis =
+                let mut analysis =
                     type_surface_expression(value, &context.with_expected(field_expected.clone()));
+                // The type of a field is fixed, so a value that lacks only
+                // optional fields takes it here: `{ o: { y: 1 } }` for `{ o: O }`.
+                if let Some(expected) = field_expected.as_ref().filter(|expected| {
+                    !context.expected_may_change
+                        && !crate::typed::type_ref::typed_type_contains_hole(&expected.type_ref)
+                }) {
+                    super::hidden_fields::take_field_type(&mut analysis, expected);
+                }
                 unsettled.remove(name);
                 let raw_value = SemanticValueType {
                     type_ref: inferred_type_from_expr(&analysis.value),
