@@ -59,6 +59,11 @@ fn literal_arguments_take_the_declared_type() {
     check_fixture("literal-arguments");
 }
 
+#[test]
+fn do_lets_keep_hidden_fields_hidden() {
+    check_fixture("do-let-hidden-fields");
+}
+
 fn check_fixture(name: &str) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()
