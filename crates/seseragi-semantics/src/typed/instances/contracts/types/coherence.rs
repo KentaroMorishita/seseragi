@@ -8,7 +8,7 @@ use super::{
 };
 use crate::{ResolvedDependencyInstance, ResolvedModule, SymbolNamespace, TypedInstance};
 use seseragi_syntax::{InterfaceType, SurfaceDecl, TypeParameter};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 pub(crate) struct CoherenceHead {
     arguments: Vec<ContractType>,
@@ -101,15 +101,40 @@ pub(crate) enum HeadRelation {
     Unproved,
 }
 
-#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(crate) struct SoleNominal(TypeIdentity);
+
+impl SoleNominal {
+    pub(crate) fn canonical(&self) -> Option<&str> {
+        match &self.0 {
+            TypeIdentity::Canonical(canonical) => Some(canonical),
+            TypeIdentity::Symbol(_) => None,
+        }
+    }
+}
+
+/// The type of a head that is one nominal type without arguments. It is the
+/// `sole_nominal` of the head, read without building the head.
+pub(crate) fn plain_nominal(instance: &ResolvedDependencyInstance) -> Option<&str> {
+    let InterfaceType::Apply { arguments, .. } = &instance.head else {
+        return None;
+    };
+    match arguments.as_slice() {
+        [InterfaceType::ExternalNamed {
+            canonical,
+            arguments,
+            ..
+        }] if arguments.is_empty() => Some(canonical),
+        _ => None,
+    }
+}
 
 /// The positions of the heads of one trait that were seen so far, in their
 /// order. Two heads that each have a sole nominal type, and not the same one,
 /// are disjoint, so they are never compared.
 #[derive(Default)]
 pub(crate) struct SeenHeads {
-    nominal: BTreeMap<SoleNominal, Vec<usize>>,
+    nominal: HashMap<SoleNominal, Vec<usize>>,
     other: Vec<usize>,
     all: Vec<usize>,
 }

@@ -94,7 +94,11 @@ pub(super) fn run(
     if let Some(exact) = &options.exact {
         command.args(["--exact", exact]);
     }
-    let output = command.output().map_err(|error| error.to_string())?;
+    let Some(output) =
+        seseragi_runtime::run_program_captured(&mut command).map_err(|error| error.to_string())?
+    else {
+        return Ok(seseragi_runtime::interrupted().unwrap_or(1));
+    };
     std::io::stderr()
         .write_all(&output.stderr)
         .map_err(|error| error.to_string())?;

@@ -206,6 +206,33 @@ describe("std/http/sse", () => {
     }
   })
 
+  test("preserves fields and retry errors after a large comment", async () => {
+    const pad = `:${"x".repeat(65536)}\n\n`
+    for (const length of [16, 256, 257]) {
+      const value = `\uFEFF${"a".repeat(length - 3)}🙂`
+      const fields = `event: ${value}\nid: ${value}\ndata: ${value}\r\n\r\n`
+      const bytes = encoder.encode(`${pad}${fields}retry: ${value}\n\n`)
+      const expected = [
+        {
+          data: value,
+          event: { tag: "Just", value },
+          id: { tag: "Just", value },
+          retryMillis: { tag: "Nothing" },
+        },
+        SseMalformedRetry(value),
+      ]
+      const limit = 1 << 20
+      expect(await readUntilFailure([bytes], limit)).toEqual(expected)
+      const boundary = pad.length + 12
+      expect(
+        await readUntilFailure(
+          [bytes.slice(0, boundary), bytes.slice(boundary)],
+          limit
+        )
+      ).toEqual(expected)
+    }
+  })
+
   test("delivers the events before a failure however the chunks are split", async () => {
     const first = encoder.encode("\uFEFFdata: あ\r\r")
     const cases: [Uint8Array, SseParseError][] = [

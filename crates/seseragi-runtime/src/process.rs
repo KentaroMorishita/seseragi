@@ -32,7 +32,7 @@ pub(crate) use host_embedding::HOST_ENTRY;
 pub use host_embedding::{
     build_host_embedding, host_embedding_service, HostEmbedding, HostEmbeddingField,
 };
-pub use interrupt::{hold_interrupts, interrupted, run_program};
+pub use interrupt::{hold_interrupts, interrupted, run_program, run_program_captured};
 pub use library::{build_library, library_types_import, LibraryBuild, LibraryModule};
 pub use local_package::{
     run_document_entry_in_directory, run_local_benchmarks_in_directory, run_local_package,
@@ -309,12 +309,13 @@ pub(super) fn run_target_captured(
     directory: &Path,
     application_directory: &Path,
 ) -> Result<CapturedRunOutcome, RunError> {
-    let output = bun_command(directory)
-        .map_err(RunError::Host)?
+    let mut command = bun_command(directory).map_err(RunError::Host)?;
+    command
         .current_dir(application_directory)
-        .env("SESERAGI_APPLICATION_ROOT", application_directory)
-        .output()
-        .map_err(|error| RunError::Host(format!("failed to launch Bun target adapter: {error}")))?;
+        .env("SESERAGI_APPLICATION_ROOT", application_directory);
+    let output = run_program_captured(&mut command)
+        .map_err(|error| RunError::Host(format!("failed to launch Bun target adapter: {error}")))?
+        .ok_or_else(|| RunError::Host("interrupted".to_owned()))?;
     let exit_code = output.status.code().ok_or_else(|| {
         RunError::Host("Bun target adapter terminated without an exit code".to_owned())
     })?;

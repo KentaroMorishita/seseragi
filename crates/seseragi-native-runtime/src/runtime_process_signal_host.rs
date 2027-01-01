@@ -6,6 +6,8 @@ mod native_process_signal_host {
     static PENDING: AtomicUsize = AtomicUsize::new(0);
     static SHUTDOWN: AtomicBool = AtomicBool::new(false);
     static FIRST: AtomicUsize = AtomicUsize::new(0);
+    static LAST: [AtomicUsize; 2] = [AtomicUsize::new(0), AtomicUsize::new(0)];
+    static CLOCK: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
     static FORCED: AtomicBool = AtomicBool::new(false);
     static HANDLERS: std::sync::Mutex<[(usize, usize, bool); 6]> =
         std::sync::Mutex::new([(0, 0, false); 6]);
@@ -97,7 +99,27 @@ mod native_process_signal_host {
         let _ = text;
     }
 
+    /// Whether this termination signal comes together with an equal one. A
+    /// terminal sends Ctrl-C to the program and to the command that runs it,
+    /// and that command passes it on. The two are one request.
+    fn repeated(index: usize) -> bool {
+        const TOGETHER_MS: usize = 500;
+        let Some(clock) = CLOCK.get() else {
+            return false;
+        };
+        // Zero means that the signal has not come.
+        let now = clock.elapsed().as_millis() as usize + 1;
+        let last = LAST[index].load(SeqCst);
+        last != 0 && now - last.min(now) < TOGETHER_MS
+            || LAST[index]
+                .compare_exchange(last, now, SeqCst, SeqCst)
+                .is_err()
+    }
+
     fn receive(index: usize) {
+        if index < 2 && repeated(index) {
+            return;
+        }
         // Signal handlers touch only lock-free atomics. User callbacks run on
         // the runtime thread after the scheduler observes the pending queue.
         let mut pending = PENDING.load(SeqCst);
@@ -174,6 +196,7 @@ mod native_process_signal_host {
                     "native host cannot install the requested process signal".into(),
                 ]));
             }
+            CLOCK.get_or_init(std::time::Instant::now);
             let mut handlers = HANDLERS.lock().unwrap();
             let slot = &mut handlers[index];
             if slot.0 == 0 {

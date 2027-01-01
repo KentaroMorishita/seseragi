@@ -129,3 +129,49 @@ pub effect fn main = println $ show (choose (\n -> Just (n + 1)) True (Just 1))
 "#;
     assert_eq!(diagnostics(bound), Vec::<String>::new());
 }
+
+/// A call that leaves its result open takes the type of the other operand, as
+/// it does when a function with the signature of `==` takes both.
+#[test]
+fn a_generic_call_takes_its_type_from_the_other_operand() {
+    for (operand, known) in [
+        ("maps.empty ()", "maps.Map<String, Int>"),
+        ("arrays.empty ()", "Array<Int>"),
+        ("validations.valid 3", "validations.Validation<String, Int>"),
+        (
+            "validations.fromEither (Right 3)",
+            "validations.Validation<String, Int>",
+        ),
+    ] {
+        for comparison in [
+            format!("{operand} == known"),
+            format!("known == {operand}"),
+            format!("known != ({operand})"),
+        ] {
+            let source = format!(
+                "import * as arrays from \"std/array\"\nimport * as maps from \"std/map\"\nimport * as validations from \"std/validation\"\n\npub fn check known: {known} -> Bool = {comparison}\n"
+            );
+            assert_eq!(diagnostics(&source), Vec::<String>::new(), "{comparison}");
+        }
+    }
+    let source = r#"
+import * as lists from "std/non-empty-list"
+
+pub fn before known: lists.NonEmptyList<Int> -> Bool = lists.singleton 1 < known
+"#;
+    assert_eq!(diagnostics(source), Vec::<String>::new());
+}
+
+#[test]
+fn generic_calls_that_nothing_fixes_stay_ambiguous() {
+    for comparison in ["maps.empty () == maps.empty ()", "maps.empty () == known"] {
+        let source = format!(
+            "import * as maps from \"std/map\"\n\npub fn check known: Array<Int> -> Bool = {comparison}\n"
+        );
+        assert_eq!(
+            diagnostics(&source),
+            ["SES-T0101: call.type-arguments-unresolved"],
+            "{comparison}"
+        );
+    }
+}

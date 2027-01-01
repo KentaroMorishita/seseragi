@@ -1,5 +1,33 @@
 # Change Log
 
+## [0.98.2] - 2027-01-01
+
+### Changed
+
+- Two interrupt or terminate signals of the same kind within 0.5 seconds count as one. A terminal sends Ctrl-C both to `seseragi` and to the program, and `seseragi` now passes it on. To force a program to stop, press Ctrl-C again after that time (#2762).
+- Projects with many modules that import one another are checked faster. A chain of 300 modules takes less than half the work (#2779).
+
+### Fixed
+
+- Stopping only `seseragi`, for example with `kill`, also stops the program it runs, after its finalizers. This applies to `run`, `test`, `benchmark` and `doc --test`. The program kept running after SIGTERM, and SIGINT had no effect. Windows is unchanged (#2762).
+- `seseragi format` removes line breaks inside a `let` or `fn` declaration that follows a semicolon on the same line, as it does for other declarations (#2765).
+- On JavaScript targets, a short value from a server-sent event no longer keeps the whole chunk it arrived in, nor does an unfinished line (#2767).
+- `seseragi doc --help` and `seseragi options --json` say that `--target` comes from `[test].target`, then `[run].target`. They said that the default was `node` (#2780).
+- In the editor, expanding the selection inside a `` `[...] `` list selects its elements without the `[` (#2759).
+- In the editor, comments, declarations and imports that end with a multibyte character can be folded (#2764).
+
+## [0.98.1] - 2027-01-01
+
+### Changed
+
+- `seseragi doc` writes signatures as in the source, such as `type Tree<A>` instead of `type Tree: forall A. Tree<_>`. The `signature` in `search-index.json` changes too. It also warns when the package has no `[exports]` (#2754).
+
+### Fixed
+
+- `seseragi doc` includes the comment of a `pub let`, and of a function, type or trait that a module publishes again with `pub import`. Both were missing without a warning (#2754).
+- In `maps.empty () == known`, and in other comparisons with a call whose type arguments are open, the other operand fixes the type. The comparison did not compile, though a function that took the same two values did (#2755).
+- Writing a module's type where a value is needed, as in `maps.size maps.Map`, or a value where a type is needed, now says what the module exports the name as. The error said that the module had no such export. `(maps.empty (): maps.Map<String, Int>)` now gets the advice to write the type on a `let` (#2756).
+
 ## [0.98.0] - 2027-01-01
 
 ### Changed

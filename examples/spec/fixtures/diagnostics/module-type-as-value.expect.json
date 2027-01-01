@@ -1,0 +1,100 @@
+{
+  "schema": 1,
+  "kind": "diagnostic",
+  "spec": [
+    "6.5",
+    "12.13"
+  ],
+  "diagnostics": [
+    {
+      "code": "SES-N0104",
+      "severity": "Error",
+      "primary": {
+        "start": 95,
+        "end": 103,
+        "text": "maps.Map"
+      },
+      "labels": [
+        "`std/map` exports `Map` as a type, not as a value"
+      ],
+      "helps": [
+        "A type is written in a signature or after the name of a `let`; an expression needs a value."
+      ]
+    },
+    {
+      "code": "SES-T0101",
+      "severity": "Error",
+      "primary": {
+        "start": 137,
+        "end": 158,
+        "text": "maps.Map<String, Int>"
+      },
+      "labels": [
+        "`std/map` exports `Map` as a type, not as a value"
+      ],
+      "helps": [
+        "Write the type on a `let`, as in `let value: Maybe<Int> = Nothing`; `:` in an expression adds an element to a List."
+      ]
+    },
+    {
+      "code": "SES-T0101",
+      "severity": "Error",
+      "primary": {
+        "start": 179,
+        "end": 200,
+        "text": "maps.Map<String, Int>"
+      },
+      "labels": [
+        "`std/map` exports `Map` as a type, not as a value"
+      ],
+      "helps": [
+        "Write the type on a `let`, as in `let value: Maybe<Int> = Nothing`; `:` in an expression adds an element to a List."
+      ]
+    },
+    {
+      "code": "SES-N0104",
+      "severity": "Error",
+      "primary": {
+        "start": 214,
+        "end": 223,
+        "text": "maps.size"
+      },
+      "labels": [
+        "`std/map` exports `size` as a value, not as a type"
+      ],
+      "helps": [
+        "Write the name of a type here. A trait is written after `where`, as in `where Eq<A>`."
+      ]
+    },
+    {
+      "code": "SES-N0104",
+      "severity": "Error",
+      "primary": {
+        "start": 267,
+        "end": 275,
+        "text": "maps.Map"
+      },
+      "labels": [
+        "`std/map` exports `Map` as a type, not as a trait"
+      ],
+      "helps": [
+        "Write the name of a trait here; `where` and `instance` take a trait."
+      ]
+    },
+    {
+      "code": "SES-N0104",
+      "severity": "Error",
+      "primary": {
+        "start": 301,
+        "end": 313,
+        "text": "maps.Missing"
+      },
+      "labels": [
+        "`std/map` has no export `Missing`"
+      ],
+      "helps": [
+        "Check the spelling against the names the module exports."
+      ]
+    }
+  ]
+}

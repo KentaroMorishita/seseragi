@@ -29,6 +29,9 @@ on:
       - "crates/seseragi-project/**"
       - "crates/seseragi-cli/src/build.rs"
       - "crates/seseragi-cli/src/dev.rs"
+      - "crates/seseragi-cli/src/doc.rs"
+      - "crates/seseragi-cli/src/doc/**"
+      - "crates/seseragi-cli/tests/doc.rs"
       - "crates/seseragi-cli/src/local_project.rs"
       - "crates/seseragi-cli/src/experimental.rs"
       - "crates/seseragi-cli/src/experimental/**"
@@ -131,6 +134,9 @@ on:
       - "crates/seseragi-project/**"
       - "crates/seseragi-cli/src/build.rs"
       - "crates/seseragi-cli/src/dev.rs"
+      - "crates/seseragi-cli/src/doc.rs"
+      - "crates/seseragi-cli/src/doc/**"
+      - "crates/seseragi-cli/tests/doc.rs"
       - "crates/seseragi-cli/src/local_project.rs"
       - "crates/seseragi-cli/src/experimental.rs"
       - "crates/seseragi-cli/src/experimental/**"
@@ -348,6 +354,7 @@ jobs:
           --test nominal_lambda_identity
           --test captured_primitive_identity
           --test library
+          --test doc
           --test host_embedding
           --test prelude_effect_values
           --test provider_selection

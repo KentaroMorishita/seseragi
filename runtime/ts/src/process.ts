@@ -9,6 +9,7 @@ import {
 } from "./effect"
 import { type List, toArray } from "./list"
 import { startTimer } from "./long-timer"
+import { onceTogether } from "./once-together"
 import { type Path, pathFromProvider } from "./path"
 import { serviceFailure, serviceRead, serviceSuccess } from "./service"
 import { fromPull, type Stream } from "./stream"
@@ -268,7 +269,11 @@ export function signals(
       }
       for (const signal of unique) {
         const name = signalNames[signal.tag]
-        const handler = () => enqueue(signalForTag(signal.tag))
+        const receive = () => enqueue(signalForTag(signal.tag))
+        const handler =
+          name === "SIGINT" || name === "SIGTERM"
+            ? onceTogether(receive)
+            : receive
         handlers.set(name, handler)
         nodeProcess.on(name, handler)
       }
@@ -334,7 +339,7 @@ export function installProcessShutdown(
   const listeners: ReadonlyArray<readonly [NodeSignal, () => void]> = (
     ["SIGINT", "SIGTERM"] as const
   ).map((name) => {
-    const handler = (): void => {
+    const handler = onceTogether((): void => {
       if (closed) return
       if (firstSignal !== undefined) {
         forceExit(name, "second termination signal")
@@ -352,7 +357,7 @@ export function installProcessShutdown(
           stopTimer = undefined
         })
         .catch(() => undefined)
-    }
+    })
     nodeProcess.on(name, handler)
     return [name, handler] as const
   })

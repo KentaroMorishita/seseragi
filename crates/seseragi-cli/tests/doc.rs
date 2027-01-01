@@ -1,3 +1,6 @@
+#[path = "support/project_stdout.rs"]
+mod project_stdout;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -103,7 +106,7 @@ fn runs_the_doc_tests_product_fixture_without_rewriting_source() {
     );
     assert_eq!(
         String::from_utf8(output.stdout).unwrap(),
-        fs::read_to_string(project.path.join("expected.stdout")).unwrap()
+        fs::read_to_string(project_stdout::expected_file(&project.path)).unwrap()
     );
     assert_eq!(fs::read(project.source()).unwrap(), before);
 }
@@ -589,6 +592,38 @@ fn rejects_run_blocks_without_a_selected_target_before_reporting_blocks() {
 }
 
 #[test]
+fn the_schema_and_the_help_give_no_default_for_the_selected_target() {
+    let run = |arguments: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .args(arguments)
+            .output()
+            .unwrap();
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let schema: serde_json::Value = serde_json::from_str(&run(&["options", "--json"])).unwrap();
+    let find = |list: &serde_json::Value, key: &str, name: &str| {
+        list.as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry[key] == name)
+            .unwrap()
+            .clone()
+    };
+    let target = find(
+        &find(&schema["commands"], "name", "doc")["options"],
+        "id",
+        "target",
+    );
+    assert!(target["default"].is_null(), "{target}");
+    assert_eq!(target["manifestKey"], "test.target");
+    let help = run(&["doc", "--help"]);
+    assert!(
+        help.contains("Default: the manifest's [test].target, else [run].target"),
+        "{help}"
+    );
+}
+
+#[test]
 fn help_exposes_the_document_test_command() {
     let output = Command::new(env!("CARGO_BIN_EXE_seseragi"))
         .args(["doc", "--help"])
@@ -714,4 +749,189 @@ fn invalid_target_does_not_publish_documents() {
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stderr).contains("doc target `invalid` is unsupported"));
     assert!(!project.path.join("unpublished").exists());
+}
+
+#[test]
+fn public_declarations_keep_their_comments_and_read_like_the_source() {
+    let project = LockedProject::doc_tests();
+    fs::write(
+        project.path.join("src/values.ssrg"),
+        "/// From another module.\npub let far: Int = 1\n",
+    )
+    .unwrap();
+    fs::write(
+        project.source(),
+        r#"pub import { far } from "./values"
+
+/// The start. See [nothing].
+pub let origin: Int = 0
+
+pub let plain: Int = 1
+
+/// A tree.
+pub type Tree<A> = | Leaf | Node { left: Tree<A>, value: A }
+
+pub struct Pair<A> { first: A, second: A }
+
+pub newtype Id = Int
+
+pub opaque type Hidden<A> = | Shown A
+
+pub opaque struct Locked { value: Int }
+
+pub alias Ids = Array<Id>
+
+pub trait Ordered<A> where Eq<A> {
+  fn smaller left: A -> right: A -> Bool
+}
+
+pub trait Wrap<F<_>> {
+  fn wrap<A> value: A -> F<A>
+}
+
+pub fn shown<A> value: A -> String where Show<A> = show value
+
+pub effect fn ask question: String -> String = succeed question
+
+pub operator infixl 6 <+> left: Int -> right: Int -> Int = left + right
+"#,
+    )
+    .unwrap();
+    project.update_lock();
+    let result = generate(&project, &[]);
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(result.status.success(), "{stderr}");
+    assert!(
+        stderr.contains("src/math.ssrg:3:20: warning: code link [nothing]"),
+        "{stderr}"
+    );
+    let html = fs::read_to_string(project.path.join("dist/doc/index.html")).unwrap();
+    let article = |name: &str| {
+        let start = html.find(&format!("<h3>{name}</h3>")).expect(name);
+        &html[start..start + html[start..].find("</article>").unwrap()]
+    };
+    for (name, signature, text) in [
+        ("far", "let far: Int", "From another module."),
+        ("origin", "let origin: Int", "The start."),
+        ("plain", "let plain: Int", ""),
+        ("Tree", "type Tree&lt;A&gt;", "A tree."),
+        ("Pair", "struct Pair&lt;A&gt; { first: A, second: A }", ""),
+        ("Id", "newtype Id = Int", ""),
+        ("Hidden", "opaque type Hidden&lt;A&gt;", ""),
+        ("Locked", "opaque struct Locked", ""),
+        ("Ids", "alias Ids = Array&lt;Id&gt;", ""),
+        ("Ordered", "trait Ordered&lt;A&gt; where Eq&lt;A&gt;", ""),
+        ("Wrap", "trait Wrap&lt;F&lt;_&gt;&gt;", ""),
+        ("Wrap.wrap", "fn wrap&lt;A&gt;: A -&gt; F&lt;A&gt;", ""),
+        (
+            "shown",
+            "fn shown&lt;A&gt;: A -&gt; String where Show&lt;A&gt;",
+            "",
+        ),
+        (
+            "ask",
+            "fn ask: String -&gt; Effect&lt;{}, Never, String&gt;",
+            "",
+        ),
+        (
+            "&lt;+&gt;",
+            "operator &lt;+&gt;: Int -&gt; Int -&gt; Int",
+            "",
+        ),
+    ] {
+        let article = article(name);
+        assert!(
+            article.contains(&format!("<code>{signature}</code>")),
+            "{article}"
+        );
+        if text.is_empty() {
+            assert!(!article.contains("<p>"), "{article}");
+        } else {
+            assert!(article.contains(text), "{article}");
+        }
+    }
+}
+
+#[test]
+fn a_package_without_exports_warns_about_its_empty_document() {
+    let project = LockedProject::doc_tests();
+    let manifest = project.path.join("seseragi.toml");
+    let text = fs::read_to_string(&manifest).unwrap();
+    fs::write(&manifest, text.replace("[exports]\n\".\" = \"math\"\n", "")).unwrap();
+    project.update_lock();
+    let result = generate(&project, &[]);
+    assert!(result.status.success());
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(stderr.contains("has no [exports]"), "{stderr}");
+    let result = generate(&project, &["--include-private"]);
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(!stderr.contains("[exports]"), "{stderr}");
+}
+
+#[test]
+fn a_published_import_keeps_the_comments_of_its_definition() {
+    let project = LockedProject::doc_tests();
+    fs::write(
+        project.path.join("src/inner.ssrg"),
+        r#"/// Makes one. [Box] [Box.get] [gone]
+pub fn make value: Int -> Box = Box { value }
+
+/// Holds one.
+pub struct Box { value: Int }
+
+/// About the methods. [make]
+impl Box {
+  /// Reads it.
+  pub fn get self: Box -> Int = self.value
+}
+
+/// Names it.
+pub trait Named<A> {
+  /// The name.
+  fn name value: A -> String
+}
+"#,
+    )
+    .unwrap();
+    fs::write(
+        project.source(),
+        "pub import { make as create, Box as Container, Named } from \"./inner\"\n\n/// Another one.\npub let gone: Int = 1\n",
+    )
+    .unwrap();
+    project.update_lock();
+    let result = generate(&project, &[]);
+    assert!(result.status.success());
+    // The place is that of the comment, not one in the importing file.
+    assert_eq!(
+        String::from_utf8_lossy(&result.stderr),
+        "src/inner.ssrg:1:32: warning: code link [gone] is missing, ambiguous, private, or outside the published API\n"
+    );
+    let html = fs::read_to_string(project.path.join("dist/doc/index.html")).unwrap();
+    for (name, texts) in [
+        (
+            "create",
+            &[
+                "Makes one.",
+                "title=\"Container\">Box</a>",
+                "title=\"Container.get\">Box.get</a>",
+            ][..],
+        ),
+        (
+            "Container",
+            &[
+                "Holds one.",
+                "About the methods.",
+                "title=\"create\">make</a>",
+            ],
+        ),
+        ("Container.get", &["Reads it."]),
+        ("Named", &["Names it."]),
+        ("Named.name", &["The name."]),
+    ] {
+        let start = html.find(&format!("<h3>{name}</h3>")).expect(name);
+        let article = &html[start..start + html[start..].find("</article>").unwrap()];
+        for text in texts {
+            assert!(article.contains(text), "{text}: {article}");
+        }
+    }
 }
