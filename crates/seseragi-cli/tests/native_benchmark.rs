@@ -288,6 +288,58 @@ fn verify_measurement(case: &Value) {
 }
 
 #[test]
+fn node_baseline_requires_valid_utf8() {
+    let scratch = tempfile::tempdir().unwrap();
+    let directory = scratch.path();
+    let package = package(directory);
+    write_case(&package, r#"b.benchmark "case" (e.succeed ())"#);
+    let path = directory.join("baseline.json");
+    successful(run(
+        &package,
+        directory,
+        "node",
+        &["--save-baseline", "baseline.json"],
+    ));
+    let saved: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let compare = || {
+        run(
+            &package,
+            directory,
+            "node",
+            &[
+                "--baseline",
+                "baseline.json",
+                "--regression-threshold-percent",
+                "100000",
+            ],
+        )
+    };
+    let reject = |bytes: &[u8]| {
+        fs::write(&path, bytes).unwrap();
+        let output = compare();
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert!(output.stdout.is_empty(), "{output:?}");
+        let error = String::from_utf8(output.stderr).unwrap();
+        assert!(error.contains("benchmark baseline:"), "{error}");
+        error
+    };
+    for field in ["name", "stdout"] {
+        let mut baseline = saved.clone();
+        baseline["cases"][0][field] = json!("basic::case\u{fffd}");
+        let text = baseline.to_string();
+        fs::write(&path, &text).unwrap();
+        successful(compare());
+
+        let index = text.find('\u{fffd}').unwrap();
+        let mut bytes = text.into_bytes();
+        bytes.splice(index..index + 3, [0xff]);
+        let error = reject(&bytes);
+        assert!(error.to_lowercase().contains("utf-8"), "{error}");
+    }
+    reject(format!("\u{feff}{saved}").as_bytes());
+}
+
+#[test]
 fn native_benchmark_discovers_sizes_selection_measurements_and_baselines_like_ts() {
     let scratch = tempfile::tempdir().unwrap();
     let directory = scratch.path();
