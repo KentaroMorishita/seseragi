@@ -1,5 +1,18 @@
 # Change Log
 
+## [0.99.1] - 2027-01-02
+
+### Fixed
+
+- A record passed to a generic function takes the record type that the whole call fixes. Calls such as `reduce { y: 0 }`, where the result has more optional fields, did not compile on native (#2818).
+- A record literal passed to a generic function no longer fixes a type that a later argument does not have. `map.insert 1 { y: 9 } (map.insert 3 { y: 3 } values)` is accepted where the items of `values` have more optional fields (#2833).
+- A record, array or list literal in a comparison takes the type of the other operand. `a == { m: Nothing }`, `a == []` and a literal without an optional field were rejected (#2834).
+- The generated TypeScript passes a strict type check for `map.insert` with a record literal or `Nothing`, `==` on records, `maybe.withDefault`, `maybe.orElse`, `list.append` and `list.concat` with literals, generic functions that take a `Range<A>`, and functions that call each other (#2826, #2832).
+- On the TypeScript target, a `std/stdin` read that starts right after another read was cancelled no longer loses input or fails as a concurrent read (#2821).
+- On the TypeScript target, opening a PostgreSQL pool rejects a `maxConnections` value above 2147483647, as on native (#2828).
+- `seseragi format` breaks a long pipeline in an array element or a record field before each `|>` (#2822).
+- `seseragi format` puts a short custom operator declaration on one line, and breaks a long one before `->`, also after `pub` or `deprecated` (#2843, #2847).
+
 ## [0.99.0] - 2027-01-01
 
 ### Changed
