@@ -1,5 +1,6 @@
 // 深い森と静かな川を描くインライン SVG 背景と短い宣言文で、後半へ視線を切り替える全幅セクションです。
 import * as html from "std/web/html"
+
 import * as styles from "../ui/styles"
 
 fn riverImage riverImageUrl: html.WebUrl -> html.Html<Task<Unit>> = html.img {

@@ -1,5 +1,6 @@
 // 最後に Playground・Tour・GitHub への導線をまとめる締めくくりセクションです。
 import * as html from "std/web/html"
+
 import * as styles from "../ui/styles"
 
 pub fn closing playgroundUrl: html.WebUrl -> tourUrl: html.WebUrl

@@ -1,6 +1,8 @@
 // Three ways to see it: タブ切り替えとシンタックスハイライト付きコードパネルを描画します。
 import * as html from "std/web/html"
+
 import { codePanel } from "./code-panel"
+
 import * as styles from "../../ui/styles"
 
 pub type Chapter deriving Eq =

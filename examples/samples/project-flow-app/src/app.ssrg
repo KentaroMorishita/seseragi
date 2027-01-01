@@ -1,8 +1,12 @@
 // 旅のしおりアプリのシェル: 3 画面タブ（日程と地図・予算と割り勘・しおり共有）と Signal を束ねます。
 import * as arrays from "std/array"
+
 import * as html from "std/web/html"
+
 import * as signals from "std/signal"
+
 import { MutableSignal, Signal } from "std/signal"
+
 import {
   ActiveTab,
   BudgetTab,
@@ -18,10 +22,15 @@ import {
   totalTripCost,
   update,
 } from "self/trip/model"
+
 import * as budget from "self/components/budget"
+
 import * as routeMap from "self/components/route_map"
+
 import * as shareView from "self/components/share_view"
+
 import * as timeline from "self/components/timeline"
+
 import * as styles from "self/ui/styles"
 
 fn dispatch state: MutableSignal<TripState> -> action: TripAction -> Task<Unit> =

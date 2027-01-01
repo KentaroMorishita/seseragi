@@ -1,12 +1,19 @@
 // 手順のチェック: 済んだ手順の番号を自分の Signal に持ちます。
 // タイマーの状態には触れず、組み立て側から渡された「タイマーをかける」操作だけを使います。
 import * as arrays from "std/array"
+
 import * as html from "std/web/html"
+
 import * as sets from "std/set"
+
 import { Set } from "std/set"
+
 import * as signals from "std/signal"
+
 import { MutableSignal, Signal } from "std/signal"
+
 import { Step, steps, toggleDone } from "self/kitchen/recipe"
+
 import * as styles from "self/ui/styles"
 
 // 済んだかどうかを、ボタンの aria-pressed で伝えます。

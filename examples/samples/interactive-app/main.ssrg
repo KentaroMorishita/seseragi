@@ -1,7 +1,11 @@
 import * as dom from "std/web/dom"
+
 import * as html from "std/web/html"
+
 import * as signals from "std/signal"
+
 import { MutableSignal } from "std/signal"
+
 import * as svg from "std/web/svg"
 
 // ── 状態: 選んでいるコース ─────────────────────────────

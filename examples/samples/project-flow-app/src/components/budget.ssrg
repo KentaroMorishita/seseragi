@@ -1,5 +1,6 @@
 // 人数に応じた割り勘（端数計算つき）と費目別の予算内訳を表示します。
 import * as html from "std/web/html"
+
 import {
   ChangeTravelers,
   Dining,
@@ -16,6 +17,7 @@ import {
   formatYen,
   totalTripCost,
 } from "self/trip/model"
+
 import * as styles from "self/ui/styles"
 
 fn categoryColor category: SpotCategory -> String = match category {

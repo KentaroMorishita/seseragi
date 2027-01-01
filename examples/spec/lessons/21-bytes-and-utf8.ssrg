@@ -2,6 +2,7 @@
 // 前提: Lessons 08, 19
 
 import * as bytes from "std/bytes"
+
 import * as text from "std/text"
 
 let encoded = text.encodeUtf8 "せせらぎ"

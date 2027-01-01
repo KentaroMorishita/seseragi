@@ -2,6 +2,7 @@
 // 前提: Lessons 04-05
 
 import * as maps from "std/map"
+
 import * as text from "std/text"
 
 // |> は左の値を次の関数の最後の引数に渡します。変換の流れが上から下へ読めます。

@@ -1,8 +1,11 @@
 // 分量の換算: 人数を自分の Signal に持ち、材料の量を人数に合わせて描きます。
 // ほかの機能からは描画の Signal しか見えません。
 import * as html from "std/web/html"
+
 import * as signals from "std/signal"
+
 import { MutableSignal, Signal } from "std/signal"
+
 import {
   Ingredient,
   baseServings,
@@ -12,6 +15,7 @@ import {
   minServings,
   scaledAmount,
 } from "self/kitchen/recipe"
+
 import * as styles from "self/ui/styles"
 
 type ServingsAction =

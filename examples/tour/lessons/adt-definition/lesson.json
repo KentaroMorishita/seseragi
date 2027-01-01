@@ -18,15 +18,15 @@
         "body": "定義したコンストラクター名をそのまま書いて `Delivery` 型の値を作ります。`Shipped \"Osaka\"` や `Delivered (\"Kyoto\", 2)` のように、コンストラクターごとに必要な型の値を渡します。",
         "sourceRange": {
           "startLine": 6,
-          "endLine": 8
+          "endLine": 10
         }
       },
       {
         "heading": "deriving Show で文字列に変換して確かめる",
         "body": "型定義に付けた `deriving Show` により `show` 関数が自動生成されます。`println (show ...)` で各コンストラクターがどのような値として作られているかを `Output` で確認できます。",
         "sourceRange": {
-          "startLine": 10,
-          "endLine": 14
+          "startLine": 12,
+          "endLine": 16
         }
       }
     ],

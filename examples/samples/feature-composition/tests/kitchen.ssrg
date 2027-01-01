@@ -1,7 +1,10 @@
 // `seseragi test` で、画面なしに分量の換算とタイマーの状態遷移を確かめます。
 import * as sets from "std/set"
+
 import { Set } from "std/set"
+
 import * as test from "std/test"
+
 import {
   AddMinute,
   Countdown,
@@ -21,6 +24,7 @@ import {
   splitElapsed,
   update,
 } from "self/kitchen/countdown"
+
 import {
   Grams,
   Pieces,

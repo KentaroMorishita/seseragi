@@ -2,6 +2,7 @@
 // 前提: Lessons 10, 18
 
 import { MaybeT } from "std/transformer/maybe"
+
 import * as maybeT from "std/transformer/maybe"
 
 struct User { name: String, }

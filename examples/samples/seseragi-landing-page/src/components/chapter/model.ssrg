@@ -1,7 +1,10 @@
 // コード紹介セクションの状態（Readable / Composable / Alive）を Signal で管理します。
 import * as html from "std/web/html"
+
 import * as signals from "std/signal"
+
 import { MutableSignal, Signal } from "std/signal"
+
 import { Chapter, Readable, view as chapterView } from "./view"
 
 fn selectChapter state: MutableSignal<Chapter> -> next: Chapter -> Task<Unit> =

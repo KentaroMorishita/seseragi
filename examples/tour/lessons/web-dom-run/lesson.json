@@ -10,24 +10,24 @@
         "heading": "表示関数 view と更新関数 handle を分ける",
         "body": "9〜17 行目の `view` は現在の数値から `Html<Action>` を返し、`handle` は `Increment` を受け取って `signals.update` で `state` を 1 増やします。",
         "sourceRange": {
-          "startLine": 9,
-          "endLine": 17
+          "startLine": 12,
+          "endLine": 20
         }
       },
       {
         "heading": "Signal<Html<Action>> とマウント先を準備する",
         "body": "21 行目では `signals.map` に `view` と `state` を渡して画面用の `Signal` を作り、23 行目の `dom.query` で `\"#app\"` 要素を `DomTarget` として取得します。",
         "sourceRange": {
-          "startLine": 19,
-          "endLine": 23
+          "startLine": 22,
+          "endLine": 26
         }
       },
       {
         "heading": "dom.run でブラウザーにマウントして動かす",
         "body": "24〜25 行目の `dom.run` へ設定・マウント先・ハンドラー・表示用 `Signal` を渡すと、`Preview` に描画されてクリックごとに表示が自動で更新されます。",
         "sourceRange": {
-          "startLine": 24,
-          "endLine": 26
+          "startLine": 27,
+          "endLine": 29
         }
       }
     ],

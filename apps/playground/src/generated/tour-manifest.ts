@@ -483,15 +483,15 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
           "body": "初期コードの `total` は `: Int` と型注釈を付けながら `+` で整数を計算します。`ratio`（`Float`）や `isLarge`（`Bool`）は型注釈を省略しても右辺から型が推論され、`42 > 40` の結果は `True` になります。`empty` の `()` は値がないことを表す `Unit` 型です。",
           "sourceRange": {
             "startLine": 1,
-            "endLine": 4
+            "endLine": 7
           }
         },
         {
           "heading": "変更できない束縛を参照する",
           "body": "`let` で付けた名前は後から値を上書きできない束縛（不変束縛）です。`main` の中では名前をそのまま参照し、`Output` へ 4 つの型の値をまとめて表示しています。",
           "sourceRange": {
-            "startLine": 6,
-            "endLine": 7
+            "startLine": 9,
+            "endLine": 10
           }
         }
       ],
@@ -556,15 +556,15 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
           "body": "`let label = if score >= 80 then \"pass\" else \"retry\"` の `if` は命令文ではなく、選んだ側の値をそのまま返す式です。初期コードでは `score` が `85` で `score >= 80` が `True` になるため、`label` には `\"pass\"` が入ります。",
           "sourceRange": {
             "startLine": 1,
-            "endLine": 2
+            "endLine": 3
           }
         },
         {
           "heading": "else が必須で、式の一部にも書ける",
           "body": "`let bonus = if score >= 80 then 5 else 0` は `Int` 型の `5` または `0` を返し、`main` の `score + bonus` の計算にそのまま使われています。`then` と `else` の両方を必ず書くのは、どちらの分岐でも同じ型の 1 つの値を返す必要があるためです。",
           "sourceRange": {
-            "startLine": 3,
-            "endLine": 5
+            "startLine": 5,
+            "endLine": 7
           }
         }
       ],
@@ -627,15 +627,15 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
           "body": "初期コードの `add 10 20` のように、関数名と引数を空白で並べて呼び出します。`let add10 = add 10` のように 1 つ目の引数だけを渡すと、残りの引数を受け取る関数 `add10` ができ、`add10 22` のように呼び出せます（演習で書き換える前の初期コードの例です）。",
           "sourceRange": {
             "startLine": 3,
-            "endLine": 5
+            "endLine": 7
           }
         },
         {
           "heading": "計算した結果を出力する",
           "body": "初期コードでは、純粋な関数 `add` が返した値（`30` と `32`）を `main` の中でテンプレート文字列に埋め込んで `Output` へ出力しています（書き換え後は変更した値に変わります）。",
           "sourceRange": {
-            "startLine": 7,
-            "endLine": 7
+            "startLine": 9,
+            "endLine": 9
           }
         }
       ],
@@ -777,23 +777,23 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
           "body": "`let pair: (String, Int) = (\"Osaka\", 2)` の `(String, Int)` は `String` と `Int` を順に並べる固定長のタプル型です。`let (city, stops) = pair` で位置ごとの要素を変数に取り出します（初期コードの例です）。",
           "sourceRange": {
             "startLine": 1,
-            "endLine": 2
+            "endLine": 3
           }
         },
         {
           "heading": "無名レコードの作成とスプレッド更新",
           "body": "`{ city: city, stops: stops, line: \"Rapid\" }` は名前なしの無名レコードです。`{ ...route, stops: 3 }` は元の `route` を変えずに `stops` だけを更新した新しいレコードを作ります。",
           "sourceRange": {
-            "startLine": 4,
-            "endLine": 6
+            "startLine": 5,
+            "endLine": 9
           }
         },
         {
           "heading": "フィールド参照と構造による互換性",
           "body": "`.city` や `.stops` のようにドットでフィールドを取り出せます。`summarize` が要求する型は `city` と `stops` の 2 つだけなので、余分な `line` がある `route` も、最小限の `express` も同じ関数に渡せます。",
           "sourceRange": {
-            "startLine": 8,
-            "endLine": 12
+            "startLine": 11,
+            "endLine": 15
           }
         }
       ],
@@ -869,7 +869,7 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
           "body": "初期コードの `Customer { name: \"Mio\", plan: \"Pro\" }` のように宣言した型名を先頭に書いて値を作ります（演習で書き換える前の例です）。宣言にあるすべてのフィールドが揃っていなければ作成できません。",
           "sourceRange": {
             "startLine": 7,
-            "endLine": 8
+            "endLine": 9
           }
         }
       ],
@@ -937,15 +937,15 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
           "body": "定義したコンストラクター名をそのまま書いて `Delivery` 型の値を作ります。`Shipped \"Osaka\"` や `Delivered (\"Kyoto\", 2)` のように、コンストラクターごとに必要な型の値を渡します。",
           "sourceRange": {
             "startLine": 6,
-            "endLine": 8
+            "endLine": 10
           }
         },
         {
           "heading": "deriving Show で文字列に変換して確かめる",
           "body": "型定義に付けた `deriving Show` により `show` 関数が自動生成されます。`println (show ...)` で各コンストラクターがどのような値として作られているかを `Output` で確認できます。",
           "sourceRange": {
-            "startLine": 10,
-            "endLine": 14
+            "startLine": 12,
+            "endLine": 16
           }
         }
       ],
@@ -1141,23 +1141,23 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
           "body": "初期コードの `[10, 20, 30]` は同じ型の要素を順に並べる `Array` リテラル、`1 ..= 5` は開始と終端を含む整数範囲 `Range` です。",
           "sourceRange": {
             "startLine": 3,
-            "endLine": 4
+            "endLine": 5
           }
         },
         {
           "heading": "境界チェック付きで要素を取り出す",
           "body": "`arrays.length scores` で配列の要素数を調べ、`arrays.get` で添字を指定して要素を取り出します。添字は `0` から数えるため、初期コードの要素数 3 の `scores` で有効な添字は `0`・`1`・`2` です。範囲内の添字 `1` なら `Just 20`、範囲外の添字 `3` なら `Nothing` という `Maybe` 値が返ります。",
           "sourceRange": {
-            "startLine": 7,
-            "endLine": 9
+            "startLine": 8,
+            "endLine": 10
           }
         },
         {
           "heading": "Range をそのまま集計に渡す",
           "body": "`Range` はすべての要素を配列へ展開しなくても、`sum numbers` のような集計関数へそのまま渡せます。",
           "sourceRange": {
-            "startLine": 10,
-            "endLine": 10
+            "startLine": 11,
+            "endLine": 11
           }
         }
       ],
@@ -1216,24 +1216,24 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
           "heading": "絞り込み、変換、集計をパイプラインでつなぐ",
           "body": "初期コードの `numbers = [1, 2, 3, 4, 5, 6]` が `|>` に沿って上から順に流れます。`arrays.filter even` で偶数だけの `[2, 4, 6]` に絞り、`map double` で 2 倍の `[4, 8, 12]` に変え、`reduce 0 (+)` で初期値 `0` から順に足し合わせて `24` を得ます（演習で書き換える前の初期コードの例です）。",
           "sourceRange": {
-            "startLine": 6,
-            "endLine": 10
+            "startLine": 7,
+            "endLine": 11
           }
         },
         {
           "heading": "部分適用と (+) で配列を最後の引数へ流す",
           "body": "`arrays.filter`・`map`・`reduce` は条件や変換の関数を先に受け取り、対象の配列を最後の引数で受け取る設計です。そのため Step 04 の部分適用だけで `arrays.filter even` や `reduce 0 (+)` を作り、そのまま `|>` に並べられます。`(+)` は足し算演算子 `+` を 2 引数の関数として渡す書き方です。",
           "sourceRange": {
-            "startLine": 8,
-            "endLine": 10
+            "startLine": 9,
+            "endLine": 11
           }
         },
         {
           "heading": "演算子表記でも各要素を変換できる",
           "body": "初期コードの `double <$> numbers` は `map double numbers` と同じ要素変換の短縮表記です。演算子の左に関数、右に配列を置いて書けます。",
           "sourceRange": {
-            "startLine": 13,
-            "endLine": 13
+            "startLine": 15,
+            "endLine": 15
           }
         }
       ],
@@ -1290,7 +1290,7 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
           "body": "6〜7 行目の `Maybe<String>` は、`String` 型の値があるかないかを表す型です。値があるときは `Just \"Mio\"`、ないときは `Nothing` で表します。",
           "sourceRange": {
             "startLine": 6,
-            "endLine": 7
+            "endLine": 8
           }
         },
         {
@@ -1305,8 +1305,8 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
           "heading": "演算子 ?? で既定値を設定する",
           "body": "8〜9 行目の `??` は、左側の `Maybe` が `Just` なら中身を取り出し、`Nothing` なら右側の `\"Guest\"` を既定値として返します。",
           "sourceRange": {
-            "startLine": 8,
-            "endLine": 9
+            "startLine": 10,
+            "endLine": 12
           }
         }
       ],
@@ -1370,24 +1370,24 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
           "heading": "map で中身だけを変換する",
           "body": "6〜7 行目の `map` と `<$>` は、値があるときだけ `double` を適用します。中身が `Nothing` のときは関数を呼ばず `Nothing` のまま保ちます。",
           "sourceRange": {
-            "startLine": 6,
-            "endLine": 7
+            "startLine": 7,
+            "endLine": 9
           }
         },
         {
           "heading": "apply で複数の値を組み合わせる",
           "body": "9〜10 行目では `apply` と `<*>` を使い、2 つの独立した `Maybe` の中身を `add` で足し合わせています。どちらか一方が `Nothing` なら結果も `Nothing` になります。",
           "sourceRange": {
-            "startLine": 9,
-            "endLine": 10
+            "startLine": 11,
+            "endLine": 13
           }
         },
         {
           "heading": "flatMap で欠如の短絡をつなぐ",
           "body": "12〜18 行目では `flatMap` と `>>=` を使い、次の `Maybe` を返す関数 `next` をつなぎます。`input` が `Just 41` なら `Just 42` へ進み、`missing` のように `Nothing` なら後続を呼ばず途中中断して `Nothing` になります。",
           "sourceRange": {
-            "startLine": 12,
-            "endLine": 18
+            "startLine": 15,
+            "endLine": 25
           }
         }
       ],
@@ -1451,8 +1451,8 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
           "heading": "Left と Right で失敗理由と成功値を表す",
           "body": "12〜13 行目の `Either<String, Int>` は、左側に失敗理由の型（`String`）、右側に成功値の型（`Int`）を持ちます。成功は `Right`、失敗は理由付きの `Left` で作ります。",
           "sourceRange": {
-            "startLine": 12,
-            "endLine": 13
+            "startLine": 13,
+            "endLine": 15
           }
         },
         {
@@ -1468,7 +1468,7 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
           "body": "11 行目の `note` のように「あるかないか」だけを表すなら `Maybe`、注文数の不正のように理由を伝えたいなら `Either` を選びます。",
           "sourceRange": {
             "startLine": 11,
-            "endLine": 13
+            "endLine": 15
           }
         }
       ],
@@ -1532,24 +1532,24 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
           "heading": "map と <$> で成功値だけを変換する",
           "body": "16〜18 行目の `map` と `<$>` は、`Right` の値だけに `increment` を適用します。`Left` の場合は関数を呼ばず、元の失敗理由をそのまま保ちます。",
           "sourceRange": {
-            "startLine": 16,
-            "endLine": 18
+            "startLine": 18,
+            "endLine": 22
           }
         },
         {
           "heading": "either.mapLeft で失敗理由の型を揃える",
           "body": "19〜20 行目の `either.mapLeft` は、`Right` には触れず `Left` の失敗理由だけを `toErrorInfo` で `ErrorInfo` 型に変換します。",
           "sourceRange": {
-            "startLine": 19,
-            "endLine": 20
+            "startLine": 24,
+            "endLine": 26
           }
         },
         {
           "heading": "純粋な値のうちにエラーの形を統一する",
           "body": "ここではまだ `Effect` を実行せず、純粋な値の段階でエラー型を `ErrorInfo` に揃えて `render` へ渡しています。",
           "sourceRange": {
-            "startLine": 8,
-            "endLine": 11
+            "startLine": 9,
+            "endLine": 12
           }
         }
       ],
@@ -1617,15 +1617,15 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
           "body": "5・6 行目では `announce` を呼んで `Effect` 型の値を `second` と `first` に束縛しています。この時点では手順を表す値を作っただけであり、まだ `Output` には何も出力されません。",
           "sourceRange": {
             "startLine": 5,
-            "endLine": 6
+            "endLine": 7
           }
         },
         {
           "heading": "main で使われて初めて実行される",
           "body": "実行したときに動き出すのは `main` の `do` ブロックです。並び順に `first`・`second`・`first` が実行されるため、2 回使った `first` は 2 回とも出力されます。",
           "sourceRange": {
-            "startLine": 8,
-            "endLine": 12
+            "startLine": 9,
+            "endLine": 13
           }
         }
       ],
@@ -1692,8 +1692,8 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
           "heading": "do の中の <- と let の使い分け",
           "body": "`do` ブロック内の `value <- source` は `Effect` を実行して成功値を取り出します。一方、`let doubled` は純粋な値に名前を付けるだけで、最後に `succeed doubled` で再び `Effect` として返します。",
           "sourceRange": {
-            "startLine": 9,
-            "endLine": 13
+            "startLine": 11,
+            "endLine": 15
           }
         },
         {
@@ -1701,7 +1701,7 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
           "body": "7 行目の `flatMap` 呼び出し、8 行目の `>>=` 演算子、9 行目の `do` ブロックはいずれも同じ処理を表します。`main` の `do` では上から順に実行され、3 行とも `42` が出力されます。",
           "sourceRange": {
             "startLine": 7,
-            "endLine": 22
+            "endLine": 24
           }
         }
       ],
@@ -2159,24 +2159,24 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
           "heading": "signals.make で更新できる Signal を作る",
           "body": "5 行目の `signals.make 42` は、初期値 `42` を持つ `MutableSignal<Int>` を作る `Effect` を返し、`<-` で取り出します。通常の `Int` とは異なり、あとから現在値を書き換えられます。",
           "sourceRange": {
-            "startLine": 5,
-            "endLine": 5
+            "startLine": 6,
+            "endLine": 6
           }
         },
         {
           "heading": "Signal 型の読み取り専用として受け取る",
           "body": "6 行目の `view` は `MutableSignal<Int>` を `Signal<Int>` 型として受け取っています。書き換え権限を隠して、読み取り専用として他の処理へ渡したいときに使います。",
           "sourceRange": {
-            "startLine": 6,
-            "endLine": 6
+            "startLine": 7,
+            "endLine": 7
           }
         },
         {
           "heading": "signals.read と前置の * で現在値を読む",
           "body": "7〜9 行目の `signals.read view` と `*view`・`*state` は、どちらも現在値を取り出す `Task<Int>` を返します。取り出した値は通常の `Int` として出力できます。",
           "sourceRange": {
-            "startLine": 7,
-            "endLine": 12
+            "startLine": 8,
+            "endLine": 13
           }
         }
       ],
@@ -2318,24 +2318,24 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
           "heading": "signals.map と <$> で 1 つの Signal を変換する",
           "body": "7〜8 行目の `signals.map` と `<$>` は、元の `price` を変更せずに、現在値を 2 倍にした新しい `Signal` を作ります。どちらの書き方でも最初の値は同じ `200` になります。",
           "sourceRange": {
-            "startLine": 7,
-            "endLine": 8
+            "startLine": 8,
+            "endLine": 9
           }
         },
         {
           "heading": "signals.combine で 2 つの Signal を合成する",
           "body": "9 行目の `signals.combine` は 2 引数関数と 2 つの `Signal` を受け取り、両方の現在値を組み合わせた `total` を作ります。ここでは単価 `price` と個数 `count` を掛け合わせた `200` が求まります。",
           "sourceRange": {
-            "startLine": 9,
-            "endLine": 15
+            "startLine": 10,
+            "endLine": 16
           }
         },
         {
           "heading": "元の Signal を更新すると派生 Signal も自動で変わる",
           "body": "16 行目で `count := 3` と元の値だけを書き換えたあと、17 行目で `*total` を読むと `300` に変わっています。派生 `Signal` は依存関係を保ったまま、常に最新の計算結果を返します。",
           "sourceRange": {
-            "startLine": 16,
-            "endLine": 18
+            "startLine": 17,
+            "endLine": 19
           }
         }
       ],
@@ -2400,24 +2400,24 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
           "heading": "applyBatch に MutableSignal を渡してまとめて更新する",
           "body": "9〜13 行目の `applyBatch` は `MutableSignal<Int>` を受け取る更新ハンドラーです。`signals.transaction` の中に `signals.planSet` を並べることで、2 つの更新を 1 つのまとまった更新として反映できます。",
           "sourceRange": {
-            "startLine": 9,
-            "endLine": 13
+            "startLine": 10,
+            "endLine": 14
           }
         },
         {
           "heading": "Applicative の <*> で読み取り専用の合計を組み立てる",
           "body": "20 行目の `total` は `<$>` と `<*>` で `left` と `right` を組み合わせた読み取り専用の `Signal<Int>` です。更新権限を持たない `Signal` として扱うため、表示や購読の側から元の値を書き換えることはできません。",
           "sourceRange": {
-            "startLine": 20,
-            "endLine": 20
+            "startLine": 21,
+            "endLine": 21
           }
         },
         {
           "heading": "subscribe で途中状態が出ないことを確かめる",
           "body": "21〜26 行目で `total` を購読した状態で `applyBatch` を呼び、最後に `signals.unsubscribe` で解除します。片方だけが変わった `22` のような途中状態は通知されず、初期値 `3` から確定後の `42` へ直接移ります。",
           "sourceRange": {
-            "startLine": 21,
-            "endLine": 30
+            "startLine": 22,
+            "endLine": 31
           }
         }
       ],
@@ -2626,24 +2626,24 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
           "heading": "操作の種類を Action 型で表す",
           "body": "5〜7 行目の `Action` は画面で起こる操作を表す代数的データ型です。文字の更新には文字列付きの `DraftChanged`、消去には値なしの `Cleared` を使います。",
           "sourceRange": {
-            "startLine": 5,
-            "endLine": 7
+            "startLine": 7,
+            "endLine": 9
           }
         },
         {
           "heading": "handle で Action を分岐して状態を更新する",
           "body": "9〜12 行目の `handle` は `MutableSignal` と `Action` を受け取り、`match` で全ケースを分岐して `signals.set` で状態を書き換えます。",
           "sourceRange": {
-            "startLine": 9,
-            "endLine": 12
+            "startLine": 11,
+            "endLine": 14
           }
         },
         {
           "heading": "onClick と main で操作から描画までをつなぐ",
           "body": "20 行目のボタンでは `onClick: Cleared` を指定します。24〜29 行目の `main` では `handle` を呼んでから現在値を読み取り、`view` を文字列化して出力します。",
           "sourceRange": {
-            "startLine": 14,
-            "endLine": 29
+            "startLine": 16,
+            "endLine": 31
           }
         }
       ],
@@ -2782,24 +2782,24 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
           "heading": "表示関数 view と更新関数 handle を分ける",
           "body": "9〜17 行目の `view` は現在の数値から `Html<Action>` を返し、`handle` は `Increment` を受け取って `signals.update` で `state` を 1 増やします。",
           "sourceRange": {
-            "startLine": 9,
-            "endLine": 17
+            "startLine": 12,
+            "endLine": 20
           }
         },
         {
           "heading": "Signal<Html<Action>> とマウント先を準備する",
           "body": "21 行目では `signals.map` に `view` と `state` を渡して画面用の `Signal` を作り、23 行目の `dom.query` で `\"#app\"` 要素を `DomTarget` として取得します。",
           "sourceRange": {
-            "startLine": 19,
-            "endLine": 23
+            "startLine": 22,
+            "endLine": 26
           }
         },
         {
           "heading": "dom.run でブラウザーにマウントして動かす",
           "body": "24〜25 行目の `dom.run` へ設定・マウント先・ハンドラー・表示用 `Signal` を渡すと、`Preview` に描画されてクリックごとに表示が自動で更新されます。",
           "sourceRange": {
-            "startLine": 24,
-            "endLine": 26
+            "startLine": 27,
+            "endLine": 29
           }
         }
       ],
@@ -3651,23 +3651,23 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
           "body": "`Functor` は中身の純粋な変換、`Applicative` は独立した複数の値の組み合わせ、`Monad` は前の結果に依存する連鎖を扱います。依存がないなら弱い抽象に留めるのが設計の基本です。",
           "sourceRange": {
             "startLine": 1,
-            "endLine": 8
+            "endLine": 15
           }
         },
         {
           "heading": "Eq と Show で一致をそのまま確かめる",
           "body": "`report` は `Maybe<Int>` の `Eq`（`==`）で左辺と右辺が等しいかを比べ、`Show`（`show`）で値を文字列にして返します。専用の変換関数を手書きする必要はありません。",
           "sourceRange": {
-            "startLine": 10,
-            "endLine": 11
+            "startLine": 17,
+            "endLine": 18
           }
         },
         {
           "heading": "法則の両辺を並べて実行する",
           "body": "恒等法則・合成法則・準同型性・結合法則の両辺をそれぞれ評価し、式を書き換えても同じ結果になることを `Output` で確かめています。",
           "sourceRange": {
-            "startLine": 13,
-            "endLine": 25
+            "startLine": 20,
+            "endLine": 32
           }
         }
       ],
@@ -3907,24 +3907,24 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
           "heading": "状態と純粋な遷移規則を機能単位でまとめる",
           "body": "6〜21 行目ではフォームが持つ `Model`、操作を表す `Action`、初期値 `initial`、次の状態を計算する純粋な関数 `update` を定義しています。",
           "sourceRange": {
-            "startLine": 6,
-            "endLine": 21
+            "startLine": 9,
+            "endLine": 24
           }
         },
         {
           "heading": "画面部品は Model から Html を返す純粋な関数に保つ",
           "body": "29〜59 行目の `form` と `page` は受け取った `Model` から `Html<Action>` を組み立てるだけで、内部で状態を直接書き換えたり保持したりしません。",
           "sourceRange": {
-            "startLine": 29,
-            "endLine": 59
+            "startLine": 33,
+            "endLine": 63
           }
         },
         {
           "heading": "main だけが MutableSignal を持ち、dom.run へ渡す",
           "body": "61〜70 行目では `main` が `signals.make` で状態を作り、更新権限を `handle` の `signals.update` に閉じ込めます。`dom.run` へは `signals.map` で導出した読み取り専用の `Signal` を渡します。",
           "sourceRange": {
-            "startLine": 61,
-            "endLine": 70
+            "startLine": 65,
+            "endLine": 74
           }
         }
       ],
@@ -4133,7 +4133,7 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
           "body": "`arrays.append` は後ろに別の配列をつなぎ、`arrays.concat` は配列の配列を 1 段平らに連結します。",
           "sourceRange": {
             "startLine": 3,
-            "endLine": 4
+            "endLine": 5
           }
         }
       ],
@@ -4235,7 +4235,7 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
           "body": "空の `Array` でも `arrays.length` は `0` を返し、`reduce` は要素がないときに初期値の `0` をそのまま返します。",
           "sourceRange": {
             "startLine": 3,
-            "endLine": 4
+            "endLine": 5
           }
         }
       ],

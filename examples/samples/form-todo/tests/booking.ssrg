@@ -1,7 +1,10 @@
 // `seseragi test` で実行する座席予約ロジックの単体テストです。
 import * as arrays from "std/array"
+
 import * as test from "std/test"
+
 import { Invalid, Valid } from "std/validation"
+
 import {
   AutoPickAdjacent,
   BoxOfficePickup,

@@ -1,11 +1,17 @@
 // 3 つの機能を作って並べます。組み立て側は、どの機能の状態にも触れません。
 // 手順の機能には、タイマーの「タイマーをかける」操作だけを渡します。
 import * as clock from "std/clock"
+
 import * as html from "std/web/html"
+
 import { Signal } from "std/signal"
+
 import * as servings from "self/features/servings"
+
 import * as steps from "self/features/steps"
+
 import * as timer from "self/features/timer"
+
 import * as styles from "self/ui/styles"
 
 fn ownership color: String -> label: String -> html.Html<Task<Unit>> = html.li {

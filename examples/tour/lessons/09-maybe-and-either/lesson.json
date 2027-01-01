@@ -9,8 +9,8 @@
         "heading": "Left と Right で失敗理由と成功値を表す",
         "body": "12〜13 行目の `Either<String, Int>` は、左側に失敗理由の型（`String`）、右側に成功値の型（`Int`）を持ちます。成功は `Right`、失敗は理由付きの `Left` で作ります。",
         "sourceRange": {
-          "startLine": 12,
-          "endLine": 13
+          "startLine": 13,
+          "endLine": 15
         }
       },
       {
@@ -26,7 +26,7 @@
         "body": "11 行目の `note` のように「あるかないか」だけを表すなら `Maybe`、注文数の不正のように理由を伝えたいなら `Either` を選びます。",
         "sourceRange": {
           "startLine": 11,
-          "endLine": 13
+          "endLine": 15
         }
       }
     ],

@@ -1,5 +1,6 @@
 // 旅のしおり（ライトなガイドブック調：アイボリー地＋濃紺＋珊瑚色）のスタイル定義です。
 import * as html from "std/web/html"
+
 import { Dining, Lodging, Sightseeing, SpotCategory, Transit, } from "self/trip/model"
 
 pub fn pageStyle -> html.Style = html.style {

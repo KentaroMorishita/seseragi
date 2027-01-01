@@ -1,5 +1,7 @@
 import * as streams from "std/stream"
+
 import * as signals from "std/signal"
+
 import { Signal } from "std/signal"
 
 fn increment value: Int -> Int = value + 1

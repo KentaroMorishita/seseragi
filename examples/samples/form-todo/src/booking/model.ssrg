@@ -1,7 +1,10 @@
 // コンサートホールの座席予約モデル、連番検索、Validation 一括検証、状態遷移を集約します。
 import * as arrays from "std/array"
+
 import * as text from "std/text"
+
 import { Invalid, Valid, Validation } from "std/validation"
+
 import * as validation from "std/validation"
 
 pub type SeatTier deriving Eq, Show, Debug =

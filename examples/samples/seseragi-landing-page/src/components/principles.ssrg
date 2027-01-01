@@ -1,5 +1,6 @@
 // 言語設計の 3 つの柱を、ゆとりのある縦の区切りで並べるセクションです。
 import * as html from "std/web/html"
+
 import * as styles from "../ui/styles"
 
 fn principle index: Int -> number: String -> title: String -> body: String

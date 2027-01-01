@@ -1,6 +1,8 @@
 // 旅のしおりプレビューと、非同期 Effect（保存中・失敗と再試行・完了）による共有リンク発行です。
 import * as arrays from "std/array"
+
 import * as html from "std/web/html"
+
 import {
   Day1,
   Day2,
@@ -19,6 +21,7 @@ import {
   spotsForDay,
   totalTripCost,
 } from "self/trip/model"
+
 import * as styles from "self/ui/styles"
 
 fn daySummaryList title: String -> spots: Array<Spot> -> html.Html<Task<Unit>> = {

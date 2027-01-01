@@ -1,5 +1,6 @@
 // `seseragi test` で実行するテストスイートです。
 import * as test from "std/test"
+
 import {
   Domestic,
   Island,

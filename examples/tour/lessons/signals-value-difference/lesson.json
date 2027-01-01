@@ -9,24 +9,24 @@
         "heading": "signals.make で更新できる Signal を作る",
         "body": "5 行目の `signals.make 42` は、初期値 `42` を持つ `MutableSignal<Int>` を作る `Effect` を返し、`<-` で取り出します。通常の `Int` とは異なり、あとから現在値を書き換えられます。",
         "sourceRange": {
-          "startLine": 5,
-          "endLine": 5
+          "startLine": 6,
+          "endLine": 6
         }
       },
       {
         "heading": "Signal 型の読み取り専用として受け取る",
         "body": "6 行目の `view` は `MutableSignal<Int>` を `Signal<Int>` 型として受け取っています。書き換え権限を隠して、読み取り専用として他の処理へ渡したいときに使います。",
         "sourceRange": {
-          "startLine": 6,
-          "endLine": 6
+          "startLine": 7,
+          "endLine": 7
         }
       },
       {
         "heading": "signals.read と前置の * で現在値を読む",
         "body": "7〜9 行目の `signals.read view` と `*view`・`*state` は、どちらも現在値を取り出す `Task<Int>` を返します。取り出した値は通常の `Int` として出力できます。",
         "sourceRange": {
-          "startLine": 7,
-          "endLine": 12
+          "startLine": 8,
+          "endLine": 13
         }
       }
     ],

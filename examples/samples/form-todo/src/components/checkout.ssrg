@@ -1,6 +1,8 @@
 // 選択席のサマリーと、Validation による一括検証付き購入者フォームを描画します。
 import * as arrays from "std/array"
+
 import * as html from "std/web/html"
+
 import {
   BackToSeats,
   BookingAction,
@@ -27,6 +29,7 @@ import {
   selectedSeats,
   tierLabel,
 } from "self/booking/model"
+
 import * as styles from "self/ui/styles"
 
 fn plainSpan value: String -> html.Html<Task<Unit>> = html.span { children: value }

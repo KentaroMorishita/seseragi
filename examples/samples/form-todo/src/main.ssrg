@@ -1,5 +1,6 @@
 // エントリポイントは #app を探して dom.run に渡すだけに保ちます。
 import * as dom from "std/web/dom"
+
 import { create } from "self/app"
 
 fn perform action: Task<Unit> -> Task<Unit> = action

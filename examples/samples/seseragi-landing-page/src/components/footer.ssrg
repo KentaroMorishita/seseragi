@@ -1,4 +1,5 @@
 import * as html from "std/web/html"
+
 import { brandMark } from "./brand"
 
 fn footerLogo repositoryUrl: html.WebUrl -> html.Html<Task<Unit>> = html.a {

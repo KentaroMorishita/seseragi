@@ -2,6 +2,7 @@
 // 前提: Lesson 10
 
 import * as deferred from "std/deferred"
+
 import * as effects from "std/effect"
 
 pub effect fn main -> Unit with Console fails ConsoleError = do {

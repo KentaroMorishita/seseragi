@@ -1,6 +1,9 @@
 import * as dom from "std/web/dom"
+
 import * as html from "std/web/html"
+
 import * as signals from "std/signal"
+
 import { MutableSignal } from "std/signal"
 
 struct Model { draft: String, pinned: Bool, status: String }
@@ -21,6 +24,7 @@ fn update action: Action -> model: Model -> Model = match action {
 }
 
 fn draftAction event: html.InputEvent -> Action = DraftChanged event.value
+
 fn pinnedAction event: html.ChangeEvent -> Action = match event.checked {
   Just checked -> PinnedChanged checked
   Nothing -> IgnoredChange

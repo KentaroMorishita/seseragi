@@ -1,4 +1,5 @@
 import * as signals from "std/signal"
+
 import { Signal } from "std/signal"
 
 pub effect fn main = do {

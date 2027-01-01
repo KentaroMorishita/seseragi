@@ -3,8 +3,8 @@
   "sampleId": "form-todo",
   "sourcePath": "examples/samples/form-todo/src/main.ssrg",
   "manifest": {
-    "sourceHash": "sha256:0a787f56f71344b395ea135efe1ddd1a8a3fba0bb6bc4cf2c9402fd1dc73a971",
-    "workspaceHash": "sha256:8f32ed45598a18fd5d18e161a661eefc13fb944688113c65c2441f86861e7608"
+    "sourceHash": "sha256:c0b9889e0249070bf5ed4ff0bea40fc16ef8dc6105df43a58a546ebcde318a17",
+    "workspaceHash": "sha256:522bf597045d3da5135552dfe5ba05283bbde48a84151f70afd0882c6bfba5e6"
   },
   "runner": {
     "kind": "browser-use",

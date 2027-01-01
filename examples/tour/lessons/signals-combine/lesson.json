@@ -9,24 +9,24 @@
         "heading": "signals.map と <$> で 1 つの Signal を変換する",
         "body": "7〜8 行目の `signals.map` と `<$>` は、元の `price` を変更せずに、現在値を 2 倍にした新しい `Signal` を作ります。どちらの書き方でも最初の値は同じ `200` になります。",
         "sourceRange": {
-          "startLine": 7,
-          "endLine": 8
+          "startLine": 8,
+          "endLine": 9
         }
       },
       {
         "heading": "signals.combine で 2 つの Signal を合成する",
         "body": "9 行目の `signals.combine` は 2 引数関数と 2 つの `Signal` を受け取り、両方の現在値を組み合わせた `total` を作ります。ここでは単価 `price` と個数 `count` を掛け合わせた `200` が求まります。",
         "sourceRange": {
-          "startLine": 9,
-          "endLine": 15
+          "startLine": 10,
+          "endLine": 16
         }
       },
       {
         "heading": "元の Signal を更新すると派生 Signal も自動で変わる",
         "body": "16 行目で `count := 3` と元の値だけを書き換えたあと、17 行目で `*total` を読むと `300` に変わっています。派生 `Signal` は依存関係を保ったまま、常に最新の計算結果を返します。",
         "sourceRange": {
-          "startLine": 16,
-          "endLine": 18
+          "startLine": 17,
+          "endLine": 19
         }
       }
     ],

@@ -1,6 +1,8 @@
 // 入口は #app を探して、組み立てた画面を dom.run に渡すだけにします。
 import * as clock from "std/clock"
+
 import * as dom from "std/web/dom"
+
 import { create } from "self/app"
 
 fn perform action: Task<Unit> -> Task<Unit> = action

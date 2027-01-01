@@ -10,7 +10,7 @@
         "body": "6〜7 行目の `Maybe<String>` は、`String` 型の値があるかないかを表す型です。値があるときは `Just \"Mio\"`、ないときは `Nothing` で表します。",
         "sourceRange": {
           "startLine": 6,
-          "endLine": 7
+          "endLine": 8
         }
       },
       {
@@ -25,8 +25,8 @@
         "heading": "演算子 ?? で既定値を設定する",
         "body": "8〜9 行目の `??` は、左側の `Maybe` が `Just` なら中身を取り出し、`Nothing` なら右側の `\"Guest\"` を既定値として返します。",
         "sourceRange": {
-          "startLine": 8,
-          "endLine": 9
+          "startLine": 10,
+          "endLine": 12
         }
       }
     ],

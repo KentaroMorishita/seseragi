@@ -1,8 +1,11 @@
 let pair: (String, Int) = ("Osaka", 2)
+
 let (city, stops) = pair
 
 let route = { city: city, stops: stops, line: "Rapid" }
+
 let updated = { ...route, stops: 3 }
+
 let express = { city: "Kyoto", stops: 1 }
 
 fn summarize info: { city: String, stops: Int } -> String =

@@ -2,6 +2,7 @@
 // 前提: Lessons 10, 16
 
 import * as effects from "std/effect"
+
 import * as refs from "std/ref"
 
 pub effect fn main -> Unit with Console fails ConsoleError = do {

@@ -1,7 +1,10 @@
 // Signal の所有と画面段階（席選択・購入手続き・電子チケット）の切り替えを組み立てます。
 import * as html from "std/web/html"
+
 import * as signals from "std/signal"
+
 import { MutableSignal, Signal } from "std/signal"
+
 import {
   BookingAction,
   BookingState,
@@ -11,9 +14,13 @@ import {
   initialState,
   update,
 } from "self/booking/model"
+
 import * as checkout from "self/components/checkout"
+
 import * as seatMap from "self/components/seat_map"
+
 import * as ticket from "self/components/ticket"
+
 import * as styles from "self/ui/styles"
 
 fn dispatch state: MutableSignal<BookingState> -> action: BookingAction -> Task<Unit> =

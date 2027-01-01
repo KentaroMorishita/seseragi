@@ -1,7 +1,10 @@
 // 同じ会員登録の入力を、Either（最初の誤りで停止）と Validation（全部の誤りを収集）で比べます。
 import * as arrays from "std/array"
+
 import { Invalid, Valid, Validation } from "std/validation"
+
 import * as validation from "std/validation"
+
 import * as text from "std/text"
 
 type SignupError deriving Eq, Show =

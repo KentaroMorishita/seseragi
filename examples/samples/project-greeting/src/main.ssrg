@@ -1,6 +1,8 @@
 // エントリポイントは入力データを用意し、計算モジュールと整形モジュールを呼び出すだけに保ちます。
 import * as arrays from "std/array"
+
 import { formatQuote } from "self/pricing/format"
+
 import { Domestic, Island, Parcel, quoteShipping, } from "self/pricing/shipping"
 
 let sampleParcels: Array<Parcel> = [

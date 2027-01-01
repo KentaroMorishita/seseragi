@@ -4,8 +4,11 @@
 // Test services: ./30-interactive-dom.services.json
 
 import * as dom from "std/web/dom"
+
 import * as effects from "std/effect"
+
 import * as html from "std/web/html"
+
 import * as signals from "std/signal"
 
 type Msg =

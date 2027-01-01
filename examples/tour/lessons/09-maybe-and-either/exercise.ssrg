@@ -9,7 +9,9 @@ fn formatOrder result: Either<String, Int> -> String = match result {
 }
 
 let note: Maybe<String> = Nothing
+
 let validOrder: Either<String, Int> = Left "out of stock"
+
 let failedOrder: Either<String, Int> = Left "count must be positive"
 
 pub effect fn main = do {

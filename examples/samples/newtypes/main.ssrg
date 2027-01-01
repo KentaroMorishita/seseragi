@@ -1,6 +1,8 @@
 // 金額と個数を別の newtype にして、計算と丸めを型で守ります。
 import { Decimal } from "std/decimal"
+
 import * as decimal from "std/decimal"
+
 import { Floor } from "std/number"
 
 newtype Yen deriving Eq, Show = Decimal

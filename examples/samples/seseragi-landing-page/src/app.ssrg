@@ -1,14 +1,24 @@
 // ページ全体の URL 準備とセクション合成を担います。
 import * as html from "std/web/html"
+
 import * as signals from "std/signal"
+
 import { Signal } from "std/signal"
+
 import { parseUrl } from "./url"
+
 import { create as createChapter } from "./components/chapter/model"
+
 import { hero } from "./components/hero"
+
 import { principles } from "./components/principles"
+
 import { imageStatement } from "./components/image-statement"
+
 import { closing } from "./components/closing"
+
 import { footer } from "./components/footer"
+
 import * as styles from "./ui/styles"
 
 fn page heroImageUrl: html.WebUrl -> riverImageUrl: html.WebUrl

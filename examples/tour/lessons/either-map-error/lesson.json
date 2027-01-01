@@ -9,24 +9,24 @@
         "heading": "map と <$> で成功値だけを変換する",
         "body": "16〜18 行目の `map` と `<$>` は、`Right` の値だけに `increment` を適用します。`Left` の場合は関数を呼ばず、元の失敗理由をそのまま保ちます。",
         "sourceRange": {
-          "startLine": 16,
-          "endLine": 18
+          "startLine": 18,
+          "endLine": 22
         }
       },
       {
         "heading": "either.mapLeft で失敗理由の型を揃える",
         "body": "19〜20 行目の `either.mapLeft` は、`Right` には触れず `Left` の失敗理由だけを `toErrorInfo` で `ErrorInfo` 型に変換します。",
         "sourceRange": {
-          "startLine": 19,
-          "endLine": 20
+          "startLine": 24,
+          "endLine": 26
         }
       },
       {
         "heading": "純粋な値のうちにエラーの形を統一する",
         "body": "ここではまだ `Effect` を実行せず、純粋な値の段階でエラー型を `ErrorInfo` に揃えて `render` へ渡しています。",
         "sourceRange": {
-          "startLine": 8,
-          "endLine": 11
+          "startLine": 9,
+          "endLine": 12
         }
       }
     ],

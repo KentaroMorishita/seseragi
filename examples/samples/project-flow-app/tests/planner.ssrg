@@ -1,6 +1,8 @@
 // 旅行プランナーの移動時間・並べ替え・割り勘計算を確かめる単体テストです。
 import * as arrays from "std/array"
+
 import * as test from "std/test"
+
 import {
   AddPresetSpot,
   ChangeTravelers,

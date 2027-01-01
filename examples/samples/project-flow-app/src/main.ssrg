@@ -1,5 +1,6 @@
 // 実行の入口: #app 要素を探し、アプリ全体の Signal を dom.run で描画します。
 import * as dom from "std/web/dom"
+
 import { create } from "self/app"
 
 fn perform action: Task<Unit> -> Task<Unit> = action
