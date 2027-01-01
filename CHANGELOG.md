@@ -1,5 +1,15 @@
 # Change Log
 
+## [0.98.3] - 2027-01-01
+
+### Changed
+
+- Projects with many modules that import one another need less memory and time to check. A chain of 600 modules needs about 60 MiB instead of 850 MiB, and about a third of the time (#2779).
+
+### Fixed
+
+- The Playground reports unresolved imports, import cycles and undeclared dependencies with the codes of the CLI and at the specifier. An import that names its own package resolves through `[exports]` (#2784).
+
 ## [0.98.2] - 2027-01-01
 
 ### Changed
