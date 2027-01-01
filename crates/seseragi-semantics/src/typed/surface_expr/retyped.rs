@@ -13,9 +13,9 @@ use crate::{typed::functions::TopLevelPureFunction, SymbolId};
 
 /// The comparisons, the `do` blocks and the open `let` values inside an
 /// expression that is typed again: an outer comparison with an open operand, a
-/// `do` block that first looks for the Effect its actions join, or an outer
-/// `let` value with an open part. The second time the names
-/// it uses have the same types, and so it has the same result. Without this, every level of nesting
+/// `do` block that first looks for the Effect its actions join, an outer `let`
+/// value with an open part, or a branch that a sibling fixes. The second time
+/// the names it uses have the same types, and so it has the same result. Without this, every level of nesting
 /// would double the work.
 #[derive(Clone, Default)]
 pub(super) struct RetypedExpressions(Rc<RefCell<HashMap<(usize, usize), Vec<RetypedExpression>>>>);
@@ -25,6 +25,8 @@ struct RetypedExpression {
     locals: BTreeMap<SymbolId, SemanticValueType>,
     callables: BTreeMap<SymbolId, TopLevelPureFunction>,
     mode: Mode,
+    /// Kept for a conditional only, which siblings check at several types.
+    expected: Option<SemanticValueType>,
     analysis: SurfaceExpressionAnalysis,
 }
 
@@ -32,6 +34,7 @@ struct RetypedExpression {
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub(crate) enum Reader {
     Comparison,
+    Conditional,
     MonadDo,
     /// A `let` value in an ordinary expression.
     Let,
@@ -51,6 +54,12 @@ fn mode(context: &PureExpressionContext<'_>) -> Mode {
         context.deferred_method_value,
         context.recursive_groups.len(),
     )
+}
+
+fn expected(reader: Reader, context: &PureExpressionContext<'_>) -> Option<SemanticValueType> {
+    (reader == Reader::Conditional)
+        .then(|| context.expected().cloned())
+        .flatten()
 }
 
 /// The names that the expression at `span` uses, wherever they are declared.
@@ -107,11 +116,13 @@ impl RetypedExpressions {
             return None;
         }
         let (locals, callables) = used_names(span, context);
+        let expected = expected(reader, context);
         known.iter().position(|known| {
             known.reader == reader
                 && known.locals == locals
                 && known.callables == callables
                 && known.mode == mode(context)
+                && known.expected == expected
         })
     }
 
@@ -157,6 +168,7 @@ impl RetypedExpressions {
                 locals,
                 callables,
                 mode: mode(context),
+                expected: expected(reader, context),
                 analysis: analysis.clone(),
             });
     }

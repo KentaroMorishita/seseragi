@@ -285,3 +285,32 @@ fn an_effect_body_reports_only_the_last_check_of_a_branch() {
         assert_eq!(found, expected, "{body}");
     }
 }
+
+/// The siblings of `((missing, 1), 1)` fix another type at every level. When
+/// each of them checks the branch inside again, the work doubles at every
+/// level, and this test takes minutes. The parser accepts one more level.
+#[test]
+fn nested_tuple_branches_are_checked_once_at_each_type() {
+    for level in ["(@, 1) else (1, 1)", "(1, @) else (1, 1)"] {
+        let keys = |depth| {
+            let value = (0..depth).fold("missing".to_owned(), |inner, _| {
+                format!("if True then {}", level.replace('@', &inner))
+            });
+            let source = format!("let x = {value}\n");
+            let error = compile_module(CompileInput::new(
+                "nested.ssrg",
+                "fixture/nested-branches",
+                &source,
+            ))
+            .expect_err("a program with an undefined name");
+            error
+                .diagnostics
+                .into_iter()
+                .map(|diagnostic| diagnostic.message_key)
+                .collect::<Vec<_>>()
+        };
+        let shallow = keys(3);
+        assert!(shallow.iter().all(|key| !key.starts_with("parser.")));
+        assert_eq!(keys(14), shallow, "{level}");
+    }
+}
