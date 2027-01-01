@@ -133,3 +133,48 @@ fn canonical_effect_annotation_freshens_only_its_runtime_import() {
         .contains("type Effect as __ssrg$Effect"));
     assert!(generated.typescript.contains("type Effect ="));
 }
+
+#[test]
+fn mutually_recursive_pure_functions_keep_type_annotations() {
+    let source = concat!(
+        "fn even n: Int -> Bool = if n == 0 then True else odd (n - 1)\n",
+        "fn odd n: Int -> Bool = if n == 0 then False else even (n - 1)\n",
+    );
+    let typescript =
+        lower_core_module_to_typescript_ir(core(source)).expect("valid test lowering input");
+    let generated = emit_typescript_module(typescript, source).expect("valid test lowering input");
+    assert!(
+        generated
+            .typescript
+            .contains("const even: (argument: number) => boolean ="),
+        "{}",
+        generated.typescript
+    );
+    assert!(
+        generated
+            .typescript
+            .contains("const odd: (argument: number) => boolean ="),
+        "{}",
+        generated.typescript
+    );
+}
+
+#[test]
+fn generic_range_parameter_avoids_dom_range_type() {
+    let source = "fn rangeText<A> value: Range<A> -> String where Show<A> = show value\n";
+    let typescript =
+        lower_core_module_to_typescript_ir(core(source)).expect("valid test lowering input");
+    let generated = emit_typescript_module(typescript, source).expect("valid test lowering input");
+    assert!(
+        !generated.typescript.contains("Range<A>"),
+        "{}",
+        generated.typescript
+    );
+    assert!(
+        generated.typescript.contains(
+            "{ readonly \"start\": A; readonly \"end\": A; readonly \"inclusive\": boolean }"
+        ),
+        "{}",
+        generated.typescript
+    );
+}

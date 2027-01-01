@@ -8,9 +8,7 @@ use crate::{CoreFunction, CoreModule, CoreType};
 use super::types::TypeScriptTypeContext;
 use super::TypeScriptType;
 
-pub(super) fn providerless_effect_types(module: &CoreModule) -> BTreeMap<String, CoreType> {
-    // Canonical top-level identities also include saved values between functions.
-    // Local binders and imported modules cannot create an edge by spelling.
+pub(super) fn cyclic_symbols(module: &CoreModule) -> BTreeSet<String> {
     let bodies = module
         .functions
         .iter()
@@ -36,7 +34,13 @@ pub(super) fn providerless_effect_types(module: &CoreModule) -> BTreeMap<String,
             ((*symbol).clone(), references)
         })
         .collect();
-    let cyclic = cyclic_members(&edges);
+    cyclic_members(&edges)
+}
+
+pub(super) fn providerless_effect_types(module: &CoreModule) -> BTreeMap<String, CoreType> {
+    // Canonical top-level identities also include saved values between functions.
+    // Local binders and imported modules cannot create an edge by spelling.
+    let cyclic = cyclic_symbols(module);
     module
         .functions
         .iter()
