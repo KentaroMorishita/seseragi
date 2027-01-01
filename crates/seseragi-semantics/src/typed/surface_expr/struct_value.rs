@@ -466,7 +466,12 @@ pub(super) fn type_struct(
                 }
                 if let Some(expected) = expected {
                     // Another field may fix the type after this value is typed.
-                    super::hidden_fields::take_fixed_type(&mut analysis, &expected);
+                    let declared = struct_type.fields.iter().find(|field| field.name == *name);
+                    super::hidden_fields::take_fixed_type(
+                        &mut analysis,
+                        &expected,
+                        declared.map(|field| &field.type_ref.type_ref),
+                    );
                     let actual = SemanticValueType {
                         type_ref: inferred_type_from_expr(&analysis.value),
                         key: analysis.semantic_type.clone(),

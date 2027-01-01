@@ -140,12 +140,15 @@ fn holds_only_typed_fields(value: &TypedExpr) -> bool {
 /// Gives an argument or a field the type that the whole call fixed for it.
 /// Returns whether its type changed. Targets may compare the two types, so a
 /// record literal must not keep `{ y: Int }` where `{ x?: String, y: Int }` is
-/// expected.
+/// expected. A `declared` type without type parameters fixes nothing, and the
+/// record is passed on without a copy.
 pub(super) fn take_fixed_type(
     analysis: &mut SurfaceExpressionAnalysis,
     expected: &SemanticValueType,
+    declared: Option<&TypedType>,
 ) -> bool {
-    drop_hidden_fields(analysis, Some(expected)) || convert_records(analysis, expected)
+    drop_hidden_fields(analysis, Some(expected))
+        || (declared != Some(&expected.type_ref) && convert_records(analysis, expected))
 }
 
 /// Gives a literal the expected type, and copies any other record whose type
