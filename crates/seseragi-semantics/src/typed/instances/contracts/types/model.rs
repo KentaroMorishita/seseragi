@@ -36,7 +36,7 @@ pub(super) enum ContractType {
     Hole,
 }
 
-#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub(super) enum TypeIdentity {
     Canonical(String),
     Symbol(SymbolId),
