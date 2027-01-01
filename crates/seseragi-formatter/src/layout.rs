@@ -991,16 +991,11 @@ fn should_join(
     let declaration_header_continues = !statement
         .iter()
         .any(|index| tokens[*index].kind == TokenKind::OperatorEquals)
-        && (statement.iter().any(|index| {
+        && statement.iter().any(|index| {
             tokens[*index].kind == TokenKind::KeywordFn
                 || tokens[*index].kind == TokenKind::KeywordLet
-        }) || matches!(
-            (statement.first(), statement.get(1)),
-            (Some(first), Some(second))
-                if tokens[*first].raw == "operator"
-                    && matches!(tokens[*second].raw.as_str(), "infixl" | "infixr")
-        ));
-    if !statement.is_empty() && starts_type_header(statement, tokens, delimiters, angles) {
+        });
+    if !statement.is_empty() && starts_top_level_header(statement, tokens, delimiters, angles) {
         return true;
     }
     if declaration_header_continues {
@@ -1045,8 +1040,8 @@ fn should_join(
 }
 
 /// Whether the line `indices` ends inside the header of a declaration of a
-/// type, trait, instance or impl: before its `=` or the `{` of its body.
-fn starts_type_header(
+/// type, trait, instance, impl or custom operator, before its body.
+fn starts_top_level_header(
     indices: &[usize],
     tokens: &[Token],
     delimiters: &Delimiters,
@@ -1069,6 +1064,13 @@ fn starts_type_header(
             Some("pub" | "opaque") => {}
             Some("deprecated") => deprecated = true,
             Some(word) if deprecated && (word == "since" || word.starts_with('"')) => {}
+            // Standard operator overloads are impl members, excluded above.
+            // A brace in an operator signature can open a record type.
+            Some("operator") => {
+                return !indices
+                    .iter()
+                    .any(|index| tokens[*index].kind == TokenKind::OperatorEquals);
+            }
             Some("type" | "newtype" | "alias" | "struct" | "trait" | "instance" | "impl") => {
                 break;
             }
@@ -2253,8 +2255,13 @@ fn is_callable_header(indices: &[usize], tokens: &[Token]) -> bool {
         .iter()
         .any(|index| tokens[*index].kind == TokenKind::KeywordFn)
         || indices
-            .first()
-            .is_some_and(|index| tokens[*index].raw == "operator")
+            .iter()
+            .map(|index| &tokens[*index])
+            .find(|token| {
+                token.kind != TokenKind::LiteralString
+                    && !matches!(token.raw.as_str(), "pub" | "deprecated" | "since")
+            })
+            .is_some_and(|token| token.raw == "operator")
 }
 
 /// Whether the top-level token at `position` of a signature starts a parameter
