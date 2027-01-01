@@ -99,6 +99,36 @@ fn assert_stable(source: &str) {
 }
 
 #[test]
+fn only_long_tuple_pipelines_break() {
+    let source = "let x = (ints.formatRadix 16 255 |> renderFormatted, input |> normalizeWhitespace |> removeTrailingWhitespace |> splitIntoLines |> countLines, floats.fromInt 42 |> floats.format)\n";
+    assert!(tree(source).is_some());
+    assert_stable(source);
+    for width in WIDTHS {
+        let output = format(source, width);
+        assert!(
+            output.contains("ints.formatRadix 16 255 |> renderFormatted,"),
+            "{output}"
+        );
+        assert!(
+            output.contains("floats.fromInt 42 |> floats.format"),
+            "{output}"
+        );
+        assert_eq!(
+            output
+                .lines()
+                .filter(|line| line.trim_start().starts_with("|>"))
+                .count(),
+            4,
+            "{output}"
+        );
+        assert!(
+            output.lines().all(|line| line.chars().count() <= width),
+            "{output}"
+        );
+    }
+}
+
+#[test]
 fn wraps_parenthesized_pipelines() {
     let chain =
         "input |> normalizeWhitespace |> removeTrailingWhitespace |> splitIntoLines |> countLines";

@@ -1336,6 +1336,7 @@ fn format_logical_line(
     // either stays on one line or breaks before every operator.
     let mut segment_fits: Option<bool> = None;
     let mut segment_start = 0;
+    let mut pipeline_breaks = HashSet::new();
 
     for (position, index) in indices.iter().copied().enumerate() {
         let token = &tokens[index];
@@ -1391,11 +1392,8 @@ fn format_logical_line(
                 .map(|(_, child_indent)| child_indent + 1)
                 .unwrap_or(base_indent + 1);
             writer.break_line(indent);
-        } else if token.kind == TokenKind::OperatorPipeline && !stack.is_empty() {
-            if let Some((_, child_indent)) = stack.last().filter(|(open, _)| {
-                expanded.contains(open)
-                    && tokens[indices[*open]].kind == TokenKind::PunctuationParenLeft
-            }) {
+        } else if pipeline_breaks.contains(&position) {
+            if let Some((_, child_indent)) = stack.last() {
                 writer.break_line(child_indent + 1);
             }
         } else if needs_breaking && stack.is_empty() {
@@ -1559,6 +1557,18 @@ fn format_logical_line(
 
         if is_open_delimiter(token.kind) && !angles.contains(&index) {
             let child_indent = writer.current_indent + 1;
+            if expanded.contains(&position) && token.kind == TokenKind::PunctuationParenLeft {
+                mark_pipeline_breaks(
+                    position,
+                    indices,
+                    tokens,
+                    angles,
+                    delimiters,
+                    &local,
+                    line_width.saturating_sub(child_indent * 2),
+                    &mut pipeline_breaks,
+                );
+            }
             stack.push((position, child_indent));
             writer
                 .open_delimiters
@@ -1794,6 +1804,47 @@ fn operator_segment_fits(
     }
     current_width + 1 + display_width(&render_flat(&indices[position..end], tokens, angles))
         <= line_width
+}
+
+/// A tuple can span lines while individual pipelines still fit. Count the
+/// trailing comma on the item's line, but not the closing parenthesis.
+#[allow(clippy::too_many_arguments)]
+fn mark_pipeline_breaks(
+    open: usize,
+    indices: &[usize],
+    tokens: &[Token],
+    angles: &HashSet<usize>,
+    delimiters: &Delimiters,
+    local: &LocalDelimiters,
+    room: usize,
+    breaks: &mut HashSet<usize>,
+) {
+    let Some(close) = local.matching_position(open) else {
+        return;
+    };
+    let mut start = open + 1;
+    let mut steps = Vec::new();
+    for at in start..=close {
+        if local.depth(at) != local.depth(open) + 1 {
+            continue;
+        }
+        let index = indices[at];
+        match tokens[index].kind {
+            TokenKind::OperatorPipeline => steps.push(at),
+            TokenKind::PunctuationComma if delimiters.separates_type_arguments(index) => continue,
+            TokenKind::PunctuationComma | TokenKind::PunctuationParenRight => {
+                let end = at + usize::from(at != close);
+                if !steps.is_empty()
+                    && display_width(&render_flat(&indices[start..end], tokens, angles)) > room
+                {
+                    breaks.extend(steps.iter().copied());
+                }
+                steps.clear();
+                start = at + 1;
+            }
+            _ => {}
+        }
+    }
 }
 
 fn mark_expanded_groups(
