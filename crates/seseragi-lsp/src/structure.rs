@@ -14,6 +14,7 @@ use seseragi_syntax::{lex, parse_surface_ast, ByteSpan, Token, TokenKind};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct Bracket {
     open: usize,
+    open_end: usize,
     close: usize,
 }
 
@@ -28,7 +29,7 @@ fn significant_tokens(source: &str) -> Vec<Token> {
 /// Pairs brackets with a stack. An unmatched delimiter in unfinished source
 /// is skipped instead of discarding the pairs around it.
 fn brackets(tokens: &[Token]) -> Vec<Bracket> {
-    let mut stack: Vec<(TokenKind, usize)> = Vec::new();
+    let mut stack: Vec<(TokenKind, usize, usize)> = Vec::new();
     let mut pairs = Vec::new();
     for token in tokens {
         let closing = match token.kind {
@@ -36,7 +37,7 @@ fn brackets(tokens: &[Token]) -> Vec<Bracket> {
             | TokenKind::PunctuationParenLeft
             | TokenKind::PunctuationListLeft
             | TokenKind::PunctuationSquareLeft => {
-                stack.push((token.kind, token.start));
+                stack.push((token.kind, token.start, token.end));
                 continue;
             }
             TokenKind::PunctuationBraceRight => TokenKind::PunctuationBraceLeft,
@@ -44,16 +45,17 @@ fn brackets(tokens: &[Token]) -> Vec<Bracket> {
             TokenKind::PunctuationSquareRight => TokenKind::PunctuationSquareLeft,
             _ => continue,
         };
-        let opener = stack.iter().rposition(|(kind, _)| {
+        let opener = stack.iter().rposition(|(kind, _, _)| {
             *kind == closing
                 || (closing == TokenKind::PunctuationSquareLeft
                     && *kind == TokenKind::PunctuationListLeft)
         });
         if let Some(index) = opener {
-            let (_, open) = stack[index];
+            let (_, open, open_end) = stack[index];
             stack.truncate(index);
             pairs.push(Bracket {
                 open,
+                open_end,
                 close: token.start,
             });
         }
@@ -219,8 +221,8 @@ fn selection_chain(
         });
     }
     for pair in pairs {
-        if pair.open < position && position <= pair.close {
-            if let Some(inner) = trimmed(source, pair.open + 1, pair.close) {
+        if pair.open_end <= position && position <= pair.close {
+            if let Some(inner) = trimmed(source, pair.open_end, pair.close) {
                 spans.push(inner);
             }
         }
@@ -342,5 +344,31 @@ mod tests {
         assert_eq!(ranges[1], (column, column + 5, 0));
         assert_eq!(ranges[2], (column - 1, column + 6, 0));
         assert_eq!(ranges.last().unwrap(), &(0, 0, 1));
+    }
+
+    #[test]
+    fn selection_skips_two_byte_list_literal_opener() {
+        let source = "pub let xs = `[1, 2, 3]\n";
+        let position = source.find('1').unwrap();
+        let opener = source.find("`[").unwrap();
+        let selections = selection_ranges(
+            source,
+            &LineIndex::new(source),
+            &[position],
+            PositionEncoding::Utf16,
+        );
+        let mut ranges = Vec::new();
+        let mut current = &selections[0];
+        while !current.is_null() {
+            let range = &current["range"];
+            ranges.push((
+                range["start"]["character"].as_u64().unwrap(),
+                range["end"]["character"].as_u64().unwrap(),
+            ));
+            current = &current["parent"];
+        }
+        assert_eq!(ranges[0], (position as u64, position as u64 + 1));
+        assert_eq!(ranges[1], (position as u64, position as u64 + 7));
+        assert_eq!(ranges[2], (opener as u64, opener as u64 + 10));
     }
 }
