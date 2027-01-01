@@ -483,7 +483,7 @@ Int、Bool、Stringはそれぞれ`Eq`のstandard instanceを持ちます。`==`
 比較はcompile errorです。
 
 backtick templateのinterpolationは `Show` を使います。たとえば
-`` `user: ${user}` `` は概念上 `"user: " <> show user` へ展開されます。templateは
+`` `user: ${user}` `` は概念上 `"user: " + show user` へ展開されます。templateは
 compilerが構文として検査しますが、`show`自体は通常のtrait methodであり、compiler builtinや
 マクロではありません。
 

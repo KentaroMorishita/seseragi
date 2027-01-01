@@ -199,7 +199,7 @@ ValidationはFunctorとApplicative instanceを持ち、Monad instanceを持ち�
 Valid f       <*> Valid value       = Valid (f value)
 Invalid left  <*> Valid _           = Invalid left
 Valid _       <*> Invalid right     = Invalid right
-Invalid left  <*> Invalid right     = Invalid (left <> right)
+Invalid left  <*> Invalid right     = Invalid (append left right)
 ```
 
 両側Invalidではleftのerror列を先、rightを後にしてNonEmptyListを連結します。したがってcurried関数へ
