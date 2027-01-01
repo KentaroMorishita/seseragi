@@ -3546,7 +3546,6 @@ fn type_arguments(type_ref: &TypedType) -> Option<&[TypedType]> {
     }
 }
 
-/// A lambda without a parameter annotation, in parentheses or not.
 /// Whether the argument is a record literal for a type parameter that another
 /// argument, a call, also mentions.
 fn waits_for_calls(
@@ -3585,6 +3584,7 @@ pub(super) fn ungrouped(mut expression: &SurfaceExpr) -> &SurfaceExpr {
     expression
 }
 
+/// A lambda without a parameter annotation, in parentheses or not.
 fn is_unannotated_lambda(expression: &SurfaceExpr) -> bool {
     match expression {
         SurfaceExpr::Grouped { value, .. } => is_unannotated_lambda(value),
