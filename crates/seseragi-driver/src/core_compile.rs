@@ -111,6 +111,22 @@ mod tests {
         for source in [
             "pub type Int = | LocalInt\npub fn repeat value: Int -> Int = repeat value\n",
             "pub type Int = | LocalInt\npub fn repeat value: Bool -> Int = if value then LocalInt else repeat True\n",
+        ] {
+            let other =
+                crate::compile_module(CompileInput::new("other.ssrg", "stages/other", source))
+                    .unwrap();
+            assert!(
+                matches!(
+                    &other.typescript_ir.functions[0],
+                    TypeScriptFunction::ConstFunction {
+                        value_type: Some(TypeScriptType::Function { .. }),
+                        ..
+                    }
+                ),
+                "{source}"
+            );
+        }
+        for source in [
             "pub fn repeat<A> value: A -> A = repeat value\n",
             "pub fn repeat<A> value: A -> A where Show<A> = repeat value\n",
         ] {
