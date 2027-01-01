@@ -129,6 +129,14 @@ fn only_long_tuple_pipelines_break() {
 }
 
 #[test]
+fn short_array_pipelines_keep_item_breaks() {
+    let source = "fn f x: Int -> Int = [filter isReady |> floats.format |> countLines, (normalizeWhitespace |> countLines), 1]\n";
+    assert!(tree(source).is_some());
+    assert_stable(source);
+    assert_eq!(format(source, 88), "fn f x: Int -> Int = [\n  filter isReady |> floats.format |> countLines,\n  (normalizeWhitespace |> countLines),\n  1\n]\n");
+}
+
+#[test]
 fn wraps_collection_pipelines() {
     let chain =
         "input |> normalizeWhitespace |> removeTrailingWhitespace |> splitIntoLines |> countLines";
@@ -137,6 +145,8 @@ fn wraps_collection_pipelines() {
     assert_stable(&comprehension);
     for value in [
         format!("[{chain}]"),
+        format!("`[{chain}]"),
+        format!("`[{chain} |> render, 1]"),
         format!("{{ data: {chain} }}"),
         format!("[a |> f, {chain}, b |> g]"),
         format!("{{ first: a |> f, data: {chain}, last: b |> g }}"),
@@ -155,9 +165,13 @@ fn wraps_collection_pipelines() {
                 .filter(|line| line.trim_start().starts_with("|>"))
                 .map(|line| line.len() - line.trim_start().len())
                 .collect();
-            assert_eq!(steps.len(), 4, "{output}");
+            assert_eq!(
+                steps.len(),
+                if value.contains(" |> render") { 5 } else { 4 },
+                "{output}"
+            );
             assert!(steps.iter().all(|col| *col == steps[0]), "{output}");
-            if value.contains(',') {
+            if value.contains("a |> f") {
                 assert!(
                     output.contains("a |> f,") && output.contains("b |> g"),
                     "{output}"

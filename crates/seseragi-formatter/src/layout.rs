@@ -1560,7 +1560,9 @@ fn format_logical_line(
             if expanded.contains(&position)
                 && (matches!(
                     token.kind,
-                    TokenKind::PunctuationParenLeft | TokenKind::PunctuationSquareLeft
+                    TokenKind::PunctuationParenLeft
+                        | TokenKind::PunctuationSquareLeft
+                        | TokenKind::PunctuationListLeft
                 ) || token.kind == TokenKind::PunctuationBraceLeft
                     && delimiters.joinable_open(index))
             {
@@ -1879,7 +1881,10 @@ fn mark_expanded_groups(
             && member_body_for_open(indices[position], tokens, angles).is_some();
         let paren = tokens[global_open].kind == TokenKind::PunctuationParenLeft;
         let application_or_pipeline_group = (paren
-            || tokens[global_open].kind == TokenKind::PunctuationSquareLeft)
+            || matches!(
+                tokens[global_open].kind,
+                TokenKind::PunctuationSquareLeft | TokenKind::PunctuationListLeft
+            ))
             && local_close.is_some_and(|close| {
                 (position + 1..close).any(|current| {
                     let previous = indices[current - 1];
@@ -1928,9 +1933,7 @@ fn mark_expanded_groups(
         {
             continue;
         }
-        let open_kind = tokens[indices[position]].kind;
-        let group_width = if application_or_pipeline_group
-            || local.depth(position) == 0 && open_kind == TokenKind::PunctuationParenLeft
+        let group_width = if paren && (application_or_pipeline_group || local.depth(position) == 0)
         {
             display_width(&render_flat(&indices[position..=close], tokens, angles))
         } else {
