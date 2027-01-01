@@ -655,7 +655,7 @@ pub(super) fn collect_expr_runtime_imports(expr: &CoreExpr, imports: &mut Vec<Ty
                     },
                 );
             }
-            if let Some(operation) = runtime_provider_service_operation(name) {
+            if let Some(operation) = runtime_provider_service_value_operation(name, type_ref) {
                 push_import_unique(
                     imports,
                     TypeScriptImport {
@@ -1181,8 +1181,11 @@ pub(super) fn collect_type_runtime_requirement(
 
 #[cfg(test)]
 mod tests {
-    use super::collect_type_runtime_requirement;
-    use crate::CoreType;
+    use super::{
+        collect_expr_runtime_imports, collect_expr_runtime_requirements,
+        collect_type_runtime_requirement,
+    };
+    use crate::{CoreExpr, CoreType};
 
     #[test]
     fn canonical_unit_retains_its_requirement_without_recognizing_a_nominal_spelling() {
@@ -1229,5 +1232,51 @@ mod tests {
             requirements,
             vec!["core.either", "core.string", "core.maybe", "core.int"]
         );
+    }
+
+    #[test]
+    fn collects_runtime_imports_for_qualified_provider_service_values() {
+        let origin = crate::SourceSpan {
+            source: "fixture.ssrg".to_owned(),
+            start: 0,
+            end: 1,
+        };
+        for (name, canonical, expected_feature, expected_local) in [
+            (
+                "nav.emptyQuery",
+                "std/web/navigation::Query",
+                "web.navigation.query.empty",
+                "_ssrg_navigation_emptyQuery",
+            ),
+            (
+                "http.get",
+                "std/http::Method",
+                "http-client.method.get",
+                "_ssrg_http_client_get",
+            ),
+        ] {
+            let expr = CoreExpr::Variable {
+                name: name.to_owned(),
+                evidence: Vec::new(),
+                callable_signature: None,
+                type_ref: CoreType::ExternalNamed {
+                    name: name.rsplit('.').next().unwrap().to_owned(),
+                    canonical: canonical.to_owned(),
+                    arguments: Vec::new(),
+                },
+                origin: origin.clone(),
+            };
+            let mut requirements = Vec::new();
+            let mut imports = Vec::new();
+            collect_expr_runtime_requirements(&expr, &mut requirements);
+            collect_expr_runtime_imports(&expr, &mut imports);
+            assert!(requirements.contains(&expected_feature.to_owned()));
+            assert!(
+                imports
+                    .iter()
+                    .any(|import| import.feature == expected_feature
+                        && import.local == expected_local)
+            );
+        }
     }
 }
