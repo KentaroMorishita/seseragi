@@ -707,3 +707,29 @@ fn for_body_joins_only_breaks_inside_the_result() {
     );
     assert_stable(&long);
 }
+
+#[test]
+fn parenthesized_rhs_accounts_for_continuation_indent() {
+    for width in WIDTHS {
+        for length in width - 3..=width + 1 {
+            let a = "a".repeat(width / 2 - 4);
+            let b = "b".repeat(length - a.len() - 8);
+            let render = "r".repeat(length - "(input |> normalize |> )".len());
+            for rhs in [
+                format!(r#"("{a}", "{b}")"#),
+                format!("(input |> normalize |> {render})"),
+            ] {
+                assert_eq!(rhs.len(), length);
+                let source = format!("let pair = {rhs}\n");
+                let output = format(&source, width);
+                assert!(output.lines().all(|line| line.len() <= width), "{output}");
+                if length + 2 <= width {
+                    assert_eq!(output, format!("let pair =\n  {rhs}\n"));
+                }
+                assert!(tree(&source).is_some());
+                assert_eq!(tree(&source), tree(&output), "{output}");
+                assert_eq!(format(&output, width), output);
+            }
+        }
+    }
+}
