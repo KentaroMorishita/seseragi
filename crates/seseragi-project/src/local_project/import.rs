@@ -1,8 +1,7 @@
 use crate::{
-    resolve_module_import, ImportSpecifier, LocalPackageGraph, ModuleIdentity,
-    ModuleImportResolution, ModuleRoot, SourceImportError,
+    resolve_module_import, source_import::resolve_public_self_import, ImportSpecifier,
+    LocalPackageGraph, ModuleIdentity, ModuleImportResolution, ModuleRoot, SourceImportError,
 };
-use unicode_normalization::UnicodeNormalization;
 
 pub(super) fn resolve_import(
     packages: &LocalPackageGraph,
@@ -14,42 +13,13 @@ pub(super) fn resolve_import(
         Ok(ModuleImportResolution::Local { root, path }) => (current.package().clone(), root, path),
         Ok(ModuleImportResolution::Standard) => return Ok(ResolvedImport::Standard),
         Err(SourceImportError::Unsupported(ImportSpecifier::Package(_))) => {
-            let package_name = current.package().name().as_str();
-            if specifier == package_name
-                || specifier
-                    .strip_prefix(package_name)
-                    .is_some_and(|suffix| suffix.starts_with('/'))
+            let package = packages
+                .package(current.package())
+                .expect("current package belongs to graph");
+            if let Some(path) =
+                resolve_public_self_import(package.manifest(), current.root(), specifier)
             {
-                if current.root() == ModuleRoot::Generated {
-                    return Err(ImportFailure::new(
-                        "SES-N0104",
-                        "generated modules cannot import their package through its public exports",
-                    ));
-                }
-                let suffix = specifier
-                    .strip_prefix(package_name)
-                    .expect("self prefix matched");
-                let export = if suffix.is_empty() {
-                    "."
-                } else {
-                    suffix
-                        .strip_prefix('/')
-                        .expect("self subpath starts with slash")
-                };
-                let package = packages
-                    .package(current.package())
-                    .expect("current package belongs to graph");
-                let path = package
-                    .manifest()
-                    .exports
-                    .get(&export.nfc().collect::<String>())
-                    .cloned()
-                    .ok_or_else(|| {
-                        ImportFailure::new(
-                            "SES-N0104",
-                            format!("package `{package_name}` does not export `{export}`"),
-                        )
-                    })?;
+                let path = path.map_err(|reason| ImportFailure::new("SES-N0104", reason))?;
                 return Ok(ResolvedImport::Module(ModuleIdentity::new(
                     current.package().clone(),
                     ModuleRoot::Source,
