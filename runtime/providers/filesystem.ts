@@ -236,6 +236,7 @@ export function withWindowsErrors(
 
 function hasImpossibleName(path: string): boolean {
   return path
+    .replace(/^[\\/]{2}[?.][\\/]/, "") // `//?/` and `//./` name no file
     .split(/[\\/]/)
     .some((name) => name.length > 255 || /[<>"|?*]/.test(name))
 }

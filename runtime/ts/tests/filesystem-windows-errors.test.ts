@@ -35,6 +35,17 @@ test("a missing file is told from a path below a file and an impossible name", a
     for (const name of ["a".repeat(300), "a?b"]) {
       await expect(remove(name)).rejects.toMatchObject({ code: "EINVAL" })
     }
+    // The `?` of a device prefix is no part of a name.
+    for (const prefix of ["//?/", "\\\\?\\", "//./"]) {
+      const removeAt = (path: string) =>
+        host("ENOENT").removeFile(`${prefix}${path}`)
+      await expect(removeAt("C:/missing")).rejects.toMatchObject({
+        code: "ENOENT",
+      })
+      await expect(removeAt("C:/a?b")).rejects.toMatchObject({
+        code: "EINVAL",
+      })
+    }
     await expect(remove("file/child", "EPERM")).rejects.toMatchObject({
       code: "EPERM",
     })
