@@ -967,14 +967,23 @@ fn should_join(
         return true;
     }
 
-    let declaration_header_continues = !current
+    // Only a semicolon in this group starts a new statement. A nested
+    // block's separators belong to the expression containing that block.
+    let statement = current
+        .iter()
+        .rposition(|index| {
+            tokens[*index].kind == TokenKind::PunctuationSemicolon
+                && delimiters.enclosing(*index) == enclosing
+        })
+        .map_or(current, |separator| &current[separator + 1..]);
+    let declaration_header_continues = !statement
         .iter()
         .any(|index| tokens[*index].kind == TokenKind::OperatorEquals)
-        && (current.iter().any(|index| {
+        && (statement.iter().any(|index| {
             tokens[*index].kind == TokenKind::KeywordFn
                 || tokens[*index].kind == TokenKind::KeywordLet
         }) || matches!(
-            (current.first(), current.get(1)),
+            (statement.first(), statement.get(1)),
             (Some(first), Some(second))
                 if tokens[*first].raw == "operator"
                     && matches!(tokens[*second].raw.as_str(), "infixl" | "infixr")
