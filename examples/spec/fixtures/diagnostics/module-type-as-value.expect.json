@@ -63,15 +63,30 @@
         "`std/map` exports `size` as a value, not as a type"
       ],
       "helps": [
-        "A type is written in a signature or after the name of a `let`; an expression needs a value."
+        "Write the name of a type here. A trait is written after `where`, as in `where Eq<A>`."
       ]
     },
     {
       "code": "SES-N0104",
       "severity": "Error",
       "primary": {
-        "start": 242,
-        "end": 254,
+        "start": 267,
+        "end": 275,
+        "text": "maps.Map"
+      },
+      "labels": [
+        "`std/map` exports `Map` as a type, not as a trait"
+      ],
+      "helps": [
+        "Write the name of a trait here; `where` and `instance` take a trait."
+      ]
+    },
+    {
+      "code": "SES-N0104",
+      "severity": "Error",
+      "primary": {
+        "start": 301,
+        "end": 313,
         "text": "maps.Missing"
       },
       "labels": [
