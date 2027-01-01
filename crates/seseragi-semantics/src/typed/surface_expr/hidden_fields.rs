@@ -140,15 +140,41 @@ fn holds_only_typed_fields(value: &TypedExpr) -> bool {
 /// Gives an argument or a field the type that the whole call fixed for it.
 /// Returns whether its type changed. Targets may compare the two types, so a
 /// record literal must not keep `{ y: Int }` where `{ x?: String, y: Int }` is
-/// expected. A `declared` type without type parameters fixes nothing, and the
-/// record is passed on without a copy.
+/// expected. A `declared` type without type parameters for records fixes
+/// nothing, and the record is passed on without a copy.
 pub(super) fn take_fixed_type(
     analysis: &mut SurfaceExpressionAnalysis,
     expected: &SemanticValueType,
     declared: Option<&TypedType>,
 ) -> bool {
     drop_hidden_fields(analysis, Some(expected))
-        || (declared != Some(&expected.type_ref) && convert_records(analysis, expected))
+        || (declared.is_none_or(|declared| fixes_record(declared, &expected.type_ref))
+            && convert_records(analysis, expected))
+}
+
+/// Whether a type parameter of `declared` stands for a record. A parameter that
+/// is declared as a record, such as the attributes of an HTML element, takes a
+/// literal with fewer fields as it is.
+fn fixes_record(declared: &TypedType, fixed: &TypedType) -> bool {
+    match (declared, fixed) {
+        (
+            TypedType::Record {
+                fields: declared, ..
+            },
+            TypedType::Record { fields: fixed, .. },
+        ) => declared.iter().any(|field| {
+            fixed
+                .iter()
+                .find(|item| item.name == field.name)
+                .is_some_and(|item| fixes_record(&field.type_ref, &item.type_ref))
+        }),
+        (TypedType::Tuple { elements: declared }, TypedType::Tuple { elements: fixed }) => declared
+            .iter()
+            .zip(fixed)
+            .any(|(declared, fixed)| fixes_record(declared, fixed)),
+        (_, TypedType::Record { .. } | TypedType::Tuple { .. }) => true,
+        _ => false,
+    }
 }
 
 /// Gives a literal the expected type, and copies any other record whose type
