@@ -11,7 +11,7 @@ pub(super) fn resolve_dependency_instances(
         Vec<ResolvedDependencyInstance>,
     >::new();
     let mut heads_by_trait = BTreeMap::<
-        crate::instance_identity::CanonicalInstanceHeadKey,
+        String,
         (
             Vec<Option<crate::typed::instances::CoherenceHead>>,
             crate::typed::instances::SeenHeads,
@@ -27,31 +27,31 @@ pub(super) fn resolve_dependency_instances(
                 &instance.trait_identity,
                 &instance.argument_identities,
             );
-            if resolved.get(&key).is_some_and(|candidates| {
-                candidates.iter().any(|existing| {
-                    existing.identity == instance.identity
-                        && existing.provider_module == instance.provider_module
-                        && existing.trait_identity == instance.trait_identity
-                        && existing.type_parameters == instance.type_parameters
-                        && existing.head == instance.head
-                        && existing.constraints == instance.constraints
-                })
+            let candidates = resolved.entry(key).or_default();
+            if candidates.iter().any(|existing| {
+                existing.identity == instance.identity
+                    && existing.provider_module == instance.provider_module
+                    && existing.trait_identity == instance.trait_identity
+                    && existing.type_parameters == instance.type_parameters
+                    && existing.head == instance.head
+                    && existing.constraints == instance.constraints
             }) {
                 continue;
             }
             let head = crate::typed::instances::dependency_head(&instance);
-            let trait_key = crate::instance_identity::canonical_instance_head_key(
-                &instance.trait_identity,
-                &[],
-            );
             let canonical_trait =
                 crate::typed::instances::canonical_trait(&instance.trait_identity);
             let nominal = head
                 .as_ref()
                 .and_then(|head| head.sole_nominal(&canonical_trait));
-            let (heads, seen) = heads_by_trait.entry(trait_key).or_default();
+            if !heads_by_trait.contains_key(&canonical_trait) {
+                heads_by_trait.insert(canonical_trait.clone(), Default::default());
+            }
+            let (heads, seen) = heads_by_trait
+                .get_mut(&canonical_trait)
+                .expect("the trait has an entry");
             use crate::typed::instances::HeadRelation;
-            let relation = if resolved.contains_key(&key) {
+            let relation = if !candidates.is_empty() {
                 HeadRelation::Overlap
             } else {
                 seen.comparable(nominal.as_ref())
@@ -85,7 +85,6 @@ pub(super) fn resolve_dependency_instances(
             }
             seen.add(nominal, heads.len());
             heads.push(head);
-            let candidates = resolved.entry(key).or_default();
             candidates.push(instance);
         }
     }
@@ -131,15 +130,14 @@ fn resolved_dependency_instance(
         .clone()
         .unwrap_or_else(|| instance.trait_name.clone());
     let type_identity = instance.type_identity.clone();
-    let canonical_identity = crate::instance_identity::canonical_instance_head_identity(
-        &trait_identity,
-        &argument_identities,
-    );
-    let source_identity = crate::instance_identity::canonical_instance_head_identity(
-        &instance.trait_name,
-        &argument_identities,
-    );
-    if identity != canonical_identity && identity != source_identity {
+    let names = |trait_name: &str| {
+        crate::instance_identity::is_instance_head_identity(
+            &identity,
+            trait_name,
+            &argument_identities,
+        )
+    };
+    if !names(&trait_identity) && !names(&instance.trait_name) {
         return None;
     }
     Some(ResolvedDependencyInstance {

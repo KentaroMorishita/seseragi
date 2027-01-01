@@ -261,7 +261,11 @@ const COMMANDS: &[CommandHelp] = &[
         options: &[
             option("--include-private", "Also document declarations that are not pub."),
             option("--test", "Run the code examples in documentation comments instead."),
-            option_default("--target node", "Where examples run with --test.", "node"),
+            option_default(
+                "--target node",
+                "Where examples run with --test.",
+                "the manifest's [test].target, else [run].target",
+            ),
             option_default(
                 "--output path",
                 "The output directory, inside the package.",

@@ -1,6 +1,6 @@
 use crate::{TypedCallEvidence, TypedConstraint, TypedInstanceEvidence, TypedType};
 use seseragi_syntax::InterfaceType;
-use std::collections::BTreeMap;
+use std::{cell::OnceCell, collections::BTreeMap};
 
 use super::super::TypedResolution;
 use super::super::{
@@ -160,6 +160,7 @@ fn infer_binary_instance_candidate(
         instance,
         trait_identity,
         &constraint,
+        &OnceCell::new(),
         resolution,
         scoped,
         &mut Vec::new(),
@@ -237,6 +238,7 @@ fn infer_binary_instance_candidate_from_partial(
         instance,
         trait_identity,
         &constraint,
+        &OnceCell::new(),
         resolution,
         scoped,
         &mut Vec::new(),
@@ -296,6 +298,7 @@ fn infer_functional_instance_candidate(
         instance,
         trait_identity,
         &constraint,
+        &OnceCell::new(),
         resolution,
         scoped,
         &mut Vec::new(),
@@ -311,11 +314,13 @@ pub(super) fn select_imported_instance_in_context(
     stack: &mut Vec<(String, Vec<TypedType>)>,
 ) -> Option<TypedInstanceEvidence> {
     let mut matches = Vec::new();
+    let identities = OnceCell::new();
     for instance in &resolution.resolved().dependency_instances {
         if let Some(evidence) = match_imported_instance(
             instance,
             trait_identity,
             constraint,
+            &identities,
             resolution,
             scoped,
             stack,
@@ -332,10 +337,13 @@ pub(super) fn select_imported_instance_in_context(
     Some(selected.clone())
 }
 
+/// `identities` keeps the identities of the arguments of `constraint` for the
+/// next instance that it is matched with.
 fn match_imported_instance(
     instance: &crate::ResolvedDependencyInstance,
     trait_identity: &str,
     constraint: &TypedConstraint,
+    identities: &OnceCell<Option<Vec<String>>>,
     resolution: &TypedResolution<'_>,
     scoped: &[super::ScopedCallEvidence],
     stack: &mut Vec<(String, Vec<TypedType>)>,
@@ -344,19 +352,23 @@ fn match_imported_instance(
         return None;
     }
     let (type_arguments, substitutions) = if instance.type_parameters.is_empty() {
-        let argument_identities = constraint
-            .arguments
-            .iter()
-            .map(|argument| {
-                canonical_typed_type(&super::local::without_open_arguments(argument), resolution)
+        let identities = identities
+            .get_or_init(|| {
+                constraint
+                    .arguments
+                    .iter()
+                    .map(|argument| {
+                        canonical_typed_type(
+                            &super::local::without_open_arguments(argument),
+                            resolution,
+                        )
+                    })
+                    .collect()
             })
-            .collect::<Option<Vec<_>>>()?;
-        if crate::instance_identity::canonical_instance_head_key(
-            &instance.trait_identity,
-            &instance.argument_identities,
-        ) != crate::instance_identity::canonical_instance_head_key(
-            trait_identity,
-            &argument_identities,
+            .as_deref()?;
+        if !crate::instance_identity::same_instance_head(
+            (&instance.trait_identity, &instance.argument_identities),
+            (trait_identity, identities),
         ) {
             return None;
         }
@@ -462,8 +474,7 @@ fn match_imported_instance(
 }
 
 pub(super) fn same_canonical_trait(left: &str, right: &str) -> bool {
-    crate::instance_identity::canonical_instance_head_key(left, &[])
-        == crate::instance_identity::canonical_instance_head_key(right, &[])
+    crate::instance_identity::same_trait_identity(left, right)
 }
 
 fn select_required_evidence(

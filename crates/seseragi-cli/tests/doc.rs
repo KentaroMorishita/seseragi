@@ -1,3 +1,6 @@
+#[path = "support/project_stdout.rs"]
+mod project_stdout;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -103,7 +106,7 @@ fn runs_the_doc_tests_product_fixture_without_rewriting_source() {
     );
     assert_eq!(
         String::from_utf8(output.stdout).unwrap(),
-        fs::read_to_string(project.path.join("expected.stdout")).unwrap()
+        fs::read_to_string(project_stdout::expected_file(&project.path)).unwrap()
     );
     assert_eq!(fs::read(project.source()).unwrap(), before);
 }
@@ -586,6 +589,38 @@ fn rejects_run_blocks_without_a_selected_target_before_reporting_blocks() {
     assert!(String::from_utf8(output.stderr)
         .unwrap()
         .contains("doc run target is required"));
+}
+
+#[test]
+fn the_schema_and_the_help_give_no_default_for_the_selected_target() {
+    let run = |arguments: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .args(arguments)
+            .output()
+            .unwrap();
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let schema: serde_json::Value = serde_json::from_str(&run(&["options", "--json"])).unwrap();
+    let find = |list: &serde_json::Value, key: &str, name: &str| {
+        list.as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry[key] == name)
+            .unwrap()
+            .clone()
+    };
+    let target = find(
+        &find(&schema["commands"], "name", "doc")["options"],
+        "id",
+        "target",
+    );
+    assert!(target["default"].is_null(), "{target}");
+    assert_eq!(target["manifestKey"], "test.target");
+    let help = run(&["doc", "--help"]);
+    assert!(
+        help.contains("Default: the manifest's [test].target, else [run].target"),
+        "{help}"
+    );
 }
 
 #[test]

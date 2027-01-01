@@ -1,6 +1,9 @@
 //! `seseragi options --json`, `seseragi target capabilities` and `--locked`
 //! (spec 12.19).
 
+#[path = "support/project_stdout.rs"]
+mod project_stdout;
+
 use serde_json::{json, Value};
 use std::fs;
 use std::path::Path;
@@ -186,8 +189,9 @@ fn target_capabilities_prints_the_recorded_answer() {
         Path::new("."),
         &["target", "capabilities", "process", "--json"],
     );
-    let expected = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../examples/spec/fixtures/projects/target-capabilities/expected.stdout");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/spec/fixtures/projects/target-capabilities");
+    let expected = project_stdout::expected_file(&fixture);
     assert_eq!(
         String::from_utf8_lossy(&output.stdout).replace(
             &format!("\"{}\"", env!("CARGO_PKG_VERSION")),

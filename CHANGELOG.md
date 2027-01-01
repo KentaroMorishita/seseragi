@@ -1,5 +1,21 @@
 # Change Log
 
+## [0.98.2] - 2027-01-01
+
+### Changed
+
+- Two interrupt or terminate signals of the same kind within 0.5 seconds count as one. A terminal sends Ctrl-C both to `seseragi` and to the program, and `seseragi` now passes it on. To force a program to stop, press Ctrl-C again after that time (#2762).
+- Projects with many modules that import one another are checked faster. A chain of 300 modules takes less than half the work (#2779).
+
+### Fixed
+
+- Stopping only `seseragi`, for example with `kill`, also stops the program it runs, after its finalizers. This applies to `run`, `test`, `benchmark` and `doc --test`. The program kept running after SIGTERM, and SIGINT had no effect. Windows is unchanged (#2762).
+- `seseragi format` removes line breaks inside a `let` or `fn` declaration that follows a semicolon on the same line, as it does for other declarations (#2765).
+- On JavaScript targets, a short value from a server-sent event no longer keeps the whole chunk it arrived in, nor does an unfinished line (#2767).
+- `seseragi doc --help` and `seseragi options --json` say that `--target` comes from `[test].target`, then `[run].target`. They said that the default was `node` (#2780).
+- In the editor, expanding the selection inside a `` `[...] `` list selects its elements without the `[` (#2759).
+- In the editor, comments, declarations and imports that end with a multibyte character can be folded (#2764).
+
 ## [0.98.1] - 2027-01-01
 
 ### Changed

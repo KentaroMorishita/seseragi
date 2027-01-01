@@ -324,3 +324,33 @@ fn a_comment_in_the_header_of_a_for_keeps_its_line() {
     assert_formats(&[], "let a = for x // item\n  <- [1] { x }\n");
     assert_formats(&[], "let a = for // item\n  x <- [1] { x }\n");
 }
+
+#[test]
+fn declarations_after_semicolons_join_only_their_own_header() {
+    for header in ["let b: Int = 2", "fn f x: Int -> Int = x"] {
+        for (position, _) in header.match_indices(' ') {
+            let broken = format!("{}\n  {}", &header[..position], &header[position + 1..]);
+            assert_formats(
+                &[&format!("let a = 1; {broken}\nlet c = 3\n")],
+                &format!("let a = 1; {header}\nlet c = 3\n"),
+            );
+            assert_formats(
+                &[&format!("let out = {{ let a = 1; {broken}; a }}\n")],
+                &format!("let out = {{\n  let a = 1; {header}; a\n}}\n"),
+            );
+        }
+    }
+}
+
+#[test]
+fn header_joins_preserve_comments_and_nested_statements() {
+    assert_formats(
+        &["let a = 1; let b\n= 2 // second\nlet c = 3\n"],
+        "let a = 1; let b = 2 // second\nlet c = 3\n",
+    );
+    assert_formats(
+        &["let out = {\n  let a = 1; let b\n  = 2 // second\n  b\n}\n"],
+        "let out = {\n  let a = 1; let b = 2 // second\n  b\n}\n",
+    );
+    assert_formats(&[], "let out = { let a = 1; a }\nlet b = 2\n");
+}

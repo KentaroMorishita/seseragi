@@ -12,12 +12,12 @@ mod traits;
 mod user;
 
 pub(crate) use crate::instance_identity::{
-    canonical_instance_head_identity, canonical_instance_head_key, canonical_instance_identity,
+    canonical_instance_head_identity, canonical_instance_identity, same_instance_head,
 };
 pub(crate) use contracts::{
     alias_constructor_omitted_suffix, alias_constructor_type_function, analyze_instance_contracts,
-    dependency_head, has_trait_operator_contract, CoherenceHead, HeadRelation,
-    InstanceContractIssue, SeenHeads,
+    dependency_head, has_trait_operator_contract, plain_nominal, CoherenceHead, HeadRelation,
+    InstanceContractIssue, SeenHeads, SoleNominal,
 };
 pub(crate) use show::{derived_display_requirements, DerivedParameterNeeds};
 pub(crate) use user::canonical_type_ref;
@@ -264,12 +264,10 @@ fn local_instance_conflicts(
             .into_iter()
             .find_map(|previous| {
                 let first = &local_instances[previous];
-                let exact =
-                    canonical_instance_head_key(&first.trait_identity, &first.argument_identities)
-                        == canonical_instance_head_key(
-                            &instance.trait_identity,
-                            &instance.argument_identities,
-                        );
+                let exact = same_instance_head(
+                    (&first.trait_identity, &first.argument_identities),
+                    (&instance.trait_identity, &instance.argument_identities),
+                );
                 if !same_trait(&first.trait_identity, &instance.trait_identity) {
                     return None;
                 }
@@ -332,15 +330,11 @@ fn is_derived(instance: &TypedInstance) -> bool {
 }
 
 pub(crate) fn same_trait(left: &str, right: &str) -> bool {
-    canonical_instance_head_key(left, &[]) == canonical_instance_head_key(right, &[])
+    crate::instance_identity::same_trait_identity(left, right)
 }
 
 pub(crate) fn canonical_trait(identity: &str) -> String {
-    if !identity.contains("::") && crate::prelude::trait_by_name(identity).is_some() {
-        format!("std/prelude::{identity}")
-    } else {
-        identity.to_owned()
-    }
+    crate::instance_identity::canonical_trait_identity(identity).into_owned()
 }
 
 fn standard_instance_conflicts(local_instances: &[TypedInstance]) -> Vec<DerivedInstanceIssue> {
@@ -398,37 +392,63 @@ fn local_dependency_conflicts(
     resolved: &ResolvedModule,
     local_instances: &[TypedInstance],
 ) -> Vec<DerivedInstanceIssue> {
-    let imported_heads = resolved
-        .dependency_instances
+    // A module has the instances of every module before it. Most of them are of
+    // other types, which the plain name tells without building the head.
+    let locals = local_instances
         .iter()
-        .map(dependency_head)
+        .map(|local| {
+            let head = contracts::local_head(resolved, local);
+            let trait_identity = canonical_trait(&local.trait_identity);
+            let nominal = head
+                .as_ref()
+                .and_then(|head| head.sole_nominal(&trait_identity));
+            (local, head, trait_identity, nominal)
+        })
         .collect::<Vec<_>>();
-    local_instances
+    let mut imported_heads = BTreeMap::<&str, (Vec<_>, SeenHeads)>::new();
+    for (_, _, trait_identity, _) in &locals {
+        imported_heads.entry(trait_identity).or_default();
+    }
+    for (trait_identity, (heads, seen)) in &mut imported_heads {
+        let owners = locals
+            .iter()
+            .filter(|(_, _, local_trait, _)| local_trait == trait_identity)
+            .map(|(_, _, _, nominal)| nominal.as_ref().and_then(SoleNominal::canonical))
+            .collect::<Option<Vec<_>>>();
+        for imported in &resolved.dependency_instances {
+            if !same_trait(&imported.trait_identity, trait_identity) {
+                continue;
+            }
+            if let (Some(owners), Some(plain)) = (&owners, plain_nominal(imported)) {
+                if !owners.contains(&plain) {
+                    continue;
+                }
+            }
+            let head = dependency_head(imported);
+            let nominal = head
+                .as_ref()
+                .and_then(|head| head.sole_nominal(trait_identity));
+            seen.add(nominal, heads.len());
+            heads.push((imported, head));
+        }
+    }
+    locals
         .iter()
-        .filter_map(|local| {
-            let local_head = contracts::local_head(resolved, local);
-            resolved
-                .dependency_instances
-                .iter()
-                .zip(&imported_heads)
+        .filter_map(|(local, local_head, trait_identity, nominal)| {
+            let (heads, seen) = &imported_heads[trait_identity.as_str()];
+            seen.comparable(nominal.as_ref())
+                .into_iter()
+                .map(|index| &heads[index])
                 .find_map(|(imported, imported_head)| {
-                    if !same_trait(&imported.trait_identity, &local.trait_identity) {
-                        return None;
-                    }
-                    let exact = canonical_instance_head_key(
-                        &imported.trait_identity,
-                        &imported.argument_identities,
-                    ) == canonical_instance_head_key(
-                        &local.trait_identity,
-                        &local.argument_identities,
+                    let exact = same_instance_head(
+                        (&imported.trait_identity, &imported.argument_identities),
+                        (&local.trait_identity, &local.argument_identities),
                     );
                     let relation = if exact {
                         HeadRelation::Overlap
                     } else {
-                        match (&local_head, imported_head) {
-                            (Some(left), Some(right)) => {
-                                left.relation(right, &canonical_trait(&local.trait_identity))
-                            }
+                        match (local_head, imported_head) {
+                            (Some(left), Some(right)) => left.relation(right, trait_identity),
                             _ => HeadRelation::Unproved,
                         }
                     };
