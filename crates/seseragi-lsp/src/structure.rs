@@ -70,6 +70,13 @@ pub(crate) fn folding_ranges(source: &str) -> Value {
             .ok()
             .and_then(|position| u32::try_from(position.line.checked_sub(1)?).ok())
     };
+    let last_line = |start: usize, end: usize| {
+        let mut offset = end.saturating_sub(1).max(start);
+        while offset > start && !source.is_char_boundary(offset) {
+            offset -= 1;
+        }
+        line(offset)
+    };
     let mut ranges: Vec<(u32, u32, Option<&str>)> = Vec::new();
     let tokens = significant_tokens(source);
 
@@ -86,7 +93,7 @@ pub(crate) fn folding_ranges(source: &str) -> Value {
     let surface = parse_surface_ast("", source);
     for declaration in &surface.declarations {
         let span = declaration.span();
-        if let (Some(start), Some(end)) = (line(span.start), line(span.end.saturating_sub(1))) {
+        if let (Some(start), Some(end)) = (line(span.start), last_line(span.start, span.end)) {
             if end > start {
                 ranges.push((start, end, None));
             }
@@ -100,7 +107,7 @@ pub(crate) fn folding_ranges(source: &str) -> Value {
         .filter_map(|import| {
             Some((
                 line(import.span.start)?,
-                line(import.span.end.saturating_sub(1))?,
+                last_line(import.span.start, import.span.end)?,
             ))
         })
         .collect::<Vec<_>>();
@@ -113,7 +120,7 @@ pub(crate) fn folding_ranges(source: &str) -> Value {
         .iter()
         .filter(|token| token.kind == TokenKind::TriviaComment)
     {
-        if let (Some(start), Some(end)) = (line(token.start), line(token.end.saturating_sub(1))) {
+        if let (Some(start), Some(end)) = (line(token.start), last_line(token.start, token.end)) {
             comments.push((start, end));
         }
     }
@@ -342,5 +349,16 @@ mod tests {
         assert_eq!(ranges[1], (column, column + 5, 0));
         assert_eq!(ranges[2], (column - 1, column + 6, 0));
         assert_eq!(ranges.last().unwrap(), &(0, 0, 1));
+    }
+
+    #[test]
+    fn folds_comments_ending_with_multibyte_characters() {
+        let source = "// 最初の説明\n// 二つ目の説明\n// 🙂\npub fn value -> Int = 1\n";
+        let folds = folding_ranges(source);
+        let folds = folds.as_array().unwrap();
+        assert!(
+            folds.contains(&json!({"startLine": 0, "endLine": 2, "kind": "comment"})),
+            "{folds:?}"
+        );
     }
 }
