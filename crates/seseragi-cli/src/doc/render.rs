@@ -724,7 +724,9 @@ fn public_signature(
             "struct" => format!(" {body}"),
             _ => format!(" = {body}"),
         });
-        return format!("{kind} {name}{parameters}{body}{constraints}");
+        // `opaque-type` is `opaque type` in the source.
+        let keyword = kind.replace('-', " ");
+        return format!("{keyword} {name}{parameters}{body}{constraints}");
     }
     let keyword = match kind {
         "value" => "let",

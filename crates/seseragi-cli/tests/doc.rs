@@ -740,6 +740,10 @@ pub struct Pair<A> { first: A, second: A }
 
 pub newtype Id = Int
 
+pub opaque type Hidden<A> = | Shown A
+
+pub opaque struct Locked { value: Int }
+
 pub alias Ids = Array<Id>
 
 pub trait Ordered<A> where Eq<A> {
@@ -778,6 +782,8 @@ pub operator infixl 6 <+> left: Int -> right: Int -> Int = left + right
         ("Tree", "type Tree&lt;A&gt;", "A tree."),
         ("Pair", "struct Pair&lt;A&gt; { first: A, second: A }", ""),
         ("Id", "newtype Id = Int", ""),
+        ("Hidden", "opaque type Hidden&lt;A&gt;", ""),
+        ("Locked", "opaque struct Locked", ""),
         ("Ids", "alias Ids = Array&lt;Id&gt;", ""),
         ("Ordered", "trait Ordered&lt;A&gt; where Eq&lt;A&gt;", ""),
         ("Wrap", "trait Wrap&lt;F&lt;_&gt;&gt;", ""),
