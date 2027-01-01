@@ -422,7 +422,7 @@ pub(crate) fn type_block_with(
         result,
         &base_context
             .with_scope(&mut locals, &inferred_callables)
-            .with_expected(base_context.expected().cloned()),
+            .with_result_expected(base_context),
     );
     let type_ref = application_argument_type_from_expr(&result_analysis.value);
     let semantic_type = result_analysis.semantic_type.clone();

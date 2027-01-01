@@ -19,6 +19,8 @@ fn apply<A> a: A -> f: (A -> String) -> String = f a
 fn both<A> f: (A -> String) -> g: (A -> String) -> a: A -> String = f a + g a
 fn pair<A> p: (A -> String, A -> String) -> a: A -> String = match p { (f, g) -> f a + g a }
 fn all<A> fs: Array<A -> String> -> a: A -> String = show [f a | f <- fs]
+fn optional r: { z?: Int } -> String = show r.z
+fn full -> { x: String, y: Int } = { x: "a", y: 1 }
 fn part -> { y: Int } = { y: 1 }
 "#;
 
@@ -46,6 +48,8 @@ fn a_function_that_needs_a_field_the_caller_does_not_pass_is_rejected() {
         "let bad = both count name (part ())",
         "let bad = pair (count, name) (part ())",
         "let bad = all [count, name] (part ())",
+        // The branches have different types, and no single one is expected yet.
+        "let bad = both optional count (if True then full () else part ())",
         "let bad = Handler { run: name }",
         "let bad: { y: Int } -> String = name",
         "fn bad -> ({ y: Int } -> String) = name",
@@ -73,6 +77,12 @@ fn a_function_that_ignores_a_passed_field_is_accepted() {
         "let good = all [count, name] { x: \"a\", y: 1 }",
         "let good = all [name, count] { x: \"a\", y: 1 }",
         "let good = [count, name, count]",
+        "let good = both optional name (full ())",
+        "let good = both name optional (full ())",
+        "fn good r: { x: String, y: Int } -> String = both optional name r",
+        "let good = both optional name (if True then full () else full ())",
+        "let good = both optional name (match True { True -> full ()\n False -> full () })",
+        "let good = both optional name { let r = full ()\n r }",
         "let good = useName (\\f -> f { x: \"a\", y: 1 })",
     ] {
         let errors = errors(expression);

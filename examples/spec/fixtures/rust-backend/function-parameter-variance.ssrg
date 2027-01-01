@@ -25,6 +25,8 @@ fn give -> (N -> String) = shown
 fn apply<A> a: A -> f: (A -> String) -> String = f a
 fn both<A> f: (A -> String) -> g: (A -> String) -> a: A -> String = f a + g a
 fn all<A> fs: Array<A -> String> -> a: A -> String = show [f a | f <- fs]
+fn noted r: { note?: String } -> String = show r.note
+fn three<A> f: (A -> String) -> g: (A -> String) -> h: (A -> String) -> a: A -> String = f a + g a + h a
 fn name r: Full -> String = r.x
 fn step state: Full -> n: Int -> Full = full (state.y + n)
 fn read r: Part -> Maybe<String> = r.x
@@ -50,4 +52,7 @@ pub effect fn main -> Unit with Console fails ConsoleError = do {
   println (full 7 |> both count name)
   println (all [count, name] (full 8))
   println (show [f { x: "b", y: 9 } | f <- [shown, count]])
+  println (both noted name (full 10))
+  println (three count shown name (full 11))
+  println (apply (if True then full 12 else full 13) noted)
 }

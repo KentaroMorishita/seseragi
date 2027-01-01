@@ -1498,7 +1498,7 @@ pub(crate) fn type_known_application_with_explicit(
             Some(success) => Some(expect_success(expected, success, context)),
             None => expected,
         };
-        let argument_context = context.with_expected(expected);
+        let argument_context = context.with_open_expected(expected);
         let analysis = type_argument(argument, &argument_context);
         let retry_position = if has_open_type_arguments(&analysis, argument) {
             argument_order.len()
