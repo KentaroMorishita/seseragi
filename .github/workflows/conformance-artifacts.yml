@@ -86,7 +86,7 @@ jobs:
           node-version: "24.22.1"
       - run: bun install --frozen-lockfile
       - name: Check standalone rust-backend fixtures with strict tsc
-        run: cargo test --locked -p seseragi-driver --test strict_ts_fixtures
+        run: cargo test --locked -p seseragi-driver --test strict_ts_fixtures -- --ignored
 
   generated-artifacts:
     runs-on: ubuntu-24.04

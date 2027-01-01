@@ -172,6 +172,7 @@ fn check_against_known_failures(actual: &BTreeMap<String, BTreeMap<String, usize
 }
 
 #[test]
+#[ignore = "runs in the dedicated strict-ts-fixtures CI job to avoid duplicating the tsc sweep in native"]
 fn standalone_rust_backend_fixtures_pass_strict_typescript() {
     let root = repository_root();
     let tsc = find_tsc(&root);
