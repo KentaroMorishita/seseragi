@@ -708,3 +708,46 @@ pub let benchmarks:b.Benchmark = b.suite "grace-zero" [
         Some("resource-leak"),
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn baseline_preserves_filesystem_traversal_from_command_cwd() {
+    let scratch = tempfile::tempdir().unwrap();
+    let directory = scratch.path();
+    let package = package(directory);
+    write_case(&package, "b.benchmark \"case\" (e.succeed ())");
+    for target in ["node", "native"] {
+        let output = directory.join(target);
+        fs::create_dir_all(output.join("actual/sub")).unwrap();
+        std::os::unix::fs::symlink("actual/sub", output.join("link")).unwrap();
+        let unrelated = output.join("base");
+        let intended = output.join("actual/base");
+        fs::write(&unrelated, "unrelated").unwrap();
+        fs::write(&intended, "intended").unwrap();
+        let save = |path: &str| {
+            run(
+                &package,
+                directory,
+                target,
+                &["--save-baseline", &format!("{target}/{path}")],
+            )
+        };
+        for path in ["missing/../base", "base/", "actual"] {
+            let failure = save(path);
+            assert_eq!(
+                failure.status.code(),
+                Some(1),
+                "{target} {path}: {failure:?}"
+            );
+            assert!(String::from_utf8_lossy(&failure.stderr).contains("benchmark baseline save"));
+            assert_eq!(fs::read_to_string(&unrelated).unwrap(), "unrelated");
+            assert_eq!(fs::read_to_string(&intended).unwrap(), "intended");
+            assert_eq!(fs::read_dir(&output).unwrap().count(), 3);
+        }
+        successful(save("link/../base"));
+        assert_eq!(fs::read_to_string(unrelated).unwrap(), "unrelated");
+        let saved: Value = serde_json::from_slice(&fs::read(intended).unwrap()).unwrap();
+        assert_eq!(saved["schema"], 1);
+        assert_eq!(fs::read_dir(output.join("actual")).unwrap().count(), 2);
+    }
+}
