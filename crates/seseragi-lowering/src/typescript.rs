@@ -841,6 +841,7 @@ pub fn lower_core_module_to_typescript_ir_with_options(
     options: &TypeScriptLoweringOptions,
 ) -> Result<TypeScriptModule, TypeScriptLoweringError> {
     let recursive_effect_types = recursive::providerless_effect_types(&module);
+    let cyclic_symbols = recursive::cyclic_symbols(&module);
     let scalar_globals = plan.scalar_globals.clone().with_module(&module);
     let mut module_imports = lower_module_imports(&module, plan)?;
     module_imports.type_names = module_imports
@@ -1140,8 +1141,7 @@ pub fn lower_core_module_to_typescript_ir_with_options(
                     value_type = (!function.is_effect
                         && function.type_parameters.is_empty()
                         && function.constraints.is_empty()
-                        && crate::core_free_variables(&function.body)
-                            .is_some_and(|free| free.names.contains(&function.symbol)))
+                        && cyclic_symbols.contains(&function.symbol))
                     .then(|| function.value_type.as_ref())
                     .flatten()
                     .map(|ty| types::type_ref_from_core_type(ty, &scoped_types))

@@ -1155,6 +1155,32 @@ pub(super) fn type_ref_from_core_type_with_erasure(
         {
             TypeScriptType::Range
         }
+        CoreType::Named { name, arguments } if name == "Range" && arguments.len() == 1 => {
+            let bound = type_ref_from_core_type_with_erasure(
+                &arguments[0],
+                imported_types,
+                type_constructor_parameters,
+            )?;
+            TypeScriptType::Record {
+                fields: vec![
+                    super::TypeScriptRecordTypeField {
+                        name: "start".to_owned(),
+                        optional: false,
+                        type_ref: bound.clone(),
+                    },
+                    super::TypeScriptRecordTypeField {
+                        name: "end".to_owned(),
+                        optional: false,
+                        type_ref: bound,
+                    },
+                    super::TypeScriptRecordTypeField {
+                        name: "inclusive".to_owned(),
+                        optional: false,
+                        type_ref: TypeScriptType::Boolean,
+                    },
+                ],
+            }
+        }
         CoreType::Named { name, arguments }
             if imported_types.private_representation
                 && imported_types.private_struct_names.contains(name) =>
