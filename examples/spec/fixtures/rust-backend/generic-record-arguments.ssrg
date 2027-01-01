@@ -29,6 +29,7 @@ pub effect fn main -> Unit with Console fails ConsoleError = do {
   println $ shown (reduceUntil { y: 6 } (\a -> \_ -> Done a) [0])
   println $ shownAll (array.singleton { y: 7 })
   println $ shownMap (map.singleton 1 { y: 8 })
+  println $ shownMap (map.insert 2 { y: 9 } (stored ()))
   println $ shown (maybe.withDefault { y: 10 } Nothing)
   println $ shown (Both { left: { y: 11 }, right: full () }).left
   println $ shown (reduce (required 12) keep [0])
