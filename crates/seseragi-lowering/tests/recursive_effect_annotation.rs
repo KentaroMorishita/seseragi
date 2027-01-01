@@ -286,3 +286,40 @@ fn mutually_recursive_maybe_array_and_record_keep_type_annotations() {
         generated.typescript
     );
 }
+
+#[test]
+fn generic_recursive_effect_and_local_adt_keep_type_annotations() {
+    let source = concat!(
+        "import * as effects from \"std/effect\"\n",
+        "type Step = | Done | More Int\n",
+        "effect fn repeatItem<A> item: A -> n: Int -> A = if n <= 0 then effects.succeed item else repeatItem item (n - 1)\n",
+        "rec {\n",
+        "  fn stepA n: Int -> Step = if n <= 0 then Done else stepB (n - 1)\n",
+        "  fn stepB n: Int -> Step = if n <= 0 then More 1 else stepA (n - 1)\n",
+        "}\n",
+    );
+    let typescript =
+        lower_core_module_to_typescript_ir(core(source)).expect("valid test lowering input");
+    let generated = emit_typescript_module(typescript, source).expect("valid test lowering input");
+    assert!(
+        generated.typescript.contains(
+            "const repeatItem: <A>(argument: A) => (argument: number) => Effect<{  }, never, A> ="
+        ),
+        "{}",
+        generated.typescript
+    );
+    assert!(
+        generated
+            .typescript
+            .contains("const stepA: (argument: number) => Step ="),
+        "{}",
+        generated.typescript
+    );
+    assert!(
+        generated
+            .typescript
+            .contains("const stepB: (argument: number) => Step ="),
+        "{}",
+        generated.typescript
+    );
+}

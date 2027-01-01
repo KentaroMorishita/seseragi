@@ -118,19 +118,21 @@ fn closed_canonical_contract_keeps_source_and_returned_function_stages() {
 }
 
 #[test]
-fn declaration_guards_keep_generics_and_dictionaries_out() {
+fn declaration_guards_keep_constructors_and_dictionaries_out() {
     let original = module();
     let mut effect = original.clone();
     effect.functions[0].is_effect = true;
     assert!(accepted(&effect));
-    for parameter in [
-        TypeParameter::value("Unit"),
-        TypeParameter::constructor("Effect", 3),
-    ] {
-        let mut generic = original.clone();
-        generic.functions[0].type_parameters.push(parameter);
-        assert!(!accepted(&generic));
-    }
+    let mut generic_constructor = original.clone();
+    generic_constructor.functions[0]
+        .type_parameters
+        .push(TypeParameter::constructor("Effect", 3));
+    assert!(!accepted(&generic_constructor));
+    let mut generic_value = original.clone();
+    generic_value.functions[0]
+        .type_parameters
+        .push(TypeParameter::value("Unit"));
+    assert!(accepted(&generic_value));
     let mut dictionary = original;
     dictionary.functions[0]
         .constraints
@@ -199,7 +201,17 @@ fn lexical_nominals_and_ambiguous_import_owners_are_not_prelude_types() {
         name: "Unit".into(),
         arguments: Vec::new(),
     };
-    assert!(!accepted(&nominal));
+    let checked = providerless_effect_type(&nominal, &nominal.functions[0]).unwrap();
+    let CoreType::Function { result, .. } = checked else {
+        panic!("expected function type")
+    };
+    let CoreType::ExternalNamed { arguments, .. } = result.as_ref() else {
+        panic!("expected Effect type")
+    };
+    assert!(matches!(
+        &arguments[2],
+        CoreType::ExternalNamed { canonical, .. } if canonical == "local::Unit"
+    ));
     let mut ambiguous = original;
     channels(ambiguous.functions[0].value_type.as_mut().unwrap())[2] = CoreType::Named {
         name: "Alias".into(),
