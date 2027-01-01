@@ -171,6 +171,44 @@ pub(super) fn validate(report: &Value) -> Result<(), String> {
     Ok(())
 }
 
+// Compare 100 * current > 100 * baseline + baseline * percent exactly.
+// Each nonzero, positive binary64 value is a significand times a power of two.
+fn exceeds_threshold(current: f64, baseline: f64, percent: f64) -> bool {
+    if current <= baseline || baseline == 0.0 || percent == 0.0 {
+        return current > baseline;
+    }
+    fn parts(x: f64) -> (u128, i32) {
+        let exponent = (x.to_bits() >> 52) as i32;
+        let fraction = x.to_bits() & ((1 << 52) - 1);
+        let implicit = u64::from(exponent != 0) << 52;
+        ((implicit | fraction) as u128, exponent.max(1) - 1075)
+    }
+    // Products use at most 106 bits. Put the leading bit at 126 to leave
+    // room for the carry when adding two products.
+    fn normalize(n: u128, exponent: i32) -> (i32, u128) {
+        let shift = n.leading_zeros() - 1;
+        (exponent - shift as i32, n << shift)
+    }
+    let (c, ce) = parts(current);
+    let (b, be) = parts(baseline);
+    let (p, pe) = parts(percent);
+    let (left_exp, left) = normalize(c * 100, ce);
+    let base = normalize(b * 100, be);
+    let increase = normalize(b * p, be + pe);
+    let (exp, large) = base.max(increase);
+    let (small_exp, small) = base.min(increase);
+    match left_exp - exp {
+        ..0 => false,
+        // Only the smaller addend can lose fractional bits. Flooring the
+        // right side preserves strict comparison with an integer left side.
+        gap @ 0..=1 => {
+            let aligned = small.checked_shr((exp - small_exp) as u32).unwrap_or(0);
+            (left << gap) > large + aligned
+        }
+        _ => true,
+    }
+}
+
 pub(super) fn compare(current: &Value, baseline: &Value) -> Result<Vec<Value>, String> {
     validate(baseline)?;
     let a = &current["metadata"];
@@ -209,14 +247,13 @@ pub(super) fn compare(current: &Value, baseline: &Value) -> Result<Vec<Value>, S
             "new"
         } else if entry["inputSize"].as_f64() != old.unwrap()["inputSize"].as_f64() {
             "incomparable"
-        } else if entry["summary"]["median"].as_f64().unwrap()
-            > old.unwrap()["summary"]["median"].as_f64().unwrap()
-                * (1.0
-                    + current["config"]["regressionThresholdPercent"]
-                        .as_f64()
-                        .unwrap()
-                        / 100.0)
-        {
+        } else if exceeds_threshold(
+            entry["summary"]["median"].as_f64().unwrap(),
+            old.unwrap()["summary"]["median"].as_f64().unwrap(),
+            current["config"]["regressionThresholdPercent"]
+                .as_f64()
+                .unwrap(),
+        ) {
             "regression"
         } else {
             "unchanged"
@@ -321,6 +358,36 @@ mod tests {
             let mut changed = original.clone();
             changed["cases"][0]["summary"]["median"] = json!(value);
             inputs.push(json!({"current":changed,"baseline":original}));
+        }
+        // Exercise both implementations with valid reports and independently
+        // specified boundaries, including a product that would overflow f64.
+        for (base, percent, limit) in [
+            (100.0, 13.0, 113.0_f64),
+            (100.0, 5.0, 105.0),
+            (100.0, 0.0, 100.0),
+            (2.0_f64.powi(1022), 50.0, 1.5 * 2.0_f64.powi(1022)),
+            (f64::from_bits(2), 50.0, f64::from_bits(3)),
+        ] {
+            let fixed = |value: f64| {
+                let mut r = report();
+                r["config"]["regressionThresholdPercent"] = json!(percent);
+                r["cases"][0]["samples"] = json!([value, value, value]);
+                r["cases"][0]["summary"] = json!({
+                    "median": value, "minimum": value, "maximum": value,
+                    "medianAbsoluteDeviation": 0, "sampleCount": 3
+                });
+                r
+            };
+            let baseline = fixed(base);
+            for (value, status) in [
+                (limit.next_down(), "unchanged"),
+                (limit, "unchanged"),
+                (limit.next_up(), "regression"),
+            ] {
+                let current = fixed(value);
+                assert_eq!(compare(&current, &baseline).unwrap()[0]["status"], status);
+                inputs.push(json!({"current":current,"baseline":baseline}));
+            }
         }
         let scratch = tempfile::tempdir().unwrap();
         let path = scratch.path().join("inputs.json");

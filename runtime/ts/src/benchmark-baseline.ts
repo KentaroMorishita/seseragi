@@ -93,6 +93,23 @@ export function validateBaseline(value: unknown): BenchmarkReport {
   }
   return value as BenchmarkReport
 }
+
+// Express nonnegative binary64 values in units of 2^-1074 so the
+// comparison never rounds an intermediate multiplier or overflows.
+function exceedsThreshold(current: number, baseline: number, percent: number) {
+  const view = new DataView(new ArrayBuffer(8))
+  function units(value: number) {
+    view.setFloat64(0, value)
+    const bits = view.getBigUint64(0)
+    const exponent = (bits >> 52n) & 0x7ffn
+    const implicit = 1n << 52n
+    const fraction = bits & (implicit - 1n)
+    return exponent === 0n ? fraction : (implicit | fraction) << (exponent - 1n)
+  }
+  const base = units(baseline)
+  return (units(current) - base) * units(100) > base * units(percent)
+}
+
 export function compareBaseline(
   current: BenchmarkReport,
   input: unknown
@@ -133,11 +150,13 @@ export function compareBaseline(
       const currentMedian = entry.summary!.median
       comparison.push({
         name: entry.name,
-        status:
-          currentMedian >
-          baselineMedian * (1 + current.config.regressionThresholdPercent / 100)
-            ? "regression"
-            : "unchanged",
+        status: exceedsThreshold(
+          currentMedian,
+          baselineMedian,
+          current.config.regressionThresholdPercent
+        )
+          ? "regression"
+          : "unchanged",
         baselineMedian,
         currentMedian,
       })
