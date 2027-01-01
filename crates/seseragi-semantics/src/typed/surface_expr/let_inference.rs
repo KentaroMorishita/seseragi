@@ -781,6 +781,42 @@ pub(super) fn names_open_value(
         })
 }
 
+/// Whether an expression calls a generic function without type arguments, such
+/// as `maps.empty ()`. Its arguments may leave the result open, as they may
+/// for a name.
+pub(super) fn calls_generic_function(
+    expression: &SurfaceExpr,
+    context: &PureExpressionContext<'_>,
+) -> bool {
+    let mut callee = expression;
+    let mut called = false;
+    loop {
+        callee = match callee {
+            SurfaceExpr::Grouped { value, .. } => value,
+            SurfaceExpr::Application { function, .. } => {
+                called = true;
+                function
+            }
+            _ => break,
+        };
+    }
+    called
+        && matches!(
+            callee,
+            SurfaceExpr::Name {
+                type_arguments: None,
+                ..
+            } | SurfaceExpr::Member {
+                type_arguments: None,
+                ..
+            }
+        )
+        && context
+            .target(callee.span())
+            .and_then(|target| context.callable_value(target))
+            .is_some_and(|callable| !callable.type_parameters.is_empty())
+}
+
 /// The operand types of a standard operator, solved together: `Nothing` in
 /// `Nothing == Just 1`, or `w` after `let w = Nothing`, takes `Maybe<Int>`
 /// from the other side. An operand stays `None` when the equations leave it
