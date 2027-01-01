@@ -22,6 +22,7 @@ pub(crate) mod block;
 mod comprehension;
 pub(crate) mod conditional;
 mod cons;
+mod declared_type;
 pub(crate) mod do_binding;
 pub(crate) mod effectful_for;
 mod expected;
@@ -57,6 +58,9 @@ pub(crate) struct PureExpressionContext<'a> {
     expected: Option<SemanticValueType>,
     /// Whether later arguments of a generic call may still change `expected`.
     expected_may_change: bool,
+    /// The type that the declaration of a parameter gives, with holes for what
+    /// its type parameters leave open. No other argument changes the rest.
+    declared: Option<std::rc::Rc<crate::TypedType>>,
     /// Shared by the expressions inside one comparison or `do` block.
     retyped: Option<retyped::RetypedExpressions>,
 }
@@ -79,6 +83,7 @@ impl<'a> PureExpressionContext<'a> {
             resolution,
             expected: None,
             expected_may_change: false,
+            declared: None,
             retyped: None,
         }
     }
@@ -96,6 +101,7 @@ impl<'a> PureExpressionContext<'a> {
             resolution: self.resolution,
             expected,
             expected_may_change: false,
+            declared: None,
             retyped: self.retyped.clone(),
         }
     }
@@ -104,6 +110,7 @@ impl<'a> PureExpressionContext<'a> {
     pub(super) fn with_branch_expected(&self, expected: Option<SemanticValueType>) -> Self {
         Self {
             expected_may_change: self.expected_may_change,
+            declared: self.declared.clone(),
             ..self.with_expected(expected)
         }
     }
@@ -112,6 +119,7 @@ impl<'a> PureExpressionContext<'a> {
     pub(super) fn with_result_expected(&self, block: &Self) -> Self {
         Self {
             expected_may_change: block.expected_may_change,
+            declared: block.declared.clone(),
             ..self.with_expected(block.expected().cloned())
         }
     }
@@ -122,6 +130,11 @@ impl<'a> PureExpressionContext<'a> {
             expected_may_change: true,
             ..self.with_expected(expected)
         }
+    }
+
+    pub(super) fn with_declared(mut self, declared: Option<crate::TypedType>) -> Self {
+        self.declared = declared.map(std::rc::Rc::new);
+        self
     }
 
     /// Lets the expressions typed in this context share their analyses.
@@ -905,6 +918,7 @@ impl<'a> PureExpressionContext<'a> {
             resolution: self.resolution,
             expected: self.expected.clone(),
             expected_may_change: self.expected_may_change,
+            declared: self.declared.clone(),
             retyped: self.retyped.clone(),
         }
     }
@@ -1059,10 +1073,9 @@ fn type_with_shown_fields(
             // The call drops them once it has fixed the parameter.
             return type_owned_expression(expression, context);
         }
-        return type_with_shown_fields(
-            expression,
-            &context.with_expected(context.expected().cloned()),
-        );
+        let mut closed = context.with_expected(context.expected().cloned());
+        closed.declared = context.declared.clone();
+        return type_with_shown_fields(expression, &closed);
     }
     let mut analysis = type_owned_expression(expression, context);
     hidden_fields::drop_hidden_fields(&mut analysis, context.expected());
