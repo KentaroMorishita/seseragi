@@ -1728,7 +1728,9 @@ describe("Playground project compiler boundary", () => {
     const files = await Promise.all(
       ["main", "operations"].map(async (name) => ({
         path: `${name}.ssrg`,
-        source: await Bun.file(new URL(`src/${name}.ssrg`, root)).text(),
+        source: await Bun.file(
+          new URL(`${root}src/${name}.ssrg`, import.meta.url)
+        ).text(),
       }))
     )
     const expected = await Bun.file(
