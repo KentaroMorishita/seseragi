@@ -160,6 +160,21 @@ function memoryWebStorage(): Storage {
   }
 }
 
+async function projectStdout(
+  root: URL,
+  format: "file" | "inline" | "default" = "file"
+): Promise<string> {
+  if (format === "default") {
+    return Bun.file(new URL("expected.stdout", root)).text()
+  }
+  const manifest = new URL("project.expect.json", root)
+  const { stdout } = await Bun.file(manifest).json()
+  if (typeof stdout !== "string" || stdout.length === 0) {
+    throw new Error(`${manifest.pathname} requires stdout`)
+  }
+  return format === "inline" ? stdout : Bun.file(new URL(stdout, root)).text()
+}
+
 describe("Playground project compiler boundary", () => {
   const request: ProjectRequest = {
     schema: 1,
@@ -380,16 +395,16 @@ describe("Playground project compiler boundary", () => {
     ).toEqual({ stdout: "42", debug: "()" })
   })
 
-  for (const fixtureName of [
-    "effect-match",
-    "effect-until",
-    "monoid-wrappers",
-    "transformers",
-    "array-index",
-    "char-literal",
-    "hkt-erasure",
-    "callable-values",
-  ]) {
+  for (const [fixtureName, format] of [
+    ["effect-match", "file"],
+    ["effect-until", "file"],
+    ["monoid-wrappers", "file"],
+    ["transformers", "file"],
+    ["array-index", "inline"],
+    ["char-literal", "inline"],
+    ["hkt-erasure", "file"],
+    ["callable-values", "default"],
+  ] as const) {
     test(`executes ${fixtureName} across named and namespace imports`, async () => {
       const fixture = new URL(
         `../../../examples/spec/fixtures/projects/${fixtureName}/`,
@@ -421,7 +436,7 @@ describe("Playground project compiler boundary", () => {
         compiled.entry.contract
       )
       expect(result.stdout).toBe(
-        (await Bun.file(new URL("expected.stdout", fixture)).text()).trimEnd()
+        (await projectStdout(fixture, format)).trimEnd()
       )
     })
   }
@@ -469,9 +484,7 @@ describe("Playground project compiler boundary", () => {
       compiled.entry.path,
       compiled.entry.contract
     )
-    expect(result.stdout).toBe(
-      (await Bun.file(new URL("expected.stdout", fixture)).text()).trimEnd()
-    )
+    expect(result.stdout).toBe((await projectStdout(fixture)).trimEnd())
   })
 
   test("analyzes, compiles, and executes the portable std parity package", async () => {
@@ -590,9 +603,7 @@ describe("Playground project compiler boundary", () => {
         response.entry.contract
       )
     ).toEqual({
-      stdout: (
-        await Bun.file(new URL("expected.stdout", fixture)).text()
-      ).trimEnd(),
+      stdout: (await projectStdout(fixture, "default")).trimEnd(),
       debug: "()",
     })
   })
@@ -938,9 +949,7 @@ describe("Playground project compiler boundary", () => {
       import.meta.url
     )
     const source = await Bun.file(new URL("src/main.ssrg", fixture)).text()
-    const expectedOutput = await Bun.file(
-      new URL("expected.stdout", fixture)
-    ).text()
+    const expectedOutput = await projectStdout(fixture)
     const response = await compileProject({
       schema: 1,
       entry: "main.ssrg",
@@ -979,9 +988,7 @@ describe("Playground project compiler boundary", () => {
       import.meta.url
     )
     const source = await Bun.file(new URL("src/main.ssrg", fixture)).text()
-    const expectedOutput = await Bun.file(
-      new URL("expected.stdout", fixture)
-    ).text()
+    const expectedOutput = await projectStdout(fixture)
     const response = await compileProject({
       schema: 1,
       entry: "main.ssrg",
@@ -1018,9 +1025,7 @@ describe("Playground project compiler boundary", () => {
         import.meta.url
       )
       const source = await Bun.file(new URL("src/main.ssrg", fixture)).text()
-      const expectedOutput = await Bun.file(
-        new URL("expected.stdout", fixture)
-      ).text()
+      const expectedOutput = await projectStdout(fixture)
       const response = await compileProject({
         schema: 1,
         entry: "main.ssrg",
@@ -1055,7 +1060,7 @@ describe("Playground project compiler boundary", () => {
     const [main, evidence, expectedOutput] = await Promise.all([
       Bun.file(new URL("src/main.ssrg", fixture)).text(),
       Bun.file(new URL("src/evidence.ssrg", fixture)).text(),
-      Bun.file(new URL("expected.stdout", fixture)).text(),
+      projectStdout(fixture),
     ])
     const response = await compileProject({
       schema: 1,
@@ -1091,7 +1096,7 @@ describe("Playground project compiler boundary", () => {
       import.meta.url
     )
     const source = await Bun.file(new URL("src/main.ssrg", fixture)).text()
-    const expected = await Bun.file(new URL("expected.stdout", fixture)).text()
+    const expected = await projectStdout(fixture)
     const response = await compileProject({
       schema: 1,
       entry: "main.ssrg",
@@ -1355,10 +1360,11 @@ describe("Playground project compiler boundary", () => {
   })
 
   test("executes only modules reachable from the project entry", async () => {
-    const fixture = new URL(
-      "../../../examples/spec/fixtures/projects/entry-rooted-runtime/src/",
+    const root = new URL(
+      "../../../examples/spec/fixtures/projects/entry-rooted-runtime/",
       import.meta.url
     )
+    const fixture = new URL("src/", root)
     const response = await compileProject({
       schema: 1,
       entry: "main.ssrg",
@@ -1386,7 +1392,7 @@ describe("Playground project compiler boundary", () => {
         response.entry.path,
         response.entry.contract
       )
-    ).toEqual({ stdout: "entry graph only", debug: "()" })
+    ).toEqual({ stdout: (await projectStdout(root)).trimEnd(), debug: "()" })
   })
 
   test("keeps compile diagnostics for an unreachable source file", async () => {
@@ -1522,12 +1528,11 @@ describe("Playground project compiler boundary", () => {
   })
 
   test("executes local effect functions with capture and cold declarations", async () => {
-    const source = await Bun.file(
-      new URL(
-        "../../../examples/spec/fixtures/projects/local-effect-fn/src/main.ssrg",
-        import.meta.url
-      )
-    ).text()
+    const fixture = new URL(
+      "../../../examples/spec/fixtures/projects/local-effect-fn/",
+      import.meta.url
+    )
+    const source = await Bun.file(new URL("src/main.ssrg", fixture)).text()
     const response = await compile("local-effect-fn.ssrg", source)
     expect(response.status).toBe("success")
     if (response.status !== "success" || !response.entry)
@@ -1538,18 +1543,17 @@ describe("Playground project compiler boundary", () => {
         response.entry
       )
     ).toEqual({
-      stdout: "7\n(True, 9)\n1\n42\n(2, 3)",
+      stdout: (await projectStdout(fixture, "inline")).trimEnd(),
       debug: "()",
     })
   })
 
   test("executes explicit recursive closure groups", async () => {
-    const source = await Bun.file(
-      new URL(
-        "../../../examples/spec/fixtures/projects/local-rec/src/main.ssrg",
-        import.meta.url
-      )
-    ).text()
+    const fixture = new URL(
+      "../../../examples/spec/fixtures/projects/local-rec/",
+      import.meta.url
+    )
+    const source = await Bun.file(new URL("src/main.ssrg", fixture)).text()
     const response = await compile("local-rec.ssrg", source)
     expect(response.status).toBe("success")
     if (response.status !== "success" || !response.entry)
@@ -1560,7 +1564,7 @@ describe("Playground project compiler boundary", () => {
         response.entry
       )
     ).toEqual({
-      stdout: "(True, True)\n7\n(True, 42)\n42\n7\n7",
+      stdout: (await projectStdout(fixture, "default")).trimEnd(),
       debug: "()",
     })
   })
@@ -1687,18 +1691,17 @@ describe("Playground project compiler boundary", () => {
   })
 
   test("executes opaque structs through a public facade without exposing fields", async () => {
-    const root = "../../../examples/spec/fixtures/projects/opaque-struct/"
+    const root = new URL(
+      "../../../examples/spec/fixtures/projects/opaque-struct/",
+      import.meta.url
+    )
     const files = await Promise.all(
       ["main", "domain", "facade"].map(async (name) => ({
         path: `${name}.ssrg`,
-        source: await Bun.file(
-          new URL(`${root}src/${name}.ssrg`, import.meta.url)
-        ).text(),
+        source: await Bun.file(new URL(`src/${name}.ssrg`, root)).text(),
       }))
     )
-    const expected = await Bun.file(
-      new URL(`${root}expected.stdout`, import.meta.url)
-    ).text()
+    const expected = await projectStdout(root, "default")
     const response = await compileProject({
       schema: 1,
       entry: "main.ssrg",
@@ -1725,9 +1728,7 @@ describe("Playground project compiler boundary", () => {
     const files = await Promise.all(
       ["main", "operations"].map(async (name) => ({
         path: `${name}.ssrg`,
-        source: await Bun.file(
-          new URL(`${root}src/${name}.ssrg`, import.meta.url)
-        ).text(),
+        source: await Bun.file(new URL(`src/${name}.ssrg`, root)).text(),
       }))
     )
     const expected = await Bun.file(
@@ -1919,9 +1920,7 @@ describe("Playground project compiler boundary", () => {
       import.meta.url
     )
     const source = await Bun.file(new URL("src/main.ssrg", fixture)).text()
-    const expectedOutput = await Bun.file(
-      new URL("expected.stdout", fixture)
-    ).text()
+    const expectedOutput = await projectStdout(fixture)
     const response = await compile("logical-short-circuit.ssrg", source)
 
     expect(response.status).toBe("success")
@@ -1973,9 +1972,7 @@ describe("Playground project compiler boundary", () => {
       import.meta.url
     )
     const source = await Bun.file(new URL("src/main.ssrg", fixture)).text()
-    const expectedOutput = await Bun.file(
-      new URL("expected.stdout", fixture)
-    ).text()
+    const expectedOutput = await projectStdout(fixture)
     const response = await compile("prelude-reduce-lambda.ssrg", source)
 
     expect(response.status).toBe("success")
@@ -2035,10 +2032,11 @@ describe("Playground project compiler boundary", () => {
   })
 
   test("keeps module nominal identity inside nested generics", async () => {
-    const fixture = new URL(
-      "../../../examples/spec/fixtures/projects/module-generic-nominal-identity/vendor/ui/src/",
+    const root = new URL(
+      "../../../examples/spec/fixtures/projects/module-generic-nominal-identity/",
       import.meta.url
     )
+    const fixture = new URL("vendor/ui/src/", root)
     const main = `import * as model from "./model"
 import { child, items, signaled, view, wrapped } from "./component"
 import * as html from "std/web/html"
@@ -2092,14 +2090,15 @@ pub fn aliased unit: Unit -> html.Html<LocalAction> = view ()
         response.entry.path,
         response.entry.contract
       )
-    ).toEqual({ stdout: "module generic identity: ok", debug: "()" })
+    ).toEqual({ stdout: (await projectStdout(root)).trimEnd(), debug: "()" })
   })
 
   test("keeps imported generic identity in public struct fields", async () => {
-    const fixture = new URL(
-      "../../../examples/spec/fixtures/projects/struct-field-generic-identity/src/",
+    const root = new URL(
+      "../../../examples/spec/fixtures/projects/struct-field-generic-identity/",
       import.meta.url
     )
+    const fixture = new URL("src/", root)
     const response = await compileProject({
       schema: 1,
       entry: "main.ssrg",
@@ -2129,7 +2128,7 @@ pub fn aliased unit: Unit -> html.Html<LocalAction> = view ()
         response.entry.path,
         response.entry.contract
       )
-    ).toEqual({ stdout: "struct field identity: ok", debug: "()" })
+    ).toEqual({ stdout: (await projectStdout(root)).trimEnd(), debug: "()" })
   })
 
   test("executes imported top-level values across generated modules", async () => {
