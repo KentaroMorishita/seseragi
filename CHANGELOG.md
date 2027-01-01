@@ -9,6 +9,8 @@
 ### Fixed
 
 - The Playground reports unresolved imports, import cycles and undeclared dependencies with the codes of the CLI and at the specifier. An import that names its own package resolves through `[exports]` (#2784).
+- `seseragi format` removes line breaks before the `=` of a short `type`, `newtype` or `alias` that follows a semicolon on the same line (#2776).
+- On Node.js, `std/sse` drops only the first byte order mark of a stream, wherever the chunks are split. When the mark was split, a second one was lost too, which changed the events and errors (#2773).
 
 ## [0.98.2] - 2027-01-01
 
