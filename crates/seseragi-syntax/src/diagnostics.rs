@@ -182,6 +182,9 @@ impl Diagnostic {
             "expression.type-annotation" => {
                 "An expression cannot carry a type annotation".to_owned()
             }
+            "module.export-kind-mismatch" => {
+                "The module exports this name, but not as what is needed here".to_owned()
+            }
             "call.arity-mismatch" => {
                 "Function was called with the wrong number of arguments".to_owned()
             }
@@ -490,6 +493,9 @@ impl Diagnostic {
             "todo.placeholder" => "Replace `todo` with the real expression; a module that still uses it does not build.",
             "module.export-unresolved" => {
                 "Check the spelling against the names the module exports."
+            }
+            "module.export-kind-mismatch" => {
+                "A type is written in a signature or after the name of a `let`; an expression needs a value."
             }
             "name.unresolved" => {
                 "Check the spelling, or define or import the name before using it."
