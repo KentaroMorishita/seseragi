@@ -1,5 +1,7 @@
 import { readFile } from "node:fs/promises"
+import { fileURLToPath } from "node:url"
 import { expect, test } from "@playwright/test"
+import { readProjectStdout } from "../tests/project-stdout"
 import { startQuietly } from "./quiet-start-support"
 
 // 初めて開いたときの案内（最初の例の自動実行など）は first-example.spec.ts で確かめる
@@ -15,9 +17,7 @@ test("runs canonical Random shuffle from the editor using browser providers", as
     import.meta.url
   )
   const source = await readFile(new URL("src/main.ssrg", fixture), "utf8")
-  const expected = (
-    await readFile(new URL("expected.stdout", fixture), "utf8")
-  ).trimEnd()
+  const expected = (await readProjectStdout(fileURLToPath(fixture))).trimEnd()
   const errors: string[] = []
   page.on("pageerror", (error) => errors.push(error.message))
   await page.addInitScript(() => {
