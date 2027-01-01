@@ -1280,6 +1280,13 @@
                                 "kind": "identifier",
                                 "name": "right"
                               }
+                            ],
+                            "typeArguments": [
+                              {
+                                "kind": "reference",
+                                "name": "E",
+                                "arguments": []
+                              }
                             ]
                           }
                         },
