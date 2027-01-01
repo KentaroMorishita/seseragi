@@ -323,10 +323,12 @@ fn native_run_path_request(
         close: Ok(()),
     }
 }
-// macOS refuses to unlink a directory as if a permission were missing.
+// macOS and Windows refuse to unlink a directory as if a permission were
+// missing.
 fn native_remove_file(path: &str) -> std::io::Result<()> {
     std::fs::remove_file(path).map_err(|error| {
-        let directory = native_file_error_code(&error) == "EPERM"
+        let directory = (native_file_error_code(&error)
+            == if cfg!(windows) { "EACCES" } else { "EPERM" })
             && std::fs::symlink_metadata(path).is_ok_and(|entry| entry.is_dir());
         if directory {
             std::io::ErrorKind::IsADirectory.into()

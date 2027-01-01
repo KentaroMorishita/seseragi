@@ -176,8 +176,9 @@ const liveHost =
   nodeProcess.platform === "win32" ? withWindowsErrors(systemHost) : systemHost
 
 /**
- * Windows reports `file/child`, a name that no file can have, and a missing
- * file alike. Tells them apart as the other systems do.
+ * Windows reports `file/child`, a name that no file can have, a file in place
+ * of a directory, and a missing file alike. Tells them apart as the other
+ * systems do.
  */
 export function withWindowsErrors(
   host: Required<FileSystemHost>
@@ -189,10 +190,14 @@ export function withWindowsErrors(
     try {
       return await result
     } catch (cause) {
-      if (errorCode(cause) !== "ENOENT") throw cause
-      if (paths.some(hasImpossibleName))
+      const code = errorCode(cause)
+      if (code !== "ENOENT" && code !== "EINVAL" && code !== "EEXIST")
+        throw cause
+      if (code === "ENOENT" && paths.some(hasImpossibleName))
         throw hostError("EINVAL", "invalid file name")
-      for (const path of paths) {
+      // Creating the parents of `file/child` finds `file`. A move puts its
+      // destination first, and only that can exist already.
+      for (const path of code === "EEXIST" ? paths.slice(0, 1) : paths) {
         if (await isBelowFile(path))
           throw hostError("ENOTDIR", "not a directory")
       }
@@ -209,7 +214,16 @@ export function withWindowsErrors(
     createDirectory: (path, recursive) =>
       explain(host.createDirectory(path, recursive), path),
     removeFile: (path) => explain(host.removeFile(path), path),
-    removeDirectory: (path) => explain(host.removeDirectory(path), path),
+    removeDirectory: (path) =>
+      explain(
+        host.removeDirectory(path).catch(async (cause) => {
+          const entry = await lstat(path).catch(() => undefined)
+          if (errorCode(cause) === "ENOENT" && entry?.isFile())
+            throw hostError("ENOTDIR", "not a directory")
+          throw cause
+        }),
+        path
+      ),
     move: (destination, source) =>
       explain(host.move(destination, source), destination, source),
     writeAtomic: (content, path) =>

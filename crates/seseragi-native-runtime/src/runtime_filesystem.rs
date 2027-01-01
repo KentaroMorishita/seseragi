@@ -38,14 +38,18 @@ impl NativeFileHost for NativeStdFileHost {
         }
         let result = options.open(&host_path);
         // Windows reports ERROR_ACCESS_DENIED for opening a directory as a
-        // file. Match the standard Node/Bun provider's IsADirectory result;
+        // file. Match the standard Node/Bun provider's result;
         // ordinary permission errors retain their primary classification.
         #[cfg(windows)]
         if let Err(error) = &result {
             if error.raw_os_error() == Some(5)
                 && std::fs::metadata(&host_path).is_ok_and(|metadata| metadata.is_dir())
             {
-                return Err(std::io::ErrorKind::IsADirectory.into());
+                return Err(if mode == Some("CreateNew") {
+                    std::io::ErrorKind::AlreadyExists.into()
+                } else {
+                    std::io::ErrorKind::IsADirectory.into()
+                });
             }
         }
         result
@@ -489,13 +493,17 @@ fn native_file_error_with_other(
     error: std::io::Error,
 ) -> V {
     let mut code = native_file_error_code(&error);
-    if cfg!(windows)
-        && code == "ENOENT"
-        && std::iter::once(&path)
-            .chain(other.as_ref())
-            .any(|path| native_below_file(&native_host_path(native_path_text(path))))
-    {
-        code = "ENOTDIR";
+    if cfg!(windows) {
+        let below = |path: &V| native_below_file(&native_host_path(native_path_text(path)));
+        let target = other.as_ref().unwrap_or(&path);
+        if match code {
+            "ENOENT" | "EINVAL" => below(&path) || below(target),
+            // Creating the parents of `file/child` finds `file`.
+            "EEXIST" => below(target),
+            _ => false,
+        } {
+            code = "ENOTDIR";
+        }
     }
     native_file_error_from_code(operation, path, other, code)
 }

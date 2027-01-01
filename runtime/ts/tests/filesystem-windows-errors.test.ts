@@ -18,6 +18,8 @@ test("a missing file is told from a path below a file and an impossible name", a
       withWindowsErrors({
         removeFile: refuse(code),
         move: refuse(code),
+        createDirectory: refuse(code),
+        removeDirectory: refuse(code),
       } as unknown as Required<FileSystemHost>)
     const remove = (name: string, code = "ENOENT") =>
       host(code).removeFile(join(directory, name))
@@ -36,6 +38,24 @@ test("a missing file is told from a path below a file and an impossible name", a
     await expect(remove("file/child", "EPERM")).rejects.toMatchObject({
       code: "EPERM",
     })
+    await expect(
+      host("EEXIST").createDirectory(join(directory, "file/child"), true)
+    ).rejects.toMatchObject({ code: "ENOTDIR" })
+    await expect(
+      host("ENOENT").removeDirectory(join(directory, "file"))
+    ).rejects.toMatchObject({ code: "ENOTDIR" })
+    await expect(
+      host("EINVAL").move(
+        join(directory, "file/child"),
+        join(directory, "file")
+      )
+    ).rejects.toMatchObject({ code: "ENOTDIR" })
+    await expect(
+      host("EEXIST").move(
+        join(directory, "file"),
+        join(directory, "file/child")
+      )
+    ).rejects.toMatchObject({ code: "EEXIST" })
     await expect(
       host("ENOENT").move(join(directory, "file/child"), "missing")
     ).rejects.toMatchObject({ code: "ENOTDIR" })
