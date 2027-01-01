@@ -28,6 +28,10 @@ fn perhaps<A> m: Maybe<{ o: O, a: A }> -> Int = 1
 fn rows<A> xs: Array<{ p: (O, Int), a: A }> -> Int = 1
 fn each<A> xs: Array<{ o: O, a: A }> -> Int = 1
 fn sure m: Maybe<{ o: O }> -> Int = 1
+fn some<A> xs: Array<{ o: O, a?: A }> -> Int = 1
+fn spare<A> xs: Array<{ o: O, a: A, b?: O }> -> Int = 1
+fn inside<A> xs: Array<{ o: O, i: { a?: A, n: Int } }> -> Int = 1
+fn both<A> xs: Array<{ o: O, a?: A, b: A }> -> Int = 1
 "#;
 
 fn errors(expression: &str) -> Vec<String> {
@@ -148,5 +152,23 @@ fn elements_with_different_fields_decide_a_type_parameter() {
         "each [{ o: { f: 1, y: 1 }, a: Nothing }, { o: { z: 1 }, a: Just 1 }]",
     ] {
         assert!(!errors(expression).is_empty(), "{expression}");
+    }
+}
+
+#[test]
+fn elements_leave_an_optional_field_of_a_type_parameter_optional() {
+    for expression in [
+        "some [{ o: { y: 1 }, a: 1 }]",
+        "some [{ o: { y: 1 }, a: 1 }, { o: { y: 2 }, a: 2 }]",
+        "some [{ o: { y: 1 }, a: 1 }, { o: { y: 2 } }]",
+        "some [{ o: { y: 1 }, a: 1 }, { o: { f: 1, y: 2 } }]",
+        "some [{ o: { y: 1 } }, { o: { y: 2 }, a: 1 }]",
+        "some [{ o: { y: 1 }, a: Nothing }, { o: { y: 1 }, a: Just 1 }]",
+        "inside [{ o: { y: 1 }, i: { a: 1, n: 1 } }]",
+        "spare [{ o: { f: 1, y: 1 }, a: 1, b: { y: 1 } }]",
+        "both [{ o: { y: 1 }, a: 1, b: 2 }]",
+        "both [{ o: { y: 1 }, b: 2 }, { o: { f: 1, y: 1 }, a: 1, b: 2 }]",
+    ] {
+        assert_eq!(errors(expression), [] as [&str; 0], "{expression}");
     }
 }

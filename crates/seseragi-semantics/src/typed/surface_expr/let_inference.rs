@@ -587,9 +587,11 @@ pub(super) fn infer_call_arguments(
                     matches!(
                         super::application::ungrouped(argument),
                         SurfaceExpr::Record { .. }
-                    ) || !narrower
-                        .iter()
-                        .any(|record| mentions_undeclared(&solved.type_ref, &declared, record))
+                    ) || !narrower.iter().any(|record| {
+                        mentions_undeclared(&solved.type_ref, &declared, record)
+                            || mentions_type(&solved.type_ref, record)
+                                && settles_optional_field(&solved.type_ref, &declared)
+                    })
                 })
             })
             .collect(),
@@ -2323,6 +2325,56 @@ fn mentions_undeclared(value: &TypedType, declared: &TypedType, wanted: &TypedTy
             .zip(declared)
             .any(|(child, declared)| mentions_undeclared(child, declared, wanted)),
         _ => mentions_type(value, wanted),
+    }
+}
+
+/// Whether `value` fixes the presence of a field that an open `declared` type
+/// leaves optional. `{ a: 1 }` solves to a required `a`, which does not fit
+/// `{ a?: A }`.
+fn settles_optional_field(value: &TypedType, declared: &TypedType) -> bool {
+    if !typed_type_contains_hole(declared) {
+        return false;
+    }
+    match (value, declared) {
+        (
+            TypedType::Record { fields, .. },
+            TypedType::Record {
+                fields: declared, ..
+            },
+        ) => declared.iter().any(|declared| {
+            match fields.iter().find(|field| field.name == declared.name) {
+                Some(field) => {
+                    declared.optional && !field.optional
+                        || settles_optional_field(&field.type_ref, &declared.type_ref)
+                }
+                None => declared.optional,
+            }
+        }),
+        (TypedType::Tuple { elements: children }, TypedType::Tuple { elements: declared })
+        | (
+            TypedType::Named {
+                arguments: children,
+                ..
+            },
+            TypedType::Named {
+                arguments: declared,
+                ..
+            },
+        )
+        | (
+            TypedType::ExternalNamed {
+                arguments: children,
+                ..
+            },
+            TypedType::ExternalNamed {
+                arguments: declared,
+                ..
+            },
+        ) => children
+            .iter()
+            .zip(declared)
+            .any(|(child, declared)| settles_optional_field(child, declared)),
+        _ => false,
     }
 }
 
