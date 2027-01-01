@@ -1,10 +1,13 @@
+use crate::local_project::cycle::{closing_import, cycle_path};
+use crate::source_import::resolve_public_self_import;
 use crate::{
-    logical_module_id, parse_manifest, resolve_module_import, Manifest, ModuleGraph,
-    ModuleGraphError, ModuleIdentity, ModuleImportResolution, ModulePath, ModuleRoot,
-    PackageIdentity, PackageSourceIdentity, SourceImportError, IMPLEMENTED_LANGUAGE_VERSION,
+    import_specifier_range, logical_module_id, parse_manifest, resolve_module_import,
+    ImportSpecifier, Manifest, ModuleGraph, ModuleGraphError, ModuleIdentity,
+    ModuleImportResolution, ModulePath, ModuleRoot, PackageIdentity, PackageSourceIdentity,
+    SourceImportError, IMPLEMENTED_LANGUAGE_VERSION,
 };
 use semver::Version;
-use seseragi_syntax::{parse_unlinked_module_interface, ByteSpan};
+use seseragi_syntax::{parse_unlinked_module_interface, ByteRange};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
@@ -219,15 +222,44 @@ pub fn load_virtual_package_with_generated(
             parse_unlinked_module_interface(&source_path, logical_module_id(&module), &source);
         let mut dependencies = BTreeMap::new();
         for import in unlinked.imports {
-            match resolve_module_import(root, &path, &import.specifier).map_err(|error| {
-                VirtualPackageLoadError::Import {
-                    module: path.clone(),
-                    path: source_path.clone(),
-                    specifier: import.specifier.clone(),
-                    origin: import.span,
-                    error,
+            let origin = import_specifier_range(&source, import.span);
+            let failure = |code, reason| VirtualPackageLoadError::Import {
+                module: path.clone(),
+                path: source_path.clone(),
+                specifier: import.specifier.clone(),
+                origin,
+                code,
+                reason,
+            };
+            let resolved = match resolve_module_import(root, &path, &import.specifier) {
+                Err(SourceImportError::Unsupported(ImportSpecifier::Package(_))) => {
+                    match resolve_public_self_import(&manifest, root, &import.specifier) {
+                        Some(export) => ModuleImportResolution::Local {
+                            root: ModuleRoot::Source,
+                            path: export.map_err(|reason| failure("SES-N0104", reason))?,
+                        },
+                        None if declares_dependency(&manifest, &import.specifier) => {
+                            return Err(failure(
+                                "SES-N0104",
+                                "the dependency is declared, but a virtual package cannot load other packages"
+                                    .to_owned(),
+                            ))
+                        }
+                        None => {
+                            return Err(failure(
+                                "SES-K0103",
+                                format!(
+                                    "package `{}` imports undeclared dependency `{}`",
+                                    identity.name().as_str(),
+                                    import.specifier
+                                ),
+                            ))
+                        }
+                    }
                 }
-            })? {
+                resolved => resolved.map_err(|error| failure("SES-N0104", error.to_string()))?,
+            };
+            match resolved {
                 ModuleImportResolution::Standard => {}
                 ModuleImportResolution::Local {
                     root,
@@ -238,7 +270,7 @@ pub fn load_virtual_package_with_generated(
                             module: path.clone(),
                             path: source_path.clone(),
                             specifier: import.specifier,
-                            origin: import.span,
+                            origin,
                             dependency,
                         });
                     }
@@ -261,9 +293,10 @@ pub fn load_virtual_package_with_generated(
             },
         );
     }
-    graph
-        .topological_order()
-        .map_err(VirtualPackageLoadError::Graph)?;
+    graph.topological_order().map_err(|error| match error {
+        ModuleGraphError::Cycle { modules: cycle } => import_cycle(&cycle, &modules, &graph),
+        error => VirtualPackageLoadError::Graph(error),
+    })?;
     let entry = ModuleIdentity::new(identity.clone(), ModuleRoot::Source, entry_path);
     Ok(LoadedVirtualPackage {
         manifest,
@@ -274,7 +307,41 @@ pub fn load_virtual_package_with_generated(
     })
 }
 
+/// A cycle is reported where the local loader reports it: at the import in its
+/// last module that leads back to the first.
+fn import_cycle(
+    cycle: &[ModuleIdentity],
+    modules: &BTreeMap<ModuleIdentity, VirtualPackageModule>,
+    graph: &ModuleGraph<ModuleIdentity>,
+) -> VirtualPackageLoadError {
+    let first = cycle.first().expect("a cycle has at least one module");
+    let last = cycle.last().expect("a cycle has at least one module");
+    let module = &modules[last];
+    VirtualPackageLoadError::ImportCycle {
+        path: module.source_path.clone(),
+        origin: closing_import(last, &module.source, |specifier| {
+            graph.dependency_for(last, specifier) == Some(first)
+        }),
+        cycle: cycle_path(cycle),
+    }
+}
+
+/// Whether `[dependencies]` has a key that `specifier` starts from (spec 11.6).
+fn declares_dependency(manifest: &Manifest, specifier: &str) -> bool {
+    manifest.dependencies.keys().any(|key| {
+        specifier
+            .strip_prefix(key.as_str())
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    })
+}
+
 fn source_module_path(path: &str) -> Result<ModulePath, VirtualPackageLoadError> {
+    if path.contains('\0') {
+        return Err(VirtualPackageLoadError::InvalidSourcePath {
+            path: path.to_owned(),
+            reason: "source path must not contain NUL".to_owned(),
+        });
+    }
     let Some(module) = path.strip_suffix(".ssrg") else {
         return Err(VirtualPackageLoadError::InvalidSourcePath {
             path: path.to_owned(),
@@ -319,15 +386,23 @@ pub enum VirtualPackageLoadError {
         module: ModulePath,
         path: String,
         specifier: String,
-        origin: ByteSpan,
-        error: SourceImportError,
+        /// The specifier in the source.
+        origin: ByteRange,
+        code: &'static str,
+        reason: String,
     },
     MissingModule {
         module: ModulePath,
         path: String,
         specifier: String,
-        origin: ByteSpan,
+        origin: ByteRange,
         dependency: ModulePath,
+    },
+    ImportCycle {
+        path: String,
+        /// The specifier that closes the cycle.
+        origin: Option<ByteRange>,
+        cycle: String,
     },
     Graph(ModuleGraphError<ModuleIdentity>),
 }
@@ -376,11 +451,11 @@ impl fmt::Display for VirtualPackageLoadError {
             Self::Import {
                 module,
                 specifier,
-                error,
+                reason,
                 ..
             } => write!(
                 formatter,
-                "module `{}` cannot resolve import `{specifier}`: {error}",
+                "module `{}` cannot resolve import `{specifier}`: {reason}",
                 module.as_str()
             ),
             Self::MissingModule {
@@ -394,6 +469,9 @@ impl fmt::Display for VirtualPackageLoadError {
                 module.as_str(),
                 dependency.as_str()
             ),
+            Self::ImportCycle { path, cycle, .. } => {
+                write!(formatter, "an import in `{path}` closes the cycle {cycle}")
+            }
             Self::Graph(error) => write!(formatter, "invalid virtual package graph: {error:?}"),
         }
     }

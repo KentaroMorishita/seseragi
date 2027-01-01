@@ -1,7 +1,9 @@
 use crate::{
-    classify_specifier, resolve_relative_specifier, ImportSpecifier, ModulePath, ModuleRoot,
+    classify_specifier, resolve_relative_specifier, ImportSpecifier, Manifest, ModulePath,
+    ModuleRoot,
 };
 use std::fmt;
+use unicode_normalization::UnicodeNormalization;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum SourceImportResolution {
@@ -61,6 +63,32 @@ pub fn resolve_module_import(
             }),
         },
     }
+}
+
+/// Resolves an import that names the package it is written in through the public
+/// exports of that package (spec 11.7). `None` when it names another package.
+pub(crate) fn resolve_public_self_import(
+    manifest: &Manifest,
+    root: ModuleRoot,
+    specifier: &str,
+) -> Option<Result<ModulePath, String>> {
+    let package = manifest.package.name.as_str();
+    let export = match specifier.strip_prefix(package)? {
+        "" => ".",
+        suffix => suffix.strip_prefix('/')?,
+    };
+    if root == ModuleRoot::Generated {
+        return Some(Err(
+            "generated modules cannot import their package through its public exports".to_owned(),
+        ));
+    }
+    Some(
+        manifest
+            .exports
+            .get(&export.nfc().collect::<String>())
+            .cloned()
+            .ok_or_else(|| format!("package `{package}` does not export `{export}`")),
+    )
 }
 
 pub fn resolve_source_import(

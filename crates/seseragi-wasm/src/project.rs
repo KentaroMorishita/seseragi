@@ -18,7 +18,9 @@ use seseragi_project::{
     VirtualGeneratedFile, VirtualPackageLoadError, VirtualSourceFile,
 };
 use seseragi_runtime::{project_main_contract, MainContract};
-use seseragi_syntax::{parse_diagnostics, ByteSpan, DiagnosticArtifact, DiagnosticSeverity};
+use seseragi_syntax::{
+    parse_diagnostics, ByteRange, ByteSpan, DiagnosticArtifact, DiagnosticSeverity,
+};
 use std::collections::{BTreeMap, BTreeSet};
 use wasm_bindgen::prelude::*;
 
@@ -779,13 +781,14 @@ fn virtual_package_failure(error: VirtualPackageLoadError) -> ProjectFailure {
             path,
             specifier,
             origin,
-            error,
+            code,
+            reason,
             ..
         } => ProjectFailure::problem(ProjectProblem::file(
-            "SES-N0104",
-            format!("cannot resolve import `{specifier}`: {error}"),
+            code,
+            format!("cannot resolve import `{specifier}`: {reason}"),
             path,
-            Some(origin),
+            Some(specifier_span(origin)),
         )),
         VirtualPackageLoadError::MissingModule {
             path,
@@ -800,7 +803,17 @@ fn virtual_package_failure(error: VirtualPackageLoadError) -> ProjectFailure {
                 dependency.as_str()
             ),
             path,
-            Some(origin),
+            Some(specifier_span(origin)),
+        )),
+        VirtualPackageLoadError::ImportCycle {
+            path,
+            origin,
+            cycle,
+        } => ProjectFailure::problem(ProjectProblem::file(
+            "SES-N0103",
+            format!("this import closes the cycle {cycle}"),
+            path,
+            origin.map(specifier_span),
         )),
         VirtualPackageLoadError::GeneratedCollision {
             path,
@@ -816,7 +829,17 @@ fn virtual_package_failure(error: VirtualPackageLoadError) -> ProjectFailure {
             None,
         )),
         VirtualPackageLoadError::Graph(error) => virtual_graph_failure(error),
+        error @ VirtualPackageLoadError::Manifest(_) => {
+            ProjectFailure::problem(ProjectProblem::workspace("SES-K0101", error.to_string()))
+        }
         other => ProjectFailure::problem(ProjectProblem::workspace("SES-K0001", other.to_string())),
+    }
+}
+
+fn specifier_span(range: ByteRange) -> ByteSpan {
+    ByteSpan {
+        start: range.start,
+        end: range.end,
     }
 }
 
@@ -1934,6 +1957,71 @@ mod tests {
     }
 
     #[test]
+    fn reports_imports_and_paths_as_the_cli_does() {
+        let manifest = "[package]\nname = \"me/app\"\nversion = \"1.0.0\"\nlanguage = \"^0.1.0\"\n\n[exports]\n\".\" = \"lib\"\n\"sub\" = \"lib\"\n\n[run]\nentry = \"main\"\n";
+        let compile = |specifier: &str, manifest: &str| -> Value {
+            let main = format!(
+                "import {{ one }} from \"{specifier}\"\n\npub effect fn main = println (show one)\n"
+            );
+            let request = json!({
+                "schema": 1,
+                "manifest": manifest,
+                "files": [
+                    { "path": "lib.ssrg", "source": "pub let one: Int = 1\n" },
+                    { "path": "main.ssrg", "source": main }
+                ]
+            });
+            serde_json::from_str(&compile_project(&request.to_string())).unwrap()
+        };
+        for specifier in ["me/app", "me/app/sub"] {
+            let compiled = compile(specifier, manifest);
+            assert_eq!(compiled["status"], "success", "{compiled}");
+        }
+        for (specifier, code) in [
+            ("me/app/other", "SES-N0104"),
+            ("me/apple", "SES-K0103"),
+            ("other/pkg", "SES-K0103"),
+            ("./missing", "SES-N0104"),
+            ("../outside", "SES-N0104"),
+        ] {
+            let compiled = compile(specifier, manifest);
+            let problem = &compiled["problems"][0];
+            assert_eq!(problem["code"], code, "{compiled}");
+            assert_eq!(problem["path"], "main.ssrg");
+            // The specifier with its quotes.
+            assert_eq!(
+                problem["primary"],
+                json!({ "start": 20, "end": 22 + specifier.len() }),
+                "{specifier}"
+            );
+        }
+        let declared = format!("{manifest}\n[dependencies]\n\"other/pkg\" = \"^1.0.0\"\n");
+        for (specifier, code, reason) in [
+            ("other/pkg", "SES-N0104", "cannot load other packages"),
+            ("other/pkg/sub", "SES-N0104", "cannot load other packages"),
+            ("other/pkgs", "SES-K0103", "undeclared dependency"),
+        ] {
+            let compiled = compile(specifier, &declared);
+            let problem = &compiled["problems"][0];
+            assert_eq!(problem["code"], code, "{compiled}");
+            let message = problem["message"].as_str().unwrap();
+            assert!(message.contains(reason), "{message}");
+        }
+        let nul = json!({
+            "schema": 1,
+            "manifest": manifest,
+            "files": [
+                { "path": "main.ssrg", "source": "pub effect fn main = println \"a\"\n" },
+                { "path": "a\u{0}.ssrg", "source": "" }
+            ]
+        });
+        let nul: Value = serde_json::from_str(&compile_project(&nul.to_string())).unwrap();
+        assert_eq!(nul["problems"][0]["code"], "SES-K0001", "{nul}");
+        let broken = compile("./lib", "[package\n");
+        assert_eq!(broken["problems"][0]["code"], "SES-K0101", "{broken}");
+    }
+
+    #[test]
     fn reports_missing_modules_cycles_duplicates_and_file_diagnostics() {
         let missing = request(
             json!([{ "path": "main.ssrg", "source": "import { value } from \"./missing\"\n" }]),
@@ -1954,6 +2042,15 @@ mod tests {
         );
         let cycle: Value = serde_json::from_str(&analyze_project(&cycle)).unwrap();
         assert_eq!(cycle["problems"][0]["code"], "SES-N0103");
+        assert_eq!(cycle["problems"][0]["path"], "b.ssrg");
+        assert_eq!(
+            cycle["problems"][0]["primary"],
+            json!({ "start": 18, "end": 23 })
+        );
+        assert_eq!(
+            cycle["problems"][0]["message"],
+            "this import closes the cycle `a` -> `b` -> `a`"
+        );
 
         let duplicate = request(
             json!([
