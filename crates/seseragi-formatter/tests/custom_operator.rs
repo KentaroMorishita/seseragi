@@ -47,3 +47,30 @@ fn record_types_do_not_end_the_header() {
         }
     }
 }
+
+#[test]
+fn modifiers_do_not_keep_a_long_header_on_one_line() {
+    let signature = "first: Array<Maybe<Int>> -> second: Array<Maybe<String>>";
+    let result = "-> Array<(Int, String, Int, String)> =";
+    for modifiers in [
+        "",
+        "pub ",
+        "deprecated \"old\" ",
+        "deprecated \"old\" since \"1.0.0\" ",
+    ] {
+        for params in ["", "<A>"] {
+            for fixity in ["infixl", "infixr", "infix"] {
+                let head = format!("{modifiers}operator{params} {fixity} 4 <+> {signature}");
+                let formatted = format(&format!("{head} {result} []\n"));
+                if head.len() <= 88 {
+                    assert_eq!(formatted, format!("{head}\n  {result}\n  []\n"));
+                }
+                assert!(
+                    formatted.lines().all(|line| line.len() <= 88),
+                    "{formatted}"
+                );
+                assert_eq!(format(&formatted), formatted);
+            }
+        }
+    }
+}

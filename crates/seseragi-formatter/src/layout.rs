@@ -2190,8 +2190,13 @@ fn is_callable_header(indices: &[usize], tokens: &[Token]) -> bool {
         .iter()
         .any(|index| tokens[*index].kind == TokenKind::KeywordFn)
         || indices
-            .first()
-            .is_some_and(|index| tokens[*index].raw == "operator")
+            .iter()
+            .map(|index| &tokens[*index])
+            .find(|token| {
+                token.kind != TokenKind::LiteralString
+                    && !matches!(token.raw.as_str(), "pub" | "deprecated" | "since")
+            })
+            .is_some_and(|token| token.raw == "operator")
 }
 
 /// Whether the top-level token at `position` of a signature starts a parameter
