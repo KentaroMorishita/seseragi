@@ -6,6 +6,9 @@
 //! `HTTP_PROXY`, which the small-response functions follow and `exchange` does
 //! not.
 
+#[path = "support/project_stdout.rs"]
+mod project_stdout;
+
 use std::{
     fs,
     io::{Read, Write},
@@ -315,7 +318,7 @@ fn run_fixture(name: &str) {
     assert_eq!(output.status.code(), Some(0), "{stderr}");
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        fs::read_to_string(fixture.join("expected.stdout")).unwrap()
+        fs::read_to_string(project_stdout::expected_file(&fixture)).unwrap()
     );
     assert_eq!(stderr, "");
     assert_eq!(used, expected, "every exchange is used");

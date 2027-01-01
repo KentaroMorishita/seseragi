@@ -1,3 +1,6 @@
+#[path = "support/project_stdout.rs"]
+mod project_stdout;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -103,7 +106,7 @@ fn runs_the_doc_tests_product_fixture_without_rewriting_source() {
     );
     assert_eq!(
         String::from_utf8(output.stdout).unwrap(),
-        fs::read_to_string(project.path.join("expected.stdout")).unwrap()
+        fs::read_to_string(project_stdout::expected_file(&project.path)).unwrap()
     );
     assert_eq!(fs::read(project.source()).unwrap(), before);
 }
