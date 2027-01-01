@@ -1730,6 +1730,17 @@ pub(crate) fn type_known_application_with_explicit(
             },
         );
     }
+    // An argument may be typed before the call fixes the parameter: the `B` of
+    // `map narrow rows` comes from the expected result.
+    for ((child, known), parameter) in child_analyses
+        .iter_mut()
+        .zip(&mut semantic_arguments)
+        .zip(&application.parameters)
+    {
+        if super::hidden_fields::drop_hidden_fields(child, Some(parameter)) {
+            *known = Some(parameter.clone());
+        }
+    }
     let arguments = child_analyses
         .iter()
         .map(|analysis| analysis.value.clone())

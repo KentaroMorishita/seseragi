@@ -2,6 +2,7 @@ alias N = { y: Int }
 alias W = { x?: String, y: Int }
 type T = | C W
 struct S { w: W }
+struct Both<A> { left: A, right: A }
 
 fn hidden -> N = { x: 1, y: 2 }
 fn shown r: W -> String = match r {
@@ -55,6 +56,18 @@ fn join r: N -> o: { x?: Int } -> { x?: Int, y: Int } = { ...r, ...o }
 fn settle o: { x?: String } -> { x: Bool } = { ...{ x: 1 }, ...o, x: True }
 fn copy<A> r: { v: A, n?: Int } -> { v: A, n?: Int } = { ...r }
 
+fn apply<A, B> f: (A -> B) -> a: A -> B = f a
+fn compose<A, B, C> f: (A -> B) -> g: (B -> C) -> a: A -> C = g (f a)
+fn keepW w: W -> W = w
+fn added a: Int -> b: Int -> N = hidden ()
+fn paired i: Int -> (N, Int) = (hidden (), i)
+fn mapped is: Array<Int> -> Array<W> = map numbered is
+fn mappedLambda is: Array<Int> -> Array<W> = map (\i -> numbered i) is
+fn mappedList is: List<Int> -> List<W> = map numbered is
+fn mappedPairs is: Array<Int> -> Array<(W, Int)> = map paired is
+fn mappedFunctions is: Array<Int> -> Array<(Int -> W)> = map (\_ -> numbered) is
+fn both w: W -> r: N -> Both<W> = Both { left: w, right: r }
+
 pub effect fn main -> Unit with Console fails ConsoleError = do {
   let r = hidden ()
   println $ shown (direct r)
@@ -84,6 +97,18 @@ pub effect fn main -> Unit with Console fails ConsoleError = do {
   println $ lines (mixed r)
   println $ lines [w | w <- mixedList r]
   println $ lines [first (mixedTuple True r), first (mixedTuple False r)]
+  println $ lines (mapped [0])
+  println $ lines (mappedLambda [0])
+  println $ lines (numbered <$> [0])
+  println $ lines ([0] |> map numbered)
+  println $ lines (map (added 1) [0])
+  println $ lines [w | w <- mappedList `[0]]
+  println $ lines [w | (w, _) <- mappedPairs [0]]
+  println $ lines [f 0 | f <- mappedFunctions [0]]
+  println $ shown (apply (\i -> numbered i) 0)
+  println $ shown (compose numbered keepW 0)
+  println $ shown (reduce (keepW r) (\_ -> \i -> numbered i) [0])
+  println $ shown (both { y: 0 } r).right
   println $ show ((over { x: "hidden", y: 1 }).x + 1)
   println $ show [(keep {}).x, (keep { x: 7 }).x]
   println $ show [(join { x: "hidden", y: 1 } {}).x, (join { x: "hidden", y: 1 } { x: 3 }).x]
