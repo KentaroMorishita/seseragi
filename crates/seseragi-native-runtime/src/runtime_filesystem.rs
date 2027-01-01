@@ -24,6 +24,11 @@ impl NativeFileHost for NativeStdFileHost {
         match mode {
             None => {
                 options.read(true);
+                // Without FILE_FLAG_BACKUP_SEMANTICS Windows refuses to open a
+                // directory. Other systems open it and fail when it is read,
+                // and so does the standard Node/Bun provider.
+                #[cfg(windows)]
+                std::os::windows::fs::OpenOptionsExt::custom_flags(&mut options, 0x0200_0000);
             }
             Some("Replace") => {
                 options.write(true).create(true).truncate(true);
@@ -55,7 +60,12 @@ impl NativeFileHost for NativeStdFileHost {
         result
     }
     fn read(&mut self, handle: &mut Self::Handle, bytes: &mut [u8]) -> std::io::Result<usize> {
-        handle.read(bytes)
+        let result = handle.read(bytes);
+        #[cfg(windows)]
+        if result.is_err() && handle.metadata().is_ok_and(|metadata| metadata.is_dir()) {
+            return Err(std::io::ErrorKind::IsADirectory.into());
+        }
+        result
     }
     fn write(&mut self, handle: &mut Self::Handle, bytes: &[u8]) -> std::io::Result<usize> {
         handle.write(bytes)

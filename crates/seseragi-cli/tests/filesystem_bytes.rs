@@ -171,10 +171,7 @@ fn binary_and_chunked_files_match_ts_for_data_modes_errors_and_demand_boundaries
             for command in ["read", "small", "one", "zero", "negative"] {
                 fs::write(&input, format!("{command}\n{path}\n")).unwrap();
                 let expected = if let Some(kind) = failure {
-                    if matches!(command, "zero" | "negative")
-                        && kind == "IsADirectory"
-                        && !cfg!(windows)
-                    {
+                    if matches!(command, "zero" | "negative") && kind == "IsADirectory" {
                         twice("Right []")
                     } else {
                         twice(&format!("Left {}", error("ReadFile", &path, kind)))
