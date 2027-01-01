@@ -34,11 +34,11 @@ pub use process::{
     run_local_benchmarks_in_directory, run_local_package, run_local_package_with_options,
     run_local_project, run_local_project_in_directory_with_options, run_local_project_with_options,
     run_local_tests_in_directory, run_main, run_main_with_options, run_main_with_source_context,
-    run_program, validate_main_process_entry, BenchmarkConfig, BenchmarkRunOptions, BuildError,
-    BuildTarget, CapturedRunOutcome, DiagnosticFormat, HostEmbedding, HostEmbeddingField,
-    LibraryBuild, LibraryModule, ProcessRunOptions, ProcessSignalMode, RandomSeed, RunError,
-    RunOutcome, SourceFileContext, TestRunOptions, API_DOCUMENT_DIRECTORY, API_DOCUMENT_MARKER,
-    API_DOCUMENT_OWNER, EXTERNAL_PROVIDER_DIRECTORY,
+    run_program, run_program_captured, validate_main_process_entry, BenchmarkConfig,
+    BenchmarkRunOptions, BuildError, BuildTarget, CapturedRunOutcome, DiagnosticFormat,
+    HostEmbedding, HostEmbeddingField, LibraryBuild, LibraryModule, ProcessRunOptions,
+    ProcessSignalMode, RandomSeed, RunError, RunOutcome, SourceFileContext, TestRunOptions,
+    API_DOCUMENT_DIRECTORY, API_DOCUMENT_MARKER, API_DOCUMENT_OWNER, EXTERNAL_PROVIDER_DIRECTORY,
 };
 pub use provider_catalog::{
     browser_provider_configuration, browser_provider_selections,
