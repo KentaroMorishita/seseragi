@@ -291,18 +291,22 @@ pub(super) fn format_valid_module(
                 leading_comments.get_or_insert(output.len());
             } else {
                 let start = leading_comments.take().unwrap_or(output.len());
-                if member_bodies[first] == Some(MemberBody::Implementation)
+                let implementation_member = member_bodies[first]
+                    == Some(MemberBody::Implementation)
                     && starts_bodyless_member(
                         indices,
                         &tokens.tokens,
                         Some(MemberBody::Implementation),
-                    )
+                    );
+                if ((declaration_starts.contains(&first)
+                    && !starts_import(&tokens.tokens[first..]))
+                    || (implementation_member && implementation_member_seen))
+                    && start > 0
+                    && !output[start - 1].is_empty()
                 {
-                    if implementation_member_seen && start > 0 && !output[start - 1].is_empty() {
-                        output.insert(start, String::new());
-                    }
-                    implementation_member_seen = true;
+                    output.insert(start, String::new());
                 }
+                implementation_member_seen |= implementation_member;
             }
             // A group that breaks outside the block it is around has lines of
             // its own on both sides.
@@ -3445,6 +3449,14 @@ struct SourceLine {
     start: usize,
     end: usize,
     indent: usize,
+}
+
+fn starts_import(tokens: &[Token]) -> bool {
+    tokens
+        .iter()
+        .filter(|token| is_code(token))
+        .find(|token| token.kind != TokenKind::KeywordPub)
+        .is_some_and(|token| token.raw == "import")
 }
 
 // Read each import as one line before applying the usual width rules.

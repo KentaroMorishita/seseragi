@@ -21,6 +21,7 @@ fn update action: Action -> model: Model -> Model = match action {
 }
 
 fn draftAction event: html.InputEvent -> Action = DraftChanged event.value
+
 fn pinnedAction event: html.ChangeEvent -> Action = match event.checked {
   Just checked -> PinnedChanged checked
   Nothing -> IgnoredChange

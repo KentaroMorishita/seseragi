@@ -17,8 +17,8 @@
         "heading": "do の中の <- と let の使い分け",
         "body": "`do` ブロック内の `value <- source` は `Effect` を実行して成功値を取り出します。一方、`let doubled` は純粋な値に名前を付けるだけで、最後に `succeed doubled` で再び `Effect` として返します。",
         "sourceRange": {
-          "startLine": 9,
-          "endLine": 13
+          "startLine": 11,
+          "endLine": 15
         }
       },
       {
@@ -26,7 +26,7 @@
         "body": "7 行目の `flatMap` 呼び出し、8 行目の `>>=` 演算子、9 行目の `do` ブロックはいずれも同じ処理を表します。`main` の `do` では上から順に実行され、3 行とも `42` が出力されます。",
         "sourceRange": {
           "startLine": 7,
-          "endLine": 22
+          "endLine": 24
         }
       }
     ],

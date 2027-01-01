@@ -10,7 +10,7 @@
         "body": "`arrays.append` は後ろに別の配列をつなぎ、`arrays.concat` は配列の配列を 1 段平らに連結します。",
         "sourceRange": {
           "startLine": 3,
-          "endLine": 4
+          "endLine": 5
         }
       }
     ],

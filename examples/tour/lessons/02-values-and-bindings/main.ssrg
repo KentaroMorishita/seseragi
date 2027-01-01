@@ -1,6 +1,9 @@
 let total: Int = 20 + 22
+
 let ratio = 1.5
+
 let isLarge = 42 > 40
+
 let empty: Unit = ()
 
 pub effect fn main =

@@ -1,7 +1,9 @@
 fn add left: Int -> right: Int -> Int = left + right
 
 let add10 = add 10
+
 let first = add 10 20
+
 let second = add10 22
 
 pub effect fn main = println `first: ${first}, second: ${second}`

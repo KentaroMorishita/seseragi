@@ -5,6 +5,7 @@ struct Staff { name: String, plan: String }
 fn formatCustomer customer: Customer -> String = `${customer.name}: ${customer.plan}`
 
 let customer = Customer { name: "Ren", plan: "Team" }
+
 let staff = Staff { name: "Aoi", plan: "Support" }
 
 pub effect fn main = do {

@@ -4,7 +4,9 @@ type Delivery deriving Show =
   | Delivered (String, Int)
 
 let pending: Delivery = Preparing
+
 let transit: Delivery = Shipped "Kobe"
+
 let completed: Delivery = Delivered ("Kyoto", 2)
 
 pub effect fn main = do {

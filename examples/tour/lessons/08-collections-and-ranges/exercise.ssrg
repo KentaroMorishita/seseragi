@@ -1,6 +1,7 @@
 import * as arrays from "std/array"
 
 let scores: Array<Int> = [10, 20, 30, 40]
+
 let numbers: Range<Int> = 1 ..= 5
 
 pub effect fn main = do {

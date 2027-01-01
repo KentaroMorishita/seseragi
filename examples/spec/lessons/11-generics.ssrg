@@ -18,7 +18,9 @@ impl<A> Box<A> {
 fn named<A> name: String -> value: A -> Named<A> = { name, value }
 
 let answer = Box { value: 21 }
+
 let doubled = answer.map (\value -> value * 2)
+
 let result = named "answer" doubled.get
 
 pub effect fn main -> Unit with Console fails ConsoleError =

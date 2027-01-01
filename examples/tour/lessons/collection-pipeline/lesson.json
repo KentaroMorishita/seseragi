@@ -9,24 +9,24 @@
         "heading": "絞り込み、変換、集計をパイプラインでつなぐ",
         "body": "初期コードの `numbers = [1, 2, 3, 4, 5, 6]` が `|>` に沿って上から順に流れます。`arrays.filter even` で偶数だけの `[2, 4, 6]` に絞り、`map double` で 2 倍の `[4, 8, 12]` に変え、`reduce 0 (+)` で初期値 `0` から順に足し合わせて `24` を得ます（演習で書き換える前の初期コードの例です）。",
         "sourceRange": {
-          "startLine": 6,
-          "endLine": 10
+          "startLine": 7,
+          "endLine": 11
         }
       },
       {
         "heading": "部分適用と (+) で配列を最後の引数へ流す",
         "body": "`arrays.filter`・`map`・`reduce` は条件や変換の関数を先に受け取り、対象の配列を最後の引数で受け取る設計です。そのため Step 04 の部分適用だけで `arrays.filter even` や `reduce 0 (+)` を作り、そのまま `|>` に並べられます。`(+)` は足し算演算子 `+` を 2 引数の関数として渡す書き方です。",
         "sourceRange": {
-          "startLine": 8,
-          "endLine": 10
+          "startLine": 9,
+          "endLine": 11
         }
       },
       {
         "heading": "演算子表記でも各要素を変換できる",
         "body": "初期コードの `double <$> numbers` は `map double numbers` と同じ要素変換の短縮表記です。演算子の左に関数、右に配列を置いて書けます。",
         "sourceRange": {
-          "startLine": 13,
-          "endLine": 13
+          "startLine": 15,
+          "endLine": 15
         }
       }
     ],

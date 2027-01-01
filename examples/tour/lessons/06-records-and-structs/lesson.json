@@ -26,7 +26,7 @@
         "body": "初期コードの `Customer { name: \"Mio\", plan: \"Pro\" }` のように宣言した型名を先頭に書いて値を作ります（演習で書き換える前の例です）。宣言にあるすべてのフィールドが揃っていなければ作成できません。",
         "sourceRange": {
           "startLine": 7,
-          "endLine": 8
+          "endLine": 9
         }
       }
     ],

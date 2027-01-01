@@ -10,15 +10,15 @@
         "body": "`let label = if score >= 80 then \"pass\" else \"retry\"` の `if` は命令文ではなく、選んだ側の値をそのまま返す式です。初期コードでは `score` が `85` で `score >= 80` が `True` になるため、`label` には `\"pass\"` が入ります。",
         "sourceRange": {
           "startLine": 1,
-          "endLine": 2
+          "endLine": 3
         }
       },
       {
         "heading": "else が必須で、式の一部にも書ける",
         "body": "`let bonus = if score >= 80 then 5 else 0` は `Int` 型の `5` または `0` を返し、`main` の `score + bonus` の計算にそのまま使われています。`then` と `else` の両方を必ず書くのは、どちらの分岐でも同じ型の 1 つの値を返す必要があるためです。",
         "sourceRange": {
-          "startLine": 3,
-          "endLine": 5
+          "startLine": 5,
+          "endLine": 7
         }
       }
     ],

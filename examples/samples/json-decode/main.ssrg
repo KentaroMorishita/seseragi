@@ -61,10 +61,13 @@ fn checkConfig label: String -> raw: String -> String = {
 
 let validJson =
   `{"service":"ledger-api","endpoint":{"host":"api.example.com","port":8443},"tls":true,"regions":["tokyo","osaka"]}`
+
 let missingFieldJson =
   `{"service":"ledger-api","endpoint":{"host":"api.example.com","port":8443},"regions":["tokyo"]}`
+
 let wrongTypeJson =
   `{"service":"ledger-api","endpoint":{"host":"api.example.com","port":"8443"},"tls":true,"regions":[]}`
+
 let brokenSyntaxJson = `{"service":"ledger-api",`
 
 pub effect fn main = [

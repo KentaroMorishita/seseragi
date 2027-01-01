@@ -3,6 +3,7 @@ fn formatTag name: String -> String = `step: ${name}`
 effect fn announce name: String = println (formatTag name)
 
 let second = announce "second"
+
 let first = announce "first"
 
 pub effect fn main = do {

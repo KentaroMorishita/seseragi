@@ -98,7 +98,7 @@ fn top_level_let_headers_ignore_optional_breaks() {
         ("let a: // type\n  Int = 1", "let a: // type\n  Int = 1"),
     ] {
         let tail = " // value\n// next\nlet b = 2\n";
-        let expected = format!("{expected}{tail}");
+        let expected = format!("{expected} // value\n\n// next\nlet b = 2\n");
         for source in [format!("{input}{tail}"), expected.clone()] {
             assert_eq!(format(&source).as_ref(), Some(&expected), "{source}");
         }
@@ -177,7 +177,7 @@ fn type_headers_ignore_optional_breaks() {
         ),
     ] {
         let tail = " // value\n// next\nlet b = 2\n";
-        let expected = format!("{expected}{tail}");
+        let expected = format!("{expected} // value\n\n// next\nlet b = 2\n");
         for source in [format!("{input}{tail}"), expected.clone()] {
             assert_eq!(format(&source).as_ref(), Some(&expected), "{source}");
         }

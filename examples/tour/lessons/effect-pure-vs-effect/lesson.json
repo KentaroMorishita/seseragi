@@ -18,15 +18,15 @@
         "body": "5・6 行目では `announce` を呼んで `Effect` 型の値を `second` と `first` に束縛しています。この時点では手順を表す値を作っただけであり、まだ `Output` には何も出力されません。",
         "sourceRange": {
           "startLine": 5,
-          "endLine": 6
+          "endLine": 7
         }
       },
       {
         "heading": "main で使われて初めて実行される",
         "body": "実行したときに動き出すのは `main` の `do` ブロックです。並び順に `first`・`second`・`first` が実行されるため、2 回使った `first` は 2 回とも出力されます。",
         "sourceRange": {
-          "startLine": 8,
-          "endLine": 12
+          "startLine": 9,
+          "endLine": 13
         }
       }
     ],

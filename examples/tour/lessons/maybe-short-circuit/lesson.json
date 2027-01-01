@@ -9,24 +9,24 @@
         "heading": "map で中身だけを変換する",
         "body": "6〜7 行目の `map` と `<$>` は、値があるときだけ `double` を適用します。中身が `Nothing` のときは関数を呼ばず `Nothing` のまま保ちます。",
         "sourceRange": {
-          "startLine": 6,
-          "endLine": 7
+          "startLine": 7,
+          "endLine": 9
         }
       },
       {
         "heading": "apply で複数の値を組み合わせる",
         "body": "9〜10 行目では `apply` と `<*>` を使い、2 つの独立した `Maybe` の中身を `add` で足し合わせています。どちらか一方が `Nothing` なら結果も `Nothing` になります。",
         "sourceRange": {
-          "startLine": 9,
-          "endLine": 10
+          "startLine": 11,
+          "endLine": 13
         }
       },
       {
         "heading": "flatMap で欠如の短絡をつなぐ",
         "body": "12〜18 行目では `flatMap` と `>>=` を使い、次の `Maybe` を返す関数 `next` をつなぎます。`input` が `Just 41` なら `Just 42` へ進み、`missing` のように `Nothing` なら後続を呼ばず途中中断して `Nothing` になります。",
         "sourceRange": {
-          "startLine": 12,
-          "endLine": 18
+          "startLine": 15,
+          "endLine": 25
         }
       }
     ],

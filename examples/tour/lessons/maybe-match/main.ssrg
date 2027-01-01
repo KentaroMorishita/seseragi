@@ -4,8 +4,11 @@ fn formatUser value: Maybe<String> -> String = match value {
 }
 
 let primary: Maybe<String> = Just "Mio"
+
 let secondary: Maybe<String> = Nothing
+
 let mainName = primary ?? "Guest"
+
 let backupName = secondary ?? "Guest"
 
 pub effect fn main = do {
