@@ -1,0 +1,97 @@
+//! Spec 02: a literal argument takes the declared type of its parameter.
+
+use seseragi_driver::{analyze_module, CompileInput};
+
+const DECLARATIONS: &str = r#"
+alias O = { f?: Int, y: Int }
+struct Rows { rows: Array<O> }
+type Shape = | Many Array<O> | One O
+fn take xs: Array<O> -> Int = 1
+fn lists xs: List<O> -> Int = 1
+fn inner r: { o: O } -> Int = 1
+fn deep r: { xs: Array<{ o: O }> } -> Int = 1
+fn maybes xs: Array<Maybe<O>> -> Int = 1
+fn pairs xs: Array<(O, Int)> -> Int = 1
+fn second n: Int -> xs: Array<O> -> Int = n
+fn tagged<A> tag: A -> xs: Array<O> -> A = tag
+fn twice f: (Int -> Int) -> xs: Array<O> -> Int = f 1
+fn paired r: { p: (O, Int) } -> Int = 1
+fn coupled r: { p: ({ y: Int }, Int) } -> Int = 1
+fn narrow r: { o: { y: Int } } -> Int = r.o.y
+fn plain -> { y: Int } = { y: 1 }
+fn wide -> { y: Int, z: Int } = { y: 1, z: 2 }
+fn nested xs: Array<O> -> O = { y: take xs }
+"#;
+
+fn errors(expression: &str) -> Vec<String> {
+    let source = format!("{DECLARATIONS}\nlet go = {expression}\n");
+    analyze_module(CompileInput::new("m.ssrg", "fixture/literals", &source))
+        .diagnostics
+        .diagnostics
+        .into_iter()
+        .filter(|diagnostic| !diagnostic.code.starts_with("SES-L"))
+        .map(|diagnostic| {
+            let range = &diagnostic.primary;
+            format!("{} {}", diagnostic.code, &source[range.start..range.end])
+        })
+        .collect()
+}
+
+#[test]
+fn a_literal_argument_may_leave_out_an_optional_field() {
+    for expression in [
+        "take [{ y: 1 }]",
+        "take [{ f: 2, y: 1 }]",
+        "take [{ y: 1 }, { f: 2, y: 1 }]",
+        "take [{ f: 2, y: 1 }, { y: 1 }]",
+        "take ([{ y: 1 }])",
+        "[{ y: 1 }] |> take",
+        "lists `[{ y: 1 }, { f: 2, y: 1 }]",
+        "inner { o: { y: 1 } }",
+        "paired { p: ({ y: 1 }, 1) }",
+        "paired { p: (plain (), 1) }",
+        "deep { xs: [{ o: { y: 1 } }] }",
+        "inner { o: { f: 2, y: 1 } }",
+        "inner { o: plain () }",
+        "{\n  let r: { o: O } = { o: { y: 1 } }\n  inner r\n}",
+        "maybes [Nothing, Just ({ y: 1 })]",
+        "pairs [({ y: 1 }, 1), ({ f: 2, y: 1 }, 2)]",
+        "second 1 [{ y: 1 }]",
+        "tagged \"t\" [{ y: 1 }]",
+        "twice (\\x -> x + 1) [{ y: 1 }]",
+        "Rows { rows: [{ y: 1 }, { f: 2, y: 1 }] }",
+        "Many [{ y: 1 }, { f: 2, y: 1 }]",
+        "take []",
+    ] {
+        assert_eq!(errors(expression), Vec::<String>::new(), "{expression}");
+    }
+}
+
+#[test]
+fn a_literal_argument_of_another_type_is_reported_where_it_stands() {
+    for (expression, at) in [
+        ("take [{ f: 1 }]", "{ f: 1 }"),
+        ("take [{ y: 1 }, { y: \"s\" }]", "{ y: \"s\" }"),
+        ("take 1", "1"),
+        ("inner { o: { f: 1 } }", "{ o: { f: 1 } }"),
+        ("narrow { o: wide () }", "{ o: wide () }"),
+        ("coupled { p: (wide (), 1) }", "{ p: (wide (), 1) }"),
+        ("narrow { o: { y: 1, z: 2 } }", "{ o: { y: 1, z: 2 } }"),
+        ("inner { o: { y: 1, z: 2 } }", "{ o: { y: 1, z: 2 } }"),
+    ] {
+        assert_eq!(
+            errors(expression),
+            [format!("SES-T0101 {at}")],
+            "{expression}"
+        );
+    }
+}
+
+#[test]
+fn nested_calls_do_not_double_the_work() {
+    let mut value = "{ y: 1 }".to_owned();
+    for _ in 0..16 {
+        value = format!("nested [{value}, {{ y: 1 }}]");
+    }
+    assert_eq!(errors(&value), Vec::<String>::new());
+}
