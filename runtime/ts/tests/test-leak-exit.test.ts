@@ -53,7 +53,8 @@ test("runBenchmarkModules exits after flushing output when a yielding cleanup le
           minimumSampleMs: 1,
           regressionThresholdPercent: 5,
           seed: "42",
-          timeoutMs: 1,
+          // The deadline is also checked before the body starts.
+          timeoutMs: 200,
           cleanupGraceMs: 20,
         },
         json: false,
