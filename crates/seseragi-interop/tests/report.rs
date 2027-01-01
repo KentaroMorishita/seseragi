@@ -223,7 +223,17 @@ fn private_definitions_do_not_inflate_public_counts_but_their_meaning_is_travers
     let report = SemanticCompatibilityReport::from_graph(&graph).unwrap();
     assert_eq!(report.symbols.len(), 1);
     assert_eq!(report.counts[0].symbols, vec!["Public"]);
-    assert_eq!(report.symbols["Public"].types, vec![TypeId(0), TypeId(1)]);
+    assert_eq!(report.symbols["Public"].types, vec![TypeId(1)]);
+    assert_eq!(report.symbols["Public"].references, vec!["Text"]);
+    assert_eq!(
+        report.private_declarations["Text"],
+        PrivateDeclaration {
+            type_ref: TypeId(0),
+            types: vec![TypeId(0)],
+            references: vec![],
+        }
+    );
+    assert!(report.types.contains_key(&TypeId(0)));
 }
 #[test]
 fn projection_outcomes_keep_meaning_separate_and_cannot_spoof_unsafe_coverage() {
@@ -411,4 +421,110 @@ fn reference_target_edges_change_digest_even_when_reachable_node_set_is_equal() 
         after.symbols["Public"].types
     );
     assert_eq!(after.diff(&before).changed, vec!["Public"]);
+}
+
+/// Declarations `S0`, `S1`, … Each is a tuple of references to others.
+fn linked(links: &[&[usize]]) -> SemanticGraph {
+    let mut graph = SemanticGraph::default();
+    for (index, targets) in links.iter().enumerate() {
+        let base = index as u32 * 10;
+        let mut members = Vec::new();
+        for (position, target) in targets.iter().enumerate() {
+            let id = TypeId(base + 1 + position as u32);
+            graph.types.insert(
+                id,
+                SemanticType::Reference {
+                    symbol: format!("S{target}"),
+                },
+            );
+            members.push(id);
+        }
+        let root = if members.is_empty() {
+            SemanticType::Primitive {
+                domain: PrimitiveDomain::String,
+            }
+        } else {
+            SemanticType::Union { members }
+        };
+        graph.types.insert(TypeId(base), root);
+        symbol(&mut graph, &format!("S{index}"), TypeId(base));
+    }
+    graph
+}
+
+#[test]
+fn what_a_declaration_reaches_decides_its_status_but_is_told_once() {
+    // S0 and S1 reach each other, S1 also S2, and S2 the unsafe S3.
+    let mut graph = linked(&[&[1], &[0, 2], &[3], &[], &[4, 4]]);
+    let before = SemanticCompatibilityReport::from_graph(&graph).unwrap();
+    graph.types.insert(
+        TypeId(30),
+        SemanticType::Unresolved {
+            reason: "unknown".to_owned(),
+        },
+    );
+    let report = SemanticCompatibilityReport::from_graph(&graph).unwrap();
+    for name in ["S0", "S1", "S2", "S3"] {
+        let status = &report.symbols[name];
+        assert_eq!(
+            status.classification,
+            SemanticClassification::Uninterpreted,
+            "{name}"
+        );
+        assert_ne!(
+            status.semantic_digest, before.symbols[name].semantic_digest,
+            "{name}"
+        );
+    }
+    assert_eq!(report.symbols["S4"], before.symbols["S4"]);
+    assert_eq!(report.symbols["S1"].references, ["S0", "S2"]);
+    assert_eq!(
+        report.symbols["S1"].types,
+        [TypeId(10), TypeId(11), TypeId(12)]
+    );
+    for (name, status) in &report.symbols {
+        let root = status.type_ref.0;
+        assert!(
+            status
+                .reasons
+                .iter()
+                .all(|reason| reason.type_ref.0 / 10 == root / 10),
+            "{name}"
+        );
+    }
+    assert!(report.render_text().contains("refers to: S0, S2"));
+}
+
+#[test]
+fn private_declarations_are_listed_once_and_only_when_reached() {
+    let mut graph = linked(&[&[2], &[2], &[3], &[2], &[]]);
+    graph
+        .private_symbols
+        .extend(["S2", "S3", "S4"].map(str::to_owned));
+    let report = SemanticCompatibilityReport::from_graph(&graph).unwrap();
+    assert_eq!(report.symbols.keys().collect::<Vec<_>>(), ["S0", "S1"]);
+    assert_eq!(
+        report.private_declarations.keys().collect::<Vec<_>>(),
+        ["S2", "S3"]
+    );
+    assert_eq!(report.private_declarations["S2"].references, ["S3"]);
+    assert!(report.types.contains_key(&TypeId(30)));
+    assert!(!report.types.contains_key(&TypeId(40)));
+}
+
+#[test]
+fn a_report_grows_with_the_number_of_declarations() {
+    let size = |count: usize| {
+        let links = (0..count)
+            .map(|index| vec![(index + 1) % count])
+            .collect::<Vec<_>>();
+        let links = links.iter().map(Vec::as_slice).collect::<Vec<_>>();
+        SemanticCompatibilityReport::from_graph(&linked(&links))
+            .unwrap()
+            .to_json()
+            .unwrap()
+            .len()
+    };
+    let (small, large) = (size(100), size(800));
+    assert!(large < small * 9, "{small} then {large}");
 }
