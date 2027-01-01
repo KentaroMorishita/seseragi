@@ -173,7 +173,9 @@ fn core_references(expr: &CoreExpr, include_effects: bool) -> Option<CoreFreeVar
             free = core_references(body, include_effects)?;
             free.names.remove(&parameter.id);
         }
-        CoreExpr::Tuple { elements, .. } | CoreExpr::Array { elements, .. } => {
+        CoreExpr::Tuple { elements, .. }
+        | CoreExpr::Array { elements, .. }
+        | CoreExpr::List { elements, .. } => {
             for element in elements {
                 free.merge(core_references(element, include_effects)?);
             }

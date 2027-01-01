@@ -842,6 +842,11 @@ pub fn lower_core_module_to_typescript_ir_with_options(
 ) -> Result<TypeScriptModule, TypeScriptLoweringError> {
     let recursive_effect_types = recursive::providerless_effect_types(&module);
     let cyclic_symbols = recursive::cyclic_symbols(&module);
+    let recursive_struct_names = module
+        .structs
+        .iter()
+        .map(|item| (item.symbol.clone(), local_name(&item.symbol)))
+        .collect::<BTreeMap<_, _>>();
     let scalar_globals = plan.scalar_globals.clone().with_module(&module);
     let mut module_imports = lower_module_imports(&module, plan)?;
     module_imports.type_names = module_imports
@@ -1134,9 +1139,16 @@ pub fn lower_core_module_to_typescript_ir_with_options(
                 } else {
                     scoped_types
                 };
-                let mut value_type = recursive_effect_types
-                    .get(&function.symbol)
-                    .and_then(|checked| recursive::annotation(checked, &scoped_types));
+                let mut value_type =
+                    recursive_effect_types
+                        .get(&function.symbol)
+                        .and_then(|checked| {
+                            recursive::annotation_with_structs(
+                                checked,
+                                &scoped_types,
+                                &recursive_struct_names,
+                            )
+                        });
                 if value_type.is_none() {
                     value_type = (!function.is_effect
                         && function.type_parameters.is_empty()
