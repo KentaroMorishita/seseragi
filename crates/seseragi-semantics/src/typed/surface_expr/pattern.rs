@@ -100,7 +100,11 @@ pub(crate) fn type_pattern_binding(
         ) {
             super::analyze_resolved_expression(value, value_context)
         } else {
-            analyze(value, value_context)
+            // In a `do` block `analyze` types the value as an action would be,
+            // and does not drop the fields that only the annotation shows.
+            let mut analysis = analyze(value, value_context);
+            super::hidden_fields::drop_hidden_fields(&mut analysis, value_context.expected());
+            analysis
         }
     };
     let record = |value_context: &PureExpressionContext<'_>,

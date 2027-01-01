@@ -1,0 +1,37 @@
+// A `let` with a type in a `do` block does not show what its value hides.
+alias Shown = { x?: Int, y: Int }
+
+alias Plain = { y: Int }
+
+fn hidden y: Int -> Plain = {
+  let named: { x: String, y: Int } = { x: "hidden", y }
+  named
+}
+
+fn paired y: Int -> (Plain, Int) = (hidden y, 1)
+
+fn add found: Maybe<Int> -> Int = match found {
+  Just x -> x + 1
+  Nothing -> 0
+}
+
+effect fn inEffect y: Int -> Unit with Console fails ConsoleError = do {
+  let value: Shown = hidden y
+  println $ show (add value.x, value.y)
+}
+
+pub effect fn main = do {
+  let called: Shown = hidden 1
+  let branched: Shown = if called.y == 1 then hidden 2 else hidden 3
+  let matched: Shown = match called.y {
+    1 -> hidden 4
+    _ -> { y: 5 }
+  }
+  let blocked: Shown = { hidden 6 }
+  let pair: (Shown, Int) = paired 7
+  let (first, _): (Shown, Int) = paired 8
+  let own: Shown = { x: 9, y: 9 }
+  println $ show (add called.x, add branched.x, add matched.x, add blocked.x)
+  println $ show (add (match pair { (value, _) -> value.x }), add first.x, add own.x)
+  inEffect 10
+}
