@@ -6,6 +6,7 @@ import * as json from "std/json"
 struct User deriving Eq, Show, JsonEncode, JsonDecode { id: Int, name: String, }
 
 let user = User { id: 7, name: "Aki" }
+
 let encoded = json.encodeString user
 
 fn decodeUser text: String -> Either<json.JsonReadError, User> = json.decodeString text

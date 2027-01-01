@@ -191,6 +191,40 @@ fn clock -> Instant = ...
 この型は `Unit -> Instant` です。`Unit` は型、`()` はその唯一の値で、呼び出しは `clock ()`
 です。parameter名を使わないこと以外は通常の一引数関数と同じです。
 
+### 関数型の部分型
+
+関数 `A2 -> B2` は、次の両方を満たすとき `A1 -> B1` として使えます。
+
+- `A1` の値を `A2` として使える。引数の向きは逆になります。
+- `B2` の値を `B1` として使える。
+
+関数が受け取るのは `A1` の値なので、`A2` が `A1` にない項目を必要とする関数は使えません。
+
+```seseragi
+fn first f: ({ y: Int } -> String) -> String = f { y: 1 }
+fn whole f: ({ x: String, y: Int } -> String) -> String = f { x: "a", y: 1 }
+
+fn name r: { x: String, y: Int } -> String = r.x
+fn count r: { y: Int } -> String = show r.y
+
+let a = whole count // 使える。余分な x は読まない
+let b = first name  // 型エラー。x を渡さない
+```
+
+関数型が入れ子のときは、引数へ入るたびに向きが入れ替わります。
+
+総称関数の型引数は、期待する結果の型と引数から決めます。ある決め方で引数が合わなくても、すべての引数が
+合い、結果を期待する型として使える決め方が引数のどれかから得られるなら、それを使います。
+
+```seseragi
+fn both<A> f: (A -> String) -> g: (A -> String) -> a: A -> String = f a + g a
+
+let c = both count name { x: "a", y: 1 } // A は { x: String, y: Int }
+```
+
+配列とリストのリテラルに関数を並べるときも、すべての要素が合う関数型が要素の中にあれば、それを要素の型に
+します。
+
 ## 2.8 型の同一性と coercion
 
 Seseragi に一般的な暗黙変換はありません。
@@ -201,8 +235,8 @@ Seseragi に一般的な暗黙変換はありません。
 - newtypeは内部表現の型へ暗黙にunwrapされず、内部表現から暗黙にwrapされない。
 - `Js.Nullable<A>` は `Maybe<A>` にならない。境界関数を使う。
 
-一般の型に許される暗黙coercionは、`Never` から任意型へのcoercionとrecordのwidth
-subtypingだけです。EffectとSignalが持つcapability固有のcoercionは2.19と5章で明示します。
+一般の型に許される暗黙coercionは、`Never` から任意型へのcoercionと、recordのwidth
+subtypingと、それに従う関数型の部分型（2.7）だけです。EffectとSignalが持つcapability固有のcoercionは2.19と5章で明示します。
 
 ## 2.9 再帰
 

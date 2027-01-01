@@ -25,6 +25,7 @@ fn sumTree tree: Tree<Int> -> Int = {
 let tree = Branch (Branch (Leaf 1, Leaf 2), Branch (Leaf 3, Leaf 4))
 
 let doubled = mapTree (\value -> value * 2) tree
+
 let baseSummary = { label: "doubled tree", total: 0 }
 
 // レコードの展開は元のレコードを変えず、後に書いたフィールドの値だけを置き換えます。

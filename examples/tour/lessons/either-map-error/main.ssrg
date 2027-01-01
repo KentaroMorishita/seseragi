@@ -3,6 +3,7 @@ import * as either from "std/either"
 struct ErrorInfo { message: String }
 
 fn increment value: Int -> Int = value + 1
+
 fn toErrorInfo text: String -> ErrorInfo = ErrorInfo { message: text }
 
 fn render value: Either<ErrorInfo, Int> -> String = match value {
@@ -11,12 +12,17 @@ fn render value: Either<ErrorInfo, Int> -> String = match value {
 }
 
 let success: Either<String, Int> = Right 41
+
 let failure: Either<String, Int> = Left "invalid"
 
 let named = map increment success
+
 let viaOperator = increment <$> success
+
 let preserved = increment <$> failure
+
 let alignedSuccess = either.mapLeft toErrorInfo success
+
 let alignedFailure = either.mapLeft toErrorInfo failure
 
 pub effect fn main = do {

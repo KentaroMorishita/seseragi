@@ -984,8 +984,8 @@ export const generatedSamples: readonly GeneratedSample[] = [
       "sourcePath": "examples/samples/json-decode/main.ssrg",
       "guidePath": "examples/samples/json-decode/guide.md",
       "expectedOutputPath": "examples/samples/json-decode/stdout.txt",
-      "sourceHash": "sha256:4a927d4ee6484dde6e5ab650038c8d249329cb51ab0b1c40173c53a3e178f0ba",
-      "workspaceHash": "sha256:39c56790ddbc204b07754826ae848e2e5c140af5105920dfd617df85270252a9"
+      "sourceHash": "sha256:6d5c45dec0918b8f2f8bb196bb372503bbf884e0b6b3a30a42f4020c4023d819",
+      "workspaceHash": "sha256:0e9a3b821fcf970687c5a8d57a518b91cf56d8560af594575bf7bd5fa3ea8c64"
     },
     source: sample12Source,
     manifest: "",
@@ -1647,8 +1647,8 @@ export const generatedSamples: readonly GeneratedSample[] = [
       "guidePath": "examples/samples/stdin-greeting/guide.md",
       "stdinPath": "examples/samples/stdin-greeting/stdin.txt",
       "expectedOutputPath": "examples/samples/stdin-greeting/stdout.txt",
-      "sourceHash": "sha256:959ee9f7687dec664095d94a615f35aac7f3be38d5e32da6e8f7d6efc6f5310a",
-      "workspaceHash": "sha256:e8bb5b9ca960b9a07d749b0cb21e0c5469ab875d1798bcc9a9bb15361420d0df"
+      "sourceHash": "sha256:65720b0158e2aafd7ea8eae49188147a8e2913f391f2c7867157a4ca2d174a33",
+      "workspaceHash": "sha256:e724f5e9fbb0585b6fe0699e6d016e4204f426a88999580ce817215314908f96"
     },
     source: sample20Source,
     manifest: "",

@@ -10,15 +10,15 @@
         "body": "初期コードの `total` は `: Int` と型注釈を付けながら `+` で整数を計算します。`ratio`（`Float`）や `isLarge`（`Bool`）は型注釈を省略しても右辺から型が推論され、`42 > 40` の結果は `True` になります。`empty` の `()` は値がないことを表す `Unit` 型です。",
         "sourceRange": {
           "startLine": 1,
-          "endLine": 4
+          "endLine": 7
         }
       },
       {
         "heading": "変更できない束縛を参照する",
         "body": "`let` で付けた名前は後から値を上書きできない束縛（不変束縛）です。`main` の中では名前をそのまま参照し、`Output` へ 4 つの型の値をまとめて表示しています。",
         "sourceRange": {
-          "startLine": 6,
-          "endLine": 7
+          "startLine": 9,
+          "endLine": 10
         }
       }
     ],

@@ -10,23 +10,23 @@
         "body": "`Functor` は中身の純粋な変換、`Applicative` は独立した複数の値の組み合わせ、`Monad` は前の結果に依存する連鎖を扱います。依存がないなら弱い抽象に留めるのが設計の基本です。",
         "sourceRange": {
           "startLine": 1,
-          "endLine": 8
+          "endLine": 15
         }
       },
       {
         "heading": "Eq と Show で一致をそのまま確かめる",
         "body": "`report` は `Maybe<Int>` の `Eq`（`==`）で左辺と右辺が等しいかを比べ、`Show`（`show`）で値を文字列にして返します。専用の変換関数を手書きする必要はありません。",
         "sourceRange": {
-          "startLine": 10,
-          "endLine": 11
+          "startLine": 17,
+          "endLine": 18
         }
       },
       {
         "heading": "法則の両辺を並べて実行する",
         "body": "恒等法則・合成法則・準同型性・結合法則の両辺をそれぞれ評価し、式を書き換えても同じ結果になることを `Output` で確かめています。",
         "sourceRange": {
-          "startLine": 13,
-          "endLine": 25
+          "startLine": 20,
+          "endLine": 32
         }
       }
     ],

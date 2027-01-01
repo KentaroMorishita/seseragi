@@ -18,6 +18,7 @@ struct ScoreEntry { student: String, score: Int, grade: Grade, }
 struct LineIssue { lineNumber: Int, raw: String, reason: String, }
 
 let sGradeThreshold = 90
+
 let passingScore = 60
 
 fn classifyGrade score: Int -> Grade =

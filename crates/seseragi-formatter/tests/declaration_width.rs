@@ -98,7 +98,7 @@ fn top_level_let_headers_ignore_optional_breaks() {
         ("let a: // type\n  Int = 1", "let a: // type\n  Int = 1"),
     ] {
         let tail = " // value\n// next\nlet b = 2\n";
-        let expected = format!("{expected}{tail}");
+        let expected = format!("{expected} // value\n\n// next\nlet b = 2\n");
         for source in [format!("{input}{tail}"), expected.clone()] {
             assert_eq!(format(&source).as_ref(), Some(&expected), "{source}");
         }
@@ -119,7 +119,7 @@ fn type_headers_after_semicolons_ignore_optional_breaks() {
         assert_eq!(format(&expected).as_ref(), Some(&expected));
     }
     for source in [
-        "let a = 1;\ntype Color = | Red | Blue\n",
+        "let a = 1;\n\ntype Color = | Red | Blue\n",
         "let a = 1; type Color // note\n  = | Red | Blue\n",
     ] {
         assert_eq!(format(source).as_deref(), Some(source));
@@ -177,7 +177,7 @@ fn type_headers_ignore_optional_breaks() {
         ),
     ] {
         let tail = " // value\n// next\nlet b = 2\n";
-        let expected = format!("{expected}{tail}");
+        let expected = format!("{expected} // value\n\n// next\nlet b = 2\n");
         for source in [format!("{input}{tail}"), expected.clone()] {
             assert_eq!(format(&source).as_ref(), Some(&expected), "{source}");
         }

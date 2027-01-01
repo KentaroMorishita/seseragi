@@ -16,7 +16,7 @@ pub(super) fn type_difference(
     }
 
     let mut entries = Vec::new();
-    collect_differences(&expected, &actual, &mut Vec::new(), &mut entries);
+    collect_differences(&expected, &actual, false, &mut Vec::new(), &mut entries);
     if entries.is_empty() && expected != actual {
         entries.push(type_mismatch(&[], &expected, &actual));
     }
@@ -34,6 +34,7 @@ pub(super) fn type_difference(
 fn collect_differences(
     expected: &TypeDocument,
     actual: &TypeDocument,
+    reversed: bool,
     path: &mut Vec<TypeDifferencePathSegment>,
     entries: &mut Vec<TypeDifferenceEntry>,
 ) {
@@ -60,7 +61,7 @@ fn collect_differences(
                     name: expected_name.clone(),
                     index,
                 });
-                collect_differences(expected, actual, path, entries);
+                collect_differences(expected, actual, reversed, path, entries);
                 path.pop();
             }
         }
@@ -86,7 +87,7 @@ fn collect_differences(
                     name: expected_name.clone(),
                     index,
                 });
-                collect_differences(expected, actual, path, entries);
+                collect_differences(expected, actual, reversed, path, entries);
                 path.pop();
             }
         }
@@ -106,7 +107,7 @@ fn collect_differences(
                 .enumerate()
             {
                 path.push(TypeDifferencePathSegment::FunctionParameter { index });
-                collect_differences(expected, actual, path, entries);
+                collect_differences(expected, actual, !reversed, path, entries);
                 path.pop();
             }
             for (index, expected) in expected_parameters
@@ -148,7 +149,7 @@ fn collect_differences(
                 });
             }
             path.push(TypeDifferencePathSegment::FunctionResult);
-            collect_differences(expected_result, actual_result, path, entries);
+            collect_differences(expected_result, actual_result, reversed, path, entries);
             path.pop();
         }
         (
@@ -160,7 +161,7 @@ fn collect_differences(
                 fields: actual_fields,
                 ..
             },
-        ) => collect_record_differences(expected_fields, actual_fields, path, entries),
+        ) => collect_record_differences(expected_fields, actual_fields, reversed, path, entries),
         (
             TypeDocument::Tuple {
                 elements: expected_elements,
@@ -173,7 +174,7 @@ fn collect_differences(
                 expected_elements.iter().zip(actual_elements).enumerate()
             {
                 path.push(TypeDifferencePathSegment::TupleElement { index });
-                collect_differences(expected, actual, path, entries);
+                collect_differences(expected, actual, reversed, path, entries);
                 path.pop();
             }
         }
@@ -182,12 +183,62 @@ fn collect_differences(
     }
 }
 
-fn collect_record_differences(
-    expected_fields: &[TypeDocumentField],
-    actual_fields: &[TypeDocumentField],
+/// The fields that a given function needs but does not receive. Its parameter
+/// takes the value that the expected function type passes, so the roles of the
+/// two records are the other way round.
+fn collect_passed_record_differences(
+    passed_fields: &[TypeDocumentField],
+    needed_fields: &[TypeDocumentField],
     path: &mut Vec<TypeDifferencePathSegment>,
     entries: &mut Vec<TypeDifferenceEntry>,
 ) {
+    for needed in needed_fields {
+        path.push(TypeDifferencePathSegment::RecordField {
+            name: needed.name.clone(),
+        });
+        let passed = passed_fields
+            .iter()
+            .find(|passed| passed.name == needed.name);
+        let problem = match passed {
+            None if !needed.optional => Some((
+                TypeDifferenceKind::MissingRecordField,
+                "the expected type does not pass it",
+            )),
+            Some(passed) if passed.optional && !needed.optional => Some((
+                TypeDifferenceKind::FieldOptionality,
+                "the expected type passes it as optional",
+            )),
+            _ => None,
+        };
+        if let Some((kind, problem)) = problem {
+            entries.push(TypeDifferenceEntry {
+                message: format!(
+                    "{} is required by the function, but {problem}",
+                    path_label(path)
+                ),
+                path: path.clone(),
+                kind,
+                expected_type: passed.map(|passed| render(&passed.type_ref)),
+                actual_type: Some(render(&needed.type_ref)),
+            });
+        }
+        if let Some(passed) = passed {
+            collect_differences(&passed.type_ref, &needed.type_ref, true, path, entries);
+        }
+        path.pop();
+    }
+}
+
+fn collect_record_differences(
+    expected_fields: &[TypeDocumentField],
+    actual_fields: &[TypeDocumentField],
+    reversed: bool,
+    path: &mut Vec<TypeDifferencePathSegment>,
+    entries: &mut Vec<TypeDifferenceEntry>,
+) {
+    if reversed {
+        return collect_passed_record_differences(expected_fields, actual_fields, path, entries);
+    }
     for expected in expected_fields {
         let Some(actual) = actual_fields
             .iter()
@@ -228,7 +279,13 @@ fn collect_record_differences(
                 actual_type: Some(render(&actual.type_ref)),
             });
         }
-        collect_differences(&expected.type_ref, &actual.type_ref, path, entries);
+        collect_differences(
+            &expected.type_ref,
+            &actual.type_ref,
+            reversed,
+            path,
+            entries,
+        );
         path.pop();
     }
 

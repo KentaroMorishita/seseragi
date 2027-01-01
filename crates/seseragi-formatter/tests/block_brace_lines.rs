@@ -344,7 +344,7 @@ fn declarations_after_semicolons_join_only_their_own_header() {
             let broken = format!("{}\n  {}", &header[..position], &header[position + 1..]);
             assert_formats(
                 &[&format!("let a = 1; {broken}\nlet c = 3\n")],
-                &format!("let a = 1; {header}\nlet c = 3\n"),
+                &format!("let a = 1; {header}\n\nlet c = 3\n"),
             );
             assert_formats(
                 &[&format!("let out = {{ let a = 1; {broken}; a }}\n")],
@@ -358,11 +358,11 @@ fn declarations_after_semicolons_join_only_their_own_header() {
 fn header_joins_preserve_comments_and_nested_statements() {
     assert_formats(
         &["let a = 1; let b\n= 2 // second\nlet c = 3\n"],
-        "let a = 1; let b = 2 // second\nlet c = 3\n",
+        "let a = 1; let b = 2 // second\n\nlet c = 3\n",
     );
     assert_formats(
         &["let out = {\n  let a = 1; let b\n  = 2 // second\n  b\n}\n"],
         "let out = {\n  let a = 1; let b = 2 // second\n  b\n}\n",
     );
-    assert_formats(&[], "let out = { let a = 1; a }\nlet b = 2\n");
+    assert_formats(&[], "let out = { let a = 1; a }\n\nlet b = 2\n");
 }

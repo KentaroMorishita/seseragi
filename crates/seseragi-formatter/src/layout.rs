@@ -291,18 +291,22 @@ pub(super) fn format_valid_module(
                 leading_comments.get_or_insert(output.len());
             } else {
                 let start = leading_comments.take().unwrap_or(output.len());
-                if member_bodies[first] == Some(MemberBody::Implementation)
+                let implementation_member = member_bodies[first]
+                    == Some(MemberBody::Implementation)
                     && starts_bodyless_member(
                         indices,
                         &tokens.tokens,
                         Some(MemberBody::Implementation),
-                    )
+                    );
+                if ((declaration_starts.contains(&first)
+                    && !starts_import(&tokens.tokens[first..]))
+                    || (implementation_member && implementation_member_seen))
+                    && start > 0
+                    && !output[start - 1].is_empty()
                 {
-                    if implementation_member_seen && start > 0 && !output[start - 1].is_empty() {
-                        output.insert(start, String::new());
-                    }
-                    implementation_member_seen = true;
+                    output.insert(start, String::new());
                 }
+                implementation_member_seen |= implementation_member;
             }
             // A group that breaks outside the block it is around has lines of
             // its own on both sides.
@@ -1344,6 +1348,7 @@ fn format_logical_line(
     // either stays on one line or breaks before every operator.
     let mut segment_fits: Option<bool> = None;
     let mut segment_start = 0;
+    let mut pipeline_breaks = HashSet::new();
 
     for (position, index) in indices.iter().copied().enumerate() {
         let token = &tokens[index];
@@ -1399,6 +1404,10 @@ fn format_logical_line(
                 .map(|(_, child_indent)| child_indent + 1)
                 .unwrap_or(base_indent + 1);
             writer.break_line(indent);
+        } else if pipeline_breaks.contains(&position) {
+            if let Some((_, child_indent)) = stack.last() {
+                writer.break_line(child_indent + 1);
+            }
         } else if needs_breaking && stack.is_empty() {
             let rhs_head_does_not_fit = position > 0
                 && equals == Some(position - 1)
@@ -1560,6 +1569,18 @@ fn format_logical_line(
 
         if is_open_delimiter(token.kind) && !angles.contains(&index) {
             let child_indent = writer.current_indent + 1;
+            if expanded.contains(&position) && token.kind == TokenKind::PunctuationParenLeft {
+                mark_pipeline_breaks(
+                    position,
+                    indices,
+                    tokens,
+                    angles,
+                    delimiters,
+                    &local,
+                    line_width.saturating_sub(child_indent * 2),
+                    &mut pipeline_breaks,
+                );
+            }
             stack.push((position, child_indent));
             writer
                 .open_delimiters
@@ -1797,6 +1818,47 @@ fn operator_segment_fits(
         <= line_width
 }
 
+/// A tuple can span lines while individual pipelines still fit. Count the
+/// trailing comma on the item's line, but not the closing parenthesis.
+#[allow(clippy::too_many_arguments)]
+fn mark_pipeline_breaks(
+    open: usize,
+    indices: &[usize],
+    tokens: &[Token],
+    angles: &HashSet<usize>,
+    delimiters: &Delimiters,
+    local: &LocalDelimiters,
+    room: usize,
+    breaks: &mut HashSet<usize>,
+) {
+    let Some(close) = local.matching_position(open) else {
+        return;
+    };
+    let mut start = open + 1;
+    let mut steps = Vec::new();
+    for at in start..=close {
+        if local.depth(at) != local.depth(open) + 1 {
+            continue;
+        }
+        let index = indices[at];
+        match tokens[index].kind {
+            TokenKind::OperatorPipeline => steps.push(at),
+            TokenKind::PunctuationComma if delimiters.separates_type_arguments(index) => continue,
+            TokenKind::PunctuationComma | TokenKind::PunctuationParenRight => {
+                let end = at + usize::from(at != close);
+                if !steps.is_empty()
+                    && display_width(&render_flat(&indices[start..end], tokens, angles)) > room
+                {
+                    breaks.extend(steps.iter().copied());
+                }
+                steps.clear();
+                start = at + 1;
+            }
+            _ => {}
+        }
+    }
+}
+
 fn mark_expanded_groups(
     indices: &[usize],
     tokens: &[Token],
@@ -1821,13 +1883,16 @@ fn mark_expanded_groups(
             && is_record_like_brace(indices[position], tokens, angles);
         let member_body = tokens[indices[position]].kind == TokenKind::PunctuationBraceLeft
             && member_body_for_open(indices[position], tokens, angles).is_some();
-        let application_group = tokens[indices[position]].kind == TokenKind::PunctuationParenLeft
+        let application_or_pipeline_group = tokens[indices[position]].kind
+            == TokenKind::PunctuationParenLeft
             && local_close.is_some_and(|close| {
                 (position + 1..close).any(|current| {
                     let previous = indices[current - 1];
                     let current_index = indices[current];
                     let next = indices.get(current + 1).copied();
                     is_application_boundary(previous, current_index, next, tokens, angles)
+                        || tokens[current_index].kind == TokenKind::OperatorPipeline
+                            && delimiters.enclosing(current_index) == Some(global_open)
                 })
             });
         if local_close.is_none() && record_like {
@@ -1862,14 +1927,14 @@ fn mark_expanded_groups(
             || !member_body && fitting_header.is_some_and(|equals| close < equals)
             || (!record_like
                 && !member_body
-                && !application_group
+                && !application_or_pipeline_group
                 && !opens_lone_field
                 && !local.has_direct_comma(position, close, indices, tokens, angles))
         {
             continue;
         }
         let open_kind = tokens[indices[position]].kind;
-        let group_width = if application_group
+        let group_width = if application_or_pipeline_group
             || local.depth(position) == 0 && open_kind == TokenKind::PunctuationParenLeft
         {
             display_width(&render_flat(&indices[position..=close], tokens, angles))
@@ -3445,6 +3510,14 @@ struct SourceLine {
     start: usize,
     end: usize,
     indent: usize,
+}
+
+fn starts_import(tokens: &[Token]) -> bool {
+    tokens
+        .iter()
+        .filter(|token| is_code(token))
+        .find(|token| token.kind != TokenKind::KeywordPub)
+        .is_some_and(|token| token.raw == "import")
 }
 
 // Read each import as one line before applying the usual width rules.

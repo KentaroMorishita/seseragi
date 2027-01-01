@@ -10,7 +10,7 @@
         "body": "空の `Array` でも `arrays.length` は `0` を返し、`reduce` は要素がないときに初期値の `0` をそのまま返します。",
         "sourceRange": {
           "startLine": 3,
-          "endLine": 4
+          "endLine": 5
         }
       }
     ],

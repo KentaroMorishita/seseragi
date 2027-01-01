@@ -29,6 +29,6 @@ fn writes_spaces_around_a_custom_operator_with_the_same_spelling() {
     let operator = "operator infixl 5 ?: left: Int -> right: Int -> Int = left\n";
     for value in ["a ?: b", "(a, a ?: b)", "`[a, a ?: b]", "1 ?: 2"] {
         let source = format!("{operator}let c = {value}\n");
-        assert_format(&source, &source);
+        assert_format(&source, &format!("{operator}\nlet c = {value}\n"));
     }
 }

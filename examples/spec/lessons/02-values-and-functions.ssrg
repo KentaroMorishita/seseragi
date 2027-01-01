@@ -12,6 +12,7 @@ let answer = add base 22
 
 // Char は Unicode の文字（スカラー値）1つです。数値の _ は読みやすくするためだけのもので、値は変わりません。
 let initial: Char = '瀬'
+
 let million: Int = 1_000_000
 
 pub effect fn main -> Unit with Console fails ConsoleError =
