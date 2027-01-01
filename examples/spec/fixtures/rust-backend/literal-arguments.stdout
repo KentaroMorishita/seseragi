@@ -1,0 +1,7 @@
+[Nothing]
+[Just a, Nothing]
+[Nothing, Just b]
+`[Nothing, Just c]
+Nothing
+Just d
+Nothing

@@ -1458,7 +1458,18 @@ pub(crate) fn type_known_application_with_explicit(
                 && !is_effect_or_stream(&expected.type_ref)
                 && reopened.as_ref() != Some(expected)
         });
-        let expected = inferred
+        // A declared type without type parameters is already whole. The solved
+        // type of `[{ y: 1 }]` would lose the optional field that it declares.
+        let declared = reopened
+            .as_ref()
+            .filter(|expected| {
+                !typed_type_contains_hole(&expected.type_ref)
+                    && signature.parameters.get(index) == Some(&expected.type_ref)
+            })
+            .cloned();
+        let is_declared = declared.is_some();
+        let expected = declared
+            .or(inferred)
             .or(reopened)
             .or_else(|| {
                 lambda_expectation_with_holes(
@@ -1502,7 +1513,11 @@ pub(crate) fn type_known_application_with_explicit(
             Some(success) => Some(expect_success(expected, success, context)),
             None => expected,
         };
-        let argument_context = context.with_open_expected(expected);
+        let argument_context = if is_declared {
+            context.with_expected(expected)
+        } else {
+            context.with_open_expected(expected)
+        };
         let analysis = type_argument(argument, &argument_context);
         let retry_position = if has_open_type_arguments(&analysis, argument) {
             argument_order.len()
