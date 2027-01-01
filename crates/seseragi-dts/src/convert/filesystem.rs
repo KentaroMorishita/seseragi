@@ -802,18 +802,35 @@ mod tests {
 
     #[test]
     fn preserves_conversion_error_spans_without_updating_outputs() {
-        for (fixture, code, start, end) in [
-            ("dts-unsupported-any", "SES-F0101", 38, 41),
-            ("dts-callback-missing-release", "SES-F0102", 30, 38),
-        ] {
+        for fixture in ["dts-unsupported-any", "dts-callback-missing-release"] {
+            let root = fixture_root(fixture);
+            let expected: serde_json::Value =
+                serde_json::from_slice(&fs::read(root.join("project.expect.json")).unwrap())
+                    .unwrap();
             let (temporary, outcome) = convert_fixture(fixture);
             assert!(outcome.has_errors());
-            let diagnostic = outcome
+            let actual: Vec<_> = outcome
                 .diagnostics
                 .iter()
-                .find(|diagnostic| diagnostic.code == code)
-                .unwrap();
-            assert_eq!((diagnostic.start, diagnostic.end), (start, end));
+                .map(|diagnostic| {
+                    let source = fs::read_to_string(root.join(&diagnostic.file)).unwrap();
+                    serde_json::json!({
+                        "file": diagnostic.file,
+                        "code": diagnostic.code,
+                        "severity": diagnostic.severity,
+                        "primary": {
+                            "start": diagnostic.start,
+                            "end": diagnostic.end,
+                            "text": &source[diagnostic.start..diagnostic.end],
+                        },
+                    })
+                })
+                .collect();
+            assert_eq!(
+                serde_json::Value::Array(actual),
+                expected["diagnostics"],
+                "{fixture}"
+            );
             assert!(!temporary.path().join("generated").exists());
         }
     }
