@@ -1785,11 +1785,21 @@ fn lower_call(
                     false,
                     origin,
                 )
-            } else if operation.canonical == "std/http/multipart::empty" && arguments.len() == 1 {
+            } else if matches!(
+                operation.canonical,
+                "std/http/multipart::empty" | "std/http::emptyBody" | "std/http::bytesBody"
+            ) && arguments.len() == 1
+            {
+                let (expected_name, expected_canonical) =
+                    if operation.canonical == "std/http/multipart::empty" {
+                        ("Multipart", "std/http/multipart::Multipart")
+                    } else {
+                        ("Body", "std/http::Body")
+                    };
                 let type_arguments = match &type_ref {
                     CoreType::Named {
                         name, arguments, ..
-                    } if (name == "Multipart" || name == "std/http/multipart::Multipart")
+                    } if (name == expected_name || name == expected_canonical)
                         && arguments.len() == 2 =>
                     {
                         arguments.as_slice()
@@ -1798,7 +1808,7 @@ fn lower_call(
                         canonical,
                         arguments,
                         ..
-                    } if canonical == "std/http/multipart::Multipart" && arguments.len() == 2 => {
+                    } if canonical == expected_canonical && arguments.len() == 2 => {
                         arguments.as_slice()
                     }
                     _ => &[],
