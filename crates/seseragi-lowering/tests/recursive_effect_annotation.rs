@@ -286,3 +286,31 @@ fn mutually_recursive_maybe_array_and_record_keep_type_annotations() {
         generated.typescript
     );
 }
+
+#[test]
+fn http_empty_and_bytes_body_emit_explicit_type_arguments() {
+    let source = concat!(
+        "import * as http from \"std/http\"\n",
+        "import * as bytes from \"std/bytes\"\n",
+        "fn emptyBody -> http.Body<{}, String> = http.emptyBody ()\n",
+        "fn rawBody -> http.Body<{}, String> = http.bytesBody (bytes.empty ())\n",
+    );
+    let typescript =
+        lower_core_module_to_typescript_ir(core_with(source, &["std/http", "std/bytes"]))
+            .expect("valid test lowering input");
+    let generated = emit_typescript_module(typescript, source).expect("valid test lowering input");
+    assert!(
+        generated
+            .typescript
+            .contains("_ssrg_http_client_emptyBody<{  }, string>(undefined)"),
+        "{}",
+        generated.typescript
+    );
+    assert!(
+        generated
+            .typescript
+            .contains("_ssrg_http_client_bytesBody<{  }, string>("),
+        "{}",
+        generated.typescript
+    );
+}
