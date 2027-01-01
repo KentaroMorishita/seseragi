@@ -135,7 +135,7 @@ type TemporaryToken = {
   cleanupCompletion?: Promise<void>
 }
 
-const liveHost: Required<FileSystemHost> = Object.freeze({
+const systemHost: Required<FileSystemHost> = Object.freeze({
   openRead: async (path) => open(path, "r"),
   openWrite: async (path, mode) => {
     const flag = mode === "replace" ? "w" : mode === "create-new" ? "wx" : "a"
@@ -171,6 +171,86 @@ const liveHost: Required<FileSystemHost> = Object.freeze({
   createTemporary,
   cleanupTemporary,
 })
+
+const liveHost =
+  nodeProcess.platform === "win32" ? withWindowsErrors(systemHost) : systemHost
+
+/**
+ * Windows reports `file/child`, a name that no file can have, a file in place
+ * of a directory, and a missing file alike. Tells them apart as the other
+ * systems do.
+ */
+export function withWindowsErrors(
+  host: Required<FileSystemHost>
+): Required<FileSystemHost> {
+  const explain = async <T>(
+    result: Promise<T>,
+    ...paths: readonly string[]
+  ): Promise<T> => {
+    try {
+      return await result
+    } catch (cause) {
+      const code = errorCode(cause)
+      if (code !== "ENOENT" && code !== "EINVAL" && code !== "EEXIST")
+        throw cause
+      if (code === "ENOENT" && paths.some(hasImpossibleName))
+        throw hostError("EINVAL", "invalid file name")
+      // Creating the parents of `file/child` finds `file`. A move puts its
+      // destination first, and only that can exist already.
+      for (const path of code === "EEXIST" ? paths.slice(0, 1) : paths) {
+        if (await isBelowFile(path))
+          throw hostError("ENOTDIR", "not a directory")
+      }
+      throw cause
+    }
+  }
+  return Object.freeze({
+    openRead: (path) => explain(host.openRead(path), path),
+    openWrite: (path, mode) => explain(host.openWrite(path, mode), path),
+    openDirectory: (path) => explain(host.openDirectory(path), path),
+    access: (path) => explain(host.access(path), path),
+    metadata: (path, symlink) => explain(host.metadata(path, symlink), path),
+    canonicalize: (path) => explain(host.canonicalize(path), path),
+    createDirectory: (path, recursive) =>
+      explain(host.createDirectory(path, recursive), path),
+    removeFile: (path) => explain(host.removeFile(path), path),
+    removeDirectory: (path) =>
+      explain(
+        host.removeDirectory(path).catch(async (cause) => {
+          const entry = await lstat(path).catch(() => undefined)
+          if (errorCode(cause) === "ENOENT" && entry?.isFile())
+            throw hostError("ENOTDIR", "not a directory")
+          throw cause
+        }),
+        path
+      ),
+    move: (destination, source) =>
+      explain(host.move(destination, source), destination, source),
+    writeAtomic: (content, path) =>
+      explain(host.writeAtomic(content, path), path),
+    createTemporary: (prefix, kind) =>
+      explain(host.createTemporary(prefix, kind), prefix),
+    cleanupTemporary: host.cleanupTemporary,
+  })
+}
+
+function hasImpossibleName(path: string): boolean {
+  return path
+    .replace(/^[\\/]{2}[?.][\\/]/, "") // `//?/` and `//./` name no file
+    .split(/[\\/]/)
+    .some((name) => name.length > 255 || /[<>"|?*]/.test(name))
+}
+
+/** Whether the path goes through something that is not a directory. */
+async function isBelowFile(path: string): Promise<boolean> {
+  for (let child = path; ; ) {
+    const parent = dirname(child)
+    if (parent === child) return false
+    const entry = await stat(parent).catch(() => undefined)
+    if (entry !== undefined) return !entry.isDirectory()
+    child = parent
+  }
+}
 
 /**
  * Bun opens a path to resolve it, so it refuses one that exists but cannot be

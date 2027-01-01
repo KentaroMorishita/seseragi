@@ -32,6 +32,11 @@ pub(crate) fn find(tokens: &[Token], start: usize, end: usize) -> Option<Failure
     }
 }
 
+/// Whether [`find`] is at work. It needs every range to be read anew.
+pub(super) fn is_searching() -> bool {
+    matches!(SEARCH.get(), Search::On(_))
+}
+
 /// Called with the index of the token that a range could not go on from.
 pub(super) fn record(tokens: &[Token], start: usize, end: usize, at: usize) {
     let Search::On(last) = SEARCH.get() else {

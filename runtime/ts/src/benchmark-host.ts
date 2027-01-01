@@ -83,9 +83,10 @@ export async function runBenchmarkModules(
   let baseline: BenchmarkReport | undefined
   if (options.baseline !== undefined) {
     try {
-      baseline = validateBaseline(
-        JSON.parse(readFileSync(options.baseline, "utf8"))
-      )
+      // Preserve a leading BOM so JSON.parse still rejects it.
+      const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
+      const text = decoder.decode(readFileSync(options.baseline))
+      baseline = validateBaseline(JSON.parse(text))
       compareBaseline(
         {
           schema: 1,

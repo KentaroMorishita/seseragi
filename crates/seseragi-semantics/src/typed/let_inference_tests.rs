@@ -157,3 +157,16 @@ fn let_inference_instantiates_do_let_independently_across_effect_and_maybe_uses(
         "effect fn seven -> Int fails String = succeed 7\neffect fn failInt -> Int fails Int = fail 1\n\npub effect fn main = do {\n  let bind = flatMap\n  a <- bind (\\n -> failInt ()) (seven ())\n  println (show a)\n}\n",
     );
 }
+
+#[test]
+fn nested_if_with_untyped_leaf_does_not_retype_with_same_expected_type() {
+    let mut mismatch = "0".to_owned();
+    let mut unknown = "unknown_var".to_owned();
+    for _ in 0..18 {
+        mismatch = format!("if True then {mismatch} else \"a\"");
+        unknown = format!("if True then {unknown} else 1");
+    }
+    rejects(&format!("let x = {mismatch}\n"));
+    rejects(&format!("let x = {unknown}\n"));
+    rejects(&format!("pub let x: Int = {unknown}\n"));
+}

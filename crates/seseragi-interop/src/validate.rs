@@ -326,15 +326,22 @@ pub(crate) fn validate(graph: &SemanticGraph) -> Result<(), ValidationError> {
     }
     // Validate lexical generic ownership from every exported root. Symbol
     // references start a new declaration scope; recursive symbols are legal.
-    for (id, symbol) in &graph.symbols {
-        scope(
-            graph,
-            symbol.type_ref,
-            &BTreeSet::new(),
-            &mut BTreeSet::new(),
-            &mut issues,
-            id,
-        );
+    // One walk over all roots finds whether a parameter escapes anywhere. Only
+    // then is each root walked on its own, to name those that reach it.
+    let mut visited = BTreeSet::new();
+    let escapes = graph
+        .symbols
+        .values()
+        .any(|symbol| parameter_escapes(graph, symbol.type_ref, &mut visited));
+    if escapes {
+        for (id, symbol) in &graph.symbols {
+            if parameter_escapes(graph, symbol.type_ref, &mut BTreeSet::new()) {
+                issues.push(ValidationIssue {
+                    subject: id.clone(),
+                    reason: "generic parameter escapes its lexical binder".to_owned(),
+                });
+            }
+        }
     }
     issues.sort_by(|a, b| (&a.subject, &a.reason).cmp(&(&b.subject, &b.reason)));
     issues.dedup();
@@ -375,15 +382,12 @@ fn digest(value: &str) -> bool {
     value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-fn scope(
+fn parameter_escapes(
     graph: &SemanticGraph,
-    id: TypeId,
-    binders: &BTreeSet<TypeId>,
+    root: TypeId,
     visited: &mut BTreeSet<(TypeId, Vec<TypeId>)>,
-    issues: &mut Vec<ValidationIssue>,
-    symbol: &str,
-) {
-    let mut pending = vec![(id, binders.clone())];
+) -> bool {
+    let mut pending = vec![(root, BTreeSet::new())];
     while let Some((id, binders)) = pending.pop() {
         if !visited.insert((id, binders.iter().copied().collect())) {
             continue;
@@ -393,10 +397,7 @@ fn scope(
         };
         if let SemanticType::Parameter { binder, .. } = node {
             if !binders.contains(binder) {
-                issues.push(ValidationIssue {
-                    subject: symbol.to_owned(),
-                    reason: "generic parameter escapes its lexical binder".to_owned(),
-                });
+                return true;
             }
             continue;
         }
@@ -414,6 +415,7 @@ fn scope(
             pending.push((next, local.clone()));
         }
     }
+    false
 }
 
 pub(crate) fn references(node: &SemanticType) -> Vec<TypeId> {

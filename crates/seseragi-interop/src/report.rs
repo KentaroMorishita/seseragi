@@ -15,6 +15,16 @@ pub struct SemanticCompatibilityReport {
     pub symbols: BTreeMap<String, SymbolCompatibility>,
     pub types: BTreeMap<TypeId, TypeCompatibility>,
     pub declarations: BTreeMap<String, Vec<String>>,
+    /// Declarations that are not exported but that a public symbol reaches.
+    pub private_declarations: BTreeMap<String, PrivateDeclaration>,
+}
+/// The reasons and origins of its types are in the types of the report.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PrivateDeclaration {
+    pub type_ref: TypeId,
+    pub types: Vec<TypeId>,
+    pub references: Vec<String>,
 }
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -34,7 +44,11 @@ pub struct SymbolCompatibility {
     pub semantic_classification: SemanticClassification,
     pub projection_classification: Option<SemanticClassification>,
     pub runtime_abi_unresolved: bool,
+    /// Types of this declaration, up to the symbols that it names.
     pub types: Vec<TypeId>,
+    /// The symbols that those types name. Their own entries, in `symbols` or
+    /// `private_declarations`, tell what this one reaches through them.
+    pub references: Vec<String>,
     pub reasons: Vec<CompatibilityReason>,
     pub origins: Vec<Origin>,
 }
@@ -108,71 +122,29 @@ impl SemanticCompatibilityReport {
     pub fn from_graph(graph: &SemanticGraph) -> Result<Self, ValidationError> {
         graph.validate()?;
         let mut symbols = BTreeMap::new();
-        let mut types = BTreeMap::new();
-        let mut declarations: BTreeMap<String, Vec<String>> = BTreeMap::new();
-        for (identity, symbol) in graph
+        let mut private = Vec::new();
+        let public = graph
             .symbols
             .iter()
-            .filter(|(identity, _)| !graph.private_symbols.contains(*identity))
-        {
-            let mut reachable = BTreeSet::new();
-            let mut pending = vec![symbol.type_ref];
-            while let Some(id) = pending.pop() {
-                if !reachable.insert(id) {
-                    continue;
-                }
-                let node = &graph.types[&id];
-                pending.extend(crate::validate::references(node));
-                match node {
-                    SemanticType::Reference { symbol } => {
-                        pending.push(graph.symbols[symbol].type_ref)
-                    }
-                    SemanticType::Namespace { members } => pending.extend(
-                        members
-                            .values()
-                            .map(|symbol| graph.symbols[symbol].type_ref),
-                    ),
-                    _ => {}
-                }
-            }
-            let nodes = reachable
+            .filter(|(identity, _)| !graph.private_symbols.contains(*identity));
+        let mut meanings = Meanings::default();
+        for (_, symbol) in public.clone() {
+            meanings.read(graph, symbol.type_ref);
+        }
+        let types = std::mem::take(&mut meanings.types);
+        let mut declarations: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for (identity, symbol) in public {
+            let (own, references) = declaration(graph, symbol.type_ref);
+            private.extend(references.iter().cloned());
+            let meaning = meanings.of(symbol.type_ref);
+            let semantic_digest = digest(&(symbol.kind, symbol.type_ref, &meaning.digest));
+            let classification = meaning.classification;
+            let mut reasons = own
                 .iter()
-                .map(|id| (*id, &graph.types[id]))
-                .collect::<BTreeMap<_, _>>();
-            let mut references = BTreeMap::new();
-            for node in nodes.values() {
-                match node {
-                    SemanticType::Reference { symbol } => {
-                        references.insert(symbol.clone(), graph.symbols[symbol].type_ref);
-                    }
-                    SemanticType::Namespace { members } => {
-                        for identity in members.values() {
-                            references.insert(identity.clone(), graph.symbols[identity].type_ref);
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            let semantic_digest = format!(
-                "{:x}",
-                Sha256::digest(
-                    serde_json::to_vec(&(symbol.kind, symbol.type_ref, nodes, references))
-                        .expect("validated graph nodes serialize")
-                )
-            );
-            let mut reasons = Vec::new();
-            let mut classification = SemanticClassification::Direct;
-            for id in &reachable {
-                let status = types.entry(*id).or_insert_with(|| type_status(graph, *id));
-                if rank(status.classification) > rank(classification) {
-                    classification = status.classification;
-                }
-                reasons.extend(status.reasons.clone());
-            }
+                .flat_map(|id| types[id].reasons.clone())
+                .collect::<Vec<_>>();
             let runtime_abi_unresolved = match symbol.kind {
-                SymbolKind::Type => reasons
-                    .iter()
-                    .any(|r| r.classification == SemanticClassification::RuntimeAbiUnresolved),
+                SymbolKind::Type => meaning.runtime_abi_unresolved,
                 SymbolKind::Callable => symbol.runtime.as_ref().is_none_or(|runtime| {
                     runtime.evaluation == Evaluation::Unresolved
                         || runtime.failure == FailureBoundary::Unresolved
@@ -185,8 +157,8 @@ impl SemanticCompatibilityReport {
                     rule: "runtime-binding-evidence".to_owned(), reason: "runtime linking, evaluation or failure evidence is unresolved; semantic interpretation alone does not prove runtime compatibility".to_owned(), policy: None });
             }
             let mut origins = symbol.origins.clone();
-            for id in &reachable {
-                origins.extend(graph.origins_for_type(*id));
+            for id in &own {
+                origins.extend(types[id].origins.iter().cloned());
             }
             sort_origins(&mut origins);
             for source in symbol
@@ -210,9 +182,29 @@ impl SemanticCompatibilityReport {
                     semantic_classification: classification,
                     projection_classification: None,
                     runtime_abi_unresolved,
-                    types: reachable.into_iter().collect(),
+                    types: own,
+                    references,
                     reasons,
                     origins,
+                },
+            );
+        }
+        let mut private_declarations = BTreeMap::new();
+        while let Some(identity) = private.pop() {
+            if !graph.private_symbols.contains(&identity)
+                || private_declarations.contains_key(&identity)
+            {
+                continue;
+            }
+            let type_ref = graph.symbols[&identity].type_ref;
+            let (types, references) = declaration(graph, type_ref);
+            private.extend(references.iter().cloned());
+            private_declarations.insert(
+                identity,
+                PrivateDeclaration {
+                    type_ref,
+                    types,
+                    references,
                 },
             );
         }
@@ -232,7 +224,7 @@ impl SemanticCompatibilityReport {
             })
             .collect();
         Ok(Self {
-            schema: 1,
+            schema: 2,
             kind: "seseragi-interop-compatibility-report".to_owned(),
             graph_digest: graph.digest()?,
             identity: graph.identity.clone(),
@@ -240,6 +232,7 @@ impl SemanticCompatibilityReport {
             symbols,
             types,
             declarations,
+            private_declarations,
         })
     }
     /// Combine actual rendering/policy outcomes without altering cached interpretation.
@@ -344,6 +337,12 @@ impl SemanticCompatibilityReport {
                 for reason in &symbol.reasons {
                     text.push_str(&format!("    {}: {}\n", reason.rule, reason.reason));
                 }
+                if !symbol.references.is_empty() {
+                    text.push_str(&format!(
+                        "    refers to: {}\n",
+                        symbol.references.join(", ")
+                    ));
+                }
             }
         }
         text
@@ -373,6 +372,165 @@ impl SemanticCompatibilityReport {
                 .collect(),
         }
     }
+}
+fn digest(value: &impl Serialize) -> String {
+    let bytes = serde_json::to_vec(value).expect("validated graph nodes serialize");
+    format!("{:x}", Sha256::digest(bytes))
+}
+
+/// What a type means with everything that it reaches.
+struct Meaning {
+    classification: SemanticClassification,
+    runtime_abi_unresolved: bool,
+    digest: String,
+}
+
+/// The meaning of each type. Types that reach one another share one, so a
+/// chain or a ring of declarations is read once, not once for each of them.
+#[derive(Default)]
+struct Meanings {
+    types: BTreeMap<TypeId, TypeCompatibility>,
+    shared: Vec<Meaning>,
+    /// The index in `shared`.
+    done: BTreeMap<TypeId, usize>,
+}
+impl Meanings {
+    fn of(&self, id: TypeId) -> &Meaning {
+        &self.shared[self.done[&id]]
+    }
+
+    /// Tarjan's algorithm with its own stack: chains can be long.
+    fn read(&mut self, graph: &SemanticGraph, root: TypeId) {
+        struct Visit {
+            id: TypeId,
+            next: Vec<TypeId>,
+            order: usize,
+            lowest: usize,
+        }
+        if self.done.contains_key(&root) {
+            return;
+        }
+        let mut order = BTreeMap::new();
+        let mut open = Vec::new();
+        let mut visits: Vec<Visit> = Vec::new();
+        let mut entering = Some(root);
+        loop {
+            if let Some(id) = entering.take() {
+                let at = order.len();
+                order.insert(id, at);
+                open.push(id);
+                visits.push(Visit {
+                    id,
+                    next: targets(graph, id),
+                    order: at,
+                    lowest: at,
+                });
+            }
+            let visit = visits.last_mut().expect("the root ends the loop");
+            if let Some(target) = visit.next.pop() {
+                if let Some(seen) = order.get(&target) {
+                    if !self.done.contains_key(&target) {
+                        visit.lowest = visit.lowest.min(*seen);
+                    }
+                } else if !self.done.contains_key(&target) {
+                    entering = Some(target);
+                }
+                continue;
+            }
+            let (id, at, lowest) = (visit.id, visit.order, visit.lowest);
+            visits.pop();
+            if lowest == at {
+                let start = open.iter().rposition(|open| *open == id).expect("open");
+                self.close(graph, open.split_off(start));
+            }
+            let Some(parent) = visits.last_mut() else {
+                return;
+            };
+            parent.lowest = parent.lowest.min(lowest);
+        }
+    }
+
+    /// Adds types that reach one another, after all others that they reach.
+    fn close(&mut self, graph: &SemanticGraph, mut members: Vec<TypeId>) {
+        members.sort_unstable();
+        let mut classification = SemanticClassification::Direct;
+        let mut runtime_abi_unresolved = false;
+        let mut raise = |other| {
+            if rank(other) > rank(classification) {
+                classification = other;
+            }
+        };
+        let mut below = BTreeSet::new();
+        let mut symbols = BTreeMap::new();
+        for id in &members {
+            let status = type_status(graph, *id);
+            raise(status.classification);
+            runtime_abi_unresolved |= status.reasons.iter().any(|reason| {
+                reason.classification == SemanticClassification::RuntimeAbiUnresolved
+            });
+            self.types.insert(*id, status);
+            for target in targets(graph, *id) {
+                if let Some(index) = self.done.get(&target) {
+                    below.insert(*index);
+                }
+            }
+            for symbol in named(&graph.types[id]) {
+                symbols.insert(symbol, graph.symbols[symbol].type_ref);
+            }
+        }
+        for index in &below {
+            raise(self.shared[*index].classification);
+            runtime_abi_unresolved |= self.shared[*index].runtime_abi_unresolved;
+        }
+        let nodes = members
+            .iter()
+            .map(|id| (*id, &graph.types[id]))
+            .collect::<BTreeMap<_, _>>();
+        let below = below
+            .iter()
+            .map(|index| &self.shared[*index].digest)
+            .collect::<BTreeSet<_>>();
+        let digest = digest(&(nodes, symbols, below));
+        for id in members {
+            self.done.insert(id, self.shared.len());
+        }
+        self.shared.push(Meaning {
+            classification,
+            runtime_abi_unresolved,
+            digest,
+        });
+    }
+}
+
+/// The symbols that a type names.
+fn named(node: &SemanticType) -> Vec<&String> {
+    match node {
+        SemanticType::Reference { symbol } => vec![symbol],
+        SemanticType::Namespace { members } => members.values().collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn targets(graph: &SemanticGraph, id: TypeId) -> Vec<TypeId> {
+    let node = &graph.types[&id];
+    let mut targets = crate::validate::references(node);
+    targets.extend(named(node).iter().map(|name| graph.symbols[*name].type_ref));
+    targets
+}
+
+/// The types of the declaration at `root`, and the symbols that they name.
+fn declaration(graph: &SemanticGraph, root: TypeId) -> (Vec<TypeId>, Vec<String>) {
+    let mut types = BTreeSet::new();
+    let mut symbols = BTreeSet::new();
+    let mut pending = vec![root];
+    while let Some(id) = pending.pop() {
+        if types.insert(id) {
+            let node = &graph.types[&id];
+            pending.extend(crate::validate::references(node));
+            symbols.extend(named(node).into_iter().cloned());
+        }
+    }
+    (types.into_iter().collect(), symbols.into_iter().collect())
 }
 fn type_status(graph: &SemanticGraph, id: TypeId) -> TypeCompatibility {
     let mut reasons = graph

@@ -273,3 +273,35 @@ fn bounds_projected_custom_infix_depth_before_semantic_reassociation() {
         " <+> 1".repeat(40)
     ));
 }
+
+#[test]
+fn nested_blocks_are_read_once_at_every_depth() {
+    let forms: [(&str, fn(&str) -> String); 8] = [
+        ("block", |body| format!("{{\n  let a = x\n  {body}\n}}")),
+        ("let", |body| format!("{{\n  let a = {body}\n  a\n}}")),
+        ("local function", |body| {
+            format!("{{\n  fn g y: Int -> Int = {body}\n  g x\n}}")
+        }),
+        ("match", |body| {
+            format!("match x {{\n  0 -> 1\n  _ -> {body}\n}}")
+        }),
+        ("do", |body| format!("do {{\n  f x\n  {body}\n}}")),
+        ("bind", |body| format!("do {{\n  y <- {body}\n  f y\n}}")),
+        ("then before else", |body| {
+            format!("{{\n  if x == 0 then {body}\n  else 2\n}}")
+        }),
+        ("broken", |body| format!("{{\n  {body} )\n}}")),
+    ];
+    let work = |form: fn(&str) -> String, depth: usize| {
+        let body = (0..depth).fold("x + 1".to_owned(), |body, _| form(&body));
+        let _scope = crate::resource::ParseScope::new();
+        let module = parse_surface_ast("main.ssrg", &format!("let value = {body}\n"));
+        assert_eq!(module.declarations.len(), 1);
+        assert_eq!(crate::resource::exceeded(), None);
+        crate::resource::spent()
+    };
+    for (name, form) in forms {
+        let (shallow, deep) = (work(form, 6), work(form, 12));
+        assert!(deep < shallow * 5, "{name}: {shallow} then {deep}");
+    }
+}

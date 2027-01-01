@@ -1,3 +1,7 @@
+import type {
+  CompatibilitySymbol,
+  PrivateDeclaration,
+} from "../workspace/compatibility-report"
 import type { InteropView } from "./interop-inspector"
 
 /** Counts, evidence and source jumps use the same payload emitted by the CLI. */
@@ -58,6 +62,53 @@ export function createCompatibilityView(
             "Public symbols are counted once. Runtime ABI uncertainty is shown separately from type interpretation."
           )
         )
+        const sections = new Map<
+          string,
+          { section: HTMLElement; details: HTMLDetailsElement }
+        >()
+        const nameOf = (identity: string) =>
+          (report.symbols[identity] ?? report.privateDeclarations[identity])
+            ?.publicName ?? identity
+        const appendEvidence = (
+          section: HTMLElement,
+          symbol: CompatibilitySymbol | PrivateDeclaration
+        ) => {
+          const reasons = element("ul")
+          for (const reason of symbol.reasons) {
+            reasons.append(
+              element(
+                "li",
+                `${reason.classification} · ${reason.rule}: ${reason.reason}${reason.policy ? ` · policy ${reason.policy.name}@${reason.policy.version}` : ""}`
+              )
+            )
+          }
+          section.append(reasons)
+          for (const identity of symbol.references) {
+            const button = element("button", `Refers to ${nameOf(identity)}`)
+            button.type = "button"
+            button.addEventListener("click", () => {
+              const target = sections.get(identity)
+              if (!target) return
+              target.details.open = true
+              target.section.scrollIntoView({ block: "nearest" })
+            })
+            section.append(button)
+          }
+          for (const origin of symbol.origins) {
+            const button = element(
+              "button",
+              `${origin.source}:${origin.start}–${origin.end} · ${origin.rule}`
+            )
+            button.type = "button"
+            button.addEventListener("click", () =>
+              navigate(origin.source, {
+                start: origin.start,
+                end: origin.end,
+              })
+            )
+            section.append(button)
+          }
+        }
         for (const count of report.counts) {
           const details = element("details")
           const summary = element(
@@ -78,30 +129,23 @@ export function createCompatibilityView(
             )
             if (symbol.runtimeAbiUnresolved)
               section.append(element("p", "Runtime ABI unresolved"))
-            const reasons = element("ul")
-            for (const reason of symbol.reasons) {
-              reasons.append(
-                element(
-                  "li",
-                  `${reason.classification} · ${reason.rule}: ${reason.reason}${reason.policy ? ` · policy ${reason.policy.name}@${reason.policy.version}` : ""}`
-                )
-              )
-            }
-            section.append(reasons)
-            for (const origin of symbol.origins) {
-              const button = element(
-                "button",
-                `${origin.source}:${origin.start}–${origin.end} · ${origin.rule}`
-              )
-              button.type = "button"
-              button.addEventListener("click", () =>
-                navigate(origin.source, {
-                  start: origin.start,
-                  end: origin.end,
-                })
-              )
-              section.append(button)
-            }
+            appendEvidence(section, symbol)
+            sections.set(identity, { section, details })
+            details.append(section)
+          }
+          container.append(details)
+        }
+        const hidden = Object.entries(report.privateDeclarations)
+        if (hidden.length) {
+          const details = element("details")
+          details.append(
+            element("summary", `not exported, but reached: ${hidden.length}`)
+          )
+          for (const [identity, declaration] of hidden) {
+            const section = element("section")
+            section.append(element("h4", declaration.publicName))
+            appendEvidence(section, declaration)
+            sections.set(identity, { section, details })
             details.append(section)
           }
           container.append(details)

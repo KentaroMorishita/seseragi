@@ -93,7 +93,7 @@
 | `stream-cold-resource` | `run` | `cli-run`, `wasm-project` | `crates/seseragi-cli/tests/run.rs`<br>`apps/playground/tests/playground.integration.test.ts` |
 | `struct-field-generic-identity` | `run` | `wasm-project` | `apps/playground/tests/playground.integration.test.ts` |
 | `target-capabilities` | `tooling` | `cli-target` | `crates/seseragi-cli/tests/tool_schema.rs` |
-| `test-discovery` | `test` | `cli-test` | `crates/seseragi-cli/src/test.rs` |
+| `test-discovery` | `test` | `cli-test` | `crates/seseragi-cli/tests/project_fixtures.rs` |
 | `timezones-dst` | `run` | `cli-run` | `crates/seseragi-cli/tests/run.rs` |
 | `transformers` | `run` | `cli-run`, `wasm-project` | `crates/seseragi-cli/tests/run.rs`<br>`apps/playground/tests/playground.integration.test.ts` |
 | `typeclass-operator-parity` | `run` | `cli-run`, `wasm-project` | `crates/seseragi-cli/tests/run.rs`<br>`apps/playground/tests/playground.integration.test.ts` |

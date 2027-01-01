@@ -25,6 +25,17 @@ export type CompatibilitySymbol = Readonly<{
   projectionClassification: CompatibilityClass | null
   runtimeAbiUnresolved: boolean
   types: readonly number[]
+  /** Symbols that the types name; each has an entry of its own. */
+  references: readonly string[]
+  reasons: readonly CompatibilityReason[]
+  origins: readonly SemanticOrigin[]
+}>
+/** A declaration that is not exported, but that an exported one reaches. */
+export type PrivateDeclaration = Readonly<{
+  publicName: string
+  typeRef: number
+  types: readonly number[]
+  references: readonly string[]
   reasons: readonly CompatibilityReason[]
   origins: readonly SemanticOrigin[]
 }>
@@ -37,6 +48,7 @@ export type CompatibilityInspection = Readonly<{
     symbols: readonly string[]
   }>[]
   symbols: Readonly<Record<string, CompatibilitySymbol>>
+  privateDeclarations: Readonly<Record<string, PrivateDeclaration>>
 }>
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -71,7 +83,7 @@ export function inspectCompatibilityReport(
 ): CompatibilityInspection {
   const report = object(value)
   if (
-    report.schema !== 1 ||
+    report.schema !== 2 ||
     report.kind !== "seseragi-interop-compatibility-report"
   )
     throw new Error("Unsupported semantic compatibility report")
@@ -106,6 +118,75 @@ export function inspectCompatibilityReport(
   const publicSymbols = Object.keys(semantic.symbols).filter(
     (identity) => !privateSymbols.has(identity)
   )
+  const reasonOf = (raw: unknown): CompatibilityReason => {
+    const reason = object(raw)
+    const policy = reason.policy === null ? null : object(reason.policy)
+    return {
+      typeRef: type(reason.typeRef),
+      classification: classification(reason.classification),
+      rule: string(reason.rule),
+      reason: string(reason.reason),
+      policy: policy && {
+        name: string(policy.name),
+        version: string(policy.version),
+      },
+    }
+  }
+  /** The types and references of a symbol, checked against the semantic graph. */
+  const contents = (item: Record<string, unknown>) => {
+    const types = array(item.types).map(type)
+    if (new Set(types).size !== types.length)
+      throw new Error("Duplicate compatibility type")
+    const references = array(item.references).map(string)
+    const named = new Set(types.flatMap((id) => namedSymbols(nodes.get(id))))
+    if (
+      references.length !== named.size ||
+      references.some((name) => !named.has(name))
+    )
+      throw new Error("Compatibility references differ from the types")
+    return { types, references }
+  }
+  const unsafe = new Set<string>()
+  const referrers = new Map<string, string[]>()
+  const trace = (
+    identity: string,
+    { types, references }: ReturnType<typeof contents>
+  ) => {
+    if (types.some((id) => isUnsafe(nodes.get(id)))) unsafe.add(identity)
+    for (const name of references) {
+      const known = referrers.get(name)
+      if (known) known.push(identity)
+      else referrers.set(name, [identity])
+    }
+  }
+  const reportTypes = object(report.types)
+  const privateDeclarations: Record<string, PrivateDeclaration> =
+    Object.create(null)
+  for (const [identity, raw] of Object.entries(
+    object(report.privateDeclarations)
+  )) {
+    const item = object(raw)
+    if (!privateSymbols.has(identity))
+      throw new Error("Unknown private compatibility declaration")
+    const declared = object(semantic.symbols[identity])
+    const own = contents(item)
+    if (
+      item.typeRef !== declared.typeRef ||
+      !own.types.includes(Number(item.typeRef))
+    )
+      throw new Error("Private declaration differs from its semantic root")
+    trace(identity, own)
+    const statuses = own.types.map((id) => object(reportTypes[id]))
+    privateDeclarations[identity] = {
+      publicName: string(declared.publicName),
+      typeRef: type(item.typeRef),
+      ...own,
+      reasons: statuses.flatMap((status) =>
+        array(status.reasons).map(reasonOf)
+      ),
+      origins: statuses.flatMap((status) => array(status.origins).map(origin)),
+    }
+  }
   const symbols: Record<string, CompatibilitySymbol> = Object.create(null)
   for (const [identity, raw] of Object.entries(object(report.symbols))) {
     if (
@@ -120,21 +201,9 @@ export function inspectCompatibilityReport(
       item.typeRef !== declared.typeRef
     )
       throw new Error("Compatibility symbol differs from its semantic root")
-    const types = array(item.types).map(type)
-    if (new Set(types).size !== types.length)
-      throw new Error("Duplicate compatibility type")
+    const { types, references } = contents(item)
+    trace(identity, { types, references })
     const status = classification(item.classification)
-    if (
-      (status === "direct" || status === "normalized") &&
-      types.some((id) => {
-        const node = nodes.get(id)
-        return (
-          node?.kind === "unresolved" ||
-          (node?.kind === "primitive" && node.domain === "dynamic")
-        )
-      })
-    )
-      throw new Error("Unsafe meaning cannot count as direct compatibility")
     const semanticStatus = classification(item.semanticClassification)
     const projectionStatus =
       item.projectionClassification === null
@@ -153,21 +222,10 @@ export function inspectCompatibilityReport(
     if (typeof item.runtimeAbiUnresolved !== "boolean")
       throw new Error("Missing compatibility ABI state")
     const reasons = array(item.reasons).map((raw): CompatibilityReason => {
-      const reason = object(raw)
-      const policy = reason.policy === null ? null : object(reason.policy)
-      const typeRef = type(reason.typeRef)
-      if (!types.includes(typeRef))
+      const reason = reasonOf(raw)
+      if (!types.includes(reason.typeRef))
         throw new Error("Compatibility reason belongs to another symbol")
-      return {
-        typeRef,
-        classification: classification(reason.classification),
-        rule: string(reason.rule),
-        reason: string(reason.reason),
-        policy: policy && {
-          name: string(policy.name),
-          version: string(policy.version),
-        },
-      }
+      return reason
     })
     if (!reasons.length) throw new Error("Compatibility symbol has no evidence")
     if (
@@ -186,9 +244,28 @@ export function inspectCompatibilityReport(
       projectionClassification: projectionStatus,
       runtimeAbiUnresolved: item.runtimeAbiUnresolved,
       types,
+      references,
       reasons,
       origins: array(item.origins).map(origin),
     }
+  }
+  // What a symbol reaches through its references is its meaning too.
+  const pending = [...unsafe]
+  for (let name = pending.pop(); name !== undefined; name = pending.pop()) {
+    for (const referrer of referrers.get(name) ?? []) {
+      if (unsafe.has(referrer)) continue
+      unsafe.add(referrer)
+      pending.push(referrer)
+    }
+  }
+  for (const [name, referring] of referrers) {
+    if (!symbols[name] && !privateDeclarations[name])
+      throw new Error(`Compatibility reference of ${referring[0]} has no entry`)
+  }
+  for (const name of unsafe) {
+    const status = symbols[name]?.classification
+    if (status === "direct" || status === "normalized")
+      throw new Error("Unsafe meaning cannot count as direct compatibility")
   }
   const counted = new Set<string>()
   const counts = array(report.counts).map((raw, index) => {
@@ -213,5 +290,17 @@ export function inspectCompatibilityReport(
     Object.keys(symbols).length !== publicSymbols.length
   )
     throw new Error("Incomplete semantic compatibility counts")
-  return { id, graphDigest, counts, symbols }
+  return { id, graphDigest, counts, symbols, privateDeclarations }
+}
+function isUnsafe(node: Record<string, unknown> | undefined): boolean {
+  return (
+    node?.kind === "unresolved" ||
+    (node?.kind === "primitive" && node.domain === "dynamic")
+  )
+}
+function namedSymbols(node: Record<string, unknown> | undefined): string[] {
+  if (node?.kind === "reference") return [string(node.symbol)]
+  if (node?.kind === "namespace")
+    return Object.values(object(node.members)).map(string)
+  return []
 }

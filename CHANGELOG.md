@@ -1,5 +1,19 @@
 # Change Log
 
+## [0.98.4] - 2027-01-01
+
+### Changed
+
+- The `compatibility` part of `<output>.report.json` has schema 2. Each declaration lists its own types and the `references` to others, and `privateDeclarations` holds those that are not exported. The schema of the surrounding conversion report stays 1 (#2807).
+
+### Fixed
+
+- `seseragi dts convert` takes time and writes a report in proportion to the number of declarations. Linked types made both grow with its square (#2807).
+- Nested blocks, `match` and `do` no longer double the parser's work at each level. Short programs with about eight or more levels could fail with `SES-P0002` (#2804).
+- Nested `if` expressions whose branches have a type error no longer double the time of the type check at each level (#2808).
+- On Windows, file operations report the same kinds of failures as on other systems. A path below a file gives `NotADirectory`, and reading a directory gives `IsADirectory` (#2778).
+- On Node.js, `seseragi benchmark` rejects a baseline that is not valid UTF-8. It replaced the invalid bytes, so one case could be reported as both added and removed (#2797).
+
 ## [0.98.3] - 2027-01-01
 
 ### Changed
