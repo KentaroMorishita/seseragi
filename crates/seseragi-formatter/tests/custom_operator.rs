@@ -15,7 +15,7 @@ fn joins_custom_operator_headers() {
                 let head = format!(
                     "{visibility}operator{params} {fixity} 4 <+> a: {ty} -> b: {ty} -> {ty}"
                 );
-                let tail = "= a\nlet result = 1 <+> 2\n";
+                let tail = "= a\n\nlet result = 1 <+> 2\n";
                 let expected = format!("{head} {tail}");
                 assert_eq!(format(&format!("{head}\n  {tail}")), expected);
                 assert_eq!(format(&expected), expected);
