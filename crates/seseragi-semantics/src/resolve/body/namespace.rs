@@ -453,7 +453,7 @@ impl Resolver {
         {
             return ResolveIssue {
                 code: "SES-N0104".to_owned(),
-                message_key: "module.export-kind-mismatch".to_owned(),
+                message_key: format!("module.{wanted}-expected"),
                 primary: origin,
                 hint: Some(format!(
                     "`{specifier}` exports `{member}` as a {exported}, not as a {wanted}"

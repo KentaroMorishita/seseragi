@@ -341,3 +341,44 @@ fn resolves_a_nested_foreign_namespace_through_a_module_namespace_import() {
             && import.export.name == "metrics.format.label"
     }));
 }
+
+#[test]
+fn says_which_kind_of_name_the_place_needs_when_the_module_has_another() {
+    let domain_source =
+        "pub type Hand =\n  | Rock\n\npub trait Beats<A> {\n  fn beats value: A -> Bool\n}\n\npub fn size value: Int -> Int = value\n";
+    for (main_source, key, hint) in [
+        (
+            "pub fn keep value: domain.Beats -> Int = 1\n",
+            "module.type-expected",
+            "`./domain` exports `Beats` as a trait, not as a type",
+        ),
+        (
+            "pub fn keep value: domain.size -> Int = 1\n",
+            "module.type-expected",
+            "`./domain` exports `size` as a value, not as a type",
+        ),
+        (
+            "pub fn keep<A> value: A -> Int where domain.Hand<A> = 1\n",
+            "module.trait-expected",
+            "`./domain` exports `Hand` as a type, not as a trait",
+        ),
+        (
+            "pub fn keep value: Int -> Int = domain.Beats\n",
+            "module.value-expected",
+            "`./domain` exports `Beats` as a trait, not as a value",
+        ),
+    ] {
+        let main_source = format!("import * as domain from \"./domain\"\n\n{main_source}");
+        let linked = linked_program(
+            &main_source,
+            [("./domain", "fixture/game::domain", domain_source)],
+        );
+        let resolved = resolve_linked_module(linked, &main_source);
+        let found = resolved
+            .issues
+            .iter()
+            .map(|issue| (issue.message_key.as_str(), issue.hint.as_deref()))
+            .collect::<Vec<_>>();
+        assert_eq!(found, [(key, Some(hint))], "{main_source}");
+    }
+}

@@ -9,6 +9,8 @@ let element = (3: maps.Map<String, Int>)
 
 let wrong: maps.size = 1
 
+fn constrained<A> value: A -> A where maps.Map<A> = value
+
 let absent = maps.Missing
 
 pub effect fn main -> Unit with Console fails ConsoleError = println "x"

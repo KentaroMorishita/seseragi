@@ -45,7 +45,7 @@ pub(super) fn guide_expression_annotations(
 /// and reports that the module exports `Map` as a type.
 pub(super) fn guide_module_type_annotations(diagnostics: &mut [Diagnostic], source: &str) {
     for diagnostic in diagnostics {
-        if diagnostic.message_key == "module.export-kind-mismatch"
+        if diagnostic.message_key == "module.value-expected"
             && written_as_annotation(source, diagnostic.primary)
                 .is_some_and(|written| type_notation_head(written).is_some())
         {
