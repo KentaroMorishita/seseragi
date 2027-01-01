@@ -448,6 +448,19 @@ impl Resolver {
             .namespace_imports
             .exported_names(alias, namespace)
             .unwrap_or_default();
+        if let (Some(wanted), Some(exported)) =
+            (namespace_name(namespace), self.exported_as(alias, member))
+        {
+            return ResolveIssue {
+                code: "SES-N0104".to_owned(),
+                message_key: "module.export-kind-mismatch".to_owned(),
+                primary: origin,
+                hint: Some(format!(
+                    "`{specifier}` exports `{member}` as a {exported}, not as a {wanted}"
+                )),
+                suggestion: None,
+            };
+        }
         let suggestion =
             seseragi_project::closest_name(member, names).map(|name| format!("{alias}.{name}"));
         let mut hint = format!("`{specifier}` has no export `{member}`");
@@ -463,6 +476,22 @@ impl Resolver {
             hint: Some(hint),
             suggestion,
         }
+    }
+
+    /// What `alias` exports `member` as, when a lookup of another kind missed it.
+    fn exported_as(&self, alias: &str, member: &str) -> Option<&'static str> {
+        [
+            SymbolNamespace::Type,
+            SymbolNamespace::Trait,
+            SymbolNamespace::Value,
+        ]
+        .into_iter()
+        .find(|namespace| {
+            self.namespace_imports
+                .exported_names(alias, *namespace)
+                .is_some_and(|(_, names)| names.contains(&member))
+        })
+        .and_then(namespace_name)
     }
 
     /// Where else `member` is found: without an import first, since `map` works
