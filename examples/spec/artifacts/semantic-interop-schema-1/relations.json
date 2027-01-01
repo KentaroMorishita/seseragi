@@ -75,7 +75,8 @@
       }
     },
     "kind": "seseragi-interop-compatibility-report",
-    "schema": 1,
+    "privateDeclarations": {},
+    "schema": 2,
     "symbols": {
       "Element": {
         "classification": "policy-required",
@@ -192,9 +193,10 @@
             "typeRef": 11
           }
         ],
+        "references": [],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "policy-required",
-        "semanticDigest": "64582692bf57d0b7cc116d10ef3bed0e439a6fe7dca286aabda3b1087dba8f30",
+        "semanticDigest": "fb21e17efe339828f06353e1e0c755cfef6b1e5facddac1460da6ebf3d4812c7",
         "typeRef": 11,
         "types": [
           11,
@@ -281,9 +283,10 @@
             "typeRef": 0
           }
         ],
+        "references": [],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "policy-required",
-        "semanticDigest": "c476352ae7fe05b85512294e5486367f485f87956b739eef035367b95cc3ece7",
+        "semanticDigest": "6a3da48cec7e27ef6f1f8b3832876dd1c157575e2d791b43d58fcbed4909ad97",
         "typeRef": 0,
         "types": [
           0,
@@ -386,9 +389,10 @@
             "typeRef": 48
           }
         ],
+        "references": [],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "normalized",
-        "semanticDigest": "266818f3a5724d8ae523bad25c74ab45115647476cbab7217b7ddba2ce5d6e1a",
+        "semanticDigest": "6502799884e2770fd29a69ee23fa1a011d0698c0851365f9be98dfc8275d6b19",
         "typeRef": 48,
         "types": [
           42,
@@ -454,9 +458,10 @@
             "typeRef": 33
           }
         ],
+        "references": [],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "normalized",
-        "semanticDigest": "e598a081bae3a308cb4b6d24df7376ae27135a8c6dd7871f11ba77ca2c9a6af9",
+        "semanticDigest": "a23cb9aa58fe1897684daa9ed8659c5aaeb73ac7587afdef71401ed276375e9e",
         "typeRef": 33,
         "types": [
           32,
@@ -618,9 +623,10 @@
             "typeRef": 34
           }
         ],
+        "references": [],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "policy-required",
-        "semanticDigest": "a931c7d530bd1b17c4ae2020cf034d4c703e2d14e0a44ba60edc6301fa280b96",
+        "semanticDigest": "6314188eb707cfda672adfd35030cf70380a4f06512bb2447f70ef4882da02af",
         "typeRef": 34,
         "types": [
           34,
@@ -788,9 +794,10 @@
             "typeRef": 3
           }
         ],
+        "references": [],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "policy-required",
-        "semanticDigest": "f3b9bcc8f52bf54c4ca16356c44f4ba2e454084607d3f2511937915bddb9ad2c",
+        "semanticDigest": "6ebc58f3cb9d9754146ca147457dd1f8277989f0571342201201e2139e313789",
         "typeRef": 3,
         "types": [
           3,
@@ -890,9 +897,10 @@
             "typeRef": 22
           }
         ],
+        "references": [],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "policy-required",
-        "semanticDigest": "9a8fd3ca74207ab987e5ac98f3fbaac396579d822f3608cfefc91e748aa92a8c",
+        "semanticDigest": "f984a6a9609d29d4a5290be8e0dca1636cb290bbcb18e9592f9b84ad18764ecc",
         "typeRef": 22,
         "types": [
           22,
@@ -966,9 +974,10 @@
             "typeRef": 21
           }
         ],
+        "references": [],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "normalized",
-        "semanticDigest": "0e1af59ca638c31c02e9315a830acfeefb7b277b9898ecdaa20aaa04ff5f5b55",
+        "semanticDigest": "31c1a260387c1f5e252b7f86f2bb17eb2286eac6b421729a737dff0e9384ab3a",
         "typeRef": 21,
         "types": [
           21
@@ -1043,9 +1052,10 @@
             "typeRef": 54
           }
         ],
+        "references": [],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "normalized",
-        "semanticDigest": "30b2c67f9ad58f7b6b5d43dfd26d7c437fafa7c1b7fa8fc838766ac636614b7d",
+        "semanticDigest": "1cd38d2f70314a1732b2b1ac761215911b75760c7dcb9306162a9e456897cc81",
         "typeRef": 54,
         "types": [
           52,
@@ -2063,7 +2073,8 @@
       }
     },
     "kind": "seseragi-interop-compatibility-report",
-    "schema": 1,
+    "privateDeclarations": {},
+    "schema": 2,
     "symbols": {
       "Element": {
         "classification": "policy-required",
@@ -2170,9 +2181,10 @@
             "typeRef": 16
           }
         ],
+        "references": [],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "policy-required",
-        "semanticDigest": "64582692bf57d0b7cc116d10ef3bed0e439a6fe7dca286aabda3b1087dba8f30",
+        "semanticDigest": "fb21e17efe339828f06353e1e0c755cfef6b1e5facddac1460da6ebf3d4812c7",
         "typeRef": 11,
         "types": [
           11,
@@ -2249,9 +2261,10 @@
             "typeRef": 2
           }
         ],
+        "references": [],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "policy-required",
-        "semanticDigest": "c476352ae7fe05b85512294e5486367f485f87956b739eef035367b95cc3ece7",
+        "semanticDigest": "6a3da48cec7e27ef6f1f8b3832876dd1c157575e2d791b43d58fcbed4909ad97",
         "typeRef": 0,
         "types": [
           0,
@@ -2344,9 +2357,10 @@
             "typeRef": 48
           }
         ],
+        "references": [],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "normalized",
-        "semanticDigest": "266818f3a5724d8ae523bad25c74ab45115647476cbab7217b7ddba2ce5d6e1a",
+        "semanticDigest": "6502799884e2770fd29a69ee23fa1a011d0698c0851365f9be98dfc8275d6b19",
         "typeRef": 48,
         "types": [
           42,
@@ -2402,9 +2416,10 @@
             "typeRef": 33
           }
         ],
+        "references": [],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "normalized",
-        "semanticDigest": "e598a081bae3a308cb4b6d24df7376ae27135a8c6dd7871f11ba77ca2c9a6af9",
+        "semanticDigest": "a23cb9aa58fe1897684daa9ed8659c5aaeb73ac7587afdef71401ed276375e9e",
         "typeRef": 33,
         "types": [
           32,
@@ -2556,9 +2571,10 @@
             "typeRef": 41
           }
         ],
+        "references": [],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "policy-required",
-        "semanticDigest": "a931c7d530bd1b17c4ae2020cf034d4c703e2d14e0a44ba60edc6301fa280b96",
+        "semanticDigest": "6314188eb707cfda672adfd35030cf70380a4f06512bb2447f70ef4882da02af",
         "typeRef": 34,
         "types": [
           34,
@@ -2716,9 +2732,10 @@
             "typeRef": 10
           }
         ],
+        "references": [],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "policy-required",
-        "semanticDigest": "f3b9bcc8f52bf54c4ca16356c44f4ba2e454084607d3f2511937915bddb9ad2c",
+        "semanticDigest": "6ebc58f3cb9d9754146ca147457dd1f8277989f0571342201201e2139e313789",
         "typeRef": 3,
         "types": [
           3,
@@ -2808,9 +2825,10 @@
             "typeRef": 27
           }
         ],
+        "references": [],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "policy-required",
-        "semanticDigest": "9a8fd3ca74207ab987e5ac98f3fbaac396579d822f3608cfefc91e748aa92a8c",
+        "semanticDigest": "f984a6a9609d29d4a5290be8e0dca1636cb290bbcb18e9592f9b84ad18764ecc",
         "typeRef": 22,
         "types": [
           22,
@@ -2874,9 +2892,10 @@
             "typeRef": 21
           }
         ],
+        "references": [],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "normalized",
-        "semanticDigest": "0e1af59ca638c31c02e9315a830acfeefb7b277b9898ecdaa20aaa04ff5f5b55",
+        "semanticDigest": "31c1a260387c1f5e252b7f86f2bb17eb2286eac6b421729a737dff0e9384ab3a",
         "typeRef": 21,
         "types": [
           21
@@ -2941,9 +2960,10 @@
             "typeRef": 54
           }
         ],
+        "references": [],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "normalized",
-        "semanticDigest": "30b2c67f9ad58f7b6b5d43dfd26d7c437fafa7c1b7fa8fc838766ac636614b7d",
+        "semanticDigest": "1cd38d2f70314a1732b2b1ac761215911b75760c7dcb9306162a9e456897cc81",
         "typeRef": 54,
         "types": [
           52,

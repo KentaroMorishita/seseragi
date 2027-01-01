@@ -23,7 +23,9 @@ const semantic: SemanticInspection = {
 }
 function report() {
   return {
-    schema: 1,
+    schema: 2,
+    privateDeclarations: {} as Record<string, unknown>,
+    types: {} as Record<string, unknown>,
     kind: "seseragi-interop-compatibility-report",
     graphDigest: "a".repeat(64),
     identity: null,
@@ -41,6 +43,7 @@ function report() {
         projectionClassification: null,
         runtimeAbiUnresolved: false,
         types: [0],
+        references: [] as string[],
         reasons: [
           {
             typeRef: 0,
@@ -154,4 +157,58 @@ test("public roots, semantic boundaries and reason ownership cannot be hidden", 
   expect(() =>
     inspectCompatibilityReport("api", otherReason, otherType, files)
   ).toThrow("another symbol")
+})
+
+test("what a symbol refers to is followed through private declarations", () => {
+  const node = (id: string, node: Record<string, unknown>) => ({
+    ...semantic.nodes[0]!,
+    id,
+    node,
+  })
+  const graph = (secret: Record<string, unknown>): SemanticInspection => ({
+    ...semantic,
+    nodes: [
+      node("0", { kind: "reference", symbol: "Secret" }),
+      node("1", secret),
+    ],
+    symbols: {
+      ...semantic.symbols,
+      Secret: { publicName: "Secret", typeRef: 1 },
+    },
+    privateSymbols: ["Secret"],
+  })
+  const input = report()
+  const reason = {
+    ...input.symbols.Text.reasons[0]!,
+    classification: "direct" as const,
+    typeRef: 1,
+  }
+  const origins = input.symbols.Text.origins
+  input.symbols.Text.references = ["Secret"]
+  input.types = { 1: { reasons: [reason], origins } }
+  input.privateDeclarations = {
+    Secret: { typeRef: 1, types: [1], references: [] },
+  }
+  const text = graph({ kind: "primitive", domain: "string" })
+  const result = inspectCompatibilityReport("api", input, text, files)
+  expect(result.symbols.Text?.references).toEqual(["Secret"])
+  expect(result.privateDeclarations.Secret?.reasons).toEqual([reason])
+  expect(result.privateDeclarations.Secret?.origins).toEqual(origins)
+
+  const dynamic = graph({ kind: "primitive", domain: "dynamic" })
+  expect(() =>
+    inspectCompatibilityReport("api", input, dynamic, files)
+  ).toThrow("Unsafe meaning")
+  expect(() =>
+    inspectCompatibilityReport(
+      "api",
+      { ...input, privateDeclarations: {} },
+      text,
+      files
+    )
+  ).toThrow("has no entry")
+  input.symbols.Text.references = []
+  expect(() => inspectCompatibilityReport("api", input, text, files)).toThrow(
+    "references differ"
+  )
 })

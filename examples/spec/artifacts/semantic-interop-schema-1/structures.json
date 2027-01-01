@@ -55,11 +55,11 @@
         "Union"
       ]
     },
-    "graphDigest": "f1c6d91267959f9ce7fd7b2b374ecc2316022fdcd0e9662786267340a9b4a015",
+    "graphDigest": "6890b3a58d7b5816398821001e016db81b353fbb623757b36b3aff9a20b0a1b1",
     "identity": {
       "frontend": {
         "name": "seseragi-dts",
-        "version": "0.61.26"
+        "version": "semantic-corpus-release-neutral"
       },
       "runtimeContractDigest": null,
       "settingsDigest": "b215d5647118a30b6bc1e5ad65df35eedab46efbcb131f13d0643fa00e2eb211",
@@ -68,7 +68,8 @@
       }
     },
     "kind": "seseragi-interop-compatibility-report",
-    "schema": 1,
+    "privateDeclarations": {},
+    "schema": 2,
     "symbols": {
       "Container": {
         "classification": "policy-required",
@@ -335,9 +336,12 @@
             "typeRef": 21
           }
         ],
+        "references": [
+          "Container"
+        ],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "policy-required",
-        "semanticDigest": "21d0898933ee18d7650a4daf6b08f77ba1bf150a5a56c0dd5abd31c657fee7ec",
+        "semanticDigest": "c28fbafd025a8c2ddcd9e32878abf9e3ac27588a64eb0c5a5cc9a318471f6463",
         "typeRef": 21,
         "types": [
           21,
@@ -416,9 +420,10 @@
             "typeRef": 40
           }
         ],
+        "references": [],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "direct",
-        "semanticDigest": "c35e9460e7cce0e58d0bbe54054a6010ac20e2ad7824b878c6f4431f0a069a91",
+        "semanticDigest": "3a4cf7a03a4b6a6aa7d8ba7329cebf73c356d686816b117f316f274d1a495ea1",
         "typeRef": 40,
         "types": [
           39,
@@ -494,9 +499,10 @@
             "typeRef": 17
           }
         ],
+        "references": [],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "normalized",
-        "semanticDigest": "cf19c669229a3bf5ce74c15335138c0bc2ef149c61674ebb2bbef7e931fea462",
+        "semanticDigest": "f44df654bfabb6f10c0222af70df7f4cb2a2575e70cfe4d65606774f330224b7",
         "typeRef": 17,
         "types": [
           13,
@@ -573,9 +579,12 @@
             "typeRef": 20
           }
         ],
+        "references": [
+          "Recursive"
+        ],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "direct",
-        "semanticDigest": "f259bfc723648e08a11661b5158184cd465b16cc0c87a985666fe0f557904359",
+        "semanticDigest": "835ad22563ac2056913fec1e16a5ca9b68957a71ff39f34a28653b63ffce3770",
         "typeRef": 20,
         "types": [
           18,
@@ -586,24 +595,6 @@
       "Snapshot": {
         "classification": "opaque-preserved",
         "origins": [
-          {
-            "end": 41,
-            "rule": "declaration",
-            "source": "structures.d.ts",
-            "start": 0
-          },
-          {
-            "end": 41,
-            "rule": "type-interpretation",
-            "source": "structures.d.ts",
-            "start": 17
-          },
-          {
-            "end": 38,
-            "rule": "type-interpretation",
-            "source": "structures.d.ts",
-            "start": 32
-          },
           {
             "end": 123,
             "rule": "declaration",
@@ -697,20 +688,6 @@
             "typeRef": 3
           },
           {
-            "classification": "direct",
-            "policy": null,
-            "reason": "meaning is represented directly by the validated shared semantic node",
-            "rule": "semantic-relationship",
-            "typeRef": 39
-          },
-          {
-            "classification": "direct",
-            "policy": null,
-            "reason": "meaning is represented directly by the validated shared semantic node",
-            "rule": "semantic-relationship",
-            "typeRef": 40
-          },
-          {
             "classification": "opaque-preserved",
             "policy": {
               "name": "seseragi-binding-settings",
@@ -721,17 +698,18 @@
             "typeRef": 2
           }
         ],
+        "references": [
+          "Hidden"
+        ],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "normalized",
-        "semanticDigest": "f51bda9d86f432e35b3d0cf3543f2bf83dc89f12ba6469ded9d24f7333e7493a",
+        "semanticDigest": "cb2785ff1b4d3de3d72d88b9388262fd154fbb6337c0387a5f50cb03983e5b58",
         "typeRef": 2,
         "types": [
           0,
           1,
           2,
-          3,
-          39,
-          40
+          3
         ]
       },
       "Union": {
@@ -855,9 +833,10 @@
             "typeRef": 12
           }
         ],
+        "references": [],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "direct",
-        "semanticDigest": "30eb42415b3722cf70090aca4037dd899459a7a95a28d82ee3adc7beeddd46ed",
+        "semanticDigest": "5620b6523d95e0350939d0eed605b7047736c186ea7f3bf5e27750b2cb7ab7f4",
         "typeRef": 12,
         "types": [
           6,
@@ -1731,11 +1710,11 @@
         "Union"
       ]
     },
-    "graphDigest": "f1c6d91267959f9ce7fd7b2b374ecc2316022fdcd0e9662786267340a9b4a015",
+    "graphDigest": "6890b3a58d7b5816398821001e016db81b353fbb623757b36b3aff9a20b0a1b1",
     "identity": {
       "frontend": {
         "name": "seseragi-dts",
-        "version": "0.61.26"
+        "version": "semantic-corpus-release-neutral"
       },
       "runtimeContractDigest": null,
       "settingsDigest": "b215d5647118a30b6bc1e5ad65df35eedab46efbcb131f13d0643fa00e2eb211",
@@ -1744,7 +1723,8 @@
       }
     },
     "kind": "seseragi-interop-compatibility-report",
-    "schema": 1,
+    "privateDeclarations": {},
+    "schema": 2,
     "symbols": {
       "Container": {
         "classification": "policy-required",
@@ -2001,9 +1981,12 @@
             "typeRef": 38
           }
         ],
+        "references": [
+          "Container"
+        ],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "policy-required",
-        "semanticDigest": "21d0898933ee18d7650a4daf6b08f77ba1bf150a5a56c0dd5abd31c657fee7ec",
+        "semanticDigest": "c28fbafd025a8c2ddcd9e32878abf9e3ac27588a64eb0c5a5cc9a318471f6463",
         "typeRef": 21,
         "types": [
           21,
@@ -2072,9 +2055,10 @@
             "typeRef": 40
           }
         ],
+        "references": [],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "direct",
-        "semanticDigest": "c35e9460e7cce0e58d0bbe54054a6010ac20e2ad7824b878c6f4431f0a069a91",
+        "semanticDigest": "3a4cf7a03a4b6a6aa7d8ba7329cebf73c356d686816b117f316f274d1a495ea1",
         "typeRef": 40,
         "types": [
           39,
@@ -2140,9 +2124,10 @@
             "typeRef": 17
           }
         ],
+        "references": [],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "normalized",
-        "semanticDigest": "cf19c669229a3bf5ce74c15335138c0bc2ef149c61674ebb2bbef7e931fea462",
+        "semanticDigest": "f44df654bfabb6f10c0222af70df7f4cb2a2575e70cfe4d65606774f330224b7",
         "typeRef": 17,
         "types": [
           13,
@@ -2209,9 +2194,12 @@
             "typeRef": 20
           }
         ],
+        "references": [
+          "Recursive"
+        ],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "direct",
-        "semanticDigest": "f259bfc723648e08a11661b5158184cd465b16cc0c87a985666fe0f557904359",
+        "semanticDigest": "835ad22563ac2056913fec1e16a5ca9b68957a71ff39f34a28653b63ffce3770",
         "typeRef": 20,
         "types": [
           18,
@@ -2222,24 +2210,6 @@
       "Snapshot": {
         "classification": "normalized",
         "origins": [
-          {
-            "end": 41,
-            "rule": "declaration",
-            "source": "structures.d.ts",
-            "start": 0
-          },
-          {
-            "end": 41,
-            "rule": "type-interpretation",
-            "source": "structures.d.ts",
-            "start": 17
-          },
-          {
-            "end": 38,
-            "rule": "type-interpretation",
-            "source": "structures.d.ts",
-            "start": 32
-          },
           {
             "end": 123,
             "rule": "declaration",
@@ -2331,33 +2301,20 @@
             "reason": "meaning is represented directly by the validated shared semantic node",
             "rule": "semantic-relationship",
             "typeRef": 3
-          },
-          {
-            "classification": "direct",
-            "policy": null,
-            "reason": "meaning is represented directly by the validated shared semantic node",
-            "rule": "semantic-relationship",
-            "typeRef": 39
-          },
-          {
-            "classification": "direct",
-            "policy": null,
-            "reason": "meaning is represented directly by the validated shared semantic node",
-            "rule": "semantic-relationship",
-            "typeRef": 40
           }
+        ],
+        "references": [
+          "Hidden"
         ],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "normalized",
-        "semanticDigest": "f51bda9d86f432e35b3d0cf3543f2bf83dc89f12ba6469ded9d24f7333e7493a",
+        "semanticDigest": "cb2785ff1b4d3de3d72d88b9388262fd154fbb6337c0387a5f50cb03983e5b58",
         "typeRef": 2,
         "types": [
           0,
           1,
           2,
-          3,
-          39,
-          40
+          3
         ]
       },
       "Union": {
@@ -2471,9 +2428,10 @@
             "typeRef": 12
           }
         ],
+        "references": [],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "direct",
-        "semanticDigest": "30eb42415b3722cf70090aca4037dd899459a7a95a28d82ee3adc7beeddd46ed",
+        "semanticDigest": "5620b6523d95e0350939d0eed605b7047736c186ea7f3bf5e27750b2cb7ab7f4",
         "typeRef": 12,
         "types": [
           6,
@@ -3298,7 +3256,7 @@
     "identity": {
       "frontend": {
         "name": "seseragi-dts",
-        "version": "0.61.26"
+        "version": "semantic-corpus-release-neutral"
       },
       "runtimeContractDigest": null,
       "settingsDigest": "b215d5647118a30b6bc1e5ad65df35eedab46efbcb131f13d0643fa00e2eb211",

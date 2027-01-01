@@ -60,7 +60,8 @@
         }
       },
       "kind": "seseragi-interop-compatibility-report",
-      "schema": 1,
+      "privateDeclarations": {},
+      "schema": 2,
       "symbols": {
         "customAlphabet": {
           "classification": "policy-required",
@@ -213,9 +214,10 @@
               "typeRef": 5
             }
           ],
+          "references": [],
           "runtimeAbiUnresolved": true,
           "semanticClassification": "direct",
-          "semanticDigest": "27f13d46a2b83fe567d1814ef26895842d0d49df1f40401b780c12d883688b74",
+          "semanticDigest": "479e6ff8b202ab32d4b9540ed50d0b33eb6c8ab2f8d1afdeaa7541918b47b5b3",
           "typeRef": 5,
           "types": [
             5,
@@ -340,9 +342,10 @@
               "typeRef": 0
             }
           ],
+          "references": [],
           "runtimeAbiUnresolved": true,
           "semanticClassification": "direct",
-          "semanticDigest": "d265955f96a3c93616ecd9e77f39f85e9023be5a5a996d0e1fd922f6b44a88d7",
+          "semanticDigest": "121b77e8a5fd54f5f7ed2edc65045db5b614fc93df5986046e7261779298933a",
           "typeRef": 0,
           "types": [
             0,
@@ -1030,7 +1033,8 @@
       }
     },
     "kind": "seseragi-interop-compatibility-report",
-    "schema": 1,
+    "privateDeclarations": {},
+    "schema": 2,
     "symbols": {
       "customAlphabet": {
         "classification": "direct",
@@ -1163,9 +1167,10 @@
             "typeRef": 5
           }
         ],
+        "references": [],
         "runtimeAbiUnresolved": true,
         "semanticClassification": "direct",
-        "semanticDigest": "27f13d46a2b83fe567d1814ef26895842d0d49df1f40401b780c12d883688b74",
+        "semanticDigest": "479e6ff8b202ab32d4b9540ed50d0b33eb6c8ab2f8d1afdeaa7541918b47b5b3",
         "typeRef": 5,
         "types": [
           5,
@@ -1270,9 +1275,10 @@
             "typeRef": 0
           }
         ],
+        "references": [],
         "runtimeAbiUnresolved": true,
         "semanticClassification": "direct",
-        "semanticDigest": "d265955f96a3c93616ecd9e77f39f85e9023be5a5a996d0e1fd922f6b44a88d7",
+        "semanticDigest": "121b77e8a5fd54f5f7ed2edc65045db5b614fc93df5986046e7261779298933a",
         "typeRef": 0,
         "types": [
           0,
