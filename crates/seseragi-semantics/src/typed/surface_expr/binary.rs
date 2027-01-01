@@ -33,16 +33,7 @@ pub(super) fn type_binary(
     let operand_context = operand_context(operator, context);
     let left_span = left.span();
     let right_span = right.span();
-    // `Nothing == Just 1`, or `w == Just 1` after `let w = Nothing`: an open
-    // operand takes its type from the other side, solved together.
-    let solved = standard_operator(operator)
-        .filter(|_| {
-            super::let_inference::names_open_value(left, context)
-                || super::let_inference::names_open_value(right, context)
-        })
-        .map(|standard| {
-            super::let_inference::infer_binary_operands(standard, left, right, context)
-        });
+    let solved = solve_open_operands(operator, left, right, context);
     let (left_expected, right_expected) = match &solved {
         Some(Some((left, right))) => (left.clone(), right.clone()),
         _ => (None, None),
@@ -249,6 +240,26 @@ fn is_comparison(operator: &str) -> bool {
             StandardOperatorKind::Equality | StandardOperatorKind::Comparison
         )
     })
+}
+
+/// `Nothing == Just 1`, `w == Just 1` after `let w = Nothing`, or
+/// `maps.empty () == known`: an open operand takes its type from the other
+/// side, solved together. The outer `None` means that no operand can be open.
+#[inline(never)]
+#[allow(clippy::type_complexity)]
+fn solve_open_operands(
+    operator: &str,
+    left: &SurfaceExpr,
+    right: &SurfaceExpr,
+    context: &PureExpressionContext<'_>,
+) -> Option<Option<(Option<SemanticValueType>, Option<SemanticValueType>)>> {
+    use super::let_inference::{calls_generic_function, infer_binary_operands, names_open_value};
+    let standard = standard_operator(operator)?;
+    let opens = |operand| {
+        names_open_value(operand, context)
+            || is_comparison(operator) && calls_generic_function(operand, context)
+    };
+    (opens(left) || opens(right)).then(|| infer_binary_operands(standard, left, right, context))
 }
 
 /// `y > 1` after `y <- Nothing`: nothing but the other operand fixes the type

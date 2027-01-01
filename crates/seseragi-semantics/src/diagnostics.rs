@@ -94,6 +94,7 @@ pub(crate) fn semantic_diagnostics_from_resolved(
         &scope.undetermined,
         &mut diagnostics,
     );
+    expression_annotation::guide_module_type_annotations(&mut diagnostics, source);
     let html_missing_prop_ranges = diagnostics
         .iter()
         .filter(|diagnostic| diagnostic.message_key == "web.html.missing-required-prop")

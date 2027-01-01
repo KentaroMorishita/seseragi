@@ -55,6 +55,10 @@ struct Item {
     source_kind: &'static str,
     origin: ByteSpan,
     comment: Option<DocumentComment>,
+    /// The module that has the comment, and the name of the item there. A
+    /// module that publishes the item again can give it another name.
+    defined_in: String,
+    defined_name: String,
     deprecated: Option<Deprecation>,
     metadata: Value,
 }
@@ -131,6 +135,23 @@ pub(super) fn generate(
             declarations.chain(namespaces)
         })
         .collect::<BTreeMap<_, _>>();
+    let definitions = compiled
+        .modules
+        .iter()
+        .flat_map(|(id, module)| {
+            module
+                .typed_interface
+                .exports
+                .iter()
+                .filter(move |export| export.symbol.starts_with(&format!("{id}::")))
+                .map(move |export| {
+                    (
+                        (export.symbol.as_str(), export.namespace.as_str()),
+                        (id, export),
+                    )
+                })
+        })
+        .collect::<BTreeMap<_, _>>();
     let analysis = if include_private {
         let (graph, inputs) = super::document_inputs(project, None);
         Some(
@@ -198,6 +219,8 @@ pub(super) fn generate(
                     "reexport"
                 },
                 comment: attached_comment(&sources[source_module], origin),
+                defined_in: source_module.clone(),
+                defined_name: namespace.name.clone(),
                 deprecated: Some(namespace.deprecation.clone()),
                 metadata: serde_json::to_value(namespace).map_err(|error| error.to_string())?,
             });
@@ -223,11 +246,18 @@ pub(super) fn generate(
                 source_kind: "declaration",
                 origin: operator.declaration,
                 comment: attached_comment(source, operator.declaration),
+                defined_in: operator.provider_module.clone(),
+                defined_name: operator.spelling.clone(),
                 deprecated: Some(operator.deprecation.clone()),
                 metadata: serde_json::to_value(operator).map_err(|error| error.to_string())?,
             });
         }
         for export in &interface.exports {
+            let (defined_in, defined) = definitions
+                .get(&(export.symbol.as_str(), export.namespace.as_str()))
+                .copied()
+                .unwrap_or((&module_id, export));
+            let defined_source = &sources[defined_in];
             let scheme = TypeSchemeDocument::from_interface_scheme(&export.scheme)
                 .render(TypeRenderOptions::default());
             let representation = export.representation.as_ref().map(|ty| {
@@ -237,10 +267,12 @@ pub(super) fn generate(
                 .declaration_kind
                 .as_deref()
                 .unwrap_or(&export.namespace);
-            let signature = format!(
-                "{kind} {}: {scheme}{}",
-                export.name,
-                representation.map_or_else(String::new, |value| format!(" = {value}"))
+            let signature = public_signature(
+                &export.namespace,
+                kind,
+                &export.name,
+                &scheme,
+                representation.as_deref(),
             );
             items.push(Item {
                 module: module_id.clone(),
@@ -259,7 +291,13 @@ pub(super) fn generate(
                 } else {
                     "reexport"
                 },
-                comment: attached_comment(source, export.declaration),
+                comment: attached_comment(defined_source, defined.declaration).or_else(|| {
+                    (kind == "value")
+                        .then(|| enclosing_comment(defined_source, defined.declaration))
+                        .flatten()
+                }),
+                defined_in: defined_in.clone(),
+                defined_name: defined.name.clone(),
                 deprecated: export.deprecation.clone(),
                 metadata: serde_json::to_value(export).map_err(|error| error.to_string())?,
             });
@@ -281,11 +319,13 @@ pub(super) fn generate(
                         "inherent-method"
                     }
                     .to_owned(),
-                    signature: format!(
-                        "fn {}: {}",
-                        method.name,
-                        TypeSchemeDocument::from_interface_scheme(&method.scheme)
-                            .render(TypeRenderOptions::default())
+                    signature: public_signature(
+                        "method",
+                        "function",
+                        &method.name,
+                        &TypeSchemeDocument::from_interface_scheme(&method.scheme)
+                            .render(TypeRenderOptions::default()),
+                        None,
                     ),
                     source_module: method_source.clone(),
                     origin: if method_definition.is_some() {
@@ -300,6 +340,8 @@ pub(super) fn generate(
                     },
                     comment: method_definition
                         .and_then(|_| attached_comment(source, method.origin)),
+                    defined_in: method_source.clone(),
+                    defined_name: format!("{}.{}", defined.name, method.name),
                     deprecated: method.deprecation.clone(),
                     metadata: serde_json::to_value(method).map_err(|error| error.to_string())?,
                 });
@@ -362,6 +404,8 @@ pub(super) fn generate(
                         .unwrap_or(symbol.definition),
                     source_kind: "declaration",
                     comment,
+                    defined_in: module_id.clone(),
+                    defined_name: symbol.name.clone(),
                     deprecated: symbol.deprecation.clone(),
                     metadata: json!({"analysis": symbol, "typeDocument": symbol.type_document}),
                 });
@@ -421,6 +465,7 @@ pub(super) fn generate(
         {
             body.push_str(&markdown(
                 comment,
+                id,
                 id,
                 &scope,
                 None,
@@ -483,6 +528,7 @@ pub(super) fn generate(
                 body.push_str(&markdown(
                     comment,
                     id,
+                    &item.defined_in,
                     item.scope,
                     Some(&item.namespace),
                     item.owner.as_deref(),
@@ -493,13 +539,13 @@ pub(super) fn generate(
             }
             // Only a type has methods, so the comments of its `impl` blocks
             // belong to the type and not to a constructor of the same name.
-            let impl_comments = source
+            let impl_comments = sources[&item.defined_in]
                 .comments
                 .comments
                 .iter()
                 .filter(|comment| {
                     item.namespace == "type"
-                        && matches!(&comment.subject, DocumentSubject::Impl { target } if *target == item.name)
+                        && matches!(&comment.subject, DocumentSubject::Impl { target } if *target == item.defined_name)
                 })
                 .collect::<Vec<_>>();
             if !impl_comments.is_empty() {
@@ -512,6 +558,7 @@ pub(super) fn generate(
                 body.push_str(&markdown(
                     comment,
                     id,
+                    &item.defined_in,
                     item.scope,
                     Some(&item.namespace),
                     Some(&item.identity),
@@ -569,6 +616,7 @@ pub(super) fn generate(
                 body.push_str(&markdown(
                     comment,
                     id,
+                    id,
                     &scope,
                     None,
                     None,
@@ -594,6 +642,11 @@ pub(super) fn generate(
             ))
     });
     warnings.dedup();
+    if public_modules.is_empty() && !include_private {
+        eprintln!(
+            "seseragi.toml: warning: the package has no [exports], so the document is empty; add the public modules to [exports], or pass --include-private"
+        );
+    }
     for warning in &warnings {
         let source = &sources[warning["module"].as_str().unwrap()];
         eprintln!(
@@ -636,6 +689,54 @@ fn attached_comment(source: &Source<'_>, origin: ByteSpan) -> Option<DocumentCom
         .map(|at| source.comments.comments[*at].clone())
 }
 
+/// The comment of the declaration around `name`. The interface of a `let` has
+/// only the place of its name.
+fn enclosing_comment(source: &Source<'_>, name: ByteSpan) -> Option<DocumentComment> {
+    source
+        .attached
+        .range(..=(name.start, usize::MAX))
+        .next_back()
+        .filter(|((_, end), _)| name.end <= *end)
+        .map(|(_, at)| source.comments.comments[*at].clone())
+}
+
+/// Writes a public declaration in the form of the source, without its body.
+fn public_signature(
+    namespace: &str,
+    kind: &str,
+    name: &str,
+    scheme: &str,
+    representation: Option<&str>,
+) -> String {
+    let (parameters, ty) = scheme
+        .strip_prefix("forall ")
+        .and_then(|scheme| scheme.split_once(". "))
+        .map_or_else(
+            || (String::new(), scheme),
+            |(parameters, ty)| (format!("<{parameters}>"), ty),
+        );
+    if matches!(namespace, "type" | "trait") {
+        // The type after the name only repeats the name.
+        let constraints = ty
+            .find(" where ")
+            .map_or("", |constraints| &ty[constraints..]);
+        let body = representation.map_or_else(String::new, |body| match kind {
+            "struct" => format!(" {body}"),
+            _ => format!(" = {body}"),
+        });
+        // `opaque-type` is `opaque type` in the source.
+        let keyword = kind.replace('-', " ");
+        return format!("{keyword} {name}{parameters}{body}{constraints}");
+    }
+    let keyword = match kind {
+        "value" => "let",
+        "custom-operator" => "operator",
+        _ if kind.ends_with("function") => "fn",
+        _ => kind,
+    };
+    format!("{keyword} {name}{parameters}: {ty}")
+}
+
 fn warning(module: &str, range: ByteSpan, message: &str) -> Value {
     json!({"module": module, "start": range.start, "end": range.end, "severity": "Warning", "message": message})
 }
@@ -644,6 +745,8 @@ fn warning(module: &str, range: ByteSpan, message: &str) -> Value {
 fn markdown(
     comment: &DocumentComment,
     module: &str,
+    // The module that has the comment, whose names its links use.
+    defined_in: &str,
     scope: &str,
     namespace: Option<&str>,
     owner: Option<&str>,
@@ -663,11 +766,20 @@ fn markdown(
             .filter(visible)
             .filter(|item| {
                 item.module == module
-                    && (item.display_name == name
-                        || item.name == name
-                            && (item.owner.is_none()
-                                || item.owner.as_deref() == owner
-                                || item.kind == "trait-method"))
+                    && if defined_in == module {
+                        item.display_name == name
+                            || item.name == name
+                                && (item.owner.is_none()
+                                    || item.owner.as_deref() == owner
+                                    || item.kind == "trait-method")
+                    } else {
+                        // The module can publish another item with this name.
+                        item.defined_in == defined_in
+                            && (item.defined_name == name
+                                || item.name == name
+                                    && (item.owner.as_deref() == owner && owner.is_some()
+                                        || item.kind == "trait-method"))
+                    }
             })
             .collect::<Vec<_>>();
         if candidates.is_empty() {
@@ -690,7 +802,7 @@ fn markdown(
             }
         }
         if candidates.is_empty() {
-            let symbols = compiled.modules[module]
+            let symbols = compiled.modules[defined_in]
                 .typed_interface
                 .dependencies
                 .iter()
@@ -722,7 +834,7 @@ fn markdown(
                 CowStr::from(target.display_name.clone()),
             ))
         } else {
-            warnings.push(warning(module, ByteSpan { start: comment.original_offset(link.span.start), end: comment.original_offset(link.span.end) }, &format!("code link [{reference}] is missing, ambiguous, private, or outside the published API")));
+            warnings.push(warning(defined_in, ByteSpan { start: comment.original_offset(link.span.start), end: comment.original_offset(link.span.end) }, &format!("code link [{reference}] is missing, ambiguous, private, or outside the published API")));
             None
         }
     };

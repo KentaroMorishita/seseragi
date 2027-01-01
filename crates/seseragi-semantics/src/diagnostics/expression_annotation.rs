@@ -6,7 +6,7 @@ use crate::{
     prelude::{STANDALONE_TYPE_NAMES, SUM_TYPES},
     ResolvedModule, SymbolNamespace,
 };
-use seseragi_syntax::Diagnostic;
+use seseragi_syntax::{ByteRange, Diagnostic};
 
 pub(super) fn guide_expression_annotations(
     diagnostics: &mut [Diagnostic],
@@ -22,24 +22,9 @@ pub(super) fn guide_expression_annotations(
         {
             continue;
         }
-        let (start, end) = (diagnostic.primary.start, diagnostic.primary.end);
-        let (Some(before), Some(written), Some(after)) = (
-            source.get(..start),
-            source.get(start..end),
-            source.get(end..),
-        ) else {
+        let Some(written) = written_as_annotation(source, diagnostic.primary) else {
             continue;
         };
-        let Some(before_colon) = before.trim_end().strip_suffix(':') else {
-            continue;
-        };
-        let attached = before_colon
-            .chars()
-            .next_back()
-            .is_some_and(|character| character.is_alphanumeric() || character == ')');
-        if !attached || !after.trim_start().starts_with(')') {
-            continue;
-        }
         let Some(head) = type_notation_head(written) else {
             continue;
         };
@@ -54,6 +39,31 @@ pub(super) fn guide_expression_annotations(
             related.message = format!("`{written}` is a type, not a List to cons onto");
         }
     }
+}
+
+/// `(maps.empty (): maps.Map<Int, Int>)`: name resolution looks for a value
+/// and reports that the module exports `Map` as a type.
+pub(super) fn guide_module_type_annotations(diagnostics: &mut [Diagnostic], source: &str) {
+    for diagnostic in diagnostics {
+        if diagnostic.message_key == "module.value-expected"
+            && written_as_annotation(source, diagnostic.primary)
+                .is_some_and(|written| type_notation_head(written).is_some())
+        {
+            diagnostic.code = "SES-T0101".to_owned();
+            diagnostic.message_key = "expression.type-annotation".to_owned();
+        }
+    }
+}
+
+/// The text at `span` when it follows `value:` and `)` closes it.
+fn written_as_annotation(source: &str, span: ByteRange) -> Option<&str> {
+    let before = source.get(..span.start)?.trim_end().strip_suffix(':')?;
+    let attached = before
+        .chars()
+        .next_back()
+        .is_some_and(|character| character.is_alphanumeric() || character == ')');
+    (attached && source.get(span.end..)?.trim_start().starts_with(')'))
+        .then(|| source.get(span.start..span.end))?
 }
 
 /// The head name of `written` when all of it is type notation, such as

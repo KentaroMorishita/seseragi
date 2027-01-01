@@ -1,5 +1,17 @@
 # Change Log
 
+## [0.98.1] - 2027-01-01
+
+### Changed
+
+- `seseragi doc` writes signatures as in the source, such as `type Tree<A>` instead of `type Tree: forall A. Tree<_>`. The `signature` in `search-index.json` changes too. It also warns when the package has no `[exports]` (#2754).
+
+### Fixed
+
+- `seseragi doc` includes the comment of a `pub let`, and of a function, type or trait that a module publishes again with `pub import`. Both were missing without a warning (#2754).
+- In `maps.empty () == known`, and in other comparisons with a call whose type arguments are open, the other operand fixes the type. The comparison did not compile, though a function that took the same two values did (#2755).
+- Writing a module's type where a value is needed, as in `maps.size maps.Map`, or a value where a type is needed, now says what the module exports the name as. The error said that the module had no such export. `(maps.empty (): maps.Map<String, Int>)` now gets the advice to write the type on a `let` (#2756).
+
 ## [0.98.0] - 2027-01-01
 
 ### Changed
