@@ -323,3 +323,25 @@ fn generic_recursive_effect_and_local_adt_keep_type_annotations() {
         generated.typescript
     );
 }
+
+#[test]
+fn generic_recursive_effect_with_later_type_param_emits_self_type_args() {
+    let source = concat!(
+        "import * as effects from \"std/effect\"\n",
+        "effect fn go<A> n: Int -> a: A -> A = if n <= 0 then effects.succeed a else go (n - 1) a\n",
+        "effect fn goPair<A, B> n: Int -> a: A -> b: B -> (A, B) = if n <= 0 then effects.succeed (a, b) else goPair (n - 1) a b\n",
+    );
+    let typescript =
+        lower_core_module_to_typescript_ir(core(source)).expect("valid test lowering input");
+    let generated = emit_typescript_module(typescript, source).expect("valid test lowering input");
+    assert!(
+        generated.typescript.contains("go<A>("),
+        "{}",
+        generated.typescript
+    );
+    assert!(
+        generated.typescript.contains("goPair<A, B>("),
+        "{}",
+        generated.typescript
+    );
+}

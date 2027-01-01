@@ -1912,8 +1912,20 @@ fn lower_call(
                 }
             } else {
                 let has_evidence = !evidence.is_empty();
-                let type_arguments =
+                let mut type_arguments =
                     ordinary_call_type_arguments(callee_signature.as_ref(), imported_types)?;
+                if type_arguments.is_empty()
+                    && !has_evidence
+                    && imported_types.function().is_some_and(|current| {
+                        super::names::source_name(&callee).as_deref() == Some(current.as_str())
+                    })
+                {
+                    type_arguments = inferred_self_call_type_arguments(
+                        callee_signature.as_ref(),
+                        &type_ref,
+                        imported_types,
+                    )?;
+                }
                 let checked_result = type_ref_from_core_type_with_erasure(
                     foreign_result.as_ref().unwrap_or(&type_ref),
                     imported_types,
@@ -3686,6 +3698,167 @@ fn ordinary_call_type_arguments(
         })
         .transpose()
         .map(Option::unwrap_or_default)
+}
+
+fn inferred_self_call_type_arguments(
+    signature: Option<&crate::CoreCallSignature>,
+    result_type: &CoreType,
+    imported_types: &TypeScriptTypeContext,
+) -> Lowered<Vec<super::TypeScriptType>> {
+    let Some(signature) = signature.filter(|signature| {
+        !signature.type_parameters.is_empty()
+            && signature
+                .type_parameters
+                .iter()
+                .all(|parameter| !parameter.is_constructor())
+            && signature.instantiated_type_arguments.is_empty()
+            && signature.parameters.len() == signature.argument_types.len()
+    }) else {
+        return Ok(Vec::new());
+    };
+    let names = signature
+        .type_parameters
+        .iter()
+        .map(|parameter| parameter.name.as_str())
+        .collect::<std::collections::BTreeSet<_>>();
+    let mut bindings = std::collections::BTreeMap::new();
+    for (template, actual) in signature.parameters.iter().zip(&signature.argument_types) {
+        match_core_type_parameters(template, actual, &names, &mut bindings);
+    }
+    match_core_type_parameters(&signature.result, result_type, &names, &mut bindings);
+    let Some(selected) = signature
+        .type_parameters
+        .iter()
+        .map(|parameter| bindings.get(&parameter.name).cloned())
+        .collect::<Option<Vec<_>>>()
+    else {
+        return Ok(Vec::new());
+    };
+    if selected.iter().any(core_type_contains_hole) {
+        return Ok(Vec::new());
+    }
+    selected
+        .iter()
+        .map(|ty| type_ref_from_core_type(ty, imported_types))
+        .collect()
+}
+
+fn match_core_type_parameters(
+    template: &CoreType,
+    actual: &CoreType,
+    names: &std::collections::BTreeSet<&str>,
+    bindings: &mut std::collections::BTreeMap<String, CoreType>,
+) {
+    match (template, actual) {
+        (CoreType::Named { name, arguments }, _)
+            if arguments.is_empty() && names.contains(name.as_str()) =>
+        {
+            if !core_type_contains_hole(actual) {
+                bindings
+                    .entry(name.clone())
+                    .or_insert_with(|| actual.clone());
+            }
+        }
+        (
+            CoreType::Named {
+                name: template_name,
+                arguments: template_args,
+            },
+            CoreType::Named {
+                name: actual_name,
+                arguments: actual_args,
+            },
+        ) if template_name == actual_name && template_args.len() == actual_args.len() => {
+            for (template_arg, actual_arg) in template_args.iter().zip(actual_args) {
+                match_core_type_parameters(template_arg, actual_arg, names, bindings);
+            }
+        }
+        (
+            CoreType::ExternalNamed {
+                canonical: template_canonical,
+                arguments: template_args,
+                ..
+            },
+            CoreType::ExternalNamed {
+                canonical: actual_canonical,
+                arguments: actual_args,
+                ..
+            },
+        ) if template_canonical == actual_canonical && template_args.len() == actual_args.len() => {
+            for (template_arg, actual_arg) in template_args.iter().zip(actual_args) {
+                match_core_type_parameters(template_arg, actual_arg, names, bindings);
+            }
+        }
+        (
+            CoreType::Function {
+                parameter: tp,
+                result: tr,
+            },
+            CoreType::Function {
+                parameter: ap,
+                result: ar,
+            },
+        ) => {
+            match_core_type_parameters(tp, ap, names, bindings);
+            match_core_type_parameters(tr, ar, names, bindings);
+        }
+        (
+            CoreType::Tuple {
+                elements: template_elements,
+            },
+            CoreType::Tuple {
+                elements: actual_elements,
+            },
+        ) if template_elements.len() == actual_elements.len() => {
+            for (te, ae) in template_elements.iter().zip(actual_elements) {
+                match_core_type_parameters(te, ae, names, bindings);
+            }
+        }
+        (
+            CoreType::Record {
+                fields: template_fields,
+                ..
+            },
+            CoreType::Record {
+                fields: actual_fields,
+                ..
+            },
+        ) => {
+            for template_field in template_fields {
+                if let Some(actual_field) = actual_fields
+                    .iter()
+                    .find(|field| field.name == template_field.name)
+                {
+                    match_core_type_parameters(
+                        &template_field.type_ref,
+                        &actual_field.type_ref,
+                        names,
+                        bindings,
+                    );
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn core_type_contains_hole(ty: &CoreType) -> bool {
+    match ty {
+        CoreType::Hole => true,
+        CoreType::Named { arguments, .. } | CoreType::ExternalNamed { arguments, .. } => {
+            arguments.iter().any(core_type_contains_hole)
+        }
+        CoreType::Function { parameter, result } => {
+            core_type_contains_hole(parameter) || core_type_contains_hole(result)
+        }
+        CoreType::Tuple { elements } => elements.iter().any(core_type_contains_hole),
+        CoreType::Record { fields, .. } => fields
+            .iter()
+            .any(|field| core_type_contains_hole(&field.type_ref)),
+        CoreType::RequirementMerge { operands } => operands.iter().any(core_type_contains_hole),
+        CoreType::TypeFunction { body, .. } => core_type_contains_hole(body),
+        CoreType::TypeFunctionParameter { .. } => false,
+    }
 }
 
 /// The type argument of a standard sum constructor such as `Right`, whose
