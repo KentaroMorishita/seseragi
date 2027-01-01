@@ -5301,7 +5301,7 @@ function createPostgresProvider(driver) {
             "connectionString",
             "maxConnections"
           ]);
-          if (typeof options.connectionString !== "string" || !Number.isSafeInteger(options.maxConnections) || options.maxConnections <= 0) {
+          if (typeof options.connectionString !== "string" || !Number.isSafeInteger(options.maxConnections) || options.maxConnections <= 0 || options.maxConnections > 2147483647) {
             throw new TypeError("PostgreSQL pool configuration is invalid");
           }
           const token = {

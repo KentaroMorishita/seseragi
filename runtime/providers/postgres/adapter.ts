@@ -107,7 +107,8 @@ export function createPostgresProvider(
           if (
             typeof options.connectionString !== "string" ||
             !Number.isSafeInteger(options.maxConnections) ||
-            (options.maxConnections as number) <= 0
+            (options.maxConnections as number) <= 0 ||
+            (options.maxConnections as number) > 0x7fff_ffff
           ) {
             throw new TypeError("PostgreSQL pool configuration is invalid")
           }
