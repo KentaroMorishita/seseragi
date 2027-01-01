@@ -106,6 +106,27 @@ fn top_level_let_headers_ignore_optional_breaks() {
 }
 
 #[test]
+fn type_headers_after_semicolons_ignore_optional_breaks() {
+    for (header, body) in [
+        ("type Color", "| Red | Blue"),
+        ("newtype Id", "Int"),
+        ("pub alias Pair<A>", "{ a: A }"),
+        ("type Color", "| Red\n  | Blue"),
+    ] {
+        let input = format!("let a = 1; {header}\n  = {body}\n");
+        let expected = format!("let a = 1; {header} = {body}\n");
+        assert_eq!(format(&input).as_ref(), Some(&expected), "{input}");
+        assert_eq!(format(&expected).as_ref(), Some(&expected));
+    }
+    for source in [
+        "let a = 1;\ntype Color = | Red | Blue\n",
+        "let a = 1; type Color // note\n  = | Red | Blue\n",
+    ] {
+        assert_eq!(format(source).as_deref(), Some(source));
+    }
+}
+
+#[test]
 fn type_headers_ignore_optional_breaks() {
     for (input, expected) in [
         ("newtype Foo\n  = Int", "newtype Foo = Int"),

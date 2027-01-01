@@ -988,7 +988,7 @@ fn should_join(
                 if tokens[*first].raw == "operator"
                     && matches!(tokens[*second].raw.as_str(), "infixl" | "infixr")
         ));
-    if starts_type_header(current, tokens, delimiters, angles) {
+    if !statement.is_empty() && starts_type_header(statement, tokens, delimiters, angles) {
         return true;
     }
     if declaration_header_continues {
