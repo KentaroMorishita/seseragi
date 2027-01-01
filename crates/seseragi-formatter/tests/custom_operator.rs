@@ -33,3 +33,17 @@ fn respects_comments_and_standard_operator_members() {
         assert_eq!(format(source), source);
     }
 }
+
+#[test]
+fn record_types_do_not_end_the_header() {
+    for fixity in ["infixl", "infixr"] {
+        let head = format!("operator {fixity} 4 <+> a: {{ x: Int }} -> b: Int -> {{ x: Int }}");
+        let expected = format!("{head} = a\n");
+        for separator in [" ->", " ="] {
+            assert_eq!(
+                format(&expected.replace(separator, &format!("\n {separator}"))),
+                expected
+            );
+        }
+    }
+}

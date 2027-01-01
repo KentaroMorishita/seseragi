@@ -1036,7 +1036,7 @@ fn should_join(
 }
 
 /// Whether the line `indices` ends inside the header of a declaration of a
-/// type, trait, instance, impl or custom operator: before its `=` or the `{` of its body.
+/// type, trait, instance, impl or custom operator, before its body.
 fn starts_top_level_header(
     indices: &[usize],
     tokens: &[Token],
@@ -1061,10 +1061,13 @@ fn starts_top_level_header(
             Some("deprecated") => deprecated = true,
             Some(word) if deprecated && (word == "since" || word.starts_with('"')) => {}
             // Standard operator overloads are impl members, excluded above.
-            Some(
-                "operator" | "type" | "newtype" | "alias" | "struct" | "trait" | "instance"
-                | "impl",
-            ) => {
+            // A brace in an operator signature can open a record type.
+            Some("operator") => {
+                return !indices
+                    .iter()
+                    .any(|index| tokens[*index].kind == TokenKind::OperatorEquals);
+            }
+            Some("type" | "newtype" | "alias" | "struct" | "trait" | "instance" | "impl") => {
                 break;
             }
             Some(_) => return false,
