@@ -61,7 +61,7 @@ jobs:
       - name: Compare the committed compiler artifacts with the current compiler
         run: >-
           cargo run --locked -p seseragi-conformance -- .
-          --only=tokenStream,losslessCst,surfaceAst,diagnostics,semanticDiagnostics,analysis,moduleInterface,resolvedAst,typedHir,typedInterface,coreIr,typescriptIr
+          --only=tokenStream,losslessCst,surfaceAst,diagnostics,semanticDiagnostics,analysis,moduleInterface,resolvedAst,typedHir,typedInterface,coreIr,typescriptIr,standardLibrary
 
   strict-ts-fixtures:
     runs-on: ubuntu-24.04
@@ -86,7 +86,7 @@ jobs:
           node-version: "24.22.1"
       - run: bun install --frozen-lockfile
       - name: Check standalone rust-backend fixtures with strict tsc
-        run: cargo test --locked -p seseragi-driver --test strict_ts_fixtures,standardLibrary
+        run: cargo test --locked -p seseragi-driver --test strict_ts_fixtures
 
   generated-artifacts:
     runs-on: ubuntu-24.04

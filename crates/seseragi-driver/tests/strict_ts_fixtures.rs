@@ -192,7 +192,7 @@ fn standalone_rust_backend_fixtures_pass_strict_typescript() {
 
     let scratch = TempDir::new("seseragi-strict-ts-fixtures-");
     let mut files = Vec::new();
-    let mut skipped = 0usize;
+    let mut failed_to_compile = Vec::new();
 
     for path in entries {
         let stem = path
@@ -202,12 +202,15 @@ fn standalone_rust_backend_fixtures_pass_strict_typescript() {
         let source = fs::read_to_string(&path).expect("read fixture source");
         let source_name = format!("examples/spec/fixtures/rust-backend/{stem}.ssrg");
         let module_id = format!("fixture/rust-backend/{stem}");
-        let Ok(compiled) = compile_module(
+        let compiled = match compile_module(
             CompileInput::new(&source_name, &module_id, &source)
                 .with_profile(BuildProfile::Development),
-        ) else {
-            skipped += 1;
-            continue;
+        ) {
+            Ok(compiled) => compiled,
+            Err(_) => {
+                failed_to_compile.push(stem.to_owned());
+                continue;
+            }
         };
         let output_path = scratch.path().join(format!("{stem}.ts"));
         fs::write(&output_path, &compiled.generated.typescript).expect("write generated ts");
@@ -215,8 +218,13 @@ fn standalone_rust_backend_fixtures_pass_strict_typescript() {
     }
 
     assert!(
+        failed_to_compile.is_empty(),
+        "rust-backend fixtures failed to compile standalone: {}",
+        failed_to_compile.join(", ")
+    );
+    assert!(
         files.len() >= 400,
-        "expected at least 400 standalone rust-backend fixtures, compiled {} (skipped {skipped})",
+        "expected at least 400 standalone rust-backend fixtures, compiled {}",
         files.len()
     );
 
@@ -262,7 +270,7 @@ fn standalone_rust_backend_fixtures_pass_strict_typescript() {
     }
     let actual = parse_tsc_errors(&stdout, &prefix).unwrap_or_else(|unrecognized| {
         panic!(
-            "unrecognized strict tsc error lines across {} compiled fixtures (skipped {skipped}):\n{}",
+            "unrecognized strict tsc error lines across {} compiled fixtures:\n{}",
             files.len(),
             unrecognized.join("\n")
         )
@@ -270,7 +278,7 @@ fn standalone_rust_backend_fixtures_pass_strict_typescript() {
     let problems = check_against_known_failures(&actual);
     if !problems.is_empty() {
         panic!(
-            "strict tsc mismatch across {} compiled fixtures (skipped {skipped}):\n{}\n\nraw tsc output:\n{stdout}",
+            "strict tsc mismatch across {} compiled fixtures:\n{}\n\nraw tsc output:\n{stdout}",
             files.len(),
             problems.join("\n")
         );
