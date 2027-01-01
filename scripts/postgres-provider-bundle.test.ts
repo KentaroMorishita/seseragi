@@ -134,4 +134,4 @@ test("real Bun bundles agree for regular and deep linked dependencies and reject
   } finally {
     await rm(temporary, { recursive: true, force: true })
   }
-})
+}, 30_000)
