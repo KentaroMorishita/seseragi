@@ -92,7 +92,9 @@ pub(super) fn fixed_types<'a>(
     );
     // Its own type says nothing new of a branch without a problem.
     types.retain(|value| is_untyped(analysis) || *value != own);
-    types.retain(|value| !typed_type_contains_hole(&value.type_ref));
+    types.retain(|value| {
+        !typed_type_contains_hole(&value.type_ref) && context.expected() != Some(value)
+    });
     // No branch may fix a parameter, such as the `B` of `Left 1`. The type that
     // leaves the fewest open still lets the branches agree.
     types.sort_by_key(|value| has_open_position(value, context));
