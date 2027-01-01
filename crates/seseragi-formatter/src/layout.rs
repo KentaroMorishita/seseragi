@@ -987,16 +987,11 @@ fn should_join(
     let declaration_header_continues = !statement
         .iter()
         .any(|index| tokens[*index].kind == TokenKind::OperatorEquals)
-        && (statement.iter().any(|index| {
+        && statement.iter().any(|index| {
             tokens[*index].kind == TokenKind::KeywordFn
                 || tokens[*index].kind == TokenKind::KeywordLet
-        }) || matches!(
-            (statement.first(), statement.get(1)),
-            (Some(first), Some(second))
-                if tokens[*first].raw == "operator"
-                    && matches!(tokens[*second].raw.as_str(), "infixl" | "infixr")
-        ));
-    if !statement.is_empty() && starts_type_header(statement, tokens, delimiters, angles) {
+        });
+    if !statement.is_empty() && starts_top_level_header(statement, tokens, delimiters, angles) {
         return true;
     }
     if declaration_header_continues {
@@ -1041,8 +1036,8 @@ fn should_join(
 }
 
 /// Whether the line `indices` ends inside the header of a declaration of a
-/// type, trait, instance or impl: before its `=` or the `{` of its body.
-fn starts_type_header(
+/// type, trait, instance, impl or custom operator: before its `=` or the `{` of its body.
+fn starts_top_level_header(
     indices: &[usize],
     tokens: &[Token],
     delimiters: &Delimiters,
@@ -1065,7 +1060,11 @@ fn starts_type_header(
             Some("pub" | "opaque") => {}
             Some("deprecated") => deprecated = true,
             Some(word) if deprecated && (word == "since" || word.starts_with('"')) => {}
-            Some("type" | "newtype" | "alias" | "struct" | "trait" | "instance" | "impl") => {
+            // Standard operator overloads are impl members, excluded above.
+            Some(
+                "operator" | "type" | "newtype" | "alias" | "struct" | "trait" | "instance"
+                | "impl",
+            ) => {
                 break;
             }
             Some(_) => return false,
