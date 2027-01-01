@@ -59,7 +59,8 @@ pub(crate) fn type_if_with(
         .is_none_or(|value| typed_type_contains_hole(&value.type_ref))
         .then(|| super::let_inference::infer_branch_result(then_branch, else_branch, context))
         .flatten();
-    let branch_context = context.with_expected(inferred.or_else(|| context.expected().cloned()));
+    let branch_context =
+        context.with_branch_expected(inferred.or_else(|| context.expected().cloned()));
     let then_surface = then_branch;
     let else_surface = else_branch;
     let mut then_branch = type_body(then_surface, &branch_context);
@@ -92,7 +93,7 @@ pub(crate) fn type_if_with(
             &branch_context.with_expected(Some(expected)),
         )
     });
-    agree_on_shown_fields(&mut branches, context.expected());
+    agree_on_shown_fields(&mut branches, context);
     let [then_branch, else_branch] = branches;
     let condition_type = inferred_type_from_expr(&condition.value);
     let then_type = application_argument_type_from_expr(&then_branch.value);

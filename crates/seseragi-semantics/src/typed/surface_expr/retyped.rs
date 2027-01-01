@@ -44,8 +44,9 @@ pub(crate) enum Reader {
     Solver,
 }
 
-/// How the context treats a value that is being generalized.
-type Mode = (bool, Option<ByteSpan>, bool, usize);
+/// How the context treats a value that is being generalized, and whether its
+/// expected type may still change.
+type Mode = (bool, Option<ByteSpan>, bool, usize, bool);
 
 fn mode(context: &PureExpressionContext<'_>) -> Mode {
     (
@@ -53,6 +54,7 @@ fn mode(context: &PureExpressionContext<'_>) -> Mode {
         context.generalized_value_origin,
         context.deferred_method_value,
         context.recursive_groups.len(),
+        context.expected_may_change,
     )
 }
 

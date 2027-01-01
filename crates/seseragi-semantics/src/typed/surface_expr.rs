@@ -55,6 +55,8 @@ pub(crate) struct PureExpressionContext<'a> {
     deferred_method_value: bool,
     resolution: &'a TypedResolution<'a>,
     expected: Option<SemanticValueType>,
+    /// Whether later arguments of a generic call may still change `expected`.
+    expected_may_change: bool,
     /// Shared by the expressions inside one comparison or `do` block.
     retyped: Option<retyped::RetypedExpressions>,
 }
@@ -76,6 +78,7 @@ impl<'a> PureExpressionContext<'a> {
             deferred_method_value: false,
             resolution,
             expected: None,
+            expected_may_change: false,
             retyped: None,
         }
     }
@@ -92,7 +95,32 @@ impl<'a> PureExpressionContext<'a> {
             deferred_method_value: self.deferred_method_value,
             resolution: self.resolution,
             expected,
+            expected_may_change: false,
             retyped: self.retyped.clone(),
+        }
+    }
+
+    /// For the branches of an expression, which share its expected type.
+    pub(super) fn with_branch_expected(&self, expected: Option<SemanticValueType>) -> Self {
+        Self {
+            expected_may_change: self.expected_may_change,
+            ..self.with_expected(expected)
+        }
+    }
+
+    /// For the result of a block that `block` types.
+    pub(super) fn with_result_expected(&self, block: &Self) -> Self {
+        Self {
+            expected_may_change: block.expected_may_change,
+            ..self.with_expected(block.expected().cloned())
+        }
+    }
+
+    /// For an argument whose parameter type another argument may still change.
+    pub(super) fn with_open_expected(&self, expected: Option<SemanticValueType>) -> Self {
+        Self {
+            expected_may_change: true,
+            ..self.with_expected(expected)
         }
     }
 
@@ -876,6 +904,7 @@ impl<'a> PureExpressionContext<'a> {
             deferred_method_value: self.deferred_method_value,
             resolution: self.resolution,
             expected: self.expected.clone(),
+            expected_may_change: self.expected_may_change,
             retyped: self.retyped.clone(),
         }
     }
@@ -1025,6 +1054,16 @@ fn type_with_shown_fields(
     expression: &SurfaceExpr,
     context: &PureExpressionContext<'_>,
 ) -> SurfaceExpressionAnalysis {
+    if context.expected_may_change {
+        if hidden_fields::keeps_own_type(expression) {
+            // The call drops them once it has fixed the parameter.
+            return type_owned_expression(expression, context);
+        }
+        return type_with_shown_fields(
+            expression,
+            &context.with_expected(context.expected().cloned()),
+        );
+    }
     let mut analysis = type_owned_expression(expression, context);
     hidden_fields::drop_hidden_fields(&mut analysis, context.expected());
     analysis

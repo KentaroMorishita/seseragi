@@ -5,7 +5,7 @@
 //! a `String`. A value that takes such a type is rebuilt from the fields that
 //! its earlier type shows.
 
-use super::SurfaceExpressionAnalysis;
+use super::{PureExpressionContext, SurfaceExpressionAnalysis};
 use crate::typed::effect_analysis::expression_origin;
 use crate::typed::semantic_types::{semantic_values_are_compatible, SemanticValueType};
 use crate::typed::type_ref::inferred_type_from_expr;
@@ -13,7 +13,7 @@ use crate::{
     SymbolId, TypedBlockStatement, TypedExpr, TypedParameter, TypedPattern, TypedRecordValueItem,
     TypedType,
 };
-use seseragi_syntax::ByteSpan;
+use seseragi_syntax::{ByteSpan, SurfaceExpr};
 
 /// Whether the value was rebuilt, and now has the `expected` type.
 #[inline(never)]
@@ -50,6 +50,23 @@ pub(super) fn drop_hidden_fields(
     analysis.value = rebuild(value, &expected.type_ref, origin, 0);
     analysis.semantic_type = expected.key.clone();
     true
+}
+
+/// Whether the expression may keep its own type until the call around it has
+/// fixed the expected one.
+pub(super) fn keeps_own_type(mut expression: &SurfaceExpr) -> bool {
+    while let SurfaceExpr::Grouped { value, .. } = expression {
+        expression = value;
+    }
+    matches!(
+        expression,
+        SurfaceExpr::Name { .. }
+            | SurfaceExpr::Member { .. }
+            | SurfaceExpr::Application { .. }
+            | SurfaceExpr::If { .. }
+            | SurfaceExpr::Match { .. }
+            | SurfaceExpr::Block { .. }
+    )
 }
 
 /// Whether some value could show a new field when it takes the `expected` type.
@@ -125,15 +142,28 @@ fn holds_only_typed_fields(value: &TypedExpr) -> bool {
 /// may have been rebuilt to the expected type.
 pub(super) fn agree_on_shown_fields(
     branches: &mut [SurfaceExpressionAnalysis],
-    expected: Option<&SemanticValueType>,
+    context: &PureExpressionContext<'_>,
 ) {
-    let Some(expected) = expected.filter(|_| may_show_new_field(expected)) else {
+    let Some(expected) = context
+        .expected()
+        .filter(|expected| may_show_new_field(Some(expected)))
+    else {
         return;
     };
     let type_of = |branch: &SurfaceExpressionAnalysis| SemanticValueType {
         type_ref: inferred_type_from_expr(&branch.value),
         key: branch.semantic_type.clone(),
     };
+    if context.expected_may_change {
+        // Branches that agree can wait for the call to fix the type.
+        let first = branches.first().map(type_of);
+        if branches.iter().all(|branch| Some(type_of(branch)) == first) {
+            return;
+        }
+        for branch in &mut *branches {
+            drop_hidden_fields(branch, Some(expected));
+        }
+    }
     if !branches.iter().any(|branch| type_of(branch) == *expected) {
         return;
     }
