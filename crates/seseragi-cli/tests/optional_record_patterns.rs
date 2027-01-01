@@ -69,6 +69,11 @@ fn generic_calls_keep_the_declared_types_of_fields() {
     check_fixture("generic-record-fields");
 }
 
+#[test]
+fn effect_bodies_take_the_record_types_of_the_contract() {
+    check_fixture("effect-body-records");
+}
+
 fn check_fixture(name: &str) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()

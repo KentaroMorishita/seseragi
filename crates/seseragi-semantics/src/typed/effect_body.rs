@@ -10,7 +10,10 @@ use super::effect_analysis::{expression_origin, is_effect_expression};
 use super::pure_issues::{
     ArrayIssue, ConditionalIssue, MatchIssue, MonadDoIssue, PureCallIssue, RangeIssue, RecordIssue,
 };
-use super::semantic_types::{semantic_values_are_compatible, SemanticTypeKey, SemanticValueType};
+use super::semantic_types::{
+    is_standard_never_value, semantic_values_are_compatible, semantic_values_have_same_identity,
+    SemanticTypeKey, SemanticValueType,
+};
 use super::surface_expr::{
     analyze_resolved_expression, application, do_binding::DoBindings, ensure_recovery_hole_issue,
     let_inference::infer_closed_type, monad_do::first_action_is_in, named_type,
@@ -332,8 +335,9 @@ fn type_declared_action(
     declared
 }
 
-/// Whether an action fails and succeeds as its contract says. The caller
-/// compares the services it needs.
+/// Whether an action fails and succeeds as its contract says. A record with
+/// fewer fields does not fit: the action is then typed with the contract, which
+/// gives the record its declared type. The caller compares the services.
 fn fits_contract(
     action: &TypedExpr,
     contract: &crate::TypedType,
@@ -350,10 +354,12 @@ fn fits_contract(
         return false;
     };
     let same = |contract: &crate::TypedType, actual: &crate::TypedType| {
-        semantic_values_are_compatible(
-            &context.semantic_value_from_typed_type(contract),
-            &context.semantic_value_from_typed_type(actual),
-        )
+        let actual = context.semantic_value_from_typed_type(actual);
+        is_standard_never_value(&actual)
+            || semantic_values_have_same_identity(
+                &context.semantic_value_from_typed_type(contract),
+                &actual,
+            )
     };
     same(&contract.failure, &actual.failure)
         && (contract.success == crate::TypedType::Hole || same(&contract.success, &actual.success))
@@ -961,12 +967,29 @@ fn type_do_block(
                         type_effect_expression_analysis(value, &context, resolution, &mut issues);
                     (analysis, issues)
                 };
-                let bound = bindings.bound_value(
+                let mut bound = bindings.bound_value(
                     index,
                     type_value(None),
                     |_, issues| issues.count() > 0,
                     |expected| type_value(Some(expected)),
                 );
+                if bound.payload.is_none() && bound.issues.count() == 0 {
+                    // Only the contract gives `{ y: 1 }` in a failure the type
+                    // that the function declares. A nested block has it too.
+                    let declared = declared_bind_type(&bound.analysis.value, &context)
+                        .map(|expected| type_value(Some(expected)));
+                    if let Some((analysis, issues)) = declared {
+                        let fits = context.expected().is_some_and(|contract| {
+                            with_open_success(&contract.type_ref).is_some_and(|contract| {
+                                fits_contract(&analysis.value, &contract, &context)
+                            })
+                        });
+                        if fits && issues.count() == 0 {
+                            bound.analysis = analysis;
+                            bound.issues = issues;
+                        }
+                    }
+                }
                 issues.extend(bound.issues);
                 let analysis = bound.analysis;
                 let success = bound
@@ -1226,15 +1249,40 @@ fn mixed_failure_issue(
     None
 }
 
+/// The type at which the contract of the block types the value of a bind that
+/// fails with another type. The value keeps the success type that it has.
+fn declared_bind_type(
+    action: &TypedExpr,
+    context: &PureExpressionContext<'_>,
+) -> Option<SemanticValueType> {
+    let contract = &context.expected()?.type_ref;
+    let actual = application_argument_type_from_expr(action);
+    if typed_type_contains_hole(&actual)
+        || fits_contract(action, &with_open_success(contract)?, context)
+    {
+        return None;
+    }
+    let success = effect_from_value_type(&actual)?.success;
+    let declared = with_success(contract, success)?;
+    Some(context.semantic_value_from_typed_type(&declared))
+}
+
 /// The expected type of an action whose value the block drops.
 fn with_open_success(expected: &crate::TypedType) -> Option<crate::TypedType> {
+    with_success(expected, crate::TypedType::Hole)
+}
+
+fn with_success(
+    expected: &crate::TypedType,
+    success: crate::TypedType,
+) -> Option<crate::TypedType> {
     let mut open = expected.clone();
     match &mut open {
         crate::TypedType::Named { arguments, .. }
         | crate::TypedType::ExternalNamed { arguments, .. }
             if arguments.len() == 3 =>
         {
-            arguments[2] = crate::TypedType::Hole;
+            arguments[2] = success;
             Some(open)
         }
         _ => None,

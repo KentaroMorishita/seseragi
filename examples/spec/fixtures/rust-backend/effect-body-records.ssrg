@@ -1,0 +1,84 @@
+import * as effects from "std/effect"
+
+alias O = { f?: Int, y: Int }
+
+fn hidden y: Int -> { y: Int } = {
+  let named: { f: String, y: Int } = { f: "s", y }
+  named
+}
+
+effect fn lookup -> Int fails String = effects.fail "lookup"
+
+effect fn literal y: Int -> O = effects.succeed ({ y: y })
+
+effect fn value y: Int -> O = effects.succeed (hidden y)
+
+effect fn block y: Int -> O = do {
+  effects.succeed ()
+  effects.succeed (hidden y)
+}
+
+effect fn pureValue y: Int -> O = pure (hidden y)
+
+effect fn failLiteral y: Int -> Int fails O = effects.fail ({ y: y })
+
+effect fn failValue y: Int -> Int fails O = effects.fail (hidden y)
+
+effect fn failBlock y: Int -> Int fails O = do {
+  effects.succeed ()
+  effects.fail (hidden y)
+}
+
+effect fn failMapped y: Int -> Int fails O =
+  lookup ()
+  |> effects.mapError (\_ -> hidden y)
+
+effect fn failBound y: Int -> Int fails O = do {
+  found <- lookup () |> effects.mapError (\_ -> { y: y })
+  effects.succeed (found + 1)
+}
+
+effect fn failNested y: Int -> Int fails O = do {
+  outer <- do {
+    found <- lookup () |> effects.mapError (\_ -> hidden y)
+    effects.succeed found
+  }
+  effects.succeed outer
+}
+
+effect fn failBranch y: Int -> Int fails O =
+  if y > 0 then effects.fail ({ f: y, y }) else effects.fail (hidden y)
+
+fn shown error: O -> String = show error
+
+effect fn report error: O -> Int = effects.succeed (match error.f {
+  Just f -> f
+  Nothing -> 0 - error.y
+})
+
+pub effect fn main = do {
+  a <- literal 1
+  println (show a)
+  b <- value 2
+  println (show b)
+  c <- block 3
+  println (show c)
+  d <- pureValue 4
+  println (show d)
+  e <- effects.recover report (failLiteral 5)
+  println (show e)
+  f <- effects.recover report (failValue 6)
+  println (show f)
+  g <- effects.recover report (failBlock 7)
+  println (show g)
+  h <- effects.recover report (failMapped 8)
+  println (show h)
+  i <- effects.recover report (failBound 9)
+  println (show i)
+  j <- effects.recover report (failBranch 10)
+  println (show j)
+  k <- effects.recover (\error -> effects.succeed (shown error)) (effects.fail (hidden 11))
+  println k
+  l <- effects.recover report (failNested 12)
+  println (show l)
+}
