@@ -1,4 +1,4 @@
-use super::{error_over, parse_expression_range};
+use super::{error_over, is_expression_range, parse_expression_range};
 use crate::line_continuation::{is_trivia, starts_with_operator};
 use crate::surface::pattern::parse_pattern_range;
 use crate::surface::SurfaceParser;
@@ -162,7 +162,7 @@ fn segment_is_complete(tokens: &[Token], start: usize, end: usize) -> bool {
     }
     if tokens[first].kind != TokenKind::KeywordFor {
         if let Some(bind) = top_level_token(tokens, start, end, TokenKind::OperatorBind) {
-            return parse_expression_range(tokens, bind + 1, end).is_some();
+            return is_expression_range(tokens, bind + 1, end);
         }
     }
     if tokens[first].kind == TokenKind::KeywordLet {
@@ -170,16 +170,16 @@ fn segment_is_complete(tokens: &[Token], start: usize, end: usize) -> bool {
             .iter()
             .copied()
             .find(|index| tokens[*index].kind == TokenKind::OperatorEquals)
-            .is_some_and(|equals| parse_expression_range(tokens, equals + 1, end).is_some());
+            .is_some_and(|equals| is_expression_range(tokens, equals + 1, end));
     }
     if matches!(
         tokens[first].kind,
         TokenKind::KeywordFn | TokenKind::KeywordEffect
     ) {
         return top_level_token(tokens, start, end, TokenKind::OperatorEquals)
-            .is_some_and(|equals| parse_expression_range(tokens, equals + 1, end).is_some());
+            .is_some_and(|equals| is_expression_range(tokens, equals + 1, end));
     }
-    parse_expression_range(tokens, start, end).is_some()
+    is_expression_range(tokens, start, end)
 }
 
 fn top_level_token(

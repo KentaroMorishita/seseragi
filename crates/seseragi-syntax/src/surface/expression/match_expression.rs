@@ -1,4 +1,6 @@
-use super::{error_over, find_matching_brace, parse_expression_range, ExpressionParser};
+use super::{
+    error_over, find_matching_brace, is_expression_range, parse_expression_range, ExpressionParser,
+};
 use crate::line_continuation::starts_with_operator;
 use crate::surface::pattern::parse_pattern_range;
 use crate::surface_model::{ByteSpan, SurfaceExpr, SurfaceMatchArm};
@@ -108,7 +110,7 @@ fn should_split_at_newline(tokens: &[Token], start: usize, newline: usize, end: 
     let Some(arrow) = find_top_level(tokens, start, newline, TokenKind::OperatorArrow) else {
         return !significant_indices(tokens, start, newline).is_empty();
     };
-    if parse_expression_range(tokens, arrow + 1, newline).is_some() {
+    if is_expression_range(tokens, arrow + 1, newline) {
         return true;
     }
 

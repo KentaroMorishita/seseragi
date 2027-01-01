@@ -56,11 +56,75 @@ fn error_over(tokens: &[Token], start: usize, end: usize, at: usize) -> SurfaceE
     }
 }
 
+/// Whether the range is an expression. Keeps the expression for
+/// [`parse_expression_range`], which usually reads the same range next.
+fn is_expression_range(tokens: &[Token], start: usize, end: usize) -> bool {
+    let Some(range) = probe_range(tokens, start, end) else {
+        return parse_expression_range(tokens, start, end).is_some();
+    };
+    if let Some(found) = crate::resource::probed(range) {
+        return found;
+    }
+    if lacks_else(&tokens[start..end]) {
+        return false;
+    }
+    let expression = read_expression_range(tokens, start, end);
+    let found = expression.is_some();
+    crate::resource::keep_probe(range, expression);
+    found
+}
+
+/// Whether an `if` still waits for its `else`, which may begin a later line.
+/// Reading such a range would read the `then` branch in vain, and again with
+/// each `if` around it.
+fn lacks_else(tokens: &[Token]) -> bool {
+    let mut depth = 0usize;
+    let mut waiting = 0usize;
+    for token in tokens {
+        match token.kind {
+            TokenKind::PunctuationBraceLeft
+            | TokenKind::PunctuationParenLeft
+            | TokenKind::PunctuationListLeft
+            | TokenKind::PunctuationSquareLeft => depth += 1,
+            TokenKind::PunctuationBraceRight
+            | TokenKind::PunctuationParenRight
+            | TokenKind::PunctuationSquareRight => depth = depth.saturating_sub(1),
+            TokenKind::KeywordIf if depth == 0 => waiting += 1,
+            TokenKind::KeywordElse if depth == 0 => waiting = waiting.saturating_sub(1),
+            _ => {}
+        }
+    }
+    waiting > 0
+}
+
+/// The bytes from the first to the last significant token. Positions are those
+/// of the file, also inside a template, so they name the expression.
+fn probe_range(tokens: &[Token], start: usize, end: usize) -> Option<(usize, usize)> {
+    if failure::is_searching() {
+        return None;
+    }
+    let mut significant = tokens
+        .get(start..end)?
+        .iter()
+        .filter(|token| !crate::line_continuation::is_trivia(token.kind));
+    let first = significant.next()?;
+    let last = significant.next_back().unwrap_or(first);
+    Some((first.start, last.end))
+}
+
 pub(super) fn parse_expression_range(
     tokens: &[Token],
     start: usize,
     end: usize,
 ) -> Option<SurfaceExpr> {
+    if let Some(expression) = probe_range(tokens, start, end).and_then(crate::resource::take_probe)
+    {
+        return expression;
+    }
+    read_expression_range(tokens, start, end)
+}
+
+fn read_expression_range(tokens: &[Token], start: usize, end: usize) -> Option<SurfaceExpr> {
     let mut parser = ExpressionParser {
         tokens,
         cursor: start,
