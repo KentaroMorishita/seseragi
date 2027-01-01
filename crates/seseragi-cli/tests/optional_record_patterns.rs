@@ -39,6 +39,11 @@ fn records_take_the_type_a_generic_call_fixes() {
     check_fixture("generic-record-arguments");
 }
 
+#[test]
+fn nested_generic_calls_fix_the_type_of_record_literals() {
+    check_fixture("nested-generic-records");
+}
+
 fn check_fixture(name: &str) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()

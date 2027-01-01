@@ -1,0 +1,5 @@
+[{ x?: Just full, y: 0 }]
+[{ x?: Just full, y: 0 }]
+Map [(1, { x?: Just full, y: 0 }), (3, { x?: Nothing, y: 3 }), (2, { x?: Nothing, y: 2 })]
+Map [(1, { x?: Just full, y: 0 }), (4, { x?: Nothing, y: 4 }), (5, { x?: Nothing, y: 5 })]
+[]

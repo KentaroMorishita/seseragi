@@ -65,6 +65,7 @@ pub(crate) fn infer_do_bindings(
         value_variables: BTreeSet::new(),
         skips_unknown: true,
         widens_effects: true,
+        narrower_records: Vec::new(),
     };
     let mut environment = inference_environment(
         context,
