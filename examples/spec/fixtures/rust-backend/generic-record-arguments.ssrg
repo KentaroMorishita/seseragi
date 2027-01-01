@@ -1,0 +1,43 @@
+import * as array from "std/array"
+import { reduceUntil, ReduceStep, Done } from "std/collection"
+import * as map from "std/map"
+import { Map } from "std/map"
+import * as maybe from "std/maybe"
+
+alias W = { x?: String, y: Int }
+alias F = { x: String, y: Int }
+struct Both<A> { left: A, right: A }
+
+fn full -> W = { x: "full", y: 0 }
+fn stored -> Map<Int, W> = map.singleton 1 (full ())
+
+fn required y: Int -> F = { x: "required", y }
+fn keep state: W -> n: Int -> W = state
+fn add state: F -> n: Int -> F = required (state.y + n)
+
+fn shown w: W -> String = show w
+fn shownPair pair: (W, Int) -> String = show pair
+fn shownAll ws: Array<W> -> String = show ws
+fn shownNarrow rs: Array<{ y: Int }> -> String = show rs
+fn shownMap ws: Map<Int, W> -> String = show ws
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  println $ shown (reduce { y: 1 } (\a -> \_ -> a) [0])
+  println $ shown (reduce { y: 1 } (\_ -> \i -> { y: i }) [2])
+  println $ shown (reduce (if True then { y: 3 } else { y: 4 }) (\a -> \_ -> a) [0])
+  println $ shownPair (reduce ({ y: 5 }, 0) (\a -> \_ -> a) [0])
+  println $ shown (reduceUntil { y: 6 } (\a -> \_ -> Done a) [0])
+  println $ shownAll (array.singleton { y: 7 })
+  println $ shownMap (map.singleton 1 { y: 8 })
+  println $ shown (maybe.withDefault { y: 10 } Nothing)
+  println $ shown (Both { left: { y: 11 }, right: full () }).left
+  println $ shown (reduce (required 12) keep [0])
+  println $ shown (reduce (required 12) add [1])
+  println $ shown (reduce { x: "literal", y: 14 } keep [0])
+  println $ shownPair (reduce (required 15, 0) (\a -> \_ -> a) [0])
+  println $ shownAll (array.singleton (required 16))
+  println $ shownMap (map.singleton 1 (required 17))
+  println $ shownMap (map.insert 2 (required 18) (stored ()))
+  println $ shown (maybe.withDefault (required 19) Nothing)
+  println $ shownNarrow (array.singleton (required 20))
+}

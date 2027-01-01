@@ -34,6 +34,11 @@ fn functions_take_what_the_expected_function_type_passes() {
     check_fixture("function-parameter-variance");
 }
 
+#[test]
+fn records_take_the_type_a_generic_call_fixes() {
+    check_fixture("generic-record-arguments");
+}
+
 fn check_fixture(name: &str) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()

@@ -1751,7 +1751,7 @@ pub(crate) fn type_known_application_with_explicit(
         .zip(&mut semantic_arguments)
         .zip(&application.parameters)
     {
-        if super::hidden_fields::drop_hidden_fields(child, Some(parameter)) {
+        if super::hidden_fields::take_fixed_type(child, parameter) {
             *known = Some(parameter.clone());
         }
     }
