@@ -43,6 +43,17 @@ fn copy(from: &Path, to: &Path) {
 }
 
 #[test]
+fn runs_the_test_discovery_product_fixture() {
+    let directory = tempfile::tempdir().unwrap();
+    let (package, expected) = copied("test-discovery", directory.path());
+    let output = successful(bounded(cli().arg("test").arg(&package), directory.path()));
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        fs::read_to_string(package.join(expected["stdout"].as_str().unwrap())).unwrap()
+    );
+}
+
+#[test]
 fn runs_the_fixtures_that_expect_an_output() {
     for name in [
         "imported-derived-show-debug",
