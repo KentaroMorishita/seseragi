@@ -118,11 +118,11 @@ fn closed_canonical_contract_keeps_source_and_returned_function_stages() {
 }
 
 #[test]
-fn declaration_guards_keep_effect_functions_generics_and_dictionaries_out() {
+fn declaration_guards_keep_generics_and_dictionaries_out() {
     let original = module();
     let mut effect = original.clone();
     effect.functions[0].is_effect = true;
-    assert!(!accepted(&effect));
+    assert!(accepted(&effect));
     for parameter in [
         TypeParameter::value("Unit"),
         TypeParameter::constructor("Effect", 3),

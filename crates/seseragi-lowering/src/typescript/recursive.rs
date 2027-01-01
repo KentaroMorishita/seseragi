@@ -110,8 +110,7 @@ fn cyclic_members(edges: &BTreeMap<String, BTreeSet<String>>) -> BTreeSet<String
 }
 
 fn providerless_effect_type(module: &CoreModule, function: &CoreFunction) -> Option<CoreType> {
-    if function.is_effect
-        || function.parameters.is_empty()
+    if function.parameters.is_empty()
         || !function.type_parameters.is_empty()
         || !function.constraints.is_empty()
     {
@@ -141,7 +140,17 @@ fn providerless_effect_type(module: &CoreModule, function: &CoreFunction) -> Opt
     while let CoreType::Function { result: next, .. } = result {
         result = next;
     }
-    canonical_is(result, "std/prelude::Effect").then_some(checked)
+    (canonical_is(result, "std/prelude::Effect")
+        || canonical_is(result, "std/prelude::List")
+        || canonical_is(result, "std/prelude::Array")
+        || canonical_is(result, "std/prelude::Maybe")
+        || matches!(result, CoreType::Record { closed: true, .. })
+        || matches!(
+            result,
+            CoreType::ExternalNamed { canonical, .. }
+                if module.structs.iter().any(|item| item.symbol == *canonical)
+        ))
+    .then_some(checked)
 }
 
 fn canonical_is(ty: &CoreType, owner: &str) -> bool {
@@ -152,11 +161,13 @@ fn owner(module: &CoreModule, name: &str) -> Option<String> {
     if name.contains("::") {
         return Some(name.to_owned());
     }
+    if let Some(structure) = module.structs.iter().find(|item| item.name == name) {
+        return Some(structure.symbol.clone());
+    }
     if module
         .adts
         .iter()
         .map(|item| &item.name)
-        .chain(module.structs.iter().map(|item| &item.name))
         .chain(module.aliases.iter().map(|item| &item.name))
         .any(|local| local == name)
     {
@@ -168,23 +179,43 @@ fn owner(module: &CoreModule, name: &str) -> Option<String> {
         .filter(|binding| binding.spelling == name);
     if let Some(first) = bindings.next() {
         let canonical = &first.canonical;
-        let spelling = canonical.strip_prefix("std/prelude::")?;
-        let arity = seseragi_semantics::prelude_type_constructor_arity(spelling)?;
-        if first.arity.is_some_and(|actual| actual != arity)
-            || bindings.any(|binding| {
-                binding.canonical != *canonical
-                    || binding.arity.is_some_and(|actual| actual != arity)
-            })
-        {
+        if let Some(spelling) = canonical.strip_prefix("std/prelude::") {
+            if let Some(arity) = seseragi_semantics::prelude_type_constructor_arity(spelling) {
+                if first.arity.is_some_and(|actual| actual != arity)
+                    || bindings.any(|binding| {
+                        binding.canonical != *canonical
+                            || binding.arity.is_some_and(|actual| actual != arity)
+                    })
+                {
+                    return None;
+                }
+                return Some(canonical.clone());
+            }
+            if crate::runtime_types::runtime_type_import(canonical).is_some()
+                && bindings.all(|binding| binding.canonical == *canonical)
+            {
+                return Some(canonical.clone());
+            }
             return None;
         }
-        return Some(canonical.clone());
+        if crate::runtime_types::runtime_type_import(canonical).is_some()
+            && bindings.all(|binding| binding.canonical == *canonical)
+        {
+            return Some(canonical.clone());
+        }
+        return None;
     }
     // Bare checked names resolve through the lexical module before the
     // language Prelude. Use its declared kind, after excluding local/imported
     // owners, rather than accepting a same-spelling nominal or scoped binder.
-    seseragi_semantics::prelude_type_constructor_arity(name)?;
-    Some(format!("std/prelude::{name}"))
+    let canonical = format!("std/prelude::{name}");
+    if seseragi_semantics::prelude_type_constructor_arity(name).is_some()
+        || crate::runtime_types::runtime_type_import(&canonical).is_some()
+    {
+        Some(canonical)
+    } else {
+        None
+    }
 }
 
 fn closed_type(module: &CoreModule, ty: &CoreType) -> Option<CoreType> {
@@ -199,6 +230,22 @@ fn closed_type(module: &CoreModule, ty: &CoreType) -> Option<CoreType> {
                 .map(|element| closed_type(module, element))
                 .collect::<Option<_>>()?,
         }),
+        CoreType::Record {
+            closed: true,
+            fields,
+        } => Some(CoreType::Record {
+            closed: true,
+            fields: fields
+                .iter()
+                .map(|field| {
+                    Some(crate::CoreRecordField {
+                        name: field.name.clone(),
+                        optional: field.optional,
+                        type_ref: closed_type(module, &field.type_ref)?,
+                    })
+                })
+                .collect::<Option<_>>()?,
+        }),
         CoreType::Named { name, arguments } => named_type(module, owner(module, name)?, arguments),
         CoreType::ExternalNamed {
             canonical,
@@ -210,31 +257,84 @@ fn closed_type(module: &CoreModule, ty: &CoreType) -> Option<CoreType> {
 }
 
 fn named_type(module: &CoreModule, canonical: String, arguments: &[CoreType]) -> Option<CoreType> {
-    let name = canonical.strip_prefix("std/prelude::")?;
-    let arity = seseragi_semantics::prelude_type_constructor_arity(name)?;
-    if module.external_type_bindings.iter().any(|binding| {
-        binding.canonical == canonical && binding.arity.is_some_and(|actual| actual != arity)
-    }) {
+    let Some(name) = canonical.strip_prefix("std/prelude::") else {
+        if let Some(structure) = module.structs.iter().find(|item| item.symbol == canonical) {
+            if structure.type_parameters.len() != arguments.len()
+                || structure
+                    .type_parameters
+                    .iter()
+                    .any(seseragi_syntax::TypeParameter::is_constructor)
+            {
+                return None;
+            }
+            let arguments = arguments
+                .iter()
+                .map(|argument| closed_type(module, argument))
+                .collect::<Option<_>>()?;
+            return Some(CoreType::ExternalNamed {
+                name: structure.name.clone(),
+                canonical,
+                arguments,
+            });
+        }
+        if crate::runtime_types::runtime_type_import(&canonical).is_none() {
+            return None;
+        }
+        let arguments = arguments
+            .iter()
+            .map(|argument| closed_type(module, argument))
+            .collect::<Option<_>>()?;
+        let name = canonical.rsplit("::").next().unwrap_or(&canonical);
+        return Some(CoreType::ExternalNamed {
+            name: name.to_owned(),
+            canonical,
+            arguments,
+        });
+    };
+    if let Some(arity) = seseragi_semantics::prelude_type_constructor_arity(name) {
+        if module.external_type_bindings.iter().any(|binding| {
+            binding.canonical == canonical && binding.arity.is_some_and(|actual| actual != arity)
+        }) {
+            return None;
+        }
+    } else if crate::runtime_types::runtime_type_import(&canonical).is_none() {
         return None;
     }
     let arguments = match (name, arguments) {
         ("Unit" | "Never" | "Bool" | "Int" | "Float" | "Char" | "String", []) => Vec::new(),
-        ("Maybe", [_]) | ("Either", [_, _]) => arguments
+        ("Maybe" | "List" | "Array", [_]) | ("Either", [_, _]) => arguments
             .iter()
             .map(|argument| closed_type(module, argument))
             .collect::<Option<_>>()?,
-        (
-            "Effect",
-            [requirements @ CoreType::Record {
-                closed: true,
-                fields,
-            }, failure, success],
-        ) if fields.is_empty() => {
+        ("Effect", [requirements @ CoreType::Record { closed: true, .. }, failure, success]) => {
             vec![
-                requirements.clone(),
+                closed_type(module, requirements)?,
                 closed_type(module, failure)?,
                 closed_type(module, success)?,
             ]
+        }
+        _ if !matches!(
+            name,
+            "Unit"
+                | "Never"
+                | "Bool"
+                | "Int"
+                | "Float"
+                | "Char"
+                | "String"
+                | "Maybe"
+                | "List"
+                | "Array"
+                | "Either"
+                | "Effect"
+        ) && crate::runtime_types::runtime_type_import(&canonical).is_some()
+            && seseragi_semantics::prelude_type_constructor_arity(name)
+                .is_none_or(|arity| arguments.len() == arity as usize) =>
+        {
+            arguments
+                .iter()
+                .map(|argument| closed_type(module, argument))
+                .collect::<Option<_>>()?
         }
         _ => return None,
     };
@@ -247,19 +347,43 @@ fn named_type(module: &CoreModule, canonical: String, arguments: &[CoreType]) ->
 
 /// Only the canonical closed tree returned above reaches this renderer. Its
 /// Effect import name comes from the same runtime import plan as the annotation.
+#[cfg(test)]
 pub(super) fn annotation(
     checked: &CoreType,
     names: &TypeScriptTypeContext,
 ) -> Option<TypeScriptType> {
+    annotation_with_structs(checked, names, &BTreeMap::new())
+}
+
+pub(super) fn annotation_with_structs(
+    checked: &CoreType,
+    names: &TypeScriptTypeContext,
+    structs: &BTreeMap<String, String>,
+) -> Option<TypeScriptType> {
     Some(match checked {
         CoreType::Function { parameter, result } => TypeScriptType::Function {
-            parameter: Box::new(annotation(parameter, names)?),
-            result: Box::new(annotation(result, names)?),
+            parameter: Box::new(annotation_with_structs(parameter, names, structs)?),
+            result: Box::new(annotation_with_structs(result, names, structs)?),
         },
         CoreType::Tuple { elements } => TypeScriptType::Tuple {
             elements: elements
                 .iter()
-                .map(|element| annotation(element, names))
+                .map(|element| annotation_with_structs(element, names, structs))
+                .collect::<Option<_>>()?,
+        },
+        CoreType::Record {
+            closed: true,
+            fields,
+        } => TypeScriptType::Record {
+            fields: fields
+                .iter()
+                .map(|field| {
+                    Some(super::TypeScriptRecordTypeField {
+                        name: field.name.clone(),
+                        optional: field.optional,
+                        type_ref: annotation_with_structs(&field.type_ref, names, structs)?,
+                    })
+                })
                 .collect::<Option<_>>()?,
         },
         CoreType::ExternalNamed {
@@ -273,26 +397,46 @@ pub(super) fn annotation(
             ("std/prelude::Int" | "std/prelude::Float", []) => TypeScriptType::Number,
             ("std/prelude::Char" | "std/prelude::String", []) => TypeScriptType::String,
             ("std/prelude::Maybe", [value]) => TypeScriptType::Maybe {
-                element: Box::new(annotation(value, names)?),
+                element: Box::new(annotation_with_structs(value, names, structs)?),
+            },
+            ("std/prelude::List", [value]) => TypeScriptType::List {
+                element: Box::new(annotation_with_structs(value, names, structs)?),
+            },
+            ("std/prelude::Array", [value]) => TypeScriptType::Array {
+                element: Box::new(annotation_with_structs(value, names, structs)?),
             },
             ("std/prelude::Either", [error, value]) => TypeScriptType::Either {
-                error: Box::new(annotation(error, names)?),
-                value: Box::new(annotation(value, names)?),
+                error: Box::new(annotation_with_structs(error, names, structs)?),
+                value: Box::new(annotation_with_structs(value, names, structs)?),
             },
-            (
-                "std/prelude::Effect",
-                [CoreType::Record {
-                    closed: true,
-                    fields,
-                }, error, value],
-            ) if fields.is_empty() => TypeScriptType::Reference {
+            ("std/prelude::Effect", [requirements, error, value]) => TypeScriptType::Reference {
                 name: names.get("std/prelude::Effect")?.clone(),
                 arguments: vec![
-                    TypeScriptType::Record { fields: Vec::new() },
-                    annotation(error, names)?,
-                    annotation(value, names)?,
+                    annotation_with_structs(requirements, names, structs)?,
+                    annotation_with_structs(error, names, structs)?,
+                    annotation_with_structs(value, names, structs)?,
                 ],
             },
+            (canonical, arguments) if structs.contains_key(canonical) => {
+                TypeScriptType::Reference {
+                    name: structs.get(canonical)?.clone(),
+                    arguments: arguments
+                        .iter()
+                        .map(|argument| annotation_with_structs(argument, names, structs))
+                        .collect::<Option<_>>()?,
+                }
+            }
+            (canonical, arguments)
+                if crate::runtime_types::runtime_type_import(canonical).is_some() =>
+            {
+                TypeScriptType::Reference {
+                    name: names.get(canonical)?.clone(),
+                    arguments: arguments
+                        .iter()
+                        .map(|argument| annotation_with_structs(argument, names, structs))
+                        .collect::<Option<_>>()?,
+                }
+            }
             _ => return None,
         },
         _ => return None,
