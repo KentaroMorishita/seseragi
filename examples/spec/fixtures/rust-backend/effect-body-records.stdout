@@ -1,0 +1,12 @@
+{ f?: Nothing, y: 1 }
+{ f?: Nothing, y: 2 }
+{ f?: Nothing, y: 3 }
+{ f?: Nothing, y: 4 }
+-5
+-6
+-7
+-8
+-9
+10
+{ f?: Nothing, y: 11 }
+-12

@@ -7,7 +7,9 @@ use super::instantiation::{explain_value, GenericCall};
 use super::open_branch::{
     fixed_by, has_open_position, is_open, needs_only_open_types, open_positions_as_holes,
 };
-use super::{type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
+use super::{
+    declared_type, type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis,
+};
 use crate::typed::explained::ExplainedTypes;
 use crate::typed::functions::{
     infer_type_parameters, instantiated_application, instantiated_application_indexed,
@@ -1458,7 +1460,34 @@ pub(crate) fn type_known_application_with_explicit(
                 && !is_effect_or_stream(&expected.type_ref)
                 && reopened.as_ref() != Some(expected)
         });
-        let expected = inferred
+        // A declared type without type parameters is already whole. The solved
+        // type of `[{ y: 1 }]` would lose the optional field that it declares.
+        let declared = reopened
+            .as_ref()
+            .filter(|expected| {
+                !typed_type_contains_hole(&expected.type_ref)
+                    && signature.parameters.get(index) == Some(&expected.type_ref)
+            })
+            .cloned();
+        let is_declared = declared.is_some();
+        let declared_type = declared_type::argument(
+            &signature,
+            index,
+            context.declared.as_deref().or_else(|| {
+                context
+                    .expected()
+                    .filter(|_| !context.expected_may_change)
+                    .map(|expected| &expected.type_ref)
+            }),
+        );
+        let inferred = match (inferred, &reopened, &declared_type) {
+            (Some(inferred), Some(reopened), Some(declared)) => Some(
+                declared_type::with_declared_fields(inferred, reopened, declared),
+            ),
+            (inferred, _, _) => inferred,
+        };
+        let expected = declared
+            .or(inferred)
             .or(reopened)
             .or_else(|| {
                 lambda_expectation_with_holes(
@@ -1502,7 +1531,13 @@ pub(crate) fn type_known_application_with_explicit(
             Some(success) => Some(expect_success(expected, success, context)),
             None => expected,
         };
-        let argument_context = context.with_open_expected(expected);
+        let argument_context = if is_declared {
+            context.with_expected(expected)
+        } else {
+            context
+                .with_open_expected(expected)
+                .with_declared(declared_type)
+        };
         let analysis = type_argument(argument, &argument_context);
         let retry_position = if has_open_type_arguments(&analysis, argument) {
             argument_order.len()

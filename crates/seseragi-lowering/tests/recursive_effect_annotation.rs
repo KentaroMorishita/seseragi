@@ -286,3 +286,90 @@ fn mutually_recursive_maybe_array_and_record_keep_type_annotations() {
         generated.typescript
     );
 }
+
+#[test]
+fn generic_recursive_effect_and_local_adt_keep_type_annotations() {
+    let source = concat!(
+        "import * as effects from \"std/effect\"\n",
+        "type Step = | Done | More Int\n",
+        "effect fn repeatItem<A> item: A -> n: Int -> A = if n <= 0 then effects.succeed item else repeatItem item (n - 1)\n",
+        "rec {\n",
+        "  fn stepA n: Int -> Step = if n <= 0 then Done else stepB (n - 1)\n",
+        "  fn stepB n: Int -> Step = if n <= 0 then More 1 else stepA (n - 1)\n",
+        "}\n",
+    );
+    let typescript =
+        lower_core_module_to_typescript_ir(core(source)).expect("valid test lowering input");
+    let generated = emit_typescript_module(typescript, source).expect("valid test lowering input");
+    assert!(
+        generated.typescript.contains(
+            "const repeatItem: <A>(argument: A) => (argument: number) => Effect<{  }, never, A> ="
+        ),
+        "{}",
+        generated.typescript
+    );
+    assert!(
+        generated
+            .typescript
+            .contains("const stepA: (argument: number) => Step ="),
+        "{}",
+        generated.typescript
+    );
+    assert!(
+        generated
+            .typescript
+            .contains("const stepB: (argument: number) => Step ="),
+        "{}",
+        generated.typescript
+    );
+}
+
+#[test]
+fn generic_recursive_effect_with_later_type_param_emits_self_type_args() {
+    let source = concat!(
+        "import * as effects from \"std/effect\"\n",
+        "effect fn go<A> n: Int -> a: A -> A = if n <= 0 then effects.succeed a else go (n - 1) a\n",
+        "effect fn goPair<A, B> n: Int -> a: A -> b: B -> (A, B) = if n <= 0 then effects.succeed (a, b) else goPair (n - 1) a b\n",
+    );
+    let typescript =
+        lower_core_module_to_typescript_ir(core(source)).expect("valid test lowering input");
+    let generated = emit_typescript_module(typescript, source).expect("valid test lowering input");
+    assert!(
+        generated.typescript.contains("go<A>("),
+        "{}",
+        generated.typescript
+    );
+    assert!(
+        generated.typescript.contains("goPair<A, B>("),
+        "{}",
+        generated.typescript
+    );
+}
+
+#[test]
+fn http_empty_and_bytes_body_emit_explicit_type_arguments() {
+    let source = concat!(
+        "import * as http from \"std/http\"\n",
+        "import * as bytes from \"std/bytes\"\n",
+        "fn emptyBody -> http.Body<{}, String> = http.emptyBody ()\n",
+        "fn rawBody -> http.Body<{}, String> = http.bytesBody (bytes.empty ())\n",
+    );
+    let typescript =
+        lower_core_module_to_typescript_ir(core_with(source, &["std/http", "std/bytes"]))
+            .expect("valid test lowering input");
+    let generated = emit_typescript_module(typescript, source).expect("valid test lowering input");
+    assert!(
+        generated
+            .typescript
+            .contains("_ssrg_http_client_emptyBody<{  }, string>(undefined)"),
+        "{}",
+        generated.typescript
+    );
+    assert!(
+        generated
+            .typescript
+            .contains("_ssrg_http_client_bytesBody<{  }, string>("),
+        "{}",
+        generated.typescript
+    );
+}

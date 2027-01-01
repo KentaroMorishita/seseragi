@@ -177,6 +177,33 @@ fn fixes_record(declared: &TypedType, fixed: &TypedType) -> bool {
     }
 }
 
+/// Gives the value of a record field the declared type of the field, where the
+/// value lacks only optional fields. A field that the declared type does not
+/// have stays a mismatch: the type of a field has no subtypes (spec 2.6).
+pub(super) fn take_field_type(
+    analysis: &mut SurfaceExpressionAnalysis,
+    declared: &SemanticValueType,
+) {
+    if lacks_only_fields(
+        &declared.type_ref,
+        &inferred_type_from_expr(&analysis.value),
+    ) {
+        convert_records(analysis, declared);
+    }
+}
+
+fn lacks_only_fields(declared: &TypedType, actual: &TypedType) -> bool {
+    match (declared, actual) {
+        (TypedType::Tuple { elements: declared }, TypedType::Tuple { elements: actual }) => {
+            declared.len() == actual.len()
+                && declared.iter().zip(actual).all(|(declared, actual)| {
+                    declared == actual || lacks_only_fields(declared, actual)
+                })
+        }
+        _ => mentions_every_field(declared, actual),
+    }
+}
+
 /// Gives a literal the expected type, and copies any other record whose type
 /// differs from it, such as `x: Int` where `x?: Int` is expected.
 #[inline(never)]

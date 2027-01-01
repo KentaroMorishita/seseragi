@@ -2785,6 +2785,8 @@ impl RenamePackage {
         "instance Render<Box> { fn render value: Box -> String = \"b\" }\n",
         "pub fn shown x: Int -> String = \"x\"\n",
         "pub fn box v: Int -> Box = Box { v: v }\n",
+        "pub newtype Tag = Int\n",
+        "pub fn number tag: Tag -> Int = match tag { Tag value -> value }\n",
     );
     const MAIN: &'static str = concat!(
         "import * as domain from \"./domain\"\n",
@@ -2800,15 +2802,20 @@ impl RenamePackage {
         "  domain.Green n -> n\n",
         "}\n",
         "pub fn drawn x: domain.Box -> String = domain.Render.render x\n",
+        "pub fn retag tag: domain.Tag -> domain.Tag = domain.Tag 1\n",
         "pub effect fn main = println `${a (domain.box 1)}${b 1}${c 1}${e 1}`\n",
     );
     const NAMED: &'static str = concat!(
         "import { shown } from \"./domain\"\n",
+        "import { Tag } from \"./domain\"\n",
         "pub fn c x: Int -> String = shown x\n",
+        "pub fn tag x: Int -> Tag = Tag x\n",
     );
     const RENAMED: &'static str = concat!(
         "import { shown as s } from \"./domain\"\n",
+        "import { Tag as Mark } from \"./domain\"\n",
         "pub fn b x: Int -> String = s x\n",
+        "pub fn mark x: Int -> Mark = Mark x\n",
     );
 
     const BOTH: &'static str = concat!(
@@ -3008,6 +3015,113 @@ fn rename_through_a_namespace_import_keeps_the_import() {
             ("both", "Render", "Draw"),
         ],
     );
+}
+
+#[test]
+fn rename_of_a_newtype_changes_its_type_and_its_constructor() {
+    let package = RenamePackage::new();
+    let tag = [
+        ("domain", "Tag", "Label"),
+        ("main", "domain.Tag", "domain.Label"),
+        ("named", "Tag", "Label"),
+        ("renamed", "Tag as Mark", "Label as Label"),
+        ("renamed", "-> Mark = Mark", "-> Label = Label"),
+    ];
+    for at in [
+        ("domain", "Tag = Int", 0),
+        ("domain", "Tag -> Int", 0),
+        ("domain", "Tag value", 0),
+        ("main", "domain.Tag ->", 7),
+        ("main", "domain.Tag 1", 7),
+        ("named", "Tag }", 0),
+        ("named", "Tag x", 0),
+    ] {
+        package.assert_rename(at, "Label", &tag);
+    }
+    let extra = json!({"context": {"includeDeclaration": true}});
+    let of_type = package.request("references", ("main", "domain.Tag ->", 7), extra.clone());
+    let of_constructor = package.request("references", ("domain", "Tag value", 0), extra);
+    assert_eq!(package.texts(&of_type), package.texts(&of_constructor));
+    assert_eq!(of_type.as_array().unwrap().len(), 13);
+    let highlights = package.request("documentHighlight", ("main", "domain.Tag 1", 7), json!({}));
+    assert_eq!(highlights.as_array().unwrap().len(), 3);
+}
+
+#[test]
+fn rename_keeps_a_type_and_its_constructor_of_the_same_name_apart() {
+    let source = "type Shape = | Shape Int\nfn size x: Shape -> Int = match x { Shape n -> n }\n";
+    assert_eq!(
+        renamed(source, "Shape =", "Form").as_deref(),
+        Ok("type Form = | Shape Int\nfn size x: Form -> Int = match x { Shape n -> n }\n")
+    );
+    assert_eq!(
+        renamed(source, "Shape n", "Form").as_deref(),
+        Ok("type Shape = | Form Int\nfn size x: Shape -> Int = match x { Form n -> n }\n")
+    );
+}
+
+#[test]
+fn rename_of_a_newtype_stops_when_either_name_is_taken() {
+    let source = "newtype Tag = Int\ntype Other = | Label Int\nlet made: Tag = Tag 1\n";
+    assert!(renamed(source, "Tag =", "Label").is_err());
+}
+
+#[test]
+fn rename_leaves_the_receiver_but_changes_a_usual_parameter_named_self() {
+    let source = "struct Box { value: Int }\nimpl Box {\n  fn open self: Box -> Int = self.value\n  operator + self -> other: Int -> Int = self.value + other\n}\nlet twice: Int -> Int = \\self -> self * 2\nfn next self: Int -> Int = self + 1\n";
+    let rename = |at| {
+        session(
+            source,
+            json!({}),
+            &[
+                (
+                    "textDocument/prepareRename",
+                    json!({"position": position_of(source, at, 0)}),
+                ),
+                (
+                    "textDocument/rename",
+                    json!({"position": position_of(source, at, 0), "newName": "item"}),
+                ),
+            ],
+        )
+    };
+    for at in [
+        "self: Box",
+        "self.value\n  op",
+        "self -> other",
+        "self.value + other",
+    ] {
+        for answer in rename(at) {
+            assert_eq!(answer["result"], Value::Null, "{at}: {answer:#}");
+        }
+    }
+    assert_eq!(
+        renamed(source, "self * 2", "item").as_deref(),
+        Ok(source
+            .replace("self -> self * 2", "item -> item * 2")
+            .as_str())
+    );
+    assert_eq!(
+        renamed(source, "self + 1", "item").as_deref(),
+        Ok(source
+            .replace("self: Int -> Int = self", "item: Int -> Int = item")
+            .as_str())
+    );
+}
+
+#[test]
+fn rename_of_a_trait_method_keeps_its_type_arguments() {
+    let source = "trait Tag<A> {\n  fn tag value: A -> Int\n}\ninstance Tag<Int> {\n  fn tag value: Int -> Int = value\n}\nlet a = tag<Int> 1\nlet b = Tag.tag<Int> 1\nlet c = tag 1\n";
+    let expected = source
+        .replace("fn tag", "fn mark")
+        .replace("= tag", "= mark")
+        .replace("Tag.tag", "Tag.mark");
+    for at in ["tag value: A", "tag<Int> 1\nlet b", "tag 1"] {
+        assert_eq!(
+            renamed(source, at, "mark").as_deref(),
+            Ok(expected.as_str())
+        );
+    }
 }
 
 #[test]

@@ -1,5 +1,16 @@
 # Change Log
 
+## [0.99.2] - 2027-01-02
+
+### Fixed
+
+- A literal passed straight to a function takes the declared type of the parameter. `take [{ f: 2, y: 1 }, { y: 1 }]` is accepted for `Array<{ f?: Int, y: Int }>`, and so is `{ o: { y: 1 } }` for `{ o: { f?: Int, y: Int } }` (#2837).
+- A record literal passed to a generic function takes the declared types of the fields that no type parameter decides. `gen { o: { y: 3 }, a: 1 }` is accepted for `{ o: { f?: Int, y: Int }, a: A }` (#2858).
+- `effects.succeed` and `effects.fail` in the body of an `effect fn` accept a record without the optional fields of the declared type. `effect fn load u: Int -> { f?: Int, y: Int } = effects.succeed ({ y: u })` was rejected (#2864).
+- A `let` with a type annotation in a `do` block no longer reads a field that the type of its value does not show. `let v: { f?: Int, y: Int } = hidden 5` gives `Nothing` for `v.f` even if the record holds an `f` of another type (#2850).
+- The generated TypeScript passes a strict type check for `http.emptyBody`, `http.bytesBody`, and recursive functions that are generic or return a type of the same module (#2853, #2835).
+- The editor's rename no longer breaks code. Renaming a trait method keeps explicit type arguments, as in `tag<Int> 1`. Renaming a newtype changes its type and its constructor together. The `self` receiver of an `impl` can no longer be renamed (#2868).
+
 ## [0.99.1] - 2027-01-02
 
 ### Fixed

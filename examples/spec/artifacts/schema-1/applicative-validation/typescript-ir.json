@@ -1074,6 +1074,45 @@
       "kind": "const-function",
       "exported": false,
       "name": "appendErrors",
+      "valueType": {
+        "kind": "function",
+        "parameter": {
+          "kind": "reference",
+          "name": "Errors",
+          "arguments": [
+            {
+              "kind": "reference",
+              "name": "E",
+              "arguments": []
+            }
+          ]
+        },
+        "result": {
+          "kind": "function",
+          "parameter": {
+            "kind": "reference",
+            "name": "Errors",
+            "arguments": [
+              {
+                "kind": "reference",
+                "name": "E",
+                "arguments": []
+              }
+            ]
+          },
+          "result": {
+            "kind": "reference",
+            "name": "Errors",
+            "arguments": [
+              {
+                "kind": "reference",
+                "name": "E",
+                "arguments": []
+              }
+            ]
+          }
+        }
+      },
       "typeParameters": [
         "E"
       ],
@@ -1240,6 +1279,13 @@
                               {
                                 "kind": "identifier",
                                 "name": "right"
+                              }
+                            ],
+                            "typeArguments": [
+                              {
+                                "kind": "reference",
+                                "name": "E",
+                                "arguments": []
                               }
                             ]
                           }

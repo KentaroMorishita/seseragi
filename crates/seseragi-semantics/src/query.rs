@@ -895,12 +895,10 @@ pub fn analysis_document_with_source(
         }
     }
     for (member, range) in selected_members.iter().chain(&implementations) {
+        let range = name_ranges.reference(SymbolNamespace::Value, *range);
         if let Some(id) = member_ids.get(member.identity.as_str()) {
             if known_occurrences.insert((range.start, range.end, *id)) {
-                symbol_occurrences.push(AnalysisSymbolOccurrence {
-                    range: *range,
-                    symbol: *id,
-                });
+                symbol_occurrences.push(AnalysisSymbolOccurrence { range, symbol: *id });
             }
         }
     }

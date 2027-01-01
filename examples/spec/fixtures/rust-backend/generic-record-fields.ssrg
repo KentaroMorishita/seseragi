@@ -1,0 +1,35 @@
+// The declared type of a field that no type parameter decides holds for a literal (#2858).
+alias Item = { note?: String, y: Int }
+
+alias Tagged<A> = { item: Item, tag: A }
+
+fn noteOf item: Item -> String = show item.note
+
+fn tagged<A> value: Tagged<A> -> String = noteOf value.item
+
+fn listed<A> value: { items: Array<Item>, tag: A } -> String =
+  show (map noteOf value.items)
+
+fn inner<A> value: { box: Tagged<A>, size: Int } -> String = noteOf value.box.item
+
+fn maybe<A> value: Maybe<Tagged<A>> -> String = match value {
+  Just inside -> noteOf inside.item
+  Nothing -> "none"
+}
+
+fn closed value: Maybe<{ item: Item }> -> String = match value {
+  Just inside -> noteOf inside.item
+  Nothing -> "none"
+}
+
+fn plain -> { y: Int } = { y: 5 }
+
+pub effect fn main = do {
+  println $ tagged { item: { y: 1 }, tag: 1 }
+  println $ tagged { item: { note: "a", y: 1 }, tag: "t" }
+  println $ tagged { item: plain (), tag: Nothing }
+  println $ listed { items: [{ y: 1 }, { note: "b", y: 2 }], tag: 1 }
+  println $ inner { box: { item: { y: 1 }, tag: 1 }, size: 1 }
+  println $ maybe (Just ({ item: { y: 1 }, tag: 1 }))
+  println $ closed (Just ({ item: { note: "c", y: 1 } }))
+}

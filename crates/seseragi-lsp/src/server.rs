@@ -306,7 +306,11 @@ impl State {
             Some("textDocument/documentHighlight") => Ok(vec![self.position_response(
                 id,
                 &message,
-                features::document_highlights,
+                |document, params, encoding| {
+                    features::document_highlights(document, params, encoding, &|key| {
+                        self.declared_keys(key)
+                    })
+                },
                 json!([]),
             )]),
             Some("textDocument/foldingRange") => {
@@ -821,7 +825,9 @@ impl State {
             .and_then(|params| {
                 let document = self.documents.get(&params.text_document.uri)?;
                 let encoding = self.encoding.unwrap_or(PositionEncoding::Utf16);
-                let key = features::definition_key(document, &params, encoding)?;
+                let key = features::definition_key(document, &params, encoding, &|key| {
+                    self.declared_keys(key)
+                })?;
                 self.definition_location(&key)
                     .and_then(|(uri, document, start, end)| {
                         features::range_json(document.lines(), start, end, encoding)
@@ -858,6 +864,29 @@ impl State {
                     )
                 })
         })
+    }
+
+    /// The keys that the declaration of `key` names. A newtype writes one name
+    /// for both its type and its constructor, so a rename has to change both.
+    /// The constructor of a `type` has a name of its own.
+    fn declared_keys(&self, key: &features::SymbolKey) -> Vec<features::SymbolKey> {
+        let mut keys = vec![key.clone()];
+        if let Some((_, document, start, end)) = self.definition_location(key) {
+            keys.extend(
+                document
+                    .analysis
+                    .symbols
+                    .iter()
+                    .filter(|symbol| {
+                        symbol.identity == key.identity
+                            && symbol.namespace != key.namespace
+                            && symbol.definition.start == start
+                            && symbol.definition.end == end
+                    })
+                    .map(features::symbol_key),
+            );
+        }
+        keys
     }
 
     /// The latest text of a document, analysed or not. Folding and selection
@@ -917,7 +946,9 @@ impl State {
                 let document = self.documents.get(&params.text_document.uri)?;
                 let encoding = self.encoding.unwrap_or(PositionEncoding::Utf16);
                 let (trait_key, method, argument) =
-                    match features::implementation_target(document, &params, encoding)? {
+                    match features::implementation_target(document, &params, encoding, &|key| {
+                        self.declared_keys(key)
+                    })? {
                         features::ImplementationTarget::Trait(key) => (key, None, None),
                         features::ImplementationTarget::Method {
                             method,
@@ -981,6 +1012,7 @@ impl State {
                         position: params.position,
                     },
                     encoding,
+                    &|key| self.declared_keys(key),
                 )?;
                 Some(self.reference_locations(&key, params.context.include_declaration, encoding))
             })
@@ -994,6 +1026,7 @@ impl State {
         include_declaration: bool,
         encoding: PositionEncoding,
     ) -> Value {
+        let keys = self.declared_keys(symbol_key);
         let mut locations = Vec::new();
         let mut seen = BTreeSet::new();
         for (uri, document) in &self.documents {
@@ -1002,9 +1035,7 @@ impl State {
                 let Some(symbol) = document.analysis.symbols.get(occurrence.symbol as usize) else {
                     continue;
                 };
-                if symbol.identity != symbol_key.identity
-                    || symbol.namespace != symbol_key.namespace
-                {
+                if !keys.contains(&features::symbol_key(symbol)) {
                     continue;
                 }
                 let is_declaration = symbol.identity.starts_with(&local_identity_prefix)
@@ -1025,7 +1056,7 @@ impl State {
                 };
                 locations.push(json!({"uri": uri, "range": range}));
             }
-            for occurrence in features::imported_name_ranges(document, symbol_key) {
+            for occurrence in features::imported_name_ranges(document, &keys) {
                 let key = (uri, occurrence.start, occurrence.end);
                 if !seen.insert(key) {
                     continue;
@@ -1049,7 +1080,10 @@ impl State {
             .and_then(|params| {
                 let document = self.documents.get(&params.text_document.uri)?;
                 let encoding = self.encoding.unwrap_or(PositionEncoding::Utf16);
-                let (symbol, range) = features::rename_target(document, &params, encoding)?;
+                let (symbol, range) =
+                    features::rename_target(document, &params, encoding, &|key| {
+                        self.declared_keys(key)
+                    })?;
                 if symbol.kind == "operator-implementation" {
                     return None;
                 }
@@ -1111,7 +1145,10 @@ impl State {
             text_document: params.text_document,
             position: params.position,
         };
-        let Some((symbol, _)) = features::rename_target(document, &position_params, encoding)
+        let Some((symbol, _)) =
+            features::rename_target(document, &position_params, encoding, &|key| {
+                self.declared_keys(key)
+            })
         else {
             return response(id, Value::Null);
         };
@@ -1132,12 +1169,13 @@ impl State {
                 ),
             );
         }
+        let keys = self.declared_keys(&symbol_key);
         for candidate in self.documents.values() {
-            if let Some(conflict) = candidate.analysis.rename_conflict(
-                &symbol.identity,
-                &symbol.namespace,
-                &params.new_name,
-            ) {
+            if let Some(conflict) = keys.iter().find_map(|key| {
+                candidate
+                    .analysis
+                    .rename_conflict(&key.identity, &key.namespace, &params.new_name)
+            }) {
                 return error_response(
                     id,
                     -32803,
@@ -1150,8 +1188,7 @@ impl State {
         }
         let mut document_changes = Vec::new();
         for (uri, candidate) in &self.documents {
-            let imported =
-                features::imported_rename_edits(candidate, &symbol_key, &params.new_name);
+            let imported = features::imported_rename_edits(candidate, &keys, &params.new_name);
             let mut edits = candidate
                 .analysis
                 .symbol_occurrences
@@ -1159,8 +1196,7 @@ impl State {
                 .filter_map(|occurrence| {
                     let occurrence_symbol =
                         candidate.analysis.symbols.get(occurrence.symbol as usize)?;
-                    (occurrence_symbol.identity == symbol.identity
-                        && occurrence_symbol.namespace == symbol.namespace)
+                    keys.contains(&features::symbol_key(occurrence_symbol))
                         .then(|| {
                             features::precise_symbol_range(
                                 candidate,

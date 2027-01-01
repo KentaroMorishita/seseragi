@@ -54,6 +54,26 @@ fn nested_generic_calls_fix_the_type_of_record_literals() {
     check_fixture("nested-generic-records");
 }
 
+#[test]
+fn literal_arguments_take_the_declared_type() {
+    check_fixture("literal-arguments");
+}
+
+#[test]
+fn do_lets_keep_hidden_fields_hidden() {
+    check_fixture("do-let-hidden-fields");
+}
+
+#[test]
+fn generic_calls_keep_the_declared_types_of_fields() {
+    check_fixture("generic-record-fields");
+}
+
+#[test]
+fn effect_bodies_take_the_record_types_of_the_contract() {
+    check_fixture("effect-body-records");
+}
+
 fn check_fixture(name: &str) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()

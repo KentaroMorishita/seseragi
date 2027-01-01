@@ -9,7 +9,7 @@ use seseragi_driver::{
 use seseragi_source::{EncodedPosition, LineIndex, PositionEncoding};
 use seseragi_syntax::{
     is_custom_operator_candidate, lex, parse_surface_ast, ByteSpan, InferenceExplanation,
-    TokenKind, Visibility,
+    SurfaceDecl, SurfaceImplMember, TokenKind, Visibility,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, OnceLock};
@@ -170,12 +170,16 @@ impl DocumentState {
     }
 }
 
+/// The keys that the declaration of a key names, which its document knows.
+pub(crate) type DeclaredKeys<'a> = &'a dyn Fn(&SymbolKey) -> Vec<SymbolKey>;
+
 pub(crate) fn definition_key(
     document: &DocumentState,
     params: &TextDocumentPositionParams,
     encoding: PositionEncoding,
+    declared_keys: DeclaredKeys,
 ) -> Option<SymbolKey> {
-    symbol_at_position(document, params, encoding).map(symbol_key)
+    symbol_at_position(document, params, encoding, declared_keys).map(symbol_key)
 }
 
 pub(crate) fn symbol_key(symbol: &AnalysisSymbol) -> SymbolKey {
@@ -189,6 +193,7 @@ pub(crate) fn symbol_at_position<'document>(
     document: &'document DocumentState,
     params: &TextDocumentPositionParams,
     encoding: PositionEncoding,
+    declared_keys: DeclaredKeys,
 ) -> Option<&'document AnalysisSymbol> {
     let byte = document.byte_position(params.position, encoding)?;
     document
@@ -198,10 +203,10 @@ pub(crate) fn symbol_at_position<'document>(
             byte.checked_sub(1)
                 .and_then(|position| document.analysis.symbol_at(position))
         })
-        .or_else(|| imported_symbol_at_byte(document, byte))
+        .or_else(|| imported_symbol_at_byte(document, byte, declared_keys))
         .or_else(|| {
             byte.checked_sub(1)
-                .and_then(|position| imported_symbol_at_byte(document, position))
+                .and_then(|position| imported_symbol_at_byte(document, position, declared_keys))
         })
 }
 
@@ -233,7 +238,11 @@ fn symbol_occurrence_at_byte(document: &DocumentState, position: usize) -> Optio
         .map(|occurrence| occurrence.range)
 }
 
-fn imported_symbol_at_byte(document: &DocumentState, position: usize) -> Option<&AnalysisSymbol> {
+fn imported_symbol_at_byte<'document>(
+    document: &'document DocumentState,
+    position: usize,
+    declared_keys: DeclaredKeys,
+) -> Option<&'document AnalysisSymbol> {
     let import = parse_surface_ast(&document.analysis.module, &document.source)
         .imports
         .into_iter()
@@ -253,9 +262,10 @@ fn imported_symbol_at_byte(document: &DocumentState, position: usize) -> Option<
         .filter(|symbol| import.namespace != "operator" || symbol.namespace == "operator")
         .collect::<Vec<_>>();
     let first = *candidates.first()?;
+    let keys = declared_keys(&symbol_key(first));
     candidates
         .iter()
-        .all(|candidate| symbol_key(candidate) == symbol_key(first))
+        .all(|candidate| keys.contains(&symbol_key(candidate)))
         .then_some(first)
 }
 
@@ -295,10 +305,10 @@ pub(crate) fn valid_rename_name(symbol: &AnalysisSymbol, new_name: &str) -> bool
     }
 }
 
-/// Where the imports of `document` write the name `key`. A namespace import
+/// Where the imports of `document` write the name of `keys`. A namespace import
 /// writes none: its `*` is not a name, and its alias names the module rather
 /// than anything the module exports.
-pub(crate) fn imported_name_ranges(document: &DocumentState, key: &SymbolKey) -> Vec<ByteSpan> {
+pub(crate) fn imported_name_ranges(document: &DocumentState, keys: &[SymbolKey]) -> Vec<ByteSpan> {
     parse_surface_ast(&document.analysis.module, &document.source)
         .imports
         .into_iter()
@@ -309,7 +319,7 @@ pub(crate) fn imported_name_ranges(document: &DocumentState, key: &SymbolKey) ->
             if !document
                 .analysis
                 .imported_symbols(local)
-                .any(|symbol| symbol_key(symbol) == *key)
+                .any(|symbol| keys.contains(&symbol_key(symbol)))
             {
                 return Vec::new();
             }
@@ -327,13 +337,13 @@ pub(crate) struct ImportedRenameEdits {
     pub(crate) preserved_spans: Vec<ByteSpan>,
 }
 
-/// Rename edits for named import items that bind `key`. When one item brings
+/// Rename edits for named import items that bind one of `keys`. When one item brings
 /// in both a type and a value (for example `import { Old as Legacy }`), keep
 /// the existing binding by inserting `new_name, ` first only when the import
 /// is public (`pub import`) or the other symbol is referenced in this file.
 pub(crate) fn imported_rename_edits(
     document: &DocumentState,
-    key: &SymbolKey,
+    keys: &[SymbolKey],
     new_name: &str,
 ) -> ImportedRenameEdits {
     let mut edits = Vec::new();
@@ -349,13 +359,16 @@ pub(crate) fn imported_rename_edits(
                 .analysis
                 .imported_symbols(local)
                 .collect::<Vec<_>>();
-            if !matched.iter().any(|symbol| symbol_key(symbol) == *key) {
+            if !matched
+                .iter()
+                .any(|symbol| keys.contains(&symbol_key(symbol)))
+            {
                 continue;
             }
             let keep_other = is_public
                 || matched
                     .iter()
-                    .filter(|symbol| symbol_key(symbol) != *key)
+                    .filter(|symbol| !keys.contains(&symbol_key(symbol)))
                     .any(|other| {
                         let other_key = symbol_key(other);
                         document.analysis.symbol_occurrences.iter().any(|occ| {
@@ -370,7 +383,11 @@ pub(crate) fn imported_rename_edits(
                             span != item.name_span && span != local
                         })
                     });
-            if keep_other && matched.iter().any(|symbol| symbol_key(symbol) != *key) {
+            if keep_other
+                && matched
+                    .iter()
+                    .any(|symbol| !keys.contains(&symbol_key(symbol)))
+            {
                 edits.push((
                     ByteSpan {
                         start: item.name_span.start,
@@ -441,12 +458,38 @@ pub(crate) fn rename_target<'a>(
     document: &'a DocumentState,
     params: &TextDocumentPositionParams,
     encoding: PositionEncoding,
+    declared_keys: DeclaredKeys,
 ) -> Option<(&'a AnalysisSymbol, ByteSpan)> {
-    let symbol = symbol_at_position(document, params, encoding)?;
+    let symbol = symbol_at_position(document, params, encoding, declared_keys)?;
     let range = symbol_range_at_position(document, params, encoding)?;
+    if is_receiver(document, symbol) {
+        return None;
+    }
     let name = precise_symbol_range(document, range, symbol);
     let byte = document.byte_position(params.position, encoding)?;
     (name.start <= byte).then_some((symbol, name))
+}
+
+/// Whether `symbol` is the receiver of a method or an operator of an `impl`.
+/// The language fixes the name of a receiver, so a rename would break it.
+fn is_receiver(document: &DocumentState, symbol: &AnalysisSymbol) -> bool {
+    symbol.name == "self"
+        && symbol.kind == "parameter"
+        && parse_surface_ast(&document.analysis.module, &document.source)
+            .declarations
+            .iter()
+            .filter_map(|declaration| match declaration {
+                SurfaceDecl::Impl { members, .. } => Some(members),
+                _ => None,
+            })
+            .flatten()
+            .any(|member| match member {
+                SurfaceImplMember::Method { method, .. } => method
+                    .parameters
+                    .first()
+                    .is_some_and(|receiver| receiver.name_span == symbol.definition),
+                SurfaceImplMember::Operator { self_span, .. } => *self_span == symbol.definition,
+            })
 }
 
 /// The edit that renames one occurrence. A field keeps its name, so renaming
@@ -1375,21 +1418,22 @@ pub(crate) fn document_highlights(
     document: &DocumentState,
     params: &TextDocumentPositionParams,
     encoding: PositionEncoding,
+    declared_keys: DeclaredKeys,
 ) -> Value {
     const TEXT: u8 = 1;
     const READ: u8 = 2;
     const WRITE: u8 = 3;
-    let Some(symbol) = symbol_at_position(document, params, encoding) else {
+    let Some(symbol) = symbol_at_position(document, params, encoding, declared_keys) else {
         return json!([]);
     };
-    let key = symbol_key(symbol);
+    let keys = declared_keys(&symbol_key(symbol));
     let local_prefix = format!("{}::", document.analysis.module);
     let mut highlights = BTreeMap::new();
     for occurrence in &document.analysis.symbol_occurrences {
         let Some(candidate) = document.analysis.symbols.get(occurrence.symbol as usize) else {
             continue;
         };
-        if symbol_key(candidate) != key {
+        if !keys.contains(&symbol_key(candidate)) {
             continue;
         }
         let range = precise_symbol_range(document, occurrence.range, candidate);
@@ -1402,7 +1446,7 @@ pub(crate) fn document_highlights(
         };
         highlights.entry((range.start, range.end)).or_insert(kind);
     }
-    for range in imported_name_ranges(document, &key) {
+    for range in imported_name_ranges(document, &keys) {
         highlights.entry((range.start, range.end)).or_insert(TEXT);
     }
     Value::Array(
@@ -1730,8 +1774,9 @@ pub(crate) fn implementation_target(
     document: &DocumentState,
     params: &TextDocumentPositionParams,
     encoding: PositionEncoding,
+    declared_keys: DeclaredKeys,
 ) -> Option<ImplementationTarget> {
-    let symbol = symbol_at_position(document, params, encoding)?;
+    let symbol = symbol_at_position(document, params, encoding, declared_keys)?;
     match symbol.kind.as_str() {
         "trait" => Some(ImplementationTarget::Trait(symbol_key(symbol))),
         "trait-method" => {

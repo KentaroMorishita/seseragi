@@ -1,0 +1,24 @@
+// A literal argument takes the declared type of its parameter.
+alias Item = { note?: String, y: Int }
+
+fn noteOf item: Item -> String = show item.note
+
+fn notes items: Array<Item> -> String = show (map noteOf items)
+
+fn listed items: List<Item> -> String = show (map noteOf items)
+
+fn inner box: { item: Item } -> String = noteOf box.item
+
+fn wide -> { note: Int, y: Int } = { note: 5, y: 3 }
+
+fn plain -> { y: Int } = wide ()
+
+pub effect fn main = do {
+  println $ notes [{ y: 1 }]
+  println $ notes [{ note: "a", y: 1 }, { y: 2 }]
+  println $ notes [{ y: 1 }, { note: "b", y: 2 }]
+  println $ listed `[{ y: 1 }, { note: "c", y: 2 }]
+  println $ inner { item: { y: 1 } }
+  println $ inner { item: { note: "d", y: 1 } }
+  println $ inner { item: plain () }
+}
