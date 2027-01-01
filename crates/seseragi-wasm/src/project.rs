@@ -1995,6 +1995,18 @@ mod tests {
                 "{specifier}"
             );
         }
+        let declared = format!("{manifest}\n[dependencies]\n\"other/pkg\" = \"^1.0.0\"\n");
+        for (specifier, code, reason) in [
+            ("other/pkg", "SES-N0104", "cannot load other packages"),
+            ("other/pkg/sub", "SES-N0104", "cannot load other packages"),
+            ("other/pkgs", "SES-K0103", "undeclared dependency"),
+        ] {
+            let compiled = compile(specifier, &declared);
+            let problem = &compiled["problems"][0];
+            assert_eq!(problem["code"], code, "{compiled}");
+            let message = problem["message"].as_str().unwrap();
+            assert!(message.contains(reason), "{message}");
+        }
         let nul = json!({
             "schema": 1,
             "manifest": manifest,

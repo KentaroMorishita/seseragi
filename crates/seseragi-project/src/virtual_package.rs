@@ -238,6 +238,13 @@ pub fn load_virtual_package_with_generated(
                             root: ModuleRoot::Source,
                             path: export.map_err(|reason| failure("SES-N0104", reason))?,
                         },
+                        None if declares_dependency(&manifest, &import.specifier) => {
+                            return Err(failure(
+                                "SES-N0104",
+                                "the dependency is declared, but a virtual package cannot load other packages"
+                                    .to_owned(),
+                            ))
+                        }
                         None => {
                             return Err(failure(
                                 "SES-K0103",
@@ -317,6 +324,15 @@ fn import_cycle(
         }),
         cycle: cycle_path(cycle),
     }
+}
+
+/// Whether `[dependencies]` has a key that `specifier` starts from (spec 11.6).
+fn declares_dependency(manifest: &Manifest, specifier: &str) -> bool {
+    manifest.dependencies.keys().any(|key| {
+        specifier
+            .strip_prefix(key.as_str())
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    })
 }
 
 fn source_module_path(path: &str) -> Result<ModulePath, VirtualPackageLoadError> {
