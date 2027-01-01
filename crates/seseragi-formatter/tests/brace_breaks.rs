@@ -99,6 +99,64 @@ fn assert_stable(source: &str) {
 }
 
 #[test]
+fn only_long_tuple_pipelines_break() {
+    let source = "let x = (ints.formatRadix 16 255 |> renderFormatted, input |> normalizeWhitespace |> removeTrailingWhitespace |> splitIntoLines |> countLines, floats.fromInt 42 |> floats.format)\n";
+    assert!(tree(source).is_some());
+    assert_stable(source);
+    for width in WIDTHS {
+        let output = format(source, width);
+        assert!(
+            output.contains("ints.formatRadix 16 255 |> renderFormatted,"),
+            "{output}"
+        );
+        assert!(
+            output.contains("floats.fromInt 42 |> floats.format"),
+            "{output}"
+        );
+        assert_eq!(
+            output
+                .lines()
+                .filter(|line| line.trim_start().starts_with("|>"))
+                .count(),
+            4,
+            "{output}"
+        );
+        assert!(
+            output.lines().all(|line| line.chars().count() <= width),
+            "{output}"
+        );
+    }
+}
+
+#[test]
+fn wraps_parenthesized_pipelines() {
+    let chain =
+        "input |> normalizeWhitespace |> removeTrailingWhitespace |> splitIntoLines |> countLines";
+    for prefix in ["let x = ", "let x = consume "] {
+        let source = format!("{prefix}({chain})\n");
+        assert!(tree(&source).is_some());
+        assert_stable(&source);
+        for width in WIDTHS {
+            let output = format(&source, width);
+            assert!(
+                output.lines().all(|line| line.chars().count() <= width),
+                "{output}"
+            );
+            let steps: Vec<_> = output
+                .lines()
+                .filter(|line| line.trim_start().starts_with("|>"))
+                .map(|line| line.len() - line.trim_start().len())
+                .collect();
+            assert_eq!(steps.len(), 4, "{output}");
+            assert!(steps.iter().all(|col| *col == steps[0]), "{output}");
+            assert_eq!(format(&source.replace(" |> ", "\n    |> "), width), output);
+        }
+    }
+    let short = "let x = consume (input |> f |> g)\n";
+    assert_eq!(format(short, 88), short);
+}
+
+#[test]
 fn a_long_inline_block_breaks_at_its_braces() {
     let source = "pub effect fn main -> Unit with Console fails ConsoleError = do {
   let numbers = [1, 2]
