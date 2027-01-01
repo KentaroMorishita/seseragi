@@ -1,5 +1,13 @@
 # Change Log
 
+## [0.98.5] - 2027-01-01
+
+### Fixed
+
+- A field that a record type hides no longer shows up as an optional field of another type when a function goes to a generic function such as `map`, or a value to a generic struct. A value of the wrong type could come out of it (#2815).
+- Nested `if` expressions whose branches are tuples no longer double the time of the type check at each level when one has an error (#2811).
+- Nested array and list literals with an element of the wrong type no longer double the time of the type check at each level (#2812).
+
 ## [0.98.4] - 2027-01-01
 
 ### Changed
