@@ -973,12 +973,9 @@ fn type_do_block(
                     |_, issues| issues.count() > 0,
                     |expected| type_value(Some(expected)),
                 );
-                if issues.own_block == Some(origin)
-                    && bound.payload.is_none()
-                    && bound.issues.count() == 0
-                {
+                if bound.payload.is_none() && bound.issues.count() == 0 {
                     // Only the contract gives `{ y: 1 }` in a failure the type
-                    // that the function declares.
+                    // that the function declares. A nested block has it too.
                     let declared = declared_bind_type(&bound.analysis.value, &context)
                         .map(|expected| type_value(Some(expected)));
                     if let Some((analysis, issues)) = declared {

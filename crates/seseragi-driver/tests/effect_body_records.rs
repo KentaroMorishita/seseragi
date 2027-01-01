@@ -38,6 +38,8 @@ fn records_in_a_body_take_the_declared_types() {
         "effect fn go -> Int fails O = do {\n  effects.fail (plain ())\n}",
         "effect fn go -> Int fails O = lookup () |> effects.mapError (\\_ -> { y: 1 })",
         "effect fn go -> Int fails O = do {\n  x <- lookup () |> effects.mapError (\\_ -> plain ())\n  effects.succeed x\n}",
+        "effect fn go -> Int fails O = do {\n  do {\n    x <- effects.fail ({ y: 1 })\n    effects.succeed x\n  }\n}",
+        "effect fn go -> Int fails O = do {\n  n <- do {\n    x <- effects.fail (plain ())\n    effects.succeed x\n  }\n  effects.succeed n\n}",
     ] {
         assert_eq!(errors(function), [], "{function}");
     }

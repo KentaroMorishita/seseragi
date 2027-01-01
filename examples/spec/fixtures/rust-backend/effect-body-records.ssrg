@@ -38,6 +38,14 @@ effect fn failBound y: Int -> Int fails O = do {
   effects.succeed (found + 1)
 }
 
+effect fn failNested y: Int -> Int fails O = do {
+  outer <- do {
+    found <- lookup () |> effects.mapError (\_ -> hidden y)
+    effects.succeed found
+  }
+  effects.succeed outer
+}
+
 effect fn failBranch y: Int -> Int fails O =
   if y > 0 then effects.fail ({ f: y, y }) else effects.fail (hidden y)
 
@@ -71,4 +79,6 @@ pub effect fn main = do {
   println (show j)
   k <- effects.recover (\error -> effects.succeed (shown error)) (effects.fail (hidden 11))
   println k
+  l <- effects.recover report (failNested 12)
+  println (show l)
 }
