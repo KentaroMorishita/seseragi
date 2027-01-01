@@ -1730,6 +1730,22 @@ pub(crate) fn type_known_application_with_explicit(
             },
         );
     }
+    let by_arguments = expected_application.and_then(|expected| {
+        application_by_arguments(
+            &signature,
+            &application,
+            expected,
+            &semantic_arguments,
+            callee_span,
+            context,
+        )
+    });
+    let expected_application = if let Some(by_arguments) = by_arguments {
+        application = by_arguments;
+        None
+    } else {
+        expected_application
+    };
     // An argument may be typed before the call fixes the parameter: the `B` of
     // `map narrow rows` comes from the expected result.
     for ((child, known), parameter) in child_analyses
@@ -3875,6 +3891,63 @@ fn operator_application_expectation(
         key: parameter.key,
     };
     Some(SemanticValueType::function(parameter, remaining))
+}
+
+/// The call with its type parameters fixed by the arguments alone. The expected
+/// result may fix them to a wider type that an argument cannot take: with `step`
+/// of type `F -> Int -> F`, `reduce first step rows` gives an `F`, which the
+/// caller may then use as a wider `W`. Only used when the arguments do not fit
+/// otherwise and the result still fits.
+#[inline(never)]
+fn application_by_arguments(
+    signature: &TopLevelPureFunction,
+    application: &InstantiatedApplication,
+    expected: &SemanticValueType,
+    arguments: &[Option<SemanticValueType>],
+    callee_span: ByteSpan,
+    context: &PureExpressionContext<'_>,
+) -> Option<InstantiatedApplication> {
+    let arguments = arguments.iter().cloned().collect::<Option<Vec<_>>>()?;
+    let fits = |application: &InstantiatedApplication| {
+        arguments.len() <= application.parameters.len()
+            && arguments
+                .iter()
+                .zip(&application.parameters)
+                .all(|(argument, parameter)| semantic_values_are_compatible(parameter, argument))
+    };
+    if signature.type_parameters.is_empty()
+        || arguments.len() > signature.parameters.len()
+        || arguments.iter().any(|argument| {
+            argument.key == SemanticTypeKey::Invalid || typed_type_contains_hole(&argument.type_ref)
+        })
+        || fits(application)
+    {
+        return None;
+    }
+    let indexed = arguments.iter().cloned().enumerate().collect::<Vec<_>>();
+    let mut found = instantiated_application_indexed(
+        signature,
+        None,
+        arguments.len(),
+        &indexed,
+        &|value| context.evidence_type(value),
+        &context.prelude_never(),
+        &|value, other| fixed_by(value, other, context),
+    );
+    refine_collection_parameters(&mut found, signature, context);
+    for parameter in &mut found.parameters {
+        *parameter = context.hydrate_callable_parameter(parameter.clone(), callee_span);
+    }
+    found.result = context.hydrate_semantic_value(found.result);
+    let result = found
+        .parameters
+        .iter()
+        .skip(arguments.len())
+        .rev()
+        .fold(found.result.clone(), |result, parameter| {
+            SemanticValueType::function(parameter.clone(), result)
+        });
+    (fits(&found) && semantic_values_are_compatible(expected, &result)).then_some(found)
 }
 
 fn call_issue(

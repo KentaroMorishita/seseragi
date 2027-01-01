@@ -1,0 +1,84 @@
+//! Spec 2.7: a function takes the value that the expected function type passes.
+
+use seseragi_driver::{analyze_module, CompileInput};
+
+const FUNCTIONS: &str = r#"
+struct Handler { run: { y: Int } -> String }
+fn name r: { x: String, y: Int } -> String = r.x
+fn nameAt i: Int -> r: { x: String, y: Int } -> String = r.x
+fn count r: { y: Int } -> String = show r.y
+fn take f: ({ y: Int } -> String) -> String = f { y: 1 }
+fn takeOptional f: ({ x?: String, y: Int } -> String) -> String = f { y: 1 }
+fn takeAt f: (Int -> { y: Int } -> String) -> String = f 1 { y: 1 }
+fn takePair pair: ({ y: Int } -> String, Int) -> Int = 1
+fn takeMaybe f: Maybe<{ y: Int } -> String> -> Int = 1
+fn takeArray f: Array<{ y: Int } -> String> -> Int = 1
+fn twice k: ((({ y: Int } -> String) -> String) -> String) -> String = k (\f -> f { y: 1 })
+fn useName h: (({ x: String, y: Int } -> String) -> String) -> String = h name
+fn apply<A> a: A -> f: (A -> String) -> String = f a
+fn part -> { y: Int } = { y: 1 }
+"#;
+
+fn errors(expression: &str) -> Vec<(String, String)> {
+    let source = format!("{FUNCTIONS}\n{expression}\n");
+    analyze_module(CompileInput::new("m.ssrg", "fixture/variance", &source))
+        .diagnostics
+        .diagnostics
+        .into_iter()
+        .map(|diagnostic| (diagnostic.code.to_string(), format!("{diagnostic:?}")))
+        .collect()
+}
+
+#[test]
+fn a_function_that_needs_a_field_the_caller_does_not_pass_is_rejected() {
+    for expression in [
+        "let bad = take name",
+        "let bad = takeOptional name",
+        "let bad = takeAt nameAt",
+        "let bad = takePair (name, 1)",
+        "let bad = takeMaybe (Just name)",
+        "let bad = takeArray [name]",
+        "let bad = twice useName",
+        "let bad = apply (part ()) name",
+        "let bad = Handler { run: name }",
+        "let bad: { y: Int } -> String = name",
+        "fn bad -> ({ y: Int } -> String) = name",
+    ] {
+        let errors = errors(expression);
+        assert_eq!(errors.len(), 1, "{expression}: {errors:#?}");
+        assert!(
+            errors[0].0.starts_with("SES-T"),
+            "{expression}: {errors:#?}"
+        );
+    }
+}
+
+#[test]
+fn a_function_that_ignores_a_passed_field_is_accepted() {
+    for expression in [
+        "let good: { x: String, y: Int } -> String = count",
+        "let good = take count",
+        "let good = apply { x: \"a\", y: 1 } count",
+        "let good = useName (\\f -> f { x: \"a\", y: 1 })",
+    ] {
+        let errors = errors(expression);
+        assert!(errors.is_empty(), "{expression}: {errors:#?}");
+    }
+}
+
+#[test]
+fn the_difference_names_the_field_the_function_needs() {
+    for (expression, expected) in [
+        (
+            "let bad = take name",
+            "parameter 1.x is required by the function, but the expected type does not pass it",
+        ),
+        (
+            "let bad = takeOptional name",
+            "parameter 1.x is required by the function, but the expected type passes it as optional",
+        ),
+    ] {
+        let errors = errors(expression);
+        assert!(errors[0].1.contains(expected), "{expression}: {errors:#?}");
+    }
+}

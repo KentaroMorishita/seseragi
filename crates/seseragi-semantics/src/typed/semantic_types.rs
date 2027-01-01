@@ -449,7 +449,8 @@ fn semantic_values_are_compatible_with_never(
                 result: ar,
             },
         ) => {
-            semantic_values_are_compatible_with_never(ep, ap, false)
+            // The function receives what the expected type passes to it.
+            semantic_values_are_compatible_with_never(ap, ep, false)
                 && semantic_values_are_compatible_with_never(er, ar, allow_never)
         }
         (
@@ -1128,7 +1129,7 @@ fn structural_types_are_compatible(expected: &TypedType, actual: &TypedType) -> 
                 result: actual_result,
             },
         ) => {
-            structural_types_are_compatible(expected_parameter, actual_parameter)
+            structural_types_are_compatible(actual_parameter, expected_parameter)
                 && structural_types_are_compatible(expected_result, actual_result)
         }
         (

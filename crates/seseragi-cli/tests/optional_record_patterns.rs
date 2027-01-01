@@ -29,6 +29,11 @@ fn fields_hidden_by_a_record_type_stay_hidden() {
     check_fixture("hidden-record-fields");
 }
 
+#[test]
+fn functions_take_what_the_expected_function_type_passes() {
+    check_fixture("function-parameter-variance");
+}
+
 fn check_fixture(name: &str) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()

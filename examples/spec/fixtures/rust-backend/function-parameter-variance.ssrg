@@ -1,0 +1,46 @@
+alias Full = { x: String, y: Int }
+alias Part = { x?: String, y: Int }
+alias N = { y: Int }
+
+struct Handler { run: Full -> String }
+
+fn count r: N -> String = show r.y
+fn shown r: Part -> String = show r.x
+fn shownAt i: Int -> r: Part -> String = show (i, r.x)
+fn full y: Int -> Full = { x: "a", y }
+
+fn whole f: (Full -> String) -> String = f (full 1)
+fn hiding f: (N -> String) -> String = f { x: 5, y: 1 }
+fn inMaybe f: Maybe<N -> String> -> String = match f {
+  Just run -> run { x: 5, y: 1 }
+  Nothing -> ""
+}
+fn inArray fs: Array<N -> String> -> String = show [f { x: 5, y: 1 } | f <- fs]
+fn inTuple pair: (N -> String, Int) -> String = match pair { (f, _) -> f { x: 5, y: 1 } }
+fn curried f: (Int -> N -> String) -> String = f 1 { x: 5, y: 1 }
+fn nested f: ((N -> String) -> String) -> String = f count
+fn given f: (Full -> String) -> String = f (full 2)
+fn give -> (N -> String) = shown
+
+fn apply<A> a: A -> f: (A -> String) -> String = f a
+fn step state: Full -> n: Int -> Full = full (state.y + n)
+fn read r: Part -> Maybe<String> = r.x
+fn total r: Part -> Int = r.y
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  let annotated: Full -> String = count
+  println (whole count)
+  println (whole shown)
+  println (annotated (full 3))
+  println ((Handler { run: count }).run (full 4))
+  println (nested given)
+  println (apply (full 5) count)
+  println (hiding shown)
+  println (inMaybe (Just shown))
+  println (inArray [count, shown])
+  println (inTuple (shown, 1))
+  println (curried shownAt)
+  println (give () { x: 5, y: 1 })
+  println $ show (read (reduce (full 0) step [1, 2]))
+  println $ show (total ([1, 2] |> reduce (full 0) step))
+}
