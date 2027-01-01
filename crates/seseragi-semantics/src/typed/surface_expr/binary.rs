@@ -333,7 +333,7 @@ fn retype_literal(
         context,
     )) || !operand.has_issues()
         && semantic_values_have_same_identity(&value_type(operand), &known)
-        || !literal_shows_fields(source, &known.type_ref)
+        || !literal_shows_fields(source, &known.type_ref, context)
         || !comparable(&known)
     {
         return false;
@@ -358,33 +358,74 @@ fn is_collection_literal(source: &SurfaceExpr) -> bool {
     }
 }
 
-/// Whether the other type has every field that the literal writes. An expected
-/// type would hide the rest, and the comparison would ignore them.
-fn literal_shows_fields(source: &SurfaceExpr, known: &TypedType) -> bool {
+/// Whether the literal gives the other type everything that it holds. An
+/// expected type would hide the fields that the other type does not have, and
+/// the comparison would ignore them: `[o] == [{ y: 1 }]` must not, when `o` has
+/// more fields than `y`.
+fn literal_shows_fields(
+    source: &SurfaceExpr,
+    known: &TypedType,
+    context: &PureExpressionContext<'_>,
+) -> bool {
     match (source, known) {
-        (SurfaceExpr::Grouped { value, .. }, _) => literal_shows_fields(value, known),
+        (SurfaceExpr::Grouped { value, .. }, _) => literal_shows_fields(value, known, context),
         (SurfaceExpr::Record { items, .. }, TypedType::Record { fields, .. }) => {
             items.iter().all(|item| match item {
                 SurfaceRecordItem::Field { name, value, .. } => fields
                     .iter()
                     .find(|field| field.name == *name)
-                    .is_some_and(|field| literal_shows_fields(value, &field.type_ref)),
-                _ => false,
+                    .is_some_and(|field| literal_shows_fields(value, &field.type_ref, context)),
+                SurfaceRecordItem::Spread { .. } => false,
             })
         }
         (SurfaceExpr::Tuple { elements, .. }, TypedType::Tuple { elements: known }) => elements
             .iter()
             .zip(known)
-            .all(|(element, known)| literal_shows_fields(element, known)),
+            .all(|(element, known)| literal_shows_fields(element, known, context)),
         (
             SurfaceExpr::Array { elements, .. } | SurfaceExpr::List { elements, .. },
             TypedType::Named { arguments, .. },
         ) => arguments.first().is_some_and(|known| {
             elements
                 .iter()
-                .all(|element| literal_shows_fields(element, known))
+                .all(|element| literal_shows_fields(element, known, context))
         }),
-        _ => true,
+        _ => has_type_by_itself(source, known, context),
+    }
+}
+
+/// Whether a part that is no literal has the other type without an expected
+/// one, apart from what it leaves open, such as the `A` of `Nothing`.
+fn has_type_by_itself(
+    source: &SurfaceExpr,
+    known: &TypedType,
+    context: &PureExpressionContext<'_>,
+) -> bool {
+    let known = context.semantic_value_from_typed_type(known);
+    if !holds_record(&known.type_ref) {
+        return true;
+    }
+    let own = type_surface_expression(source, &context.without_expected());
+    let open = super::monad_do::unfixed_as_hole(value_type(&own).type_ref, context);
+    let filled = super::application::fill_holes(&open, &known.type_ref);
+    !own.has_issues()
+        && semantic_values_have_same_identity(
+            &context.semantic_value_from_typed_type(&filled),
+            &known,
+        )
+}
+
+fn holds_record(type_ref: &TypedType) -> bool {
+    match type_ref {
+        TypedType::Record { .. } => true,
+        TypedType::Named { arguments, .. } | TypedType::ExternalNamed { arguments, .. } => {
+            arguments.iter().any(holds_record)
+        }
+        TypedType::Tuple { elements } => elements.iter().any(holds_record),
+        TypedType::Function { parameter, result } => {
+            holds_record(parameter) || holds_record(result)
+        }
+        _ => false,
     }
 }
 

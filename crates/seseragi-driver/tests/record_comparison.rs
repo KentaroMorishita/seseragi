@@ -6,6 +6,10 @@ use seseragi_driver::{analyze_module, CompileInput};
 const DECLARATIONS: &str = r#"
 alias R = { m: Maybe<Int> }
 alias O = { f?: Int, y: Int }
+alias P = { y: Int }
+fn o u: Int -> O = { f: 7, y: u }
+fn p u: Int -> P = { y: u }
+fn q u: Int -> { x: Int, y: Int } = { x: 7, y: u }
 "#;
 
 fn errors(expression: &str) -> Vec<String> {
@@ -41,6 +45,11 @@ fn a_literal_takes_the_type_of_the_other_operand() {
         "fn go a: O -> Bool = { y: 1 } == a",
         "fn go a: Array<O> -> Bool = a == [{ y: 1 }, { f: 2, y: 1 }]",
         "let go = { m: Nothing } == { m: Just 1 }",
+        "let go = [o 1] == [{ y: 1 }]",
+        "let go = [{ y: 1 }] == [o 1]",
+        "let go = [o 1, { y: 2 }] == [{ y: 1 }]",
+        "let go = (o 1, [2]) == ({ y: 1 }, [])",
+        "let go = [Just (p 1), Nothing] == [Nothing]",
         "let go = { m: Nothing, n: Just 1 } == { m: Just 1, n: Nothing }",
     ] {
         assert_eq!(errors(expression), Vec::<String>::new(), "{expression}");
@@ -64,6 +73,16 @@ fn a_literal_of_another_type_is_reported_where_it_stands() {
             "[]",
         ),
         ("let go = [] == []", "[]"),
+        ("let go = [o 1] == [p 1]", "[p 1]"),
+        ("let go = [p 1] == [o 1]", "[o 1]"),
+        ("let go = [p 1] == [q 1]", "[q 1]"),
+        ("let go = [q 1] == [p 1]", "[p 1]"),
+        ("let go = (p 1, 1) == (q 1, 1)", "(q 1, 1)"),
+        (
+            "let go = [Just (p 1)] == [Just (q 1), Nothing]",
+            "[Just (q 1), Nothing]",
+        ),
+        ("let go = (p 1, []) == (q 1, [1])", "[]"),
     ] {
         let errors = errors(expression);
         assert!(

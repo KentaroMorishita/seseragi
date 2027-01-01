@@ -15,6 +15,8 @@ fn right value: { e: Either<String, Int> } -> Bool = value == { e: Right 1 }
 fn none xs: Array<Int> -> Bool = xs == []
 fn noneIn pair: (Array<Int>, Int) -> Bool = pair == ([], 1)
 
+fn noted y: Int -> Note = { f: 7, y }
+
 pub effect fn main = do {
   let notes: Array<Note> = [{ y: 1 }, { f: 2, y: 1 }]
   println $
@@ -34,4 +36,6 @@ pub effect fn main = do {
   println $ show (right { e: Right 1 }, right { e: Left "a" })
   println $ show (none [], none [1], noneIn ([], 1), noneIn ([1], 1))
   println $ show ({ m: Nothing, n: Just 1 } == { m: Just 1, n: Nothing })
+  println $
+    show ([noted 1] == [{ y: 1 }], [{ y: 1 }] == [noted 1], [noted 1] == [{ f: 7, y: 1 }])
 }
