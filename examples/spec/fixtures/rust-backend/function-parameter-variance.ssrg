@@ -23,6 +23,9 @@ fn given f: (Full -> String) -> String = f (full 2)
 fn give -> (N -> String) = shown
 
 fn apply<A> a: A -> f: (A -> String) -> String = f a
+fn both<A> f: (A -> String) -> g: (A -> String) -> a: A -> String = f a + g a
+fn all<A> fs: Array<A -> String> -> a: A -> String = show [f a | f <- fs]
+fn name r: Full -> String = r.x
 fn step state: Full -> n: Int -> Full = full (state.y + n)
 fn read r: Part -> Maybe<String> = r.x
 fn total r: Part -> Int = r.y
@@ -43,4 +46,8 @@ pub effect fn main -> Unit with Console fails ConsoleError = do {
   println (give () { x: 5, y: 1 })
   println $ show (read (reduce (full 0) step [1, 2]))
   println $ show (total ([1, 2] |> reduce (full 0) step))
+  println (both count name (full 6))
+  println (full 7 |> both count name)
+  println (all [count, name] (full 8))
+  println (show [f { x: "b", y: 9 } | f <- [shown, count]])
 }

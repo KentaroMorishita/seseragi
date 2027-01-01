@@ -1730,16 +1730,14 @@ pub(crate) fn type_known_application_with_explicit(
             },
         );
     }
-    let by_arguments = expected_application.and_then(|expected| {
-        application_by_arguments(
-            &signature,
-            &application,
-            expected,
-            &semantic_arguments,
-            callee_span,
-            context,
-        )
-    });
+    let by_arguments = application_by_arguments(
+        &signature,
+        &application,
+        expected_application,
+        &semantic_arguments,
+        callee_span,
+        context,
+    );
     let expected_application = if let Some(by_arguments) = by_arguments {
         application = by_arguments;
         None
@@ -3893,16 +3891,22 @@ fn operator_application_expectation(
     Some(SemanticValueType::function(parameter, remaining))
 }
 
-/// The call with its type parameters fixed by the arguments alone. The expected
-/// result may fix them to a wider type that an argument cannot take: with `step`
-/// of type `F -> Int -> F`, `reduce first step rows` gives an `F`, which the
-/// caller may then use as a wider `W`. Only used when the arguments do not fit
-/// otherwise and the result still fits.
+/// The call with its type parameters fixed in another way, where the first way
+/// does not fit every argument. A type parameter takes its type from the expected
+/// result, then from the first argument that mentions it. Either may be wrong:
+///
+/// - With `step` of type `F -> Int -> F`, `reduce first step rows` gives an `F`,
+///   which the caller may then use as a wider `W`.
+/// - In `both readY readX value`, `readY` alone asks for fewer fields of `A`
+///   than `readX` does.
+///
+/// So each argument is tried as the first one, with and without the expected
+/// result. The arguments are not typed again.
 #[inline(never)]
 fn application_by_arguments(
     signature: &TopLevelPureFunction,
     application: &InstantiatedApplication,
-    expected: &SemanticValueType,
+    expected: Option<&SemanticValueType>,
     arguments: &[Option<SemanticValueType>],
     callee_span: ByteSpan,
     context: &PureExpressionContext<'_>,
@@ -3925,29 +3929,45 @@ fn application_by_arguments(
         return None;
     }
     let indexed = arguments.iter().cloned().enumerate().collect::<Vec<_>>();
-    let mut found = instantiated_application_indexed(
-        signature,
-        None,
-        arguments.len(),
-        &indexed,
-        &|value| context.evidence_type(value),
-        &context.prelude_never(),
-        &|value, other| fixed_by(value, other, context),
-    );
-    refine_collection_parameters(&mut found, signature, context);
-    for parameter in &mut found.parameters {
-        *parameter = context.hydrate_callable_parameter(parameter.clone(), callee_span);
-    }
-    found.result = context.hydrate_semantic_value(found.result);
-    let result = found
-        .parameters
-        .iter()
-        .skip(arguments.len())
-        .rev()
-        .fold(found.result.clone(), |result, parameter| {
-            SemanticValueType::function(parameter.clone(), result)
-        });
-    (fits(&found) && semantic_values_are_compatible(expected, &result)).then_some(found)
+    let fixed_from = |first: usize, expected: Option<&SemanticValueType>| {
+        let mut indexed = indexed.clone();
+        indexed[..=first].rotate_right(1);
+        let mut found = instantiated_application_indexed(
+            signature,
+            expected,
+            arguments.len(),
+            &indexed,
+            &|value| context.evidence_type(value),
+            &context.prelude_never(),
+            &|value, other| fixed_by(value, other, context),
+        );
+        refine_collection_parameters(&mut found, signature, context);
+        for parameter in &mut found.parameters {
+            *parameter = context.hydrate_callable_parameter(parameter.clone(), callee_span);
+        }
+        found.result = context.hydrate_semantic_value(found.result);
+        found
+    };
+    let result_fits = |found: &InstantiatedApplication| {
+        expected.is_none_or(|expected| {
+            let result = found
+                .parameters
+                .iter()
+                .skip(arguments.len())
+                .rev()
+                .fold(found.result.clone(), |result, parameter| {
+                    SemanticValueType::function(parameter.clone(), result)
+                });
+            semantic_values_are_compatible(expected, &result)
+        })
+    };
+    let first_choices = |expected| (0..arguments.len()).map(move |first| (first, expected));
+    expected
+        .into_iter()
+        .flat_map(|expected| first_choices(Some(expected)))
+        .chain(first_choices(None))
+        .map(|(first, expected)| fixed_from(first, expected))
+        .find(|found| fits(found) && result_fits(found))
 }
 
 fn call_issue(

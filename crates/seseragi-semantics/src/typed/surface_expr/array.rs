@@ -131,6 +131,14 @@ fn type_collection(
 
     let first_fixes_type = semantic_values_have_same_identity(&element_type, &inferred_element);
     if first_fixes_type && !required_from_outside {
+        if let Some(shared) = shared_function_type(&element_type, &children) {
+            for child in &mut children {
+                super::hidden_fields::drop_hidden_fields(child, Some(&shared));
+            }
+            element_type = shared;
+        }
+    }
+    if first_fixes_type && !required_from_outside {
         for (child, element) in children.iter_mut().zip(elements).skip(1) {
             record_expected_source(child, element, TypeSource::FirstElement(elements[0].span()));
         }
@@ -198,6 +206,36 @@ fn type_collection(
         result.merge_issues_from(child);
     }
     result
+}
+
+/// The type of an element that every element can take, where the first one's
+/// type does not do. In `[readY, readX]`, `readY` asks for fewer fields of its
+/// parameter than `readX` does, so only the type of `readX` fits both.
+fn shared_function_type(
+    first: &SemanticValueType,
+    children: &[SurfaceExpressionAnalysis],
+) -> Option<SemanticValueType> {
+    if !matches!(first.type_ref, TypedType::Function { .. })
+        || children.iter().any(SurfaceExpressionAnalysis::has_issues)
+    {
+        return None;
+    }
+    let types = children
+        .iter()
+        .map(|child| SemanticValueType {
+            type_ref: inferred_type_from_expr(&child.value),
+            key: child.semantic_type.clone(),
+        })
+        .collect::<Vec<_>>();
+    let fits = |element: &SemanticValueType| {
+        types
+            .iter()
+            .all(|actual| semantic_values_are_compatible(element, actual))
+    };
+    if fits(first) {
+        return None;
+    }
+    types.iter().find(|element| fits(element)).cloned()
 }
 
 /// The element type of `[Nothing, Just n]`, whose first element leaves it

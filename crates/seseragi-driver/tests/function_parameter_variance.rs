@@ -16,6 +16,9 @@ fn takeArray f: Array<{ y: Int } -> String> -> Int = 1
 fn twice k: ((({ y: Int } -> String) -> String) -> String) -> String = k (\f -> f { y: 1 })
 fn useName h: (({ x: String, y: Int } -> String) -> String) -> String = h name
 fn apply<A> a: A -> f: (A -> String) -> String = f a
+fn both<A> f: (A -> String) -> g: (A -> String) -> a: A -> String = f a + g a
+fn pair<A> p: (A -> String, A -> String) -> a: A -> String = match p { (f, g) -> f a + g a }
+fn all<A> fs: Array<A -> String> -> a: A -> String = show [f a | f <- fs]
 fn part -> { y: Int } = { y: 1 }
 "#;
 
@@ -40,6 +43,9 @@ fn a_function_that_needs_a_field_the_caller_does_not_pass_is_rejected() {
         "let bad = takeArray [name]",
         "let bad = twice useName",
         "let bad = apply (part ()) name",
+        "let bad = both count name (part ())",
+        "let bad = pair (count, name) (part ())",
+        "let bad = all [count, name] (part ())",
         "let bad = Handler { run: name }",
         "let bad: { y: Int } -> String = name",
         "fn bad -> ({ y: Int } -> String) = name",
@@ -59,6 +65,14 @@ fn a_function_that_ignores_a_passed_field_is_accepted() {
         "let good: { x: String, y: Int } -> String = count",
         "let good = take count",
         "let good = apply { x: \"a\", y: 1 } count",
+        "let good = both count name { x: \"a\", y: 1 }",
+        "let good = both name count { x: \"a\", y: 1 }",
+        "let good = { x: \"a\", y: 1 } |> both count name",
+        "let good: { x: String, y: Int } -> String = both count name",
+        "let good = pair (count, name) { x: \"a\", y: 1 }",
+        "let good = all [count, name] { x: \"a\", y: 1 }",
+        "let good = all [name, count] { x: \"a\", y: 1 }",
+        "let good = [count, name, count]",
         "let good = useName (\\f -> f { x: \"a\", y: 1 })",
     ] {
         let errors = errors(expression);
