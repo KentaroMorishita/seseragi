@@ -32,6 +32,8 @@ fn some<A> xs: Array<{ o: O, a?: A }> -> Int = 1
 fn spare<A> xs: Array<{ o: O, a: A, b?: O }> -> Int = 1
 fn inside<A> xs: Array<{ o: O, i: { a?: A, n: Int } }> -> Int = 1
 fn both<A> xs: Array<{ o: O, a?: A, b: A }> -> Int = 1
+fn all<A> xs: Array<{ a?: A, y: Int }> -> Array<Maybe<A>> = map (\r -> r.a) xs
+fn held<A> r: { xs: Array<{ a?: A }> } -> Int = 1
 fn opt_array<A> xs: Array<{ a?: A, y: Int }> -> Int = 1
 "#;
 
@@ -179,6 +181,27 @@ fn elements_leave_an_optional_field_of_a_type_parameter_optional() {
     for expression in [
         "opt_array [{ a: 1, y: 1 }, { a: \"s\", y: 1 }]",
         "opt_array [{ a: 1 }]",
+    ] {
+        assert!(!errors(expression).is_empty(), "{expression}");
+    }
+}
+
+#[test]
+fn every_element_decides_a_type_parameter_of_an_optional_field() {
+    for expression in [
+        "all [{ y: 1 }, { a: 5, y: 1 }]",
+        "all [{ a: 5, y: 1 }, { y: 1 }]",
+        "all [{ y: 1 }, { y: 2 }, { a: Just 1, y: 1 }]",
+        "inside [{ o: { y: 1 }, i: { a: 1, n: 1 } }, { o: { y: 1 }, i: { n: 1 } }]",
+        "inside [{ o: { y: 1 }, i: { n: 1 } }, { o: { f: 1, y: 1 }, i: { a: 1, n: 1 } }]",
+        "held { xs: [{ a: 1 }, {}] }",
+        "held { xs: [{}, { a: 1 }] }",
+    ] {
+        assert_eq!(errors(expression), [] as [&str; 0], "{expression}");
+    }
+    for expression in [
+        "all [{ y: 1 }, { a: 1, y: 1 }, { a: \"s\", y: 1 }]",
+        "held { xs: [{}, { a: 1 }, { a: \"s\" }] }",
     ] {
         assert!(!errors(expression).is_empty(), "{expression}");
     }
