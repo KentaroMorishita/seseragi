@@ -174,11 +174,20 @@ export function body<Environment, Failure>(
             const part = parts[index] as MultipartPart<Environment, Failure>
             if (phase === "header") {
               phase = "body"
-              cursor = await part.body.stream.open(environment, context)
+              const opened = await part.body.stream.open(environment, context)
+              if (closed) {
+                await opened.close()
+                return { done: true, value: undefined }
+              }
+              cursor = opened
               return item(partHeader(multipart.boundary, part))
             }
             if (phase === "body") {
               const next = await (cursor as StreamCursor<Bytes>).next()
+              if (closed) {
+                await closeCursor()
+                return { done: true, value: undefined }
+              }
               if (!next.done) {
                 if (next.value.length === 0) continue
                 return item(next.value)
