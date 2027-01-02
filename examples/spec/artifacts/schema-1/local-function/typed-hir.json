@@ -114,6 +114,11 @@
           },
           {
             "kind": "function",
+            "returnType": {
+              "kind": "named",
+              "name": "Int",
+              "arguments": []
+            },
             "name": "countdown",
             "parameters": [
               {

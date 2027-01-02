@@ -376,12 +376,23 @@ pub(crate) fn type_block_with(
                         },
                     ));
                 }
+                let is_self_recursive = base_context
+                    .declaration_symbol(*name_span, SymbolKind::Function)
+                    .is_some_and(|symbol| {
+                        base_context
+                            .resolution
+                            .resolved()
+                            .references_within(value.span())
+                            .any(|reference| reference.target == Some(symbol))
+                    });
                 let retain_return_type = rec_group.is_some()
                     || (effect.is_none()
                         && type_parameters
                             .iter()
                             .all(|parameter| !parameter.is_constructor())
-                        && typed_result_has_optional_record_field(&expected.type_ref));
+                        && !typed_type_contains_hole(&expected.type_ref)
+                        && (is_self_recursive
+                            || typed_result_has_optional_record_field(&expected.type_ref)));
                 statements.push(TypedBlockStatement::Function {
                     rec_group: *rec_group,
                     return_type: retain_return_type.then(|| expected.type_ref.clone()),

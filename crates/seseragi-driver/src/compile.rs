@@ -318,7 +318,7 @@ mod tests {
         assert!(compiled
             .generated
             .typescript
-            .contains("const loop = (current: number) =>"));
+            .contains("const loop = (current: number): number =>"));
         assert!(
             compiled.generated.typescript.contains(&format!(
                 "(($ssrg$tailSlot0 = _ssrg_int_subtract(current, 1, $ssrg$source{}), $ssrg$tail) as never)",

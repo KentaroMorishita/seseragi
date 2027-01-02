@@ -58,6 +58,11 @@
         "statements": [
           {
             "kind": "local-function",
+            "returnType": {
+              "kind": "named",
+              "name": "Int",
+              "arguments": []
+            },
             "name": "loop",
             "parameters": [
               {
@@ -435,6 +440,11 @@
         "statements": [
           {
             "kind": "local-function",
+            "returnType": {
+              "kind": "named",
+              "name": "Int",
+              "arguments": []
+            },
             "name": "loop",
             "parameters": [
               {

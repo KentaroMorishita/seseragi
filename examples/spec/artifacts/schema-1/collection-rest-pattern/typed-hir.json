@@ -53,6 +53,11 @@
         "statements": [
           {
             "kind": "function",
+            "returnType": {
+              "kind": "named",
+              "name": "Int",
+              "arguments": []
+            },
             "name": "loop",
             "parameters": [
               {
@@ -429,6 +434,11 @@
         "statements": [
           {
             "kind": "function",
+            "returnType": {
+              "kind": "named",
+              "name": "Int",
+              "arguments": []
+            },
             "name": "loop",
             "parameters": [
               {
