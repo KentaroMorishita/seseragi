@@ -1580,16 +1580,30 @@ fn render_typescript_expr(expr: &TypeScriptExpr) -> String {
             items,
             asserted_type,
         } => {
+            let last_spread = items
+                .iter()
+                .rposition(|item| matches!(item, TypeScriptRecordValueItem::Spread { .. }));
             let value = format!(
                 "({{ {} }} as const)",
                 items
                     .iter()
-                    .map(|item| match item {
-                        TypeScriptRecordValueItem::Field { name, value } => format!(
-                            "{}: {}",
-                            object_property_key(name, true),
-                            render_typescript_expr(value)
-                        ),
+                    .enumerate()
+                    .map(|(index, item)| match item {
+                        TypeScriptRecordValueItem::Field { name, value } => {
+                            let entry = format!(
+                                "{}: {}",
+                                object_property_key(name, true),
+                                render_typescript_expr(value)
+                            );
+                            if last_spread.is_some_and(|last| index < last) {
+                                // Spread explicit fields preceding a later spread so
+                                // strict TypeScript does not reject later overrides
+                                // with TS2783 while preserving source evaluation order.
+                                format!("...({{ {entry} }} as const)")
+                            } else {
+                                entry
+                            }
+                        }
                         TypeScriptRecordValueItem::Spread { value, visible } => format!(
                             "...{}",
                             match visible {
