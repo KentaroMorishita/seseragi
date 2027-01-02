@@ -448,6 +448,8 @@ pub struct TypedInstanceMethod {
     pub name: String,
     pub scheme: TypedScheme,
     pub parameters: Vec<TypedParameter>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub return_type: Option<TypedType>,
     pub body: TypedExpr,
     pub origin: ByteSpan,
 }

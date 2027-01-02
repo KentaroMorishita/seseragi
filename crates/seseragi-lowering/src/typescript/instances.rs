@@ -123,6 +123,8 @@ pub struct TypeScriptInstanceMethod {
     #[serde(default, skip_serializing_if = "super::is_false")]
     pub is_async: bool,
     pub parameters: Vec<TypeScriptParameter>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub return_type: Option<TypeScriptType>,
     pub body: TypeScriptExpr,
     pub origin: SourceSpan,
 }
@@ -694,6 +696,20 @@ fn lower_method(
         context.imported_value_names,
         &scoped_types,
     )?;
+    let is_async = typescript_expr_contains_await(&body);
+    let return_type = if !is_async && type_constructor_parameters.is_empty() {
+        method
+            .return_type
+            .as_ref()
+            .filter(|ty| {
+                collect_type_runtime_requirement(ty, runtime_requirements);
+                crate::typescript::result_has_optional_record_field(ty)
+            })
+            .map(|ty| type_ref_from_core_type(ty, &scoped_types))
+            .transpose()?
+    } else {
+        None
+    };
     Ok(TypeScriptInstanceMethod {
         name: method.name.clone(),
         type_parameters: method.type_parameters.clone(),
@@ -712,7 +728,7 @@ fn lower_method(
                 })
             })
             .collect::<Lowered<Vec<_>>>()?,
-        is_async: typescript_expr_contains_await(&body),
+        is_async,
         parameters: method
             .parameters
             .iter()
@@ -725,6 +741,7 @@ fn lower_method(
                 )
             })
             .collect::<Lowered<Vec<_>>>()?,
+        return_type,
         body,
         origin: method.origin.clone(),
     })

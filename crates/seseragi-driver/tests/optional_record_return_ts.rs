@@ -1,6 +1,7 @@
-//! Regression test for #2885: functions returning a record with optional
-//! fields must emit a return type annotation so reading an omitted field
-//! directly from the call result passes `tsc --strict --noEmit`.
+//! Regression tests for #2885 and #2891: functions, block-local functions,
+//! and impl operators returning a record with optional fields must emit a
+//! return type annotation so reading an omitted field directly from the call
+//! result passes `tsc --strict --noEmit`.
 
 use serde_json::json;
 use seseragi_driver::{compile_module, BuildProfile, CompileInput};
@@ -70,9 +71,24 @@ fn omitted b: Bool -> O = { y: 1 }
 
 fn generic<A> b: Bool -> { f?: A, y: Int } = { y: 1 }
 
+fn block_local n: Int -> Maybe<Int> = {
+  fn g b: Int -> O = { y: b }
+  (g n).f
+}
+
+struct P { n: Int }
+
+impl P {
+  operator + self -> other: P -> O = { y: 10 }
+}
+
+let p = P { n: 1 }
+
 pub effect fn main = do {
   println (show (omitted True).f)
   println (show (generic<Int> True).f)
+  println (show (block_local 1))
+  println (show (p + p).f)
 }
 "#;
     let compiled = compile_module(

@@ -376,9 +376,15 @@ pub(crate) fn type_block_with(
                         },
                     ));
                 }
+                let retain_return_type = rec_group.is_some()
+                    || (effect.is_none()
+                        && type_parameters
+                            .iter()
+                            .all(|parameter| !parameter.is_constructor())
+                        && typed_result_has_optional_record_field(&expected.type_ref));
                 statements.push(TypedBlockStatement::Function {
                     rec_group: *rec_group,
-                    return_type: rec_group.map(|_| expected.type_ref.clone()),
+                    return_type: retain_return_type.then(|| expected.type_ref.clone()),
                     effect: effect.as_ref().and_then(|_| {
                         crate::typed::type_ref::effect_from_value_type(&expected.type_ref)
                     }),
@@ -553,4 +559,24 @@ fn inherit_enclosing_constraints(
         }
     }
     (scoped_evidence, inherited)
+}
+
+pub(crate) fn typed_result_has_optional_record_field(ty: &crate::TypedType) -> bool {
+    match ty {
+        crate::TypedType::Function { result, .. } => typed_result_has_optional_record_field(result),
+        crate::TypedType::Record { fields, .. } => {
+            fields.iter().any(|field| field.optional)
+                || fields
+                    .iter()
+                    .any(|field| typed_result_has_optional_record_field(&field.type_ref))
+        }
+        crate::TypedType::Tuple { elements } => {
+            elements.iter().any(typed_result_has_optional_record_field)
+        }
+        crate::TypedType::Named { arguments, .. }
+        | crate::TypedType::ExternalNamed { arguments, .. } => {
+            arguments.iter().any(typed_result_has_optional_record_field)
+        }
+        _ => false,
+    }
 }

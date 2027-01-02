@@ -74,6 +74,8 @@ pub struct CoreInstanceMethod {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub constraints: Vec<CoreInstanceConstraint>,
     pub parameters: Vec<super::CoreParameter>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub return_type: Option<CoreType>,
     pub body: super::CoreExpr,
     pub origin: SourceSpan,
 }
@@ -224,6 +226,10 @@ fn lower_method(source: &str, method: TypedInstanceMethod) -> Lowered<CoreInstan
             })
             .collect(),
         parameters: method.parameters.iter().map(lower_parameter).collect(),
+        return_type: method
+            .return_type
+            .map(lower_typed_type)
+            .filter(crate::typescript::result_has_optional_record_field),
         body: lower_expr(source, method.body)?,
         origin: source_span(source, method.origin),
     })

@@ -1986,6 +1986,7 @@ fn render_monad_sequence(
         ),
         TypeScriptStatement::LocalFunction {
             initializer_in_outer_scope,
+            return_type,
             name,
             type_parameters,
             constraints,
@@ -1994,13 +1995,14 @@ fn render_monad_sequence(
             ..
         } => {
             let parameters = evidence_parameters(parameters, 0, constraints);
-            let value = render_function_body(
+            let value = render_function_body_with_return(
                 type_parameters,
                 &parameters,
                 body,
                 false,
                 false,
                 (!initializer_in_outer_scope).then_some(name.as_str()),
+                return_type.as_ref(),
                 false,
             );
             if *initializer_in_outer_scope {
@@ -2070,6 +2072,7 @@ fn render_effect_sequence_with_result_renderer(
         ),
         TypeScriptStatement::LocalFunction {
             initializer_in_outer_scope,
+            return_type,
             name,
             type_parameters,
             constraints,
@@ -2078,13 +2081,14 @@ fn render_effect_sequence_with_result_renderer(
             ..
         } => {
             let parameters = evidence_parameters(parameters, 0, constraints);
-            let value = render_function_body(
+            let value = render_function_body_with_return(
                 type_parameters,
                 &parameters,
                 body,
                 false,
                 false,
                 (!initializer_in_outer_scope).then_some(name.as_str()),
+                return_type.as_ref(),
                 false,
             );
             if *initializer_in_outer_scope {
