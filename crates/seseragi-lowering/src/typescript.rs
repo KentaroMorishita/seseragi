@@ -1315,26 +1315,6 @@ pub fn lower_core_module_to_typescript_ir_with_options(
 // Start with closed value codecs whose TS representation introduces no nominal
 // type imports or dictionary stages. Other recursive schemes keep their existing
 // lowering until those contracts are carried through type/import planning.
-fn result_has_optional_record_field(ty: &crate::CoreType) -> bool {
-    match ty {
-        crate::CoreType::Function { result, .. } => result_has_optional_record_field(result),
-        crate::CoreType::Record { fields, .. } => {
-            fields.iter().any(|field| field.optional)
-                || fields
-                    .iter()
-                    .any(|field| result_has_optional_record_field(&field.type_ref))
-        }
-        crate::CoreType::Tuple { elements } => {
-            elements.iter().any(result_has_optional_record_field)
-        }
-        crate::CoreType::Named { arguments, .. }
-        | crate::CoreType::ExternalNamed { arguments, .. } => {
-            arguments.iter().any(result_has_optional_record_field)
-        }
-        _ => false,
-    }
-}
-
 fn recursive_value_annotation(ty: &TypeScriptType) -> bool {
     match ty {
         TypeScriptType::Bigint
@@ -1350,6 +1330,26 @@ fn recursive_value_annotation(ty: &TypeScriptType) -> bool {
         TypeScriptType::Maybe { element } => recursive_value_annotation(element),
         TypeScriptType::Either { error, value } => {
             recursive_value_annotation(error) && recursive_value_annotation(value)
+        }
+        _ => false,
+    }
+}
+
+fn result_has_optional_record_field(ty: &crate::CoreType) -> bool {
+    match ty {
+        crate::CoreType::Function { result, .. } => result_has_optional_record_field(result),
+        crate::CoreType::Record { fields, .. } => {
+            fields.iter().any(|field| field.optional)
+                || fields
+                    .iter()
+                    .any(|field| result_has_optional_record_field(&field.type_ref))
+        }
+        crate::CoreType::Tuple { elements } => {
+            elements.iter().any(result_has_optional_record_field)
+        }
+        crate::CoreType::Named { arguments, .. }
+        | crate::CoreType::ExternalNamed { arguments, .. } => {
+            arguments.iter().any(result_has_optional_record_field)
         }
         _ => false,
     }
