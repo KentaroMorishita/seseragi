@@ -465,3 +465,38 @@ test("long benchmark body and cleanup timers respect the host limit and are canc
   expect(stderr).toBe("")
   expect(code).toBe(0)
 })
+
+test("baseline strings must decode to Unicode scalars", async () => {
+  let clock = 0
+  const report = await runBenchmarks(
+    [{ name: "main", benchmarks: benchmark("case😀", () => {}) }],
+    config,
+    metadata,
+    {
+      nowNs: () => {
+        clock += 1_000_000
+        return clock
+      },
+    }
+  )
+  for (const sequence of ["\\uD800", "\\uDC00", "\\uDC00\\uD800"]) {
+    const lone = JSON.parse(`"${sequence}"`) as string
+    for (const key of ["name", "stdout", "stderr"] as const) {
+      const invalid = structuredClone(report)
+      invalid.cases[0]![key] += lone
+      expect(() => compareBaseline(report, invalid)).toThrow("surrogate")
+    }
+    const invalid = structuredClone(report)
+    invalid.metadata.host.cpu += lone
+    expect(() => validateBaseline(invalid)).toThrow("surrogate")
+  }
+  const baseline = structuredClone(report)
+  baseline.cases[0]!.stdout = "😀�"
+  baseline.cases[0]!.stderr = "\\uD800"
+  const escaped = JSON.stringify(baseline).replaceAll("😀", "\\uD83D\\uDE00")
+  const decoded = validateBaseline(JSON.parse(escaped))
+  expect(decoded).toEqual(baseline)
+  expect(compareBaseline(report, decoded).map((item) => item.status)).toEqual([
+    "unchanged",
+  ])
+})

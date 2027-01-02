@@ -1,4 +1,5 @@
 import { type BenchmarkReport, summarize } from "./benchmark-runner"
+import { isScalarText } from "./scalar-text"
 
 export type BenchmarkComparison = {
   name: string
@@ -17,10 +18,15 @@ function object(value: unknown): Record<string, unknown> {
     throw new Error("invalid benchmark baseline object")
   return value as Record<string, unknown>
 }
+function scalarText(value: string): string {
+  if (!isScalarText(value))
+    throw new Error("unpaired surrogate in benchmark baseline")
+  return value
+}
 function text(value: unknown): string {
   if (typeof value !== "string" || !value.length)
     throw new Error("invalid baseline identity")
-  return value
+  return scalarText(value)
 }
 function finite(value: unknown, minimum = 0): number {
   if (typeof value !== "number" || !Number.isFinite(value) || value < minimum)
@@ -90,6 +96,8 @@ export function validateBaseline(value: unknown): BenchmarkReport {
     }
     if (typeof entry.stdout !== "string" || typeof entry.stderr !== "string")
       throw new Error("invalid capture metadata")
+    scalarText(entry.stdout)
+    scalarText(entry.stderr)
   }
   return value as BenchmarkReport
 }
