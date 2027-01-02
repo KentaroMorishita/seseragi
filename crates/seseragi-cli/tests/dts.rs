@@ -1,3 +1,6 @@
+#[path = "support/project_artifacts.rs"]
+mod project_artifacts;
+
 use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -168,13 +171,6 @@ fn executes_every_dts_fixture_through_the_cli_product_route() {
         let directory = tempfile::tempdir().unwrap();
         let package = directory.path().join("package");
         copy_directory(&fixture(name), &package);
-        let expectation: Value =
-            serde_json::from_slice(&fs::read(package.join("project.expect.json")).unwrap())
-                .unwrap();
-        let artifacts = expectation["artifacts"]
-            .as_array()
-            .filter(|items| !items.is_empty())
-            .unwrap_or_else(|| panic!("{name}: expected a non-empty artifacts array"));
         let converted = run(&["dts", "convert", package.to_str().unwrap()]);
         assert_eq!(
             converted.status.code(),
@@ -182,21 +178,7 @@ fn executes_every_dts_fixture_through_the_cli_product_route() {
             "{name}: {}",
             String::from_utf8_lossy(&converted.stderr)
         );
-        for (index, artifact) in artifacts.iter().enumerate() {
-            let read = |field: &str| {
-                let path = artifact[field].as_str().unwrap_or_else(|| {
-                    panic!("{name}: expected a string at artifacts[{index}].{field}")
-                });
-                fs::read_to_string(package.join(path)).unwrap_or_else(|error| {
-                    panic!("{name}: artifacts[{index}].{field} ({path}): {error}")
-                })
-            };
-            assert_eq!(
-                read("output"),
-                read("snapshot"),
-                "{name}: artifacts[{index}]"
-            );
-        }
+        project_artifacts::assert_artifacts(name, &fixture(name), &package);
     }
 
     for (name, code) in [
