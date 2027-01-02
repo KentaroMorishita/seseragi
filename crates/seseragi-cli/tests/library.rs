@@ -1,5 +1,7 @@
 //! `build --emit library` (spec 7.12, 7.14): TypeScript calls a package.
 
+#[path = "support/project_artifacts.rs"]
+mod project_artifacts;
 #[path = "support/project_diagnostics.rs"]
 mod project_diagnostics;
 
@@ -331,7 +333,10 @@ fn a_name_the_package_already_writes_stops_the_build() {
 
 #[test]
 fn declarations_alone_match_the_specified_form() {
-    let fixture = repository().join("examples/spec/fixtures/projects/typescript-abi-generic");
+    let name = "typescript-abi-generic";
+    let fixture = repository()
+        .join("examples/spec/fixtures/projects")
+        .join(name);
     let package = package(
         "declarations",
         "[exports]\n\".\" = \"api\"\n",
@@ -344,10 +349,7 @@ fn declarations_alone_match_the_specified_form() {
         &package.0,
         &["build", ".", "--emit", "declarations", "--out-dir", "dist"],
     ));
-    assert_eq!(
-        fs::read_to_string(package.0.join("dist/api.d.ts")).unwrap(),
-        fs::read_to_string(fixture.join("expected/api.d.ts")).unwrap()
-    );
+    project_artifacts::assert_artifacts(name, &fixture, &package.0);
     assert!(!package.0.join("dist/api.js").exists());
 }
 
