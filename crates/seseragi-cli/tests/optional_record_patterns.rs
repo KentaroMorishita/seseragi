@@ -186,3 +186,8 @@ fn check_fixture(name: &str) {
     assert_eq!(output.stdout, expected, "native");
     assert!(output.stderr.is_empty(), "{output:?}");
 }
+
+#[test]
+fn branches_with_different_record_fields_take_the_written_type() {
+    check_fixture("branch-record-fields");
+}

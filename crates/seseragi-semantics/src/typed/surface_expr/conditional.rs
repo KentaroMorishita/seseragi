@@ -1,7 +1,7 @@
 use crate::{TypedExpr, TypedType};
 use seseragi_syntax::{ByteSpan, SurfaceExpr};
 
-use super::hidden_fields::agree_on_shown_fields;
+use super::hidden_fields::{agree_on_expected_type, agree_on_shown_fields};
 use super::open_branch::{retype_against_siblings, share_open_type};
 use super::{
     primitive_type_is, type_surface_expression, PureExpressionContext, Reader,
@@ -94,6 +94,7 @@ pub(crate) fn type_if_with(
         )
     });
     agree_on_shown_fields(&mut branches, context);
+    agree_on_expected_type(&mut branches, context);
     let [then_branch, else_branch] = branches;
     let condition_type = inferred_type_from_expr(&condition.value);
     let then_type = application_argument_type_from_expr(&then_branch.value);

@@ -5,10 +5,15 @@
 //! a `String`. A value that takes such a type is rebuilt from the fields that
 //! its earlier type shows.
 
+use super::open_branch::checked_value;
 use super::{PureExpressionContext, SurfaceExpressionAnalysis};
 use crate::typed::effect_analysis::expression_origin;
-use crate::typed::semantic_types::{semantic_values_are_compatible, SemanticValueType};
-use crate::typed::type_ref::inferred_type_from_expr;
+use crate::typed::functions::is_effect_or_stream;
+use crate::typed::semantic_types::{
+    is_standard_never_value, semantic_values_are_compatible, semantic_values_have_same_identity,
+    SemanticValueType,
+};
+use crate::typed::type_ref::{inferred_type_from_expr, typed_type_contains_hole};
 use crate::{
     SymbolId, TypedBlockStatement, TypedExpr, TypedParameter, TypedPattern, TypedRecordValueItem,
     TypedType,
@@ -293,6 +298,35 @@ fn retype_literal(analysis: &mut SurfaceExpressionAnalysis, expected: &SemanticV
         analysis.semantic_type = expected.key.clone();
     }
     takes
+}
+
+/// Gives `branches` that differ the expected type, where each one fits it. The
+/// branches must agree, but `{ y: 1 }` and `{ f: 1, y: 1 }` are both values of
+/// `{ f?: Int, y: Int }`. Effects join their channels instead.
+pub(super) fn agree_on_expected_type(
+    branches: &mut [SurfaceExpressionAnalysis],
+    context: &PureExpressionContext<'_>,
+) {
+    let Some(expected) = context.expected().filter(|expected| {
+        !typed_type_contains_hole(&expected.type_ref) && !is_effect_or_stream(&expected.type_ref)
+    }) else {
+        return;
+    };
+    let values = branches.iter().map(checked_value).collect::<Vec<_>>();
+    let agree = values
+        .windows(2)
+        .all(|pair| semantic_values_have_same_identity(&pair[0], &pair[1]));
+    let fits = |value: &SemanticValueType| {
+        is_standard_never_value(value)
+            || !typed_type_contains_hole(&value.type_ref)
+                && semantic_values_are_compatible(expected, value)
+    };
+    if agree || !values.iter().all(fits) {
+        return;
+    }
+    for branch in branches {
+        convert_records(branch, expected);
+    }
 }
 
 /// Gives the record literals among `branches` the expected type when another

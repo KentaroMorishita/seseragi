@@ -1,0 +1,47 @@
+// Each branch takes the written type on its own, so their fields may differ (#2883).
+alias Item = { note?: String, y: Int }
+
+struct Box { item: Item }
+
+fn hidden y: Int -> { y: Int } = {
+  let record: { note: Int, y: Int } = { note: 1, y: y }
+  record
+}
+
+fn noted y: Int -> { note: String, y: Int } = { note: "n", y: y }
+
+fn shown item: Item -> String = show item.note + " " + show item.y
+
+fn byIf b: Bool -> Item = if b then { y: 1 } else { note: "a", y: 2 }
+
+fn byMatch n: Int -> Item = match n {
+  0 -> { y: 3 }
+  1 -> hidden 4
+  2 -> noted 5
+  _ -> { note: "b", y: 6, extra: True }
+}
+
+fn nested a: Bool -> b: Bool -> Item =
+  if a then (if b then noted 7 else hidden 8) else { y: 9 }
+
+fn inside b: Bool -> Maybe<Item> = if b then Just ({ y: 10 }) else Just (noted 11)
+
+fn fewer b: Bool -> { y: Int } = if b then { y: 12 } else noted 13
+
+fn optional<A> b: Bool -> value: A -> { value?: A, y: Int } =
+  if b then { y: 14 } else { value: value, y: 15 }
+
+fn valueOf<A> record: { value?: A, y: Int } -> Maybe<A> = record.value
+
+pub effect fn main = do {
+  println $ show (map (\b -> shown (byIf b)) [True, False])
+  println $ show (map (\n -> shown (byMatch n)) [0, 1, 2, 3])
+  println $ shown (nested True True)
+  println $ shown (nested True False)
+  println $ shown (nested False True)
+  println $ show (map shown (inside True))
+  println $ show (map shown (inside False))
+  println $ show (fewer True) + show (fewer False)
+  println $ show (valueOf (optional True "v")) + show (valueOf (optional False "v"))
+  println $ shown (Box { item: if True then hidden 16 else noted 17 }).item
+}
