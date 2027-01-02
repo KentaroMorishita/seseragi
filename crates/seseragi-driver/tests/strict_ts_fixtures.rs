@@ -17,9 +17,7 @@ const KNOWN_FAILURES: &[(&str, &[(&str, usize)])] = &[
         "local-recursion",
         &[("TS7022", 1), ("TS7023", 4), ("TS7024", 11)],
     ),
-    ("local-tail-recursion", &[("TS2322", 2)]),
     ("record-spread", &[("TS2783", 1)]),
-    ("tail-evidence", &[("TS2322", 2)]),
 ];
 
 fn repository_root() -> PathBuf {

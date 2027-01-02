@@ -1201,7 +1201,7 @@ fn render_function_body_with_return(
             if scalar_tail_loop {
                 scalar_tail::render(body, name, parameters)
             } else {
-                render_tail_recursive_body(body, name, parameters)
+                render_tail_recursive_body(body, name, type_parameters, parameters)
             }
         }
         _ => render_typescript_expr(body),
@@ -1298,9 +1298,15 @@ pub(crate) fn contains_direct_self_tail_call(
 fn render_tail_recursive_body(
     body: &TypeScriptExpr,
     self_name: &str,
+    type_parameters: &[seseragi_syntax::TypeParameter],
     parameters: &[crate::TypeScriptParameter],
 ) -> String {
     let rendered_body = render_tail_position_expr(body, self_name, parameters.len());
+    // When a generic function's tail calls instantiate its type parameters
+    // differently (e.g. swapping `A` and `B`), the mutable trampoline slots
+    // hold values of different instantiations across iterations.
+    let widen_slots = !type_parameters.is_empty()
+        && has_polymorphic_self_tail_call(body, self_name, type_parameters, parameters);
     // Curried arguments belong to the reusable outer closures, and closures
     // created by the body must retain the values of their own iteration.
     // Keep mutable loop state in dedicated slots separate from both sets of
@@ -1309,9 +1315,14 @@ fn render_tail_recursive_body(
         .iter()
         .enumerate()
         .map(|(index, parameter)| {
+            let slot_type = if widen_slots {
+                "unknown"
+            } else {
+                parameter.type_name.as_str()
+            };
             format!(
-                "let $ssrg$tailSlot{index}: {} = {};",
-                parameter.type_name, parameter.name
+                "let $ssrg$tailSlot{index}: {slot_type} = {};",
+                parameter.name
             )
         })
         .collect::<Vec<_>>()
@@ -1320,16 +1331,103 @@ fn render_tail_recursive_body(
         .iter()
         .enumerate()
         .map(|(index, parameter)| {
-            format!(
-                "const {}: {} = $ssrg$tailSlot{index};",
-                parameter.name, parameter.type_name
-            )
+            if widen_slots {
+                format!(
+                    "const {}: {} = $ssrg$tailSlot{index} as {};",
+                    parameter.name, parameter.type_name, parameter.type_name
+                )
+            } else {
+                format!(
+                    "const {}: {} = $ssrg$tailSlot{index};",
+                    parameter.name, parameter.type_name
+                )
+            }
         })
         .collect::<Vec<_>>()
         .join(" ");
     format!(
         "{{ const $ssrg$tail = {{}}; {initial_slots} while (true) {{ {iteration_bindings} const $ssrg$result = {rendered_body}; if (($ssrg$result as unknown) === $ssrg$tail) {{ continue; }} return $ssrg$result; }} }}"
     )
+}
+
+fn has_polymorphic_self_tail_call(
+    expr: &TypeScriptExpr,
+    self_name: &str,
+    type_parameters: &[seseragi_syntax::TypeParameter],
+    parameters: &[crate::TypeScriptParameter],
+) -> bool {
+    if let Some((_, _, value, _)) = source_action(expr) {
+        return has_polymorphic_self_tail_call(value, self_name, type_parameters, parameters);
+    }
+    match expr {
+        TypeScriptExpr::CheckedResult { value, .. } => {
+            has_polymorphic_self_tail_call(value, self_name, type_parameters, parameters)
+        }
+        TypeScriptExpr::Call {
+            callee,
+            arguments,
+            type_arguments,
+            ..
+        } if callee == self_name && arguments.len() == parameters.len() => {
+            if !type_arguments.is_empty() {
+                let outer = type_parameters
+                    .iter()
+                    .map(|parameter| parameter.name.as_str())
+                    .collect::<Vec<_>>();
+                let call_args = type_arguments
+                    .iter()
+                    .map(render_typescript_type)
+                    .collect::<Vec<_>>();
+                if call_args.len() != outer.len()
+                    || call_args
+                        .iter()
+                        .zip(&outer)
+                        .any(|(actual, expected)| actual != expected)
+                {
+                    return true;
+                }
+            }
+            arguments.iter().enumerate().any(|(index, argument)| {
+                if let TypeScriptExpr::Identifier { name } = argument {
+                    parameters.iter().any(|other| {
+                        other.name == *name && other.type_name != parameters[index].type_name
+                    })
+                } else {
+                    false
+                }
+            })
+        }
+        TypeScriptExpr::Conditional {
+            then_branch,
+            else_branch,
+            ..
+        } => {
+            has_polymorphic_self_tail_call(then_branch, self_name, type_parameters, parameters)
+                || has_polymorphic_self_tail_call(
+                    else_branch,
+                    self_name,
+                    type_parameters,
+                    parameters,
+                )
+        }
+        TypeScriptExpr::Decision { branches, .. } => branches.iter().any(|branch| {
+            !branch
+                .bindings
+                .iter()
+                .any(|binding| binding.name == self_name)
+                && has_polymorphic_self_tail_call(
+                    &branch.value,
+                    self_name,
+                    type_parameters,
+                    parameters,
+                )
+        }),
+        TypeScriptExpr::Sequence { statements, result } => {
+            !statements_bind_name(statements, self_name)
+                && has_polymorphic_self_tail_call(result, self_name, type_parameters, parameters)
+        }
+        _ => false,
+    }
 }
 
 fn render_tail_position_expr(expr: &TypeScriptExpr, self_name: &str, arity: usize) -> String {
