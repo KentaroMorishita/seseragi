@@ -214,8 +214,13 @@ impl Backend<'_> {
             CorePattern::Record { fields, .. } => {
                 for field in fields {
                     let item = self.fresh();
+                    let accessor = if field.optional {
+                        "optional_field"
+                    } else {
+                        "field"
+                    };
                     body.push_str(&format!(
-                        "let {item} = {value}.field({});",
+                        "let {item} = {value}.{accessor}({});",
                         quoted(&field.name)
                     ));
                     body.push_str(&self.comprehension_pattern(
