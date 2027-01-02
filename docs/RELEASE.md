@@ -25,9 +25,17 @@ toolchain version、protocol、analysis schemaをmanifestと照合します。
 ```sh
 bun run release:bump -- 0.4.1
 # CHANGELOG.mdへ0.4.1のentryを追加
-bun run build:playground:wasm
+# apps/playground/src/wasm/pkg は Ubuntu 24.04 の CI で生成したものを取り込む
 bun run release:check
 ```
+
+`apps/playground/src/wasm/pkg/seseragi_wasm_bg.wasm` は、GitHub Actions の `dts-portable.yml` を
+`workflow_dispatch`（`refresh_artifact=true`）で実行して Ubuntu 24.04 上で生成した
+`canonical-playground-wasm-<sha>` をコミットします。macOS のローカル環境で
+`bun run build:playground:wasm` を実行して生成したものは、ツールチェーンの版を揃えても
+ホスト OS の違いで Cargo の `-C metadata` と `extra-filename` が変わるため、
+`convert (ubuntu-24.04)` の比較に失敗します。手元の `bun run build:playground:wasm` は
+動作確認にだけ使ってください。
 
 `release:bump`はcanonicalなCargo workspace versionと派生JavaScript manifestだけを
 更新します。WASM packageはRust crate metadataから生成されるため、必ずgeneratorを通します。
