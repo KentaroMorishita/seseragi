@@ -101,6 +101,9 @@
           },
           {
             "kind": "local-function",
+            "returnType": {
+              "kind": "number"
+            },
             "name": "countdown",
             "parameters": [
               {

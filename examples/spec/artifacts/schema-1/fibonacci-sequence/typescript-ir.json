@@ -85,6 +85,9 @@
         "statements": [
           {
             "kind": "local-function",
+            "returnType": {
+              "kind": "number"
+            },
             "name": "loop",
             "parameters": [
               {
