@@ -22,6 +22,13 @@ fn closed value: Maybe<{ item: Item }> -> String = match value {
   Nothing -> "none"
 }
 
+fn rows<A> values: Array<Tagged<A>> -> String =
+  show (map (\value -> noteOf value.item) values)
+
+// Every element helps to decide `A`, whether it has the optional field or not (#2880).
+fn ranks<A> values: Array<{ rank?: A, y: Int }> -> Array<Maybe<A>> =
+  map (\value -> value.rank) values
+
 fn plain -> { y: Int } = { y: 5 }
 
 pub effect fn main = do {
@@ -32,4 +39,11 @@ pub effect fn main = do {
   println $ inner { box: { item: { y: 1 }, tag: 1 }, size: 1 }
   println $ maybe (Just ({ item: { y: 1 }, tag: 1 }))
   println $ closed (Just ({ item: { note: "c", y: 1 } }))
+  println $
+    rows [
+      { item: { note: "d", y: 1 }, tag: Nothing },
+      { item: { y: 1 }, tag: Just 1 }
+    ]
+  println $ show (ranks [{ y: 1 }, { rank: 5, y: 1 }])
+  println $ show (ranks [{ rank: "a", y: 1 }, { y: 1 }])
 }
