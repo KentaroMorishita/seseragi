@@ -268,3 +268,27 @@ fn local_let_headers_join_without_consuming_the_next_item() {
     let commented = "let a = {\n  let x // value\n    = 1\n  x\n}\n";
     assert_eq!(format(commented).as_deref(), Some(commented));
 }
+
+#[test]
+fn nested_items_count_the_following_comma() {
+    for (outer, prefix, left, right, rest) in [
+        ("[", "", "[", "]", r#"["c", "d"]]"#),
+        ("[", "", "(", ")", r#"("c", "d")]"#),
+        ("{", "xs: ", "[", "]", "y: 1 }"),
+    ] {
+        for overflow in [false, true] {
+            let value = "a".repeat(76 + usize::from(overflow) - prefix.len());
+            let child = format!(r#"{left}"{value}", "b"{right}"#);
+            let source = format!("let a = {outer}{prefix}{child}, {rest}\n");
+            let output = format(&source).unwrap();
+            assert!(output.lines().all(|line| line.len() <= 88), "{output}");
+            if !overflow {
+                assert_eq!(
+                    output.lines().nth(1).unwrap(),
+                    format!("  {prefix}{child},")
+                );
+            }
+            assert_eq!(format(&output).unwrap(), output);
+        }
+    }
+}
