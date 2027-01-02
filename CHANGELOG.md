@@ -1,5 +1,17 @@
 # Change Log
 
+## [0.99.3] - 2027-01-02
+
+### Fixed
+
+- Array and collection literals passed to generic functions let elements with different or omitted fields decide the type parameter, regardless of element order (#2863, #2878, #2880).
+- The formatter accounts for indentation when deciding whether to break parenthesized expressions placed on the line after `=` (#2871).
+- Native `std/stdin` line reads resume from the start of the partial line when cancelled mid-line (#2872).
+
+### Tests
+
+- Sweep all standalone `examples/spec/fixtures/rust-backend` fixtures through a single strict `tsc --noEmit` invocation in a parallel CI job (`strict-ts-fixtures`), tracking known remaining failures by exact error code and count (#2835).
+
 ## [0.99.2] - 2027-01-02
 
 ### Fixed
