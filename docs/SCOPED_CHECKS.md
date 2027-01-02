@@ -19,7 +19,7 @@
 | Rust のコード（コンパイラー、CLI、LSP） | `bun run check:rust`。1つのクレートだけなら `bun run check:rust -- -p <crate>` |
 | コンパイラーの中間成果物の形 | 下の[各チェックの中身](#各チェックの中身)の「コンパイラーの成果物」 |
 | fixture（`examples/spec/fixtures/`） | `bun run check:conformance`。対象のフォルダーを引数で絞れる |
-| コンパイラー、実行時の約束、WASM のアダプター | `bun run build:playground:wasm` で WASM を作り直し、`bun run check:wasm` |
+| コンパイラー、実行時の約束、WASM のアダプター | Ubuntu 24.04 の `dts-portable.yml`（`workflow_dispatch`, `refresh_artifact=true`）で生成した WASM を取り込み、`bun run check:wasm`。macOS での `bun run build:playground:wasm` は動作確認用（ホスト OS の違いでバイナリが一致しない） |
 | `.d.ts` の変換 | `bun run check:dts:wasm`、`bun run check:dts:npm` |
 | native の標準 API | [native の標準 API のテスト](#native-の標準-api-のテスト)の該当する行 |
 | プログラムの WASM | `cargo test -p seseragi-cli --test program_wasm` |
