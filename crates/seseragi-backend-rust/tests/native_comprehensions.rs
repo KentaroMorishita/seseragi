@@ -221,3 +221,24 @@ fn comprehensions_reject_unproven_result_source_element_guard_and_iterable_evide
         }
     }
 }
+
+#[test]
+fn comprehensions_handle_optional_record_fields() {
+    let source = r#"
+pub fn probe -> (Array<Int>, Array<Int>) = {
+  let items: Array<{ x?: Int, y: Int }> = [{ x: 1, y: 10 }, { y: 20 }, { x: 3, y: 30 }]
+  ([v | { x?: Just v } <- items], [y | { x?: Nothing, y } <- items])
+}
+"#;
+    let artifact = emit(source);
+    let scratch = Scratch::new();
+    let output = Command::new(scratch.compile(&artifact.source))
+        .env("PATH", "")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).trim(),
+        "([1, 3], [20])"
+    );
+}
