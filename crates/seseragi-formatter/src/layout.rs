@@ -1947,6 +1947,12 @@ fn mark_expanded_groups(
         {
             continue;
         }
+        // A nested item keeps its comma on the line with its closing delimiter.
+        let trailing_comma = local.depth(position) > 0
+            && indices.get(close + 1).is_some_and(|next| {
+                tokens[*next].kind == TokenKind::PunctuationComma
+                    && !delimiters.separates_type_arguments(*next)
+            });
         let group_width = if paren && (application_or_pipeline_group || local.depth(position) == 0)
         {
             display_width(&render_flat(&indices[position..=close], tokens, angles))
@@ -1961,6 +1967,7 @@ fn mark_expanded_groups(
         });
         let group_is_long = group_width
             + (base_indent + local.depth(position) + usize::from(rhs_continuation)) * 2
+            + usize::from(trailing_comma)
             > line_width;
         if member_body || group_is_long {
             expanded.insert(position);
