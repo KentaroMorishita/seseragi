@@ -6,3 +6,5 @@ Nothing
 Nothing
 Just c
 [Just d, Nothing]
+[Nothing, Just 5]
+[Just a, Nothing]

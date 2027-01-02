@@ -365,6 +365,7 @@ pub(crate) fn infer(
         skips_unknown: false,
         widens_effects: false,
         narrower_records: Vec::new(),
+        element_types: BTreeMap::new(),
     };
     let environment = inference_environment(context, [expression]);
     let value = match operator_reference {
@@ -547,13 +548,19 @@ pub(super) fn infer_call_arguments(
         skips_unknown: false,
         widens_effects: false,
         narrower_records: Vec::new(),
+        element_types: BTreeMap::new(),
     };
     let mut result = inference.signature(signature, None);
     let mut inferred = Vec::new();
+    let mut parameters = Vec::new();
     for argument in arguments {
         let actual = inference.expression(argument, &environment)?;
         let next = inference.fresh();
         inference.unify(&result, &function(actual.clone(), next.clone()))?;
+        if let TypedType::Function { parameter, .. } = inference.resolve(&result) {
+            inference.relate_elements(&parameter, argument);
+            parameters.push(*parameter);
+        }
         inferred.push(actual);
         result = next;
     }
@@ -582,16 +589,24 @@ pub(super) fn infer_call_arguments(
             .map(|(index, (value, argument))| {
                 let declared = super::declared_type::argument(signature, index, None)
                     .unwrap_or(TypedType::Hole);
-                solved(value).filter(|solved| {
-                    // A literal has its own type, whatever it meets.
-                    matches!(
-                        super::application::ungrouped(argument),
-                        SurfaceExpr::Record { .. }
-                    ) || (!settles_optional_field(&solved.type_ref, &declared)
-                        && !narrower
-                            .iter()
-                            .any(|record| mentions_undeclared(&solved.type_ref, &declared, record)))
-                })
+                let is_whole = |solved: &SemanticValueType| {
+                    !narrower
+                        .iter()
+                        .any(|record| mentions_undeclared(&solved.type_ref, &declared, record))
+                };
+                let value = solved(value)?;
+                // A literal has its own type, whatever it meets.
+                let is_record = matches!(
+                    super::application::ungrouped(argument),
+                    SurfaceExpr::Record { .. }
+                );
+                // The arguments may decide the type parameters even where the
+                // type of a literal does not show an optional field.
+                if settles_optional_field(&value.type_ref, &declared) {
+                    let whole = solved(parameters.get(index)?).filter(is_whole);
+                    return whole.or_else(|| is_record.then_some(value));
+                }
+                (is_record || is_whole(&value)).then_some(value)
             })
             .collect(),
         result: solved(&result),
@@ -633,6 +648,7 @@ pub(super) fn infer_failure_successes(
         skips_unknown: false,
         widens_effects: true,
         narrower_records: Vec::new(),
+        element_types: BTreeMap::new(),
     };
     let callee = inference.signature(signature, None);
     let expected = expected.map(|expected| inference.holes_as_variables(&expected.type_ref));
@@ -711,6 +727,7 @@ pub(crate) fn infer_closed_type(
         skips_unknown: false,
         widens_effects: false,
         narrower_records: Vec::new(),
+        element_types: BTreeMap::new(),
     };
     let inferred = inference.expression(value, &environment)?;
     inference.solve_outputs()?;
@@ -738,6 +755,7 @@ pub(super) fn infer_branch_result(
         skips_unknown: false,
         widens_effects: false,
         narrower_records: Vec::new(),
+        element_types: BTreeMap::new(),
     };
     let yes = inference.expression(then_branch, &environment)?;
     let no = inference.expression(else_branch, &environment)?;
@@ -767,6 +785,7 @@ pub(super) fn infer_collection_element(
         skips_unknown: false,
         widens_effects: false,
         narrower_records: Vec::new(),
+        element_types: BTreeMap::new(),
     };
     let element = inference.fresh();
     for expression in elements {
@@ -870,6 +889,7 @@ pub(super) fn infer_binary_operands(
         skips_unknown: false,
         widens_effects: false,
         narrower_records: Vec::new(),
+        element_types: BTreeMap::new(),
     };
     let left = inference.expression(left, &environment)?;
     let right = inference.expression(right, &environment)?;
@@ -910,6 +930,7 @@ pub(super) fn infer_match_scrutinee(
         skips_unknown: false,
         widens_effects: false,
         narrower_records: Vec::new(),
+        element_types: BTreeMap::new(),
     };
     let input = inference.expression(scrutinee, &environment)?;
     let result = inference.fresh();
@@ -1013,6 +1034,9 @@ struct Inference<'a, 'b> {
     /// Records that met one with more optional fields. A variable keeps the
     /// record it met first, which may be one of these.
     narrower_records: Vec<TypedType>,
+    /// The type of each element of an array or list literal, by its position.
+    /// A variable for all of them keeps only what the first ones decide.
+    element_types: BTreeMap<(usize, usize), TypedType>,
 }
 impl Inference<'_, '_> {
     fn instance_heads(
@@ -1435,6 +1459,52 @@ impl Inference<'_, '_> {
             if related.is_none() {
                 self.relate_shared_fields(&left.type_ref, &right.type_ref);
             }
+        }
+    }
+    /// Relates every element of the array and list literals in `expression` to
+    /// the `declared` type. In `[{ y: 1 }, { a: 5, y: 1 }]` for
+    /// `Array<{ a?: A, y: Int }>`, only the second element decides `A`.
+    fn relate_elements(&mut self, declared: &TypedType, expression: &SurfaceExpr) {
+        match (
+            self.resolve(declared),
+            super::application::ungrouped(expression),
+        ) {
+            (
+                TypedType::Named { arguments, .. } | TypedType::ExternalNamed { arguments, .. },
+                SurfaceExpr::Array { elements, .. } | SurfaceExpr::List { elements, .. },
+            ) => {
+                let [declared] = arguments.as_slice() else {
+                    return;
+                };
+                for element in elements {
+                    let span = element.span();
+                    if let Some(actual) = self.element_types.get(&(span.start, span.end)).cloned() {
+                        let related = self.attempt(|inference| inference.unify(declared, &actual));
+                        if related.is_none() {
+                            self.relate_shared_fields(declared, &actual);
+                        }
+                    }
+                    self.relate_elements(declared, element);
+                }
+            }
+            (TypedType::Record { fields, .. }, SurfaceExpr::Record { items, .. }) => {
+                for item in items {
+                    let SurfaceRecordItem::Field { name, value, .. } = item else {
+                        continue;
+                    };
+                    if let Some(field) = fields.iter().find(|field| field.name == *name) {
+                        self.relate_elements(&field.type_ref, value);
+                    }
+                }
+            }
+            (TypedType::Tuple { elements: declared }, SurfaceExpr::Tuple { elements, .. })
+                if declared.len() == elements.len() =>
+            {
+                for (declared, element) in declared.iter().zip(elements) {
+                    self.relate_elements(declared, element);
+                }
+            }
+            _ => {}
         }
     }
     /// Keeps what `equations` decide only when all of them hold.
@@ -1974,7 +2044,10 @@ impl Inference<'_, '_> {
                     // error to report. Skip it, so its siblings still give the
                     // rest of the call its expectations: `[html.h1 {...}, 42]`
                     // still gives `h1` the surrounding Action.
+                    let span = value.span();
                     let value = self.expression(value, environment)?;
+                    self.element_types
+                        .insert((span.start, span.end), value.clone());
                     let before = (self.substitutions.clone(), self.obligations.len());
                     if self.unify(&element, &value).is_none() {
                         self.substitutions = before.0;
