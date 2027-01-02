@@ -32,6 +32,7 @@ fn some<A> xs: Array<{ o: O, a?: A }> -> Int = 1
 fn spare<A> xs: Array<{ o: O, a: A, b?: O }> -> Int = 1
 fn inside<A> xs: Array<{ o: O, i: { a?: A, n: Int } }> -> Int = 1
 fn both<A> xs: Array<{ o: O, a?: A, b: A }> -> Int = 1
+fn opt_array<A> xs: Array<{ a?: A, y: Int }> -> Int = 1
 "#;
 
 fn errors(expression: &str) -> Vec<String> {
@@ -168,7 +169,17 @@ fn elements_leave_an_optional_field_of_a_type_parameter_optional() {
         "spare [{ o: { f: 1, y: 1 }, a: 1, b: { y: 1 } }]",
         "both [{ o: { y: 1 }, a: 1, b: 2 }]",
         "both [{ o: { y: 1 }, b: 2 }, { o: { f: 1, y: 1 }, a: 1, b: 2 }]",
+        "opt_array [{ a: 1, y: 1 }]",
+        "opt_array [{ a: 1, y: 1 }, { y: 1 }]",
+        "opt_array [{ y: 1 }, { a: 1, y: 1 }]",
+        "opt_array<Int> [{ a: 1, y: 1 }, { y: 1 }]",
     ] {
         assert_eq!(errors(expression), [] as [&str; 0], "{expression}");
+    }
+    for expression in [
+        "opt_array [{ a: 1, y: 1 }, { a: \"s\", y: 1 }]",
+        "opt_array [{ a: 1 }]",
+    ] {
+        assert!(!errors(expression).is_empty(), "{expression}");
     }
 }

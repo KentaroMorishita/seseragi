@@ -587,11 +587,10 @@ pub(super) fn infer_call_arguments(
                     matches!(
                         super::application::ungrouped(argument),
                         SurfaceExpr::Record { .. }
-                    ) || !narrower.iter().any(|record| {
-                        mentions_undeclared(&solved.type_ref, &declared, record)
-                            || mentions_type(&solved.type_ref, record)
-                                && settles_optional_field(&solved.type_ref, &declared)
-                    })
+                    ) || (!settles_optional_field(&solved.type_ref, &declared)
+                        && !narrower
+                            .iter()
+                            .any(|record| mentions_undeclared(&solved.type_ref, &declared, record)))
                 })
             })
             .collect(),
