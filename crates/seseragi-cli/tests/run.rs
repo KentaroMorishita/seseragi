@@ -155,7 +155,22 @@ fn rejects_unsupported_dom_before_single_file_and_project_execution() {
             .output()
             .unwrap();
         assert_target_mismatch(&output);
+        assert_import_mismatch(
+            &String::from_utf8_lossy(&output.stderr),
+            "src/main.ssrg:0..34",
+        );
     }
+}
+
+fn assert_import_mismatch(stderr: &str, location: &str) {
+    let mut lines = stderr.lines();
+    let diagnostic = lines.find(|line| line.contains("SES-K0203 provider.target-mismatch:"));
+    assert!(diagnostic.is_some(), "missing target mismatch in {stderr}");
+    let position = lines.next().unwrap_or_default().replace('\\', "/");
+    assert!(
+        position.trim_start().starts_with("at ") && position.ends_with(&format!("/{location}")),
+        "expected {location} in {stderr}"
+    );
 }
 
 #[test]
@@ -171,12 +186,8 @@ fn rejects_browser_only_file_module_at_the_import_on_process() {
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(String::from_utf8_lossy(&output.stdout), "");
     let stderr = String::from_utf8_lossy(&output.stderr);
-    for expected in [
-        "SES-K0203 provider.target-mismatch",
-        "std/web/file",
-        "target `bun-process`",
-        "src/main.ssrg:0..36",
-    ] {
+    assert_import_mismatch(&stderr, "src/main.ssrg:0..36");
+    for expected in ["std/web/file", "target `bun-process`"] {
         assert!(
             stderr.contains(expected),
             "missing {expected:?} in {stderr}"
