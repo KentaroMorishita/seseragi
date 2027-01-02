@@ -45,6 +45,10 @@ impl NativeStdin {
         if self.eof {
             return Ok(Some(false));
         }
+        // A replayed line may be much larger than the host read buffer.
+        if self.buffered.capacity() > NATIVE_STDIN_READ_SIZE {
+            self.buffered = Vec::new();
+        }
         self.buffered.resize(NATIVE_STDIN_READ_SIZE, 0);
         let result = (self.read)(&mut self.buffered);
         self.index = 0;
@@ -138,6 +142,12 @@ impl NativeStdinTask {
         })
     }
     fn poll(&mut self) -> Option<NativeOutcome> {
+        let outcome = self.poll_input()?;
+        // A completed read commits its input, including on failure.
+        self.bytes.clear();
+        Some(outcome)
+    }
+    fn poll_input(&mut self) -> Option<NativeOutcome> {
         let mut state = self.cursor.borrow_mut();
         // Yield between bounded reads, including while draining an overlong line.
         for _ in 0..16 {
@@ -210,7 +220,16 @@ impl NativeStdinTask {
 }
 impl Drop for NativeStdinTask {
     fn drop(&mut self) {
-        self.cursor.borrow_mut().active = false;
+        let mut state = self.cursor.borrow_mut();
+        // Only a cancelled, unfinished line still owns bytes. A pending
+        // poll has exhausted the current buffer before yielding.
+        if !self.bytes.is_empty() {
+            debug_assert_eq!(state.index, state.buffered.len());
+            state.buffered = std::mem::take(&mut self.bytes);
+            state.index = 0;
+            state.offset = self.start;
+        }
+        state.active = false;
     }
 }
 
@@ -823,6 +842,59 @@ mod stdin_tests {
             "std/stdin::StdinPositionOverflow",
             None,
         );
+    }
+
+    #[test]
+    fn cancelled_line_replays_the_prefix_after_yield() {
+        let cursor = input(b"0123456789abcdefend\n", 1);
+        let mut pending = task(&cursor, false, 32);
+        assert!(pending.poll().is_none());
+        drop(pending);
+        assert_eq!(native_text(&line(&cursor).payload()), "0123456789abcdefend");
+        assert!(line(&cursor).tagged("std/prelude::Nothing"));
+    }
+
+    #[test]
+    fn cancelled_line_restores_bytes_and_absolute_position_while_waiting() {
+        let cursor = input(b"a\nxy\xff", 8);
+        assert_eq!(native_text(&line(&cursor).payload()), "a");
+        cursor.borrow_mut().read = Box::new(|_| Ok(None));
+        for _ in 0..2 {
+            let mut pending = task(&cursor, false, 32);
+            assert!(pending.poll().is_none());
+            drop(pending);
+            assert_eq!(cursor.borrow().offset, 2);
+        }
+        let chunk = read(&cursor, true, 1).unwrap_or_else(|_| panic!("readChunk failed"));
+        assert_eq!(native_bytes(&chunk.payload()), b"x");
+        cursor.borrow_mut().read = Box::new(|_| Ok(Some(0)));
+        error(
+            read(&cursor, false, 32),
+            "std/stdin::InvalidStdinUtf8",
+            Some(("offset", 4)),
+        );
+        assert!(line(&cursor).tagged("std/prelude::Nothing"));
+    }
+
+    #[test]
+    fn replayed_line_does_not_enlarge_the_host_buffer_permanently() {
+        let size = 16 * NATIVE_STDIN_READ_SIZE;
+        let cursor = input(vec![b'x'; size], NATIVE_STDIN_READ_SIZE);
+        let mut pending = task(&cursor, false, size);
+        assert!(pending.poll().is_none());
+        drop(pending);
+        assert_eq!(native_text(&line(&cursor).payload()).len(), size);
+        assert_eq!(cursor.borrow().buffered.capacity(), NATIVE_STDIN_READ_SIZE);
+    }
+
+    #[test]
+    fn cancelling_a_drain_does_not_restore_discarded_bytes() {
+        let cursor = input(b"0123456789abcdefend\n", 1);
+        let mut pending = task(&cursor, false, 3);
+        assert!(pending.poll().is_none());
+        drop(pending);
+        assert_eq!(cursor.borrow().offset, 16);
+        assert_eq!(native_text(&line(&cursor).payload()), "end");
     }
 
     #[test]
