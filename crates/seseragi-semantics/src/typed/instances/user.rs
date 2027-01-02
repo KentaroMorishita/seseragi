@@ -174,11 +174,10 @@ fn typed_method(
         resolution,
         next_evidence_index,
     ));
+    let expected = resolution.semantic_value_from_type_ref(&method.return_type);
     let context = PureExpressionContext::new(&parameters, resolution)
         .with_evidence_parameters(method_evidence)
-        .with_expected(Some(
-            resolution.semantic_value_from_type_ref(&method.return_type),
-        ));
+        .with_expected(Some(expected.clone()));
     let body = analyze_resolved_expression(body, &context).value;
 
     Some(TypedInstanceMethod {
@@ -207,6 +206,10 @@ fn typed_method(
             type_ref: typed_type_from_type_ref(resolution.resolved(), &method.return_type),
         },
         parameters,
+        return_type: crate::typed::surface_expr::block::typed_result_has_optional_record_field(
+            &expected.type_ref,
+        )
+        .then_some(expected.type_ref),
         body,
         origin: method.span,
     })

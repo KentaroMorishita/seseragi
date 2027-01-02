@@ -1335,7 +1335,7 @@ fn recursive_value_annotation(ty: &TypeScriptType) -> bool {
     }
 }
 
-fn result_has_optional_record_field(ty: &crate::CoreType) -> bool {
+pub(crate) fn result_has_optional_record_field(ty: &crate::CoreType) -> bool {
     match ty {
         crate::CoreType::Function { result, .. } => result_has_optional_record_field(result),
         crate::CoreType::Record { fields, .. } => {

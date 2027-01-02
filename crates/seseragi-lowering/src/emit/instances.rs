@@ -509,13 +509,14 @@ fn render_user_defined_instance(
             let ordinary = format!(
                 "{:?}: {}",
                 method.name,
-                super::render_function_body(
+                super::render_function_body_with_return(
                     &method.type_parameters,
                     &parameters,
                     &method.body,
                     method.is_async,
                     false,
                     None,
+                    method.return_type.as_ref(),
                     false,
                 )
             );
@@ -526,13 +527,14 @@ fn render_user_defined_instance(
                 entries.push(format!(
                     "{:?}: {}",
                     crate::method_value_factory_name(&method.name),
-                    super::render_function_body(
+                    super::render_function_body_with_return(
                         &method.type_parameters,
                         &parameters,
                         &method.body,
                         method.is_async,
                         false,
                         None,
+                        method.return_type.as_ref(),
                         false,
                     )
                 ));
